@@ -19,6 +19,9 @@ function drive(a: Pick<Animal,'plan'>,tick:number,out:Dip) {
   if (a.plan === 'fish' || Math.floor(tick / SCOOP) % 2 === 0) out.beat = clock(tick, SCOOP);
 }
 const DIVERS: Partial<Record<SpeciesId, (a: Pick<Animal, 'id' | 'plan'>, tick: number, out: Dip) => void>> = {
+  mata_mata:(_a,tick,out)=>{out.under=.62*between(clock(tick,113),.062,.68,.157);},
+  saltwater_crocodile:(_a,tick,out)=>{out.under=.88*between(clock(tick,139),.15,.57,.09);},
+  spectacled_caiman:(a,tick,out)=>{out.under=.8*between(clock(tick,110,a.id*.49),.23,.71,.089);},
   // Down for the better part of ten seconds, then up to chew what is in its cheeks. No two of them together.
   platypus: (a, tick, out) => { out.under = between(clock(tick, 128, (a.id % 7) * 0.37), 0.1, 0.8); },
   // The line dives by turns, so there is always a head up. Idling, the whole family stands up at once to see who is coming.

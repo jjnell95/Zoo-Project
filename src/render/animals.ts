@@ -32,7 +32,7 @@ import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { biteHeight, mealAt, Mouthfuls } from './animals-meal.ts';
 import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
-import { BEARS, SCENT_TICKS, DUET_TICKS } from '../core/wildlife.ts';
+import { BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
@@ -730,6 +730,7 @@ export class AnimalRenderer {
     c.shower=c.waterDrop===undefined?undefined:bathAt(a,sim.state.tick-1+alpha);
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.brooding = !!a.damOfYoung; c.peek = act === 'sit' && a.plan === 'peer' ? 1 : 0; c.bath = spring && act === 'enrich' ? 1 : 0; c.carry = a.plan === 'catch';
+    c.observing=act==='enrich'&&a.plan==='observe'?Math.max(0,Math.min(1,1+(sim.state.tick-1+alpha-a.actUntil)/WATCH_TICKS)):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
     c.paddling=a.species==='trumpeter_swan'&&waterAt(w,x,z);
     c.displayTime=act==='court'&&a.displayWith?

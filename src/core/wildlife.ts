@@ -1,6 +1,7 @@
 import { AQUARIA_ANIMALS } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
+import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
@@ -9,11 +10,22 @@ import type { SpeciesDef } from './types.ts';
 /** Shared display duration, in simulation ticks. */
 export const DUET_TICKS=102;
 export const SCENT_TICKS=83;
+export const WATCH_TICKS=76;
+export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
+  panther_chameleon:['Catch an insect','Lining up an insect'],
+  jacksons_chameleon:['Catch an insect','Lining up an insect'],
+  thorny_devil:['Pick up ants','Picking up ants'],
+  tuatara:['Hunt a beetle','Hunting a beetle'],
+  box_turtle:['Close the shell','Tucked into its shell'],
+  gaboon_viper:['Coil in ambush','Waiting in ambush'],
+  emerald_boa:['Coil and rest','Resting in a coil'],
+};
 export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
 
-export const SNAKES = new Set<SpeciesId>(['king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
+export const SNAKES = new Set<SpeciesId>(['emerald_boa','gaboon_viper','king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
 /** Small reptiles that can climb onto the flat top of a slab to bask. */
 export const ROCK_BASKERS = new Set<SpeciesId>([
+  'gaboon_viper','tuatara','thorny_devil','jacksons_chameleon','box_turtle',
   'rattlesnake',
   'gila_monster',
   'frilled_lizard',
@@ -24,7 +36,7 @@ export const ROCK_BASKERS = new Set<SpeciesId>([
 ]);
 export const LAND_REPTILES = new Set<SpeciesId>([
   'sulcata',
-  ...SHORES_REPTILES,
+  ...SHORES_REPTILES,...HERPS_ANIMALS,
   'crocodile',
   'komodo_dragon',
   'giant_tortoise',
@@ -84,7 +96,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);

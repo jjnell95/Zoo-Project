@@ -172,6 +172,14 @@ export function pelicanRig(kind:'white'|'brown'|'australian'):RigSpec {
   joinedNeck: true,
   size:brown?.337:aus?.419:.4, len: 1.5, young: .33, female: .86, wingspan: 2.5,
   plan: { ...BIRD, walk: 'waddle', run: 'waddle', stride: 1.15, bob: 0, neckW: [.42, .58], neckMax: 2.7, headDown: -.75, eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', oneLeg: .05, shy: .4, look: 1.1, waterline: .43, swimPitch: .06, airing: true, runNeck: -.05,
+    stroke: (j,c)=>{
+      if(!brown||c.act!=='swim')return;
+      const lift=(c.peer??0)*c.p.limp;
+      for(const l of j.rig.legs){
+        j.rz[l.upper]=mix(j.rz[l.upper],-1.08,lift);
+        j.rz[l.lower]=mix(j.rz[l.lower],-.94,lift);
+      }
+    },
     pose: (j, c) => {
       const [n1, n2, head, jaw, pouch] = [j.rig.neck[0], j.rig.neck[1], j.rig.head, j.rig.jaw, j.at('pouch')], p = c.p, t = c.t, s = c.seed * 9, wet = p.limp * (c.act === 'swim' ? 1 : 0);
       // Wings: held out and stirred now and then to dry, half open in a hurry or a quarrel.
@@ -187,10 +195,6 @@ export function pelicanRig(kind:'white'|'brown'|'australian'):RigSpec {
           j.rz[0]+=.094*lift-.32*tilt-.49*dive;
           j.rz[n1]-=.62*lift+.23*dive;
           j.rz[head]+=.51*lift-.19*dive;
-          for(const l of j.rig.legs){
-            j.rz[l.upper]=mix(j.rz[l.upper],-1.08,lift);
-            j.rz[l.lower]=mix(j.rz[l.lower],-.94,lift);
-          }
           if(lift>.01)openWing(j,Math.min(1,lift*1.46)*(1-.54*dive),.07,lift*.54*Math.sin(t*14.2+s));
         }
         const d = scoop(c.beat ?? -1), paddle = Math.sin(t * 4.6 + s) * c.mv;

@@ -12,8 +12,8 @@ import { checkRun, lineUp, prepareRun, reserveReel, runGait } from './lure-run.t
 import { dish, seatDistance } from './meals.ts';
 import { LEAPERS } from '../core/ledge.ts';
 import { hasRoof, keepLedge, startLeap, seekLedge } from './ledges.ts';
-import { BEARS, SCENT_TICKS, ROCK_BASKERS } from '../core/wildlife.ts';
-import { SHORES_REPTILES } from '../content/ids.ts';
+import { BEARS, FIELD_ACTIONS, WATCH_TICKS, SCENT_TICKS, ROCK_BASKERS } from '../core/wildlife.ts';
+import { SHORES_REPTILES,HERPS_ANIMALS } from '../content/ids.ts';
 import { BUILDINGS, PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
@@ -54,10 +54,11 @@ const VOICES: Fondness = {
   river_otter: .4, pelican: .16,brown_pelican:.25,australian_pelican:.19,
   siamang: .7, spider_monkey: .3, golden_lion_tamarin: .3,
   red_river_hog: .29, dromedary: .36, dhole: .82, bat_eared_fox: .24, wolverine: .25, skunk: .34, coati: .31,
+  gaboon_viper:.63,emerald_boa:.4,spectacled_caiman:.59,saltwater_crocodile:.65,
   king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
   lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
 const ROLLERS: Fondness = { javan_rhino:.77,sumatran_rhino:.98, gaur:.49,sloth_bear:.32,elk:.49,coyote:.27,american_badger:.16, red_river_hog: .69, dromedary: .42, dhole: .26, giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
-const TIDY: Fondness = { crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, pallas_cat: .9, gerenuk: .3, pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries(SHORES_REPTILES.map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
+const TIDY: Fondness = { crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, pallas_cat: .9, gerenuk: .3, pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries([...SHORES_REPTILES,...HERPS_ANIMALS].map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
   lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
 const TALL: Fondness = { sun_bear:.84,spectacled_bear:.8,sloth_bear:1.1,lion_tailed_macaque:.31,bighorn:.6,whitetail:.38, gerenuk: .35, japanese_macaque: .3, pelican: .3,brown_pelican:.37,australian_pelican:.35, mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
 /** Always up for a game, grown or not. */
@@ -342,11 +343,21 @@ const HABITS = {
   diver: { graze: 0, browse: 0, rest: 1, roam: 0.5 },
 } as const;
 /** Cold-blooded or simply unhurried: they lie where they are most of the day. */
-const SLOW = new Set(['sulcata','two_toed_sloth', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'megatherium', 'ankylosaurus', 'stegosaurus', 'giant_panda']);
+const SLOW = new Set(['box_turtle','tuatara','thorny_devil','jacksons_chameleon','gaboon_viper','saltwater_crocodile','spectacled_caiman','mata_mata','sulcata','two_toed_sloth', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'megatherium', 'ankylosaurus', 'stegosaurus', 'giant_panda']);
 const dozesStanding = (sp: SpeciesDef) => sp.group === 'prehistoric' ? sp.size > 1.2 : sp.diet === 'grazer' || sp.diet === 'browser' ? sp.size > 0.8 && !SLOW.has(sp.id) : sp.id === 'ostrich' || sp.id === 'flamingo';
 
 const toysFor = (s: Sim, sp: SpeciesDef, r: Region) => r.toys.filter(b =>
   likedToys(sp.id).includes(b.def) && (b.def !== 'hot_spring' || canBathe(springAccess(s, b), sp.id)));
+
+/** Off to the foot of a flat rock. arrive() does the last step up. */
+export function baskOn(s:Sim,a:Animal,sp:SpeciesDef,c: Crag): boolean {
+  const w=s.state.world.w,mask=maskFor(sp,false);
+  const foot=[c.tile-w,c.tile+1,c.tile+w,c.tile-1]
+    .filter(t=>s.d.exhibitAt[t]===a.exhibit&&standable(s,t,mask)&&Math.abs(t%w-c.tile%w)<=1)
+    .map(t=>centre(s,t))
+    .sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y));
+  return foot.some(p=>setOut(s,a,sp,'perch',p.x,p.y));
+}
 
 function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
   if (a.invitedTo) delete a.invitedTo;
@@ -386,6 +397,9 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const dam = young ? peers.find(b => b.id === a.dam) : undefined, behind = dam ? Math.hypot(dam.x - a.x, dam.y - a.y) - bodyFor(s, dam).fore - 0.4 : 0, crags = ROCK_BASKERS.has(sp.id) && !sick ? r.crags.filter(c => !peers.some(b => b !== a && b.plan === 'perch' && Math.hypot(b.tx - c.x, b.ty - c.y) < 1.1)) : [];
   const swims = sp.water === 'swim' && r.wet.length > 0, leaves = sp.diet === 'browser' && larder(s, r, sp.id, shareOf(s, a)).length > 0;
   const options: [number, () => boolean][] = [
+    [FIELD_ACTIONS[sp.id]&&!sick&&!wetAt(s,tileAt(s,a.x,a.y))?3.7:0,()=>{
+      a.plan='observe';settle(s,a,'enrich',WATCH_TICKS,WATCH_TICKS);return true;
+    }],
     [r.grass.length ? h.graze : 0, () => go('graze', { list: r.grass, near: 0.6 + rand(st) * 3.4 })],
     [r.plants.length || leaves ? h.browse : 0, () => { const near = 1.5 + rand(st) * 3; return (leaves && browse(s, a, sp, r, peers, taste(s, a, sp, r, peers, { near }), (x, y) => setOut(s, a, sp, 'browse', x, y))) || go('browse', { list: sp.diet === 'browser' ? scraps(s, r) : r.plants, near }); }],
     [h.rest * (hot ? 2 : 1) * (slow ? 2.5 : 1) + (sick ? 6 : 0), () => go('rest', { list: r.shade.length && (hot || chance(st, 0.75)) ? r.shade : r.dry, near: 2, tries: 10 })],
@@ -417,7 +431,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [isTreetop(sp.id) && !sick ? (cold && dens.length ? 3 : 110) : 0, () => toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit))],
     [LEAPERS.has(sp.id) ?
       !sick&&(r.crags.length||!young&&hasRoof(r))?2.6:0 : crags.length?2.6:0,
-      () => LEAPERS.has(sp.id)?seekLedge(s,a,r,peers):climb(pick(st,crags))],
+      () => LEAPERS.has(sp.id)?seekLedge(s,a,r,peers):baskOn(s,a,sp,pick(st,crags))],
     [dam && behind > 0.3 ? 5 + 2 * Math.min(3, behind) : 0, () => follow(s, a, sp, dam!)],
     [mate ? (now === 'spring' ? 0.7 : 0.25) * (dancers(sp.id)?6:1) : 0,
       () => dancers(sp.id)?dance(s,a,peers):approach(mate!, 'court')],
@@ -458,11 +472,6 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
     const side = bodyFor(s, a).half * 2 + 0.25, t = Math.atan2(a.ty - a.y, a.tx - a.x), x = a.tx - Math.sin(t) * side, y = a.ty + Math.cos(t) * side; setOut(s, friend, sp, 'play', s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit ? x : a.tx, s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit ? y : a.ty, 'play'); return true;
-  }
-  /** Off to the foot of a flat rock. arrive() does the last step up. */
-  function climb(c: Crag): boolean {
-    const w = st.world.w, mask = maskFor(sp, false), foot = [c.tile - w, c.tile + 1, c.tile + w, c.tile - 1].filter(t => s.d.exhibitAt[t] === a.exhibit && standable(s, t, mask) && Math.abs((t % w) - (c.tile % w)) <= 1).map(t => centre(s, t)).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
-    return !!foot && setOut(s, a, sp, 'perch', foot.x, foot.y);
   }
   function bed(list: Building[]): boolean {
     const b = list.length ? pick(st, list) : undefined, p = b && beside(s, a, sp, b);

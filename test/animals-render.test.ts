@@ -83,7 +83,7 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     }
   }
 });
-test('all four snakes keep a continuous spine over a ridge while a raised hood stays clear', () => {
+test('all snakes keep a continuous spine over a ridge while a raised hood stays clear', () => {
   for (const id of SNAKES) {
     const a = animal(1, id, 12, 12, { act: 'eat', heading: .75 });
     const sim = zoo([a]), w = sim.state.world, r = renderer(), rig = rigOf(id, true, false);
@@ -466,6 +466,21 @@ test('shores animals carry their distinctive movements into each individual pose
   };
   const ch = pose('panther_chameleon', 'idle', { t: 0.2 });
   assert.ok(Math.abs(ch.ry[ch.at('turretL')] - ch.ry[ch.at('turretR')]) > 0.24, 'the eyes can look in different directions');
+  for (const id of ['panther_chameleon','jacksons_chameleon'] as const){
+    const still=pose(id,'enrich',{observing:.19});
+    assert.ok(still.sx[still.at('tongue')]<.1&&still.sx[still.at('beetle')]>.9);
+    const hit=pose(id,'enrich',{observing:.51});
+    assert.ok(hit.sx[hit.at('tongue')]>.93);
+    assert.ok(hit.ry[hit.at('turretL')]<-.86&&hit.ry[hit.at('turretR')]>.86);
+    const after=pose(id,'enrich',{observing:.8});
+    assert.ok(after.sx[after.at('tongue')]<.1&&after.sx[after.at('beetle')]<.01);
+  }
+  const shell=pose('box_turtle','enrich',{observing:.37});
+  assert.ok(shell.ox[shell.at('neck')]<-.34&&shell.rz[shell.at('hinge')]>.51);
+  for(const id of ['gaboon_viper','emerald_boa'] as const){
+    const j=pose(id,'enrich',{observing:.5});
+    assert.ok(j.m[12*j.rig.head+3]<4,id+' curled up');
+  }
   const ruff = pose('frilled_lizard', 'sleep'),
     folded = ruff.sz[ruff.at('ruff')];
   const open = pose('frilled_lizard', 'roar', { t: 1 });

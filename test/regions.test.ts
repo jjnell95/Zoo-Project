@@ -122,7 +122,7 @@ test('District files reject unknown biomes and invalid positions and can hold bo
 });
 
 test('Common animal names and habitat words lead to the same species in the wishlist and the adoption catalogue',()=>{
-  assert.equal(SPECIES_IDS.length,317);
+  assert.equal(SPECIES_IDS.length,326);
   for(const [q,id] of [
     ['Moose','moose'],['Taiga','moose'],['African porcupine','crested_porcupine'],
     ['African porcupine','brush_tailed_porcupine'],['Scottish wild cat','scottish_wildcat'],

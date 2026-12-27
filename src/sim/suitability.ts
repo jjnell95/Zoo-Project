@@ -109,6 +109,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   axolotl:'group', anglerfish:'pair', frogfish:'pair',
   javan_rhino:'crash', sumatran_rhino:'crash', amur_leopard:'pair', crab_raccoon:'family', ground_pangolin:'pair', echidna:'group', mole_rat:'colony',
   american_kestrel:'pair', kestrel:'pair', california_condor:'flock', andean_condor:'flock', brown_pelican:'squadron', australian_pelican:'squadron', kiwi:'pair',
+  tuatara:'pair', thorny_devil:'group', jacksons_chameleon:'pair', emerald_boa:'pair', gaboon_viper:'pair', box_turtle:'group', mata_mata:'group', spectacled_caiman:'bask', saltwater_crocodile:'bask',
   moray: 'group', seahorse: 'group', cuttlefish: 'group', spider_crab: 'group',
   mahi: 'school', wrasse: 'group', moorish_idol: 'school', triggerfish: 'pair',
   prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',

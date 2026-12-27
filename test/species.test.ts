@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 317);
+  assert.equal(all.length, 326);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 316, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 317);
+  assert.equal(new Set(all.map(s => s.latin)).size, 325, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 326);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -53,8 +53,10 @@ test('research gates follow the table in DESIGN.md', () => {
   table['grasslands'].push('kestrel');
   table['forest_floor'].push('california_condor','australian_pelican','kiwi');
   table['cold_country'].push('andean_condor');
+  table['reptile_house'].push('tuatara','thorny_devil','jacksons_chameleon','emerald_boa','gaboon_viper','mata_mata','spectacled_caiman','saltwater_crocodile');
+  table[''].push('box_turtle');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 317);
+  assert.equal(Object.values(table).flat().length, 326);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

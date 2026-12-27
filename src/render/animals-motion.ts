@@ -156,6 +156,7 @@ export interface Cue {
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   paddling?:boolean;                        // surface swimmer displaying or preening
+  observing?:number;                       // progress through a short species display
   dig?:boolean;                              // digging in the soil
   displayTime?:number;                       // seconds since both birds arrived
   waterDrop?: number;                         // pond surface below the feet
@@ -573,7 +574,8 @@ function posture(r: Rig, c: Cue): Pose {
   const g = goal.clear(); if (r.plan.swimmer) return afloat(g, r, c);
   if (r.plan.serpentine) {
     // Reuse the usual pose easing for a slow coil or a quick warning.
-    g.coil = c.act === 'sleep' ? 1 : c.act === 'sit' || c.act === 'hide' ? .86 : 0;
+    g.coil = c.observing!==undefined?Math.min(1,3.25*Math.sin(c.observing*Math.PI)):
+      c.act === 'sleep' ? 1 : c.act === 'sit' || c.act === 'hide' ? .86 : 0;
     g.still = c.act === 'sleep' ? 1 : 0;
     g.fan = c.act === 'roar' || c.act === 'rear' || c.act === 'show' ? 1 :
       c.act === 'idle' ? .32 + .68 * pulse(c.t, 8, 3.5, c.seed) : c.act === 'court' ? .65 : 0;
@@ -779,6 +781,12 @@ function posture(r: Rig, c: Cue): Pose {
           g.hyaw=.154*tug;g.tail=.33+.18*sway;g.jaw=.18*pin+.14*tug;
           g.head+=.088*paw*Math.cos(age*.61);
         }
+        break;
+      }
+      if(c.observing!==undefined){
+        const watch=Math.sin(Math.PI*c.observing);
+        g.hyaw=.104*Math.sin(t*1.3)*watch;
+        g.head=-.073*watch;
         break;
       }
       if(c.dig){

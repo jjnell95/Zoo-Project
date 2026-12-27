@@ -2,7 +2,7 @@
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { fishingAt } from '../core/fishing.ts';
-import { BEARS } from '../core/wildlife.ts';
+import { BEARS,FIELD_ACTIONS } from '../core/wildlife.ts';
 import { bathAt } from '../core/elephants.ts';
 import { ledgeWord } from '../core/ledge.ts';
 import { diveAt } from '../core/dive.ts';
@@ -34,6 +34,9 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
+  if(a.plan==='observe')return FIELD_ACTIONS[a.species]?.[1];
+  if(a.act==='swim'&&a.species==='mata_mata')return 'Hunting below the surface';
+  if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';
   if(a.act==='fly'&&a.flight){
     const t=(s.state.tick-a.flight.start)/(a.actUntil-a.flight.start);
     if(a.flight.hover&&t>.29&&t<.71)return 'Hovering over the grass';
