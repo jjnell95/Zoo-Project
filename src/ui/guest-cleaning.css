@@ -1,0 +1,15 @@
+.cl-board .gm-side {gap:.42rem}
+.cl-board .gm-detail,.cl-board .gm-preview {display:grid;gap:.36rem;padding:.51rem .66rem}
+.cl-jump {display:flex;gap:.38rem;justify-content:space-between;align-items:center}
+.cl-jump b,.cl-jump strong {color:var(--pine)}
+.cl-jump .ib {width:1.95rem;height:1.95rem;border:1px solid var(--edge);border-radius:.4rem;background:#f6e4bc}
+.cl-jump span,.cl-jump strong {font-size:.95rem;font-weight:700}
+.cl-spot>.cl-jump>b {flex:1}
+.cl-plan .cl-jump>select {width:6.6rem;min-width:0;font-size:.89rem;padding-left:.4rem}
+.mm .cl-board .btn {min-height:2.2rem;font-size:.94rem;padding:.21rem .6rem}
+.mm .cl-board small {font-size:.87rem}
+.cl-spot>.gm-acts {flex-wrap:wrap}
+@media(max-width:1080px){
+  .gm-tabs {flex-wrap:wrap}
+  .gm-tabs>button {padding:.44rem .57rem}
+}

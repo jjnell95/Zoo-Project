@@ -6,7 +6,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , html = 'dist/zoo-director.html', out] = process.argv;
-const batch=process.argv.includes('--batch');
+const batch=process.argv.includes('--batch'),clean=process.argv.includes('--clean');
 if (out) mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
@@ -36,6 +36,15 @@ try {
       if(${batch}){
         for(const b of [...s.state.buildings])if(BUILDINGS[b.def].role==='restroom')s.apply({type:'removeBuilding',id:b.id});
       }else for(let i=0;i<980;i++)s.step();
+      if(${clean}){
+        for(const p of [...s.state.staff])if(p.role==='groundskeeper')s.apply({type:'fire',id:p.id});
+        s.apply({type:'hire',role:'groundskeeper',...s.state.entrance});
+        const bins=s.state.buildings.filter(b=>b.def==='bin');
+        bins[0].litterLoad=100;
+        const w=s.state.world;
+        let k=0;
+        for(let t=0;t<w.path.length;t++)if(w.path[t]&&!(s.d.buildingAt[t])&&++k%35===0)w.litter[t]=240;
+      }
       export const game=saveSim(s);`
   }});
   const {game}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
@@ -53,7 +62,35 @@ try {
   assert.ok((await dialog.locator('.gm-top').innerText()).includes(total.toLocaleString('en-US')));
   await shot('coverage');
   await dialog.locator('.gm-layers button').nth(2).click();
-  if(batch){
+  if(clean){
+    const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(b=>b.def==='bin').length);
+    const staff=()=>page.evaluate(()=>window.menagerie.sim.state.staff.filter(p=>p.role==='groundskeeper'));
+    const before=await count();
+    await button('Cleanliness').click();
+    await dialog.locator('.cl-board').waitFor();
+    await shot('clean');
+    await dialog.getByRole('button',{name:/Send to (sweep|empty)/}).first().click();
+    assert.ok((await staff()).some(p=>p.state==='walk'&&['sweep','empty'].includes(p.task.type)));
+    await button('Next cleanup').click();
+    await button('Hire worker').click();
+    assert.equal((await staff()).length,2);
+    await button('Fit the paths').click();
+    await shot('hire');
+    await dialog.getByLabel('Target number of cans').selectOption('6');
+    await button('Suggest sites').click();
+    await shot('bins');
+    await button('Remove site').click();
+    await button('Add site').click();
+    await button('Build 6 cans').click();
+    assert.equal(await count(),before+6);
+    assert.match(await dialog.locator('.gm-notice').innerText(),/Built 6/);
+    await shot('built');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+z');
+    assert.equal(await count(),before);
+    assert.deepEqual(errors,[]);
+    console.log('Sent a worker, hired another, compared and edited six trash can sites, built and undid the order.');
+  }else if(batch){
     const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(b=>b.def==='restroom').length);
     const before=await count();
     await button('Plan several').click();

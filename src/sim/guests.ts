@@ -1,3 +1,4 @@
+import { canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
@@ -294,17 +295,14 @@ function onTile(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
 }
 /** Done eating. Into a bin if one is near and has room, otherwise some people hold on to it and some do not. */
 function tidy(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
-  const w = s.state.world, x = tx(w, tile), y = ty(w, tile);
-  let full = false;
-  for (const { b, def } of services(s).bins) {
-    if (dist(b.x, b.y, x, y) > (def.radius ?? 3)) continue;
-    if (b.litterLoad >= 100) { full = true; continue; }
+  const w=s.state.world,b=canFor(s,tile);
+  if(b&&b!=='full'){
     b.litterLoad = Math.min(100, b.litterLoad + 1.1 * g.members.length * Math.min(2, v.parties));
     b.used += g.members.length * v.parties;
     done();
     return;
   }
-  if (full && chance(s.state, 0.3)) remark(s, g, v, 'fullbin', {}, 3);
+  if (b==='full' && chance(s.state, 0.3)) remark(s, g, v, 'fullbin', {}, 3);
   if (s.state.tick < v.snack + 90 && !chance(s.state, 0.07)) return;
   if (w.path[tile]) w.litter[tile] = Math.min(255, w.litter[tile] + 12 + 9 * g.members.length * Math.min(2, v.parties));
   done();

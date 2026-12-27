@@ -3,7 +3,7 @@ import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_MONTH } from '../core/types.ts';
-import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
+import { BUILDINGS, PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
@@ -104,6 +104,39 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
   if (job.type === 'repair') { const m = edgeMid(s.state.world, job.id), c = mid(s, tile); d.sx = m.x + (c.x - m.x) * 0.55; d.sy = m.y + (c.y - m.y) * 0.55; }
   return true;
 }
+/** Prioritise one real cleanup. A one-off call can take someone off
+ * patrol without changing their regular assignments or cancelling a job.
+ * Preview computes the walk only. Dispatch goes through ordinary work. */
+export function cleanupRun(s:Sim,tile:number,job:'empty'|'sweep'){
+  const w=s.state.world;
+  if(!Number.isInteger(tile)||!walkable(s,tile))return 'Choose a path to clean.';
+  const bin=s.d.byId.building(s.d.buildingAt[tile]);
+  const can=bin&&BUILDINGS[bin.def].role==='bin'?bin:undefined;
+  if(job==='empty'){
+    if(!can)return 'Choose a trash can.';
+    if(!can.litterLoad)return 'This can is empty.';
+  }else if(job!=='sweep'||!w.litter[tile])return 'This path is clean.';
+  const workers=s.state.staff.filter(p=>p.role==='groundskeeper');
+  if(!workers.length)return 'Hire a maintenance worker to tend the paths.';
+  const id=job==='empty'?can!.id:tile;
+  const onIt=workers.find(p=>p.task.type===job&&p.task.id===id);
+  if(onIt)return onIt.name+(onIt.state==='work'?' is cleaning here.':' is on the way.');
+  const free=workers.filter(p=>p.task.type==='patrol'||p.task.type==='none');
+  if(!free.length)return 'All maintenance workers are busy.';
+  const pos=mid(s,tile);
+  const distance=(p:Staff)=>dist(p.x,p.y,pos.x,pos.y);
+  free.sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
+  let best:{worker:Staff;route:number[]}|undefined;
+  for(const p of free){
+    if(best&&distance(p)>2+best.route.length*Math.SQRT2)break;
+    const route=groundRoute(s,under(s,p.x,p.y),tile,true);
+    if(route&&(!best||route.length<best.route.length))best={worker:p,route};
+  }
+  if(!best)return 'No free maintenance worker can reach this path.';
+  const {worker,route}=best;
+  return {worker,route,send(){setOut(s,worker,{type:job,id,tile});}};
+}
+
 function findWork(s: Sim, p: Staff): boolean {
   const d = dutyOf(p), now = s.state.tick;
   if (d.skip.length && now >= d.skipTo) d.skip = [];

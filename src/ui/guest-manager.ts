@@ -1,3 +1,4 @@
+import { guestCleaning } from './guest-cleaning.ts';
 import { planServices } from './service-plan.ts';
 import { guestEvents } from './guest-events.ts';
 import { guestExhibits } from './guest-exhibits.ts';
@@ -18,14 +19,14 @@ import { btn } from './parts.ts';
 import { cash, money, num, price } from './text.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage='map'|'facilities'|'gate'|'exhibits'|'events';
+export type GuestPage='clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','pizza_stand']},
   thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
   bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
   energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
 };
-const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],exhibits:['Exhibits','paw'],facilities:['Facilities','house'],events:['Events','calendar'],gate:['Gate & tickets','ticket']};
+const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],exhibits:['Exhibits','paw'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
 const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
 const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 const problems=(d:Desk)=>d.service.b.lines;
@@ -292,7 +293,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
   }
   function render(){
     header();
-    fill(sheet,page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
+    fill(sheet,page==='clean'?guestCleaning(app,depart,status,r):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
   }
   render();
   return h('div',{class:'gm-sheet'},info,tabs,sheet,status);

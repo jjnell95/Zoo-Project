@@ -42,7 +42,7 @@ import { program } from './feedings.ts';
 import { adultGroup, canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
-import { hireStaff, WAGES } from './staff.ts';
+import { cleanupRun, hireStaff, WAGES } from './staff.ts';
 import { canDesign, isFacade } from '../content/architecture.ts';
 import { liveLanes, courseProblem } from './lure-lane.ts';
 import { dress, same, finish, planLook } from './paint.ts';
@@ -551,7 +551,8 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
  * That lets us validate every part before the first building goes up. */
 function planFacilities(c:SimCore,cmd:Extract<Command,{type:'guestFacilities'}>):Plan{
   const def=entry(BUILDINGS,cmd.def),w=c.state.world;
-  if(!def||!def.serveTicks||!serves(def,cmd.need)||def.place!=='grounds'||
+  if(!def||def.place!=='grounds'||
+    (cmd.need==='litter'?def.role!=='bin':!def.serveTicks||!serves(def,cmd.need))||
     !Array.isArray(cmd.spots)||!cmd.spots.length||cmd.spots.length>MAX_FACILITIES)
     return no('Choose one or more guest facilities.');
   const covered=new Set<number>(),doors=new Set<number>(),parts:Plan[]=[];
@@ -968,6 +969,11 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         who.diveFor=e.id;
         if(who.state==='idle')who.until=s.tick;
       },who.name+' will dive in '+e.name+'.');
+    }
+    case 'cleanPath': {
+      const run=cleanupRun(c,cmd.tile,cmd.job);
+      if(typeof run==='string')return no(run);
+      return act(run.send,run.worker.name+' is on the way.');
     }
     case 'hire': {
       const t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;

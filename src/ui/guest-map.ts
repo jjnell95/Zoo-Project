@@ -11,6 +11,13 @@ import { h } from './dom.ts';
 import { iconBtn } from './parts.ts';
 
 const W=1080,H=818;
+
+export interface GuestLayer {
+  label:string;
+  color(tile:number):string;
+  markers?:readonly number[];
+  draw(g:CanvasRenderingContext2D,px:(tile:number)=>number,py:(tile:number)=>number,k:number):void;
+}
 export const TINT={short:'#72f2ce',far:'#ffbf65',none:'#ff7664',proposal:'#edf795'};
 
 /** The focus starts on the developed part of the park. Plan and route
@@ -23,7 +30,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
   const ctx=canvas.getContext('2d')!;
   let x=w.w/2,y=w.h/2,k=1;
   const fit=Math.min(W/w.w,H/w.h);
-  let site:GuestSite|undefined;
+  let site:GuestSite|undefined,layer:GuestLayer|undefined;
   let group:{sites:GuestSite[];skip:Set<number>;toggle:(i:number)=>void}|undefined;
   let need:GuestNeed='hunger',target=-1,walk:Uint16Array|undefined;
   const left=()=>W/2-x*k,top=()=>H/2-y*k;
@@ -64,25 +71,28 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     for(const i of r.paths){
       const now=v.distance[i];
       const better=walk&&walk[i]<=NEARBY&&now>NEARBY;
-      g.fillStyle=better?TINT.proposal:now<=NEARBY?TINT.short:now===FAR?TINT.none:TINT.far;
+      g.fillStyle=layer?layer.color(i):better?TINT.proposal:now<=NEARBY?TINT.short:now===FAR?TINT.none:TINT.far;
       g.fillRect(Math.floor(px(i)-k/2),Math.floor(py(i)-k/2),Math.ceil(k+.1),Math.ceil(k+.1));
     }
     drawLines(s,g,(u,v)=>[left()+u*k,top()+v*k],clamp(k*.326,2.4,6));
-    // Hungry or tired people remain visible even when far from a
-    // doorway. A dark outline keeps the mark legible on pale paths.
-    const people=new Map<number,number>();
-    for(const q of v.guests)if(q.at>=0&&!q.seeking)people.set(q.at,(people.get(q.at)??0)+q.size);
-    for(const [i,n] of people){
-      const radius=clamp(Math.sqrt(n)*1.74+4,6,14);
-      g.beginPath();g.arc(px(i),py(i),radius,0,Math.PI*2);
-      g.fillStyle='#fe9c5c';g.fill();g.lineWidth=3.4;g.strokeStyle='#481f09';g.stroke();
-    }
-    for(const desk of v.accessible){
-      const i=desk.service.door;
-      g.fillStyle=desk.busy?'#982914':'#145546';
-      g.strokeStyle='#fff9d9';g.lineWidth=3.15;
-      g.beginPath();g.roundRect(px(i)-10,py(i)-10,20,20,4);g.fill();g.stroke();
-      g.fillStyle='#fffbca';g.fillRect(px(i)-4,py(i)-4,8,8);
+    if(layer)layer.draw(g,px,py,k);
+    else{
+      // Hungry or tired people remain visible even when far from a
+      // doorway. A dark outline keeps the mark legible on pale paths.
+      const people=new Map<number,number>();
+      for(const q of v.guests)if(q.at>=0&&!q.seeking)people.set(q.at,(people.get(q.at)??0)+q.size);
+      for(const [i,n] of people){
+        const radius=clamp(Math.sqrt(n)*1.74+4,6,14);
+        g.beginPath();g.arc(px(i),py(i),radius,0,Math.PI*2);
+        g.fillStyle='#fe9c5c';g.fill();g.lineWidth=3.4;g.strokeStyle='#481f09';g.stroke();
+      }
+      for(const desk of v.accessible){
+        const i=desk.service.door;
+        g.fillStyle=desk.busy?'#982914':'#145546';
+        g.strokeStyle='#fff9d9';g.lineWidth=3.15;
+        g.beginPath();g.roundRect(px(i)-10,py(i)-10,20,20,4);g.fill();g.stroke();
+        g.fillStyle='#fffbca';g.fillRect(px(i)-4,py(i)-4,8,8);
+      }
     }
     const gate=entranceTile(s);
     const label=(txt:string,x:number,y:number)=>{
@@ -112,8 +122,10 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
       g.beginPath();g.arc(a,b,22,0,Math.PI*2);
       g.strokeStyle='#16342a';g.lineWidth=11;g.stroke();
       g.strokeStyle='#ffffad';g.lineWidth=6;g.stroke();
-      g.fillStyle='#17322f';g.beginPath();g.arc(a,b,7,0,2*Math.PI);g.fill();
-      g.fillStyle='#fff5a1';g.beginPath();g.arc(a,b,4,0,2*Math.PI);g.fill();
+      if(!layer?.markers?.includes(target)){
+        g.fillStyle='#17322f';g.beginPath();g.arc(a,b,7,0,2*Math.PI);g.fill();
+        g.fillStyle='#fff5a1';g.beginPath();g.arc(a,b,4,0,2*Math.PI);g.fill();
+      }
     }
     if(group)for(const [i,{door,cmd:b}] of group.sites.entries()){
       const omit=group.skip.has(i),d=BUILDINGS[b.def],[u,v]=footprint(d,b.rot);
@@ -187,7 +199,14 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
         if(delta<d){which=j;d=delta;}
       }
       if(which>=0)group.toggle(which);
-    }else choose(nearestPath(s,u,v,Math.max(2,31/k)));
+    }else{
+      let marker=-1,d=18;
+      for(const t of layer?.markers??[]){
+        const delta=Math.hypot(col(t)-u,row(t)-v)*k;
+        if(delta<d){marker=t;d=delta;}
+      }
+      choose(marker<0?nearestPath(s,u,v,Math.max(2,31/k)):marker);
+    }
   };
   canvas.onkeydown=e=>{
     const steps:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -207,6 +226,12 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     iconBtn('expand','Fit the paths',reset));
   return {
     el:h('div',{class:'gm-map'},canvas,controls),
+    overlay(view:GuestLayer,tile:number){
+      layer=view;target=tile;site=group=undefined;
+      canvas.setAttribute('aria-label',layer.label);
+      if(tile>=0&&(Math.abs(col(tile)-x)*k>W*.45||Math.abs(row(tile)-y)*k>H*.45))center(col(tile),row(tile));
+      else draw();
+    },
     batch(n:GuestNeed,sites:GuestSite[],skip:Set<number>,reach:Uint16Array,toggle:(i:number)=>void){
       const first=!group;
       site=undefined;target=-1;need=n;walk=reach;group={sites,skip,toggle};
