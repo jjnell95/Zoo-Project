@@ -1,3 +1,5 @@
+import { shareWalk } from '../sim/shared-walk.ts';
+import { fitPrint } from '../sim/close-fit.ts';
 // Copying and stamping with the pointer: what a box on the ground would take, and how what is in hand would lie. Shared by the copy tool and the move tool.
 import type { Command, Ghost, Pick, Rot, Sim } from '../core/types.ts';
 import { PRINT_SIDE, type Area, type Blueprint, type PrintPart } from '../core/blueprint.ts';
@@ -46,12 +48,20 @@ function source(w: number, hand: Hand): number[] {
   coverOf(print).forEach((v, i) => { if (v) s.push((lies!.y + Math.floor(i / print.w)) * w + lies!.x + i % print.w); }); return s;
 }
 /** What letting go would do. `move` picks the source up as well. */
-export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean): Proposal {
-  const { print, x, y } = layHand(hand, p, rot, flip), cmd: Command = move && hand.box ? { type: 'shift', from: hand.box, part: hand.part!, x, y, rot, flip } : { type: 'stamp', print: hand.print, x, y, rot, flip };
-  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}` };
+export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean, join=false, share=false): Proposal {
+  const raw=layHand(hand,p,rot,flip);
+  const base={x:raw.x,y:raw.y,rot,flip,...(join&&raw.print.rooms.length?{join:true}:{})};
+  const initial:Command=move&&hand.box?{type:'shift',from:hand.box,part:hand.part!,...base}:{type:'stamp',print:hand.print,...base};
+  const fit=fitPrint(sim,initial,raw.print,share),cmd=fit?.cmd??initial;
+  const {x,y}=cmd,print=fit?.print??raw.print,walk=fit?.walk;
+  if(!fit&&share&&!move&&print.rooms.length&&shareWalk(sim,print,x,y).blocked)
+    return {cmds:[],ghost:{kind:'stamp',print,x,y,ok:false},note:'No free spot for the new path furniture.'};
+  const shared=walk?.paths?' · Share '+walk.paths+' path '+(walk.paths===1?'tile':'tiles')+
+    (walk.moved?' · Shift '+walk.moved+(walk.moved===1?' new item':' new items'):''):'';
+  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true,reuse:fit?.reuse,change:fit?.change, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}${shared}` };
 }
 /** Take a box of the ground in hand. Asked again for another choice, or because the zoo has changed. A string says why it cannot be done. */
 export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits, ...(t.rooms.length === 1 && part === 'exhibit' ? { called: t.rooms[0].name } : {}) }; }
-export const savedHand = (id: string): Hand | null => { const e = id[0] === 'e' ? starters().find(s => `e${s.id}` === id) : savedPrints().find(s => `s${s.id}` === id); return e ? { id, print: e.print, edits: 0, ...(e.print.rooms.length === 1 && e.print.rooms[0].groups ? { adopt: true } : {}) } : null; };
+export const savedHand = (id: string): Hand | null => { const e = id[0] === 'e' ? starters().find(s => `e${s.id}` === id) : savedPrints().find(s => `s${s.id}` === id); return e ? { id, print: e.print, edits: 0, ...((e.print.rooms.length === 1 && e.print.rooms[0].groups || e.print.rooms.filter(r=>r.species).length>1) ? { adopt: true } : {}) } : null; };
 /** The lowest point of a design on the screen, for the tag that goes with it. */
 export function below(app: App, g: Extract<Ghost, { kind: 'stamp' }>): Pt { const v = app.game.view, all = [[0, 0], [g.print.w, 0], [0, g.print.h], [g.print.w, g.print.h]].map(([x, y]) => v.project(g.x + x, g.y + y)); return { x: all.reduce((n, q) => n + q.x, 0) / 4, y: Math.max(...all.map(q => q.y)) }; }

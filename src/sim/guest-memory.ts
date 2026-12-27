@@ -13,10 +13,14 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
+  passage?:number;              // tank ID, negative when entering at the far end
   bottle?: number;              // drinking water still in a refillable bottle
   cooledUntil?: number;         // tick the effect of walking through a mister wears off
   sunhat?: boolean;             // purchased for the outing
   umbrella?: boolean;
+  aisle?: { venue:number; entered:number; leaving?:number; seats:number[] }; // staged walk from the doorway
+  ticket?: { start:number; count:number; price:number }; // show reservation, payable after the last act
+  appointment?: number;         // published event start during a walk to the venue
   feeding?: number;             // scheduled start of the talk being attended
   stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were

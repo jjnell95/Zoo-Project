@@ -114,3 +114,7 @@
   .mm .det-blueprints:has(.print-test) .det-opts .btn { padding-inline: .24rem; gap: .22rem; font-size: .87rem; }
   .det-blueprints:has(.print-test) .print-keep:has(.ib) .btn .ic { display: none; }
 }
+
+.mm .btn.join-walls[aria-pressed=true] {color:#fff8d8;background:linear-gradient(#267653,#12503d);border-color:#123e28;box-shadow:inset 0 2px 2px #164632}
+.mm .btn.join-walls[aria-pressed=true] .ic {color:#8df4b7}
+.mm .btn.join-walls[aria-pressed=true]::after {content:"✓" / "";font-weight:800;color:#a3ffbe}

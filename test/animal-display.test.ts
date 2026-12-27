@@ -30,7 +30,7 @@ function visit(id:SpeciesId,variation=0){
 
 test('cranes arrive from both sides and swans meet on land or in the water, even near the ends of the pool',()=>{
   for(const id of ['crowned_crane','sandhill_crane','trumpeter_swan'] as const){
-    for(const v of [0,3,7,9,12,22,28,66,81]){
+    for(const v of [0,3,7,9,12,22,28,30,66,81,391,510,1010]){
       const {trial,s,a,b,waitFor,intact}=visit(id,v);
       assert.equal(a.suitability,suitability(s,a).score);
       assert.ok(a.happiness>65&&b.happiness>65);

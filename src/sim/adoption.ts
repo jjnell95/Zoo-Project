@@ -5,7 +5,7 @@ import { youngWord } from './animal-names.ts';
 // Only offer a mother and dependent young where that is a natural group.
 // Several fish also have "pups" and "calves" in the field guide.
 const otherFamilies = new Set<SpeciesId>([
-  'crocodile','alligator','gharial','sea_lion','sea_otter','ribbon_seal',
+  'crocodile','alligator','gharial','sea_lion','fur_seal','sea_otter','ribbon_seal',
   'harbor_seal','leopard_seal','mammoth','woolly_rhino','megatherium',
   'smilodon','thylacine','basilosaurus','livyatan',
 ]);
@@ -64,6 +64,14 @@ export function plannedNumber(id:SpeciesId,groups?:GroupPlans){
   const g=groups?.[id];
   return g?groupSize(g):starterGroup(SPECIES[id]);
 }
+export function adultGroup(id:SpeciesId,count:number){
+  const g:AnimalGroup={males:0,females:0,youngMales:0,youngFemales:0};
+  for(let i=0;i<count;i++){
+    if(arrivalSex(i,count,'f',false,id)==='m')g.males++;else g.females++;
+  }
+  return {[id]:g};
+}
+
 export function suggestedGroup(id:SpeciesId,family=false):AnimalGroup {
   const n=starterGroup(SPECIES[id]),include=family&&canAdoptFamily(id);
   const g:AnimalGroup={females:0,males:0,youngFemales:+include,youngMales:0};

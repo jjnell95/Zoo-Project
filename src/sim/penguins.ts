@@ -1,5 +1,7 @@
+import { drawnSize } from '../core/bodies.ts';
 import type { Animal, Sim } from '../core/types.ts';
-import { SPECIES } from '../content/index.ts';
+import { ford } from './animal-ground.ts';
+import { SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { DIVE_TICKS, penguin } from '../core/dive.ts';
 import { maskFor, standable, straight, tileAt, wetAt, type Region, type Gait } from './animal-nav.ts';
@@ -16,7 +18,7 @@ export function poolReach(s:Sim,a:Animal,x:number,y:number,tx:number,ty:number,s
     const u=x+dx*i/steps,v=y+dy*i/steps;
     for(const shift of [0,k,-k]){
       const t=tileAt(s,u-dy*shift,v+dx*shift);
-      if(s.d.exhibitAt[t]!==a.exhibit||!wetAt(s,t)||!standable(s,t,mask)||s.d.buildingAt[t])return false;
+      if(s.d.exhibitAt[t]!==a.exhibit||!wetAt(s,t)||ford(TERRAIN_IDS[s.state.world.terrain[t]])||!standable(s,t,mask)||s.d.buildingAt[t])return false;
     }
   }
   return true;
@@ -47,7 +49,7 @@ function fartherBank(s:Sim,a:Animal,x:number,y:number){
   // tile centre so the outstretched bill also lands in open water.
   if(aim){
     const dx=aim.x-x,dy=aim.y-y;
-    const inset=(a.species==='emperor_penguin'?.56:.44)/Math.hypot(dx,dy);
+    const inset=.86*drawnSize(SPECIES[a.species].size)/Math.hypot(dx,dy);
     aim.x-=dx*inset;aim.y-=dy*inset;
   }
   return aim;

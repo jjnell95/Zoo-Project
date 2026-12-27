@@ -6,11 +6,28 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
+export type Plan = 'riverbed' | 'submerge' | 'current' | 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
     plan?: Plan | null;
+    /** Clear approach to one sponge, tuft of grass or patch of coral. */
+    biteHeading?:number;
+    current?:import('../core/currents.ts').Run;
+    pond?:{plant:number;meal:import('../core/waterfowl.ts').PondMeal;retry:boolean};
+    dabbledAt?:number;
+    raft?:import('../core/otter.ts').Raft;
+    raftedAt?:number;
+    brood?:import('../core/waterfowl.ts').Brood;
+    paddledAt?:number;
+    fruit?:{plant:number;angle:number;retry:boolean};
+    pickedAt?:number;
+    gather?:import('../core/lodge.ts').Gathering;
+    gnawedAt?:number;
+    station?:{peer:number;side:-1|1};
+    /** A reserved place inside a submerged shelter, including a way out. */
+    haven?:{site:number;stage:'approach'|'align'|'enter'|'rest'|'exit';lane:number;through:boolean};
+    trail?: { left: number; bearing?: number };
     /** A specific enrichment item to approach, even when there is another right beside it. */
     invitedTo?: number;
     /** A chase lure reserves the reel for one animal, from approach to catch. */

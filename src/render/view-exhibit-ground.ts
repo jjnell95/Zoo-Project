@@ -95,7 +95,17 @@ export function modelGround(p:Blueprint,sim:Sim,flow:Flow|null,pos:number[],col:
 }
 
 export const TABLE_SOIL=/* glsl */`
-  if(vBank>=0.) {
+  if(vBank < -1.5 && vRoad < -1.5) {
+    vec2 p=warp(vPoint);
+    vec4 mat=MAT[int(-vRoad-1.5)];
+    vec3 base=diffuseColor.rgb;
+    if(uNatural>.5){
+      vec3 ink=texture(uSurface,vec3(p/mat.y,mat.x)).rgb;
+      base*=max(.36,1.+reliefOf(ink,int(mat.x))*mat.z*.82);
+    }
+    float net=caustic(vPoint);
+    diffuseColor.rgb=seabed(base,p,nz(p*6.27).rgb)*(vec3(.66,.75,.81)+.53*net);
+  } else if(vBank>=0.) {
     vec2 g=warp(vPoint);
     float grain=nz(g*17.6).r*.52 + nz(g*6.7).b*.32 + nz(g*2.3).g*.16 - .5;
     diffuseColor.rgb*=1.+grain*.48;

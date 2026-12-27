@@ -77,8 +77,38 @@ const natural: Record<TerrainId, [number, number, number, number]> = {
   rain_litter:[4,2.29,.54,.33], laterite:[10,3.2,.34,.27],
   oak_litter:[4,2.57,.56,.37], bluebell_wood:[2,2.73,.36,.24],
   redwood_duff:[5,3.14,.553,.38], sorrel_bed:[2,2.82,.36,.284],
+  flood_meadow:[2,2.49,.38,.33],peat_bank:[10,2.58,.51,.31],
+  alder_litter:[4,2.72,.5,.36],oxbow:[10,2.36,.33,.36],
+  coastal_turf:[1,2.51,.36,.32],oyster_sand:[6,2.94,.4,.34],
+  basalt_shore:[13,2.09,.57,.24],eelgrass_bay:[11,2.2,.37,.32],
+  fresh_ford:[11,1.64,.46,.43], fresh_pool:[6,2.5,.18,.52],
+  salt_shelf:[6,2.25,.31,.43], salt_pool:[11,2.7,.2,.43],
+  pasture:[0,2.12,.29,.22], tall_grass:[1,2.1,.45,.29],
+  wallow:[10,1.72,.39,.35], game_trail:[7,2.4,.27,.25],
   granite:[11,2.46,.42,.408], alpine_meadow:[2,2.77,.38,.317],
   wind_sand:[6,2.33,.21,.28], desert_pavement:[11,3.87,.55,.36],
 };
 const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');
+/** The editor and the park share the same sand ripples and reef crust. */
+export const GLSL_SEABED = /* glsl */ `
+vec3 seabed(vec3 g,vec2 gp,vec3 grit){
+  // Keep the player's sand, shell and stone hues through the water.
+  // A crest catches the light while its lee is dark. The ripples break
+  // into patches of coralline crust near a rough outcrop.
+  vec3 eddy=nz(gp*.42).rgb;
+  float bank=smoothstep(.24,.72,eddy.y*.57+eddy.z*.29+grit.x*.14);
+  float wave=30.*gp.x+15.*gp.y+eddy.x*12.+nz(gp*2.1).g*1.9;
+  float crest=sin(wave)+.41*sin(wave*2.-.56);
+  float lum=dot(g,vec3(.25,.64,.11));
+  float sand=smoothstep(.10,.53,lum);
+  float ledge=smoothstep(.41,.68,.3*grit.y+.7*eddy.z);
+  vec3 crust=mix(vec3(.105,.168,.098),vec3(.322,.139,.118),grit.z);
+  g=mix(g,crust,.26*ledge*(1.-sand*.71));
+  g*=mix(vec3(.688,.778,.85),vec3(1.163,1.116,1.),bank);
+  g*=1.+.157*crest*sand*(.57+.43*bank)+.185*(grit.z-.5);
+  g=mix(g*vec3(.927,1.,1.),vec3(.084,.243,.237)*(.568+lum),.186);
+  return g;
+}
+`;
+
 export const GLSL_TERRAIN = /* glsl */ `const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});`;

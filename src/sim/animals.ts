@@ -1,3 +1,10 @@
+import { clearGallery, mantleOver } from './gallery-height.ts';
+import { octopod } from '../core/octopus.ts';
+import { placeOnReef } from './reef-contact.ts';
+import { releaseRaft } from './otter-raft.ts';
+import { releaseBrood } from './brood.ts';
+import { bodyFor, sleepFloor } from './animal-mind.ts';
+import { formSchools } from './school.ts';
 import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 // The life of every animal: arriving, needs, health, breeding, age, and the daily round. What it does from moment to moment
 // is in animal-mind.ts and animal-swim.ts, how it moves in animal-nav.ts, getting out in animal-escape.ts.
@@ -58,6 +65,7 @@ export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: numbe
   // In a paused park or a building plan the first frame can last all
   // afternoon. Start a swimmer at its waterline even before the first tick.
   if (!tank && sp.water==='swim' && wetAt(s,tileAt(s,a.x,a.y))) a.act='swim';
+  if(tank)placeOnReef(s,a);
   const absent=o.mateColors?{colors:o.mateColors}:undefined;
   inheritColor(a,st.seed,mum??absent,dad??absent,o.color);
   st.animals.push(a);
@@ -78,6 +86,8 @@ function landing(s: Sim, sp: SpeciesDef, x: number, y: number): { x: number; y: 
 export function removeAnimal(s: Sim, id: number): void {
   const i = s.state.animals.findIndex(a => a.id === id);
   if (i < 0) return;
+  releaseBrood(s,s.state.animals[i]);
+  releaseRaft(s,s.state.animals[i]);
   const [gone]=s.state.animals.splice(i, 1);
   const mate=gone.breedWith?s.d.byId.animal(gone.breedWith):undefined;
   if(mate?.breedWith===id)mate.breedWith=0;
@@ -119,20 +129,41 @@ export function moveAnimals(s: Sim) {
     const l = homes.get(a.exhibit);
     if (l) l.push(a); else homes.set(a.exhibit, [a]);
   }
+  const schools=formSchools(s,homes);
   for (const a of st.animals) {
     const mx = a.x - a.px, my = a.y - a.py, was = mx || my ? Math.min(0.4, Math.sqrt(mx * mx + my * my)) : 0, sp = SPECIES[a.species], peers = homes.get(a.exhibit)!, r = a.exhibit ? region(s, a.exhibit) : null, tank = !!r && s.d.byId.exhibit(a.exhibit)!.tank;
     a.px = a.x; a.py = a.y;
     if (!tank) { a.pz = a.z; a.z = 0; }
+    if(a.plan==='current'&&(!tank||!a.current)){
+      a.act='idle';a.plan=null;a.actUntil=tick;
+      delete a.current;
+    }
     if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
       delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
     }
     if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
-    else if (tank) swim(s, a, sp, r, peers, was);
+    else if (tank) swim(s, a, sp, r, peers, was, schools);
     else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
-    else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
+    else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (r.dens.length) sleepFloor(s,a); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
+    if(tank){
+      const gallery=s.d.byId.exhibit(a.exhibit)?.gallery;
+      if(gallery){
+        if(octopod(a.species))mantleOver(s.state.world.w,gallery,a);
+        else clearGallery(s.state.world.w,gallery,a,bodyFor(s,a));
+      }
+    }
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
+    if(a.raft&&(!tank||a.plan!=='raft'))releaseRaft(s,a);
+    if(a.current&&(!tank||a.plan!=='current'))delete a.current;
+    if(a.station&&a.plan!=='clean')delete a.station;
+    if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
+    if(a.brood&&(!r||tank||a.plan!=='brood'))delete a.brood;
+    if(a.gather&&(!r||tank||a.plan!=='sticks'))delete a.gather;
+    if(a.pond&&(!r||tank||a.plan!=='dabble'))delete a.pond;
+    if(a.fruit&&(!r||tank||a.plan!=='fruit'))delete a.fruit;
+    if(a.biteHeading!==undefined&&a.plan!=='forage')delete a.biteHeading;
     if(a.lure&&!a.invitedTo)delete a.lure;
     if(a.ledge&&(!r||tank||a.plan!=='perch'))delete a.ledge;
   }

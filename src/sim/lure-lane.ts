@@ -45,6 +45,13 @@ export function courseFor(s:Sim,b:Building){
   return from;
 }
 
+/** Both the chosen direction and the animal's width matter when filling
+ * the rest of an enclosure with trees. Include corner cut-throughs. */
+export function reserveCourse(s:Sim,b:Building,tiles:Set<number>){
+  const d=courseFor(s,b);
+  if(d)clearLane(land(s,b),b,d,tiles);
+}
+
 export function courseProblem(d:Course){
   if(!Array.isArray(d)||d.length!==2||!d.every(Number.isInteger))return 'Choose a starting tile.';
   if(!isCourse(d))return 'Choose a start between '+MIN_COURSE+' and '+MAX_COURSE+' tiles from the reel.';

@@ -1,14 +1,14 @@
 import { LEVEL_H, type BarrierId, type ModelProjection, type Rot } from '../core/types.ts';
 import { edgeInfo } from '../core/grid.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import { BARRIERS } from '../content/index.ts';
+import { BARRIERS, barrierHeight } from '../content/barriers.ts';
 import { turnPoint } from '../sim/blueprint.ts';
 import { straightRun, type Materials, type Section } from '../sim/exhibit-fence.ts';
 import { h } from './dom.ts';
 
 type Point=[number,number];
 interface Panel {
-  q:Section; face:Path2D; line:Path2D;
+  q:Section; blind:boolean; face:Path2D; line:Path2D;
   x:number;y:number;length:number;
 }
 interface Brush {
@@ -48,11 +48,11 @@ export function fenceBrush(b:Brush){
     panels=sections.map(q=>{
       const {x,y,horizontal}=edgeInfo(print,q.edge),right=x+Number(horizontal),bottom=y+Number(!horizontal);
       const id=current.get(q.edge)!,def=BARRIERS[id];
-      const high=def.sunken?.105:def.height*.3;
+      const high=def.sunken?.105:barrierHeight(id);
       const face=path(pos(x,y,0),pos(right,bottom,0),pos(right,bottom,high),pos(x,y,high));
       face.closePath();
       const a=pos(x,y,high*.69),c=pos(right,bottom,high*.69),center=mid(a,c);
-      return {q,face,line:path(a,c),x:center[0],y:center[1],length:Math.hypot(c[0]-a[0],c[1]-a[1])};
+      return {q,blind:!!def.tank&&q.path&&def.view<.55,face,line:path(a,c),x:center[0],y:center[1],length:Math.hypot(c[0]-a[0],c[1]-a[1])};
     });
     aim=panels.find(p=>p.q===aim?.q);
     draw();
@@ -67,7 +67,7 @@ export function fenceBrush(b:Brush){
     if(marked)for(const p of panels){
       const r=Math.min(p.length*.234,(p.q.gate?4.86:3.42)*k);
       g.lineWidth=k*1.35;g.strokeStyle='#17352f';
-      g.fillStyle=p.q.gate?'#ffbf39':p.q.shared?'#e2c5f1':p.q.path?'#65e9f5':'#fff9d9';
+      g.fillStyle=p.blind?'#ff8158':p.q.gate?'#ffbf39':p.q.shared?'#e2c5f1':p.q.path?'#65e9f5':'#fff9d9';
       g.beginPath();
       if(p.q.gate)g.rect(p.x-r,p.y-r,r*2,r*2);
       else g.arc(p.x,p.y,r,0,Math.PI*2);

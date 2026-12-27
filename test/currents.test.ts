@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { swimAt, throughCurrent, type Current } from '../src/core/currents.ts';
+import { TANK_DEPTH, type SpeciesId } from '../src/core/types.ts';
+import { bodyFor } from '../src/sim/animal-mind.ts';
+import { tileAt } from '../src/sim/animal-nav.ts';
+import { moveAnimals } from '../src/sim/animals.ts';
+import { swimLine, swimPoint } from '../src/sim/currents.ts';
+import { tryExhibit } from '../src/sim/exhibit-trial.ts';
+import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
+import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { field, must } from './fixture-people.ts';
+
+function lagoon(id:SpeciesId='manta_ray',feature:Current='plankton_spring',variation=0){
+  const park=field({freeBuild:true});
+  const p={...newEnclosure(park,id),toys:[feature],variation};
+  const trial=tryExhibit(park,habitatPrint(park,p)!.print);
+  if(typeof trial==='string')throw Error(trial);
+  const s=trial.sim,[a,other]=s.state.animals;
+  const site=s.state.buildings.find(b=>b.def===feature)!;
+  const invite={type:'invite',id:a.id,building:site.id} as const;
+  return {s,a,other,site,trial,invite};
+}
+
+test('a spring holds one turn, previews the actual swim and remembers the preferred direction',()=>{
+  const {s,a,other,site,invite}=lagoon();
+  const first=site.rot,rot=first===2?0:2;
+  const change={type:'turnCurrent',building:site.id,rot} as const;
+  must(s,change);
+  assert.equal(site.rot,rot);
+  assert.ok(s.undo().ok);
+  assert.equal(site.rot,first);
+  assert.ok(s.redo().ok);
+  assert.equal(site.rot,rot);
+  const before=saveSim(s);
+  const line=swimLine(s,a,site)!;
+  assert.ok(line);
+  assert.equal(s.preview(invite).ok,true);
+  assert.ok(!s.preview({...invite,building:-1}).ok);
+  assert.equal(before,saveSim(s));
+  must(s,invite);
+  assert.deepEqual(line.run,a.current);
+  assert.equal(line.z,a.tz);
+  assert.ok(!s.apply({...change,rot:first}).ok);
+  assert.ok(!s.apply({...invite,id:other.id}).ok);
+  const copy=loadSim(saveSim(s));
+  assert.equal(copy.d.byId.building(site.id)!.rot,rot);
+  assert.deepEqual(copy.d.byId.animal(a.id)!.current,a.current);
+});
+
+test('a full feeding pass lives in the tank, moves continuously and resumes at the same depth after loading',()=>{
+  const examples=[
+    ['manta_ray','plankton_spring','loop'],['whale_shark','plankton_spring','filter'],
+    ['humpback','plankton_spring','filter'],['pajama_cardinal','plankton_spring','skim'],
+    ['dugong','kelp_thicket','weave'],['dugong','bubble_rock','rise'],['dugong','current_jet','rise'],
+  ] as const;
+  for(const [id,feature,method] of examples)for(const variation of [0,6,19]){
+    const {s,a,site,trial}=lagoon(id,feature,variation);
+    assert.equal(trial.perform(a.id,feature),'',id);
+    const run=a.current!;
+    assert.equal(run.method,method);
+    for(let t=0;t<810&&a.act!=='enrich';t++)trial.step();
+    assert.equal(a.act,'enrich',id);
+    const z=a.tz;
+    let copy:typeof s|undefined;
+    let angle=0,bite=0,rise=0;
+    for(let k=0;k<run.ticks;k++){
+      if(k===Math.floor(run.ticks*.44))copy=loadSim(saveSim(s));
+      const u=k/run.ticks,p=swimPoint(site.x+.5,site.y+.5,run,u);
+      const pose=swimAt(a,s.state.tick)!;
+      assert.equal(pose.feed,throughCurrent(run,1-(a.actUntil-s.state.tick)/run.ticks).feed);
+      assert.ok(Math.hypot(a.x-p.x,a.y-p.y,a.z-z-p.rise)<(k?.001:.049));
+      assert.ok(a.z>.2&&a.z<TANK_DEPTH-.12);
+      assert.equal(s.d.exhibitAt[tileAt(s,a.x,a.y)],a.exhibit);
+      angle=Math.max(angle,pose.pitch);bite=Math.max(bite,pose.feed);rise=Math.max(rise,a.z-z);
+      trial.step();
+      assert.ok(Math.hypot(a.x-a.px,a.y-a.py,a.z-a.pz)<.129);
+      if(copy){
+        copy.state.tick++;moveAnimals(copy);
+        const b=copy.d.byId.animal(a.id)!;
+        assert.deepEqual([b.x,b.y,b.z,b.heading,b.act,b.current],[a.x,a.y,a.z,a.heading,a.act,a.current]);
+      }
+    }
+    if(feature==='plankton_spring')assert.ok(bite>.93);
+    if(method==='loop')assert.ok(angle>6.28&&rise>.85);
+    if(method==='rise')assert.ok(rise>.54);
+    assert.equal(a.plan,'swim');
+    assert.equal(a.current,undefined);
+  }
+});
+
+test('removing a thicket or closing a spring ends a pass, including in a loaded tank',()=>{
+  for(const feature of ['kelp_thicket','bubble_rock'] as const){
+    const {s,a,site,trial,invite}=lagoon('dugong',feature);
+    must(s,invite);
+    for(let t=0;t<620&&a.act!=='enrich';t++)trial.step();
+    assert.equal(a.act,'enrich');
+    if(feature==='kelp_thicket')must(s,{type:'removeBuilding',id:site.id});
+    else site.open=false;
+    const copy=loadSim(saveSim(s));
+    copy.state.tick++;moveAnimals(copy);
+    const b=copy.d.byId.animal(a.id)!;
+    assert.equal(b.current,undefined);
+    assert.notEqual(b.plan,'current');
+    assert.equal(copy.preview(invite).ok,false);
+  }
+});
+
+test('large neighbours yield across the width and depth of an occupied line',()=>{
+  for(const id of ['humpback','manta_ray','leedsichthys','blue_whale','whale_shark'] as const){
+    for(const v of [0,3,10,19,26]){
+      const {trial,a,s,other,invite}=lagoon(id,'plankton_spring',v);
+      must(s,invite);
+      const left=bodyFor(s,a),right=bodyFor(s,other);
+      let ticks=0;
+      for(let i=0;i<662&&a.current;i++){
+        trial.step();
+        if(a.act!=='enrich')continue;
+        ticks++;
+        // Sample both animals from their shoulders to the base of
+        // their tails. Crossing overhead is safe if depths differ.
+        for(const x of [-.47,-.17,.17,.47,.68])for(const y of [-.47,-.17,.17,.47,.68]){
+          const dx=a.x+Math.cos(a.heading)*left.fore*x-other.x-Math.cos(other.heading)*right.fore*y;
+          const dy=a.y+Math.sin(a.heading)*left.fore*x-other.y-Math.sin(other.heading)*right.fore*y;
+          assert.ok(Math.hypot(dx,dy,a.z-other.z)>.9*(left.half+right.half),id+' '+v+' tick '+i);
+        }
+      }
+      assert.ok(ticks>=120,id);
+    }
+  }
+});

@@ -1,0 +1,86 @@
+.gm-sheet .gm-tabs>button {padding-inline:.66rem}
+.gt-head,.gt-layout {display:grid;grid-template-columns:minmax(0,1.17fr) minmax(24rem,1fr);gap:.79rem}
+.gt-head {margin:.14rem 0 .47rem}
+.gt-row,.gt-switch,.gt-line,.gt-stop,.gt-stop button:first-child,.gt-line b,.gt-summary b,.gt-colors,.gt-exits,.gt-suggest {display:flex;align-items:center;gap:.38rem;min-width:0}
+.gt-head>.gt-row>.ic {width:1.8rem;height:1.8rem;color:var(--pine)}
+.gt-head select {font-weight:bold;font-size:1.04rem;color:var(--pine)}
+.gt-switch {gap:0;border:1px solid var(--edge);border-radius:.51rem;overflow:hidden}
+.gt-switch button,.gt-month button,.gt-needs button {display:flex;align-items:center;justify-content:center;gap:.38rem;cursor:pointer;border:0;font-weight:bold;color:#473719;background:#fae9c5}
+.gt-switch button {flex:1;height:100%}
+.gt-switch button[aria-pressed=true],.gt-month button[aria-pressed=true],.gt-needs button[aria-pressed=true] {background:var(--pine);color:#fff8de}
+.gt-trails :is(.btn,.ib,select,input) {min-height:1.97rem;font-size:.94rem}
+.gt-trails .btn {padding:.17rem .55rem;white-space:nowrap}
+.gt-trails .ib {width:1.77rem;color:var(--pine);border-radius:.39rem}
+.gt-switch button:enabled:hover,.gt-month button:hover,.gt-needs button:hover,.gt-stop button:enabled:hover,.gt-trails .ib:enabled:hover,.gt-stats button:enabled:hover {box-shadow:inset 0 0 0 2px #e6a83a}
+.gt-trails button:disabled {opacity:.52;cursor:default}
+.gt-plan {display:flex;flex-direction:column;gap:.42rem;min-width:0}
+.gt-line {justify-content:space-between;min-height:1.37rem;flex-wrap:wrap;gap:.1rem}
+.gt-line b {color:var(--pine)}
+.gt-line .gt-warn {color:#a2301d}
+.gt-needs,.gt-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
+.gt-needs button,.gt-month button {font-size:.85rem;border:1px solid var(--edge);border-radius:.4rem;padding:.35rem .21rem}
+.gt-needs button {flex-direction:column;gap:.14rem}
+.gt-needs button b,.gt-metrics b {font-size:1.17rem;line-height:1;color:var(--pine)}
+.gt-needs .gt-part {color:#90451f}
+.gt-needs button[aria-pressed=true] b {color:#fff5c9}
+.gt-coverage small {display:block;margin-top:.32rem}
+.gt-desk {display:flex;flex-direction:column;gap:.43rem;padding:.53rem .6rem;border-top:4px solid var(--ink);min-height:27rem}
+.gt-settings {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.36rem;align-items:center}
+.gt-settings input {font-weight:bold}
+.gt-colors {gap:.2rem}
+.gt-colors button {color:#fff;display:grid;place-content:center;width:1.51rem;height:1.51rem;background:var(--ink);border:2px solid #fff6d3;border-radius:100%;cursor:pointer;box-shadow:0 0 0 1px #a58757}
+.gt-colors button .ic {width:1.1rem}
+.gt-colors button:hover,.gt-colors button[aria-pressed=true] {box-shadow:0 0 0 2px #302615}
+.gt-options label {flex:1;display:grid;min-width:0;gap:.14rem;color:var(--pine);font-size:.87rem;font-weight:bold}
+.gt-suggest {border-top:1px solid #d8b783;padding-top:.38rem}
+.gt-suggest select:first-child {flex:1}
+.gt-suggest select+select {width:6.4rem}
+.gt-add>* {flex:1}
+.gt-scroll,.gt-empty {background:#f8eed7;border:1px solid #d5b780;border-radius:.52rem}
+.gt-scroll {height:0;min-height:9.45rem;overflow:auto;flex:1;scrollbar-gutter:stable;overscroll-behavior:contain}
+.gt-stop {padding:.12rem .28rem;gap:.04rem}
+.gt-stop+.gt-stop {border-top:1px solid #d6bf96}
+.gt-stop button:first-child {flex:1;text-align:left;cursor:pointer;gap:.55rem;padding:.2rem .19rem;border-radius:.38rem}
+.gt-stop button>span,.gt-stats button>span {min-width:0}
+.gt-stop :is(strong,small),.gt-stats button span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt-stop strong {font-size:.97rem}
+.gt-stop b,.gt-stats th b {min-width:1.68rem;height:1.68rem;background:var(--ink);color:white;display:grid;place-items:center;border-radius:50%}
+.gt-stop.blocked b {background:#973519}
+.gt-stop.blocked small {color:#9b371e;font-weight:bold}
+.gt-stop .ib:disabled {opacity:.28}
+.gt-empty {flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:.45rem;padding:1.2rem 1.4rem;color:var(--pine);background:linear-gradient(#fcf0d3,#e4e9cb)}
+.gt-empty .ic {width:3rem;height:3rem}
+.gt-edit-actions :first-child,.gt-footer .btn:last-child {flex:1}
+.gt-footer {border-top:1px solid #d4b98a;padding-top:.4rem}
+.gt-footer .ib {color:#923320;margin-right:auto}
+.gt-summary,.gt-month {justify-content:space-between}
+.gt-summary b,.gt-month>b {margin-right:auto;color:var(--pine);font-size:.97rem}
+.gt-month {padding-top:.35rem;border-top:1px solid #cfb689}
+.gt-metrics div {display:grid;gap:.13rem;text-align:center;background:#e7ebcf;padding:.47rem .05rem;border-radius:.38rem}
+.gt-stats table {width:100%;font-variant-numeric:tabular-nums;border-spacing:0;text-align:center;font-size:.92rem}
+.gt-stats :is(th,td) {border-bottom:1px solid #d8bd87;padding:.24rem}
+.gt-stats thead th {background:#e9d6b0;position:sticky;top:0;z-index:1;font-size:.88rem}
+.gt-stats th:first-child {text-align:left;padding-left:.4rem}
+.gt-stats th button {cursor:pointer;display:flex;align-items:center;text-align:left;gap:.32rem;max-width:12.5rem;min-width:0;border-radius:.38rem;padding:.17rem .12rem}
+.gt-stats th b {font-size:.82rem;min-width:1.37rem;height:1.37rem}
+.gt-stats th button[aria-pressed=true] {background:#ffdf92}
+.gt-stats td:nth-child(4) {width:3.5rem}
+.gt-exits small:last-child {width:100%}
+.gt-exits {flex-wrap:wrap;border-block:1px solid #d4b98a;padding-block:.44rem}
+.gt-exits b {width:100%;color:#93471e;font-size:.9rem}
+.gt-card {border:1px solid #b29668;border-left:.38rem solid var(--ink);background:#fffaf0;color:#473718;padding:.42rem .56rem;margin:.22rem 0 .55rem;border-radius:.5rem;display:grid;gap:.23rem}
+.gt-card>div {display:flex;align-items:center;gap:.32rem}
+.gt-card b {flex:1;overflow-wrap:anywhere}
+.gt-card .ic {width:1.27rem;height:1.27rem}
+.gt-card .btn {min-height:1.67rem;padding:0 .26rem}
+.gt-punch {flex-wrap:wrap}
+.gt-punch button {height:1.65rem;width:1.65rem;color:var(--ink);font-weight:bold;border-radius:50%;border:1px dashed var(--ink);cursor:pointer;display:grid;place-items:center}
+.gt-punch .hit {background:var(--ink);color:white}
+.gt-punch .miss {color:#903f23;border-color:#b26438}
+@media (max-width:890px){
+  .gt-head,.gt-layout {grid-template-columns:1fr}
+  .gt-switch {height:2.15rem}
+  .gt-trails .gt-desk {min-height:29rem}
+  .gt-settings {display:flex;flex-wrap:wrap}
+  .gt-stats th button {max-width:9rem}
+}

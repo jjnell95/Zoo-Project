@@ -1,3 +1,4 @@
+import type { PlantForm } from './plant-forms.ts';
 // The contract. Every module builds against this file. Change it only by adding.
 import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
 import type { Area, Blueprint, PrintPart } from './blueprint.ts';
@@ -8,6 +9,8 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
  * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
+export const MAX_GUEST_LIMIT=10000;
+export const MAX_SIDE = 256;         // up to 65,536 tile addresses
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
 export const TICKS_PER_SEC = 10;      // at 1x speed
@@ -88,7 +91,8 @@ export interface BuildingDef extends Unlockable {
   radius?: number;                // effect radius in tiles (bins, lamps, viewing blind, info booth)
   enrich?: number;                // enrichment points for animals that like it
   likes?: SpeciesId[] | 'all';    // which species benefit (shelter or enrichment)
-  shelter?: 'open' | 'den' | 'heated' | 'nest' | 'great'; // shelter kind
+  shelter?: 'open' | 'den' | 'heated' | 'nest' | 'great' | 'reef'; // shelter kind
+  opening?: number;               // largest adult size that can enter
   cover?: number;                 // 0..1 hiding value on its tiles
 }
 
@@ -119,7 +123,7 @@ export interface SpeciesDef extends Unlockable {
   foliage: number;                      // ideal cover per tile 0..1 (average PropDef.cover over exhibit)
   rocks: number;                        // ideal rocks per 10 tiles
   relief: number;                       // ideal elevation range in levels, 0..4
-  shelter: ('open' | 'den' | 'heated' | 'nest' | 'great')[]; // acceptable shelter kinds. Empty = none needed
+  shelter: ('open' | 'den' | 'heated' | 'nest' | 'great' | 'reef')[]; // acceptable shelter kinds. Empty = none needed
   coldHardy: boolean; heatHardy: boolean;   // false + bad season = needs shelter 'heated' or shade
   water: 'none' | 'drink' | 'swim' | 'aquatic';  // aquatic = lives in a tank
   salinity?: 'fresh' | 'salt';
@@ -175,7 +179,7 @@ export interface SetupKit {
 }
 
 /* ------------------------------------------------------------------ live state (plain data, saved) */
-export interface Prop { id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
+export interface Prop { wild?: true; form?:PlantForm; id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
 /** A fitted exterior from the building workshop. Purely visual. A blank
  * sign uses the facility's own name, or the zoo name on the front gate. */
 export interface Facade {
@@ -187,12 +191,17 @@ export interface Facade {
 }
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
+  lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
+  sticks?:number; // branches woven into a lodge by its residents
+  inGuide?:true; // publish the schedule so parties can plan a longer walk
+  eventDelay?:number; // chosen delay after opening or building a copy
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
     animal: number; guide: number; sessions: number; last: number; watched: number;
   };
-  show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
+  program?: import('./marine.ts').MarineProgram;  // absent = traditional stadium show
+  show?: import('./marine.ts').ShowRun;
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
   course?: import('./lure.ts').Course;             // offset of the chosen starting tile for a chase lure
   facade?: Facade;                                 // absent = the original model
@@ -229,6 +238,10 @@ export interface Exhibit {
   foodAt: number;                                  // tile index where keepers leave food
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
+  gallery?:import('./gallery.ts').Gallery;
+  viewPlan?:import('./visiting.ts').ViewPlan;
+  watchingLast?:import('./visiting.ts').ViewingRecord;
+  watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
@@ -286,6 +299,7 @@ export interface LinePlan { kind: TransportKind; name: string; color: PaintId; s
 export interface TransitLine extends LinePlan { id: number; started: number; riders: number }
 export interface Journey { line: number; from: number; to: number; car: number; since: number; arrive: number }
 export interface GuestGroup {
+  trail?:import('./trails.ts').TrailCard;
   journey?: Journey;                                  // car -1 while waiting on the platform
   comments?: GuestComment[];
   id: number; name: string; members: GuestMember[];
@@ -304,6 +318,7 @@ export interface GuestGroup {
 
 export type StaffRole = 'keeper' | 'aquarist' | 'paleontologist' | 'vet' | 'groundskeeper' | 'educator';
 export interface Staff {
+  patrol?: {stops:number[];reach:number;next:number};
   id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
   x: number; y: number; px: number; py: number; heading: number;
   assigned: number[];                              // exhibit ids, empty = roams where needed
@@ -347,6 +362,8 @@ export interface GameState {
   props: Prop[]; buildings: Building[]; exhibits: Exhibit[]; animals: Animal[]; guests: GuestGroup[]; staff: Staff[];
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
+  trails?:import('./trails.ts').Trail[];
+  guestLimit?:number;            // people on site including parties on the way to the gate
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
   research: { done: string[]; active: string | null; progress: number; budget: 0 | 1 | 2 | 3; queue: string[] };
@@ -369,14 +386,14 @@ export interface GameState {
 /* ------------------------------------------------------------------ commands */
 export type HabitatStyle = 'box' | 'natural' | 'reserve';
 export interface HabitatCommand {
-  type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
+  type: 'habitat'; join?:boolean; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
 }
 /** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
 export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
 /** Set a blueprint down with its north-west corner at x, y, once mirrored and turned. */
-export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
+export interface StampCommand { type: 'stamp'; join?:boolean; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
 /** Pick up a part of the zoo and set it down elsewhere, in one go. */
-export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
+export interface ShiftCommand { type: 'shift'; join?:boolean; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
 export interface MountainSpec {
   rise: number; // peak above the normal starting level
   profile: 'ridge' | 'rolling' | 'mesa';
@@ -393,8 +410,15 @@ export type Command =
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null; borderOnly?: boolean }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
+  | { type:'divideExhibit'; exhibit:number; spare:number[]; barrier:BarrierId; species?:SpeciesId; adults?:number }
+  /** Move a boundary in one edit. A tile in the neighbouring exhibit
+   * identifies the other side even if redo has assigned a new ID. */
+  | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
-  | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type:'stylePlants'; exhibit:number; items:{def:PropId;x:number;y:number;form?:PlantForm;rot?:number;scale?:number}[] }
+  | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
+  | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
   | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade }
   | { type: 'transport'; plan: LinePlan; id?: number }  // create, extend or change an existing line
   | { type: 'removeLine'; id: number }
@@ -402,21 +426,27 @@ export type Command =
   | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
   | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
   | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit
+  | { type: 'marineProgram'; building: number; program: import('./marine.ts').MarineProgram | null }
+  | { type: 'callShow'; building: number }
   | { type: 'signWords'; building: number; words: string }           // '' lets the sign find its own words again
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'feedingSpot'; exhibit:number; tile:number|null }
+  | { type:'turnCurrent'; building:number; rot:Rot }
   | { type: 'lureCourse'; building:number; course:import('./lure.ts').Course|null }
   | { type: 'moveGate'; exhibit: number; edge: number }
   | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; group?: boolean; family?: boolean; composition?:AnimalGroup; color?: number; x: number; y: number }
+  | { type: 'adoptPlans'; exhibits: { id:number; colors?:Partial<Record<SpeciesId,number>> }[] }
   | { type: 'moveAnimal'; id: number; x: number; y: number }
   | { type: 'breeding'; id: number; partner: number | 'pause' | 'auto' }
   | { type: 'animalActivity'; id: number; key: string }
-  | { type: 'invite'; id: number; building: number }
+  | { type: 'invite'; id: number; building: number; activity?:'sticks' }
   | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
   | { type: 'dive'; exhibit: number }
   | { type: 'hire'; role: StaffRole; x: number; y: number }
   | { type: 'fire'; id: number }
+  | { type:'pathPatrol'; staff:number; stops:number[]; reach:number }
+  | { type:'cleanPath'; tile:number; job:'empty'|'sweep' }
   | { type: 'assign'; staff: number; exhibits: number[] }
   | { type: 'moveStaff'; id: number; x: number; y: number }
   | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
@@ -424,8 +454,15 @@ export type Command =
   | { type: 'planGroup'; exhibit: number; species: SpeciesId; composition: AnimalGroup }
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
+  | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'guestLimit'; limit:number }
+  | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
+  | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
+  | { type:'featureEvent'; building:number; on:boolean }
+  | { type:'eventDates'; dates:import('./events.ts').Booking[] }
+  | { type:'staffTalk'; building:number; staff:number } // zero hires a guide at this station
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
@@ -492,7 +529,7 @@ export interface Sim {
 }
 
 /* ------------------------------------------------------------------ analysis results shown in the UI */
-export interface SuitabilityPart { key: 'terrain' | 'foliage' | 'rocks' | 'relief' | 'space' | 'water' | 'shelter' | 'social' | 'company' | 'climate' | 'enrichment'; label: string; score: number; weight: number; advice: string } // score 0..100. advice: '' when fine
+export interface SuitabilityPart { key: 'terrain' | 'foliage' | 'rocks' | 'relief' | 'space' | 'water' | 'shelter' | 'social' | 'company' | 'climate' | 'enrichment'; activities?:string[]; label: string; score: number; weight: number; advice: string } // score 0..100. advice: '' when fine
 export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 
@@ -502,7 +539,7 @@ export type LightId = 'day' | 'golden' | 'evening' | 'misty';
 /** A live subject placed on a read-only terrain preview. Coordinates
  * are relative to the turned enclosure, never included in a blueprint. */
 export interface ModelResident {
-  id:SpeciesId; x:number; z:number; male:boolean; young:boolean; angle:number; color:number;
+  id:SpeciesId; x:number; z:number; male:boolean; young:boolean; angle:number; color:number; swimHeight?:number;
 }
 export type ModelLight = Exclude<LightId,'misty'>;
 /** Pixel coordinates in the actual cropped, orthographic design image. */
@@ -516,7 +553,7 @@ export interface AnimalStudy {
 export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { line?: number; tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
-  | { kind: 'habitat'; fence?: BarrierId; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
+  | { kind: 'habitat'; reuse?:number[]; change?:number[]; fence?: BarrierId; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
@@ -524,11 +561,17 @@ export type Ghost =
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade;
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
-  | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
+  | { kind: 'prop'; def: PropId; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
-  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
+  | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
+/** Guest eye in a sealed tank passage. Angles are in radians. */
+export interface PassageEye {
+  x:number; y:number; across:boolean; height:number; yaw:number; pitch:number; fov:number;
+}
 export interface View {
+  passageEye?(eye:PassageEye):void;
+  passageAnimal?(cx:number,cy:number):number|undefined;
   setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }): void;
   frame(dt: number, alpha: number, paused?: boolean, covered?: boolean): void; // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;
@@ -552,7 +595,7 @@ export interface View {
   heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
   /** The same of a whole blueprint, as a little model of it. */
   study(model:AnimalStudy,turn:number,px?:number,light?:ModelLight,redraw?:()=>void):string;
-  design(print: Blueprint, px?: number, station?: number, residents?: boolean | ModelResident[], light?: ModelLight, map?:(project:ModelProjection)=>void): string;
+  design(print: Blueprint, px?: number, station?: number, residents?: boolean | ModelResident[], light?: ModelLight, map?:(project:ModelProjection)=>void, plant?:{index:number;close:boolean}): string;
   workshop(b: { def: BuildingId; facade?: Facade; paint?: Coat }, turn: number, px?: number, light?: ModelLight): string;
   stationPoint?(id:number,index:number):{x:number;y:number}|undefined;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px

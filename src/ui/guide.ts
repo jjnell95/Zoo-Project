@@ -6,7 +6,7 @@ import { animalGroups } from '../core/wildlife.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
-import { stageFor } from '../sim/shows.ts';
+import { nextShow, stageFor } from '../sim/shows.ts';
 import type { App } from './app.ts';
 import { drawGuidePlan } from './minimap.ts';
 import { PAINTS } from '../content/paints.ts';
@@ -96,7 +96,8 @@ export function directory(s: Sim) {
     const ref: Ref = { type: 'building', id: b.id };
     const site = role === 'show' ? stageFor(s, b) : feature ? s.d.byId.exhibit(nearestExhibit(s, b)) : null;
     const when = b.feeding || b.show;
-    const next = when?.until ? 'In progress' : when ? dayDate(st, when.next, true) : '';
+    const date=role==='show'?nextShow(s,b):when?.next;
+    const next = when?.until ? 'In progress' : date ? dayDate(st,date,true) : role==='show'?'On demand':'';
     const detail = feature
       ? [site?.name || 'No exhibit in reach', next].filter(Boolean).join(' · ')
       : role === 'entrance'
@@ -109,7 +110,7 @@ export function directory(s: Sim) {
       ref,
       group: ride ? 'Attractions' : 'Services',
       building: b.def,
-      title: b.facade?.sign || def.name,
+      title: b.show?.bill?.title || b.program?.title || b.facade?.sign || def.name,
       sub: (b.facade?.sign ? def.name+' · ' : '') + (b.open ? detail : 'Closed'),
       score: !b.open ? 0 : role === 'entrance' ? 160 : feature ? 145 : ride ? 68 : 0,
     });

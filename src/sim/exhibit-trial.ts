@@ -83,7 +83,7 @@ export function tryExhibit(park:Sim, print:Blueprint) {
     const a=s.d.byId.animal(id),r=region(s,e.id);
     if(!a||!r||!pool()||!drinks(SPECIES[a.species]))return 'Add a fresh water pool under Terrain first.';
     if(a.act==='drink'||a.plan==='drink')return '';
-    if(a.plan==='bank'||a.displayWith||a.familyWith||a.aloft||a.flight||a.z>.1||a.act==='sleep'||a.act==='eat'||a.plan==='feed'||a.invitedTo)
+    if(a.plan==='bank'||a.brood||a.displayWith||a.familyWith||a.aloft||a.flight||a.z>.1||a.act==='sleep'||a.act==='eat'||a.plan==='feed'||a.invitedTo)
       return 'Let '+a.name+' finish first.';
     const sp=SPECIES[a.species];
     const sites=drinkingPlaces(s,a,sp,r,animals,bodyFor(s,a),(x,y)=>-Math.hypot(x-a.x,y-a.y));

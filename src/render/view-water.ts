@@ -1,3 +1,4 @@
+import { UNDER_GLASS } from './view-underwater.ts';
 // Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
 // that writes depth, so whatever stands behind it stays behind and the glass in front still reads.
 import * as THREE from 'three';
@@ -47,7 +48,10 @@ float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth
 vec2 across = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0]) + vec2(1e-6, 0.0));
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = vec2(dot(p, across) * 3.3, dot(p, vec2(-across.y, across.x)) * 8.6) + vec2(-uTime * 0.2, uTime * 0.16);
 float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
-float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')});
+float ford=waterMix(c,${TERRAIN_IDS.indexOf('fresh_ford')}), shelf=waterMix(c,${TERRAIN_IDS.indexOf('salt_shelf')});
+float hole=waterMix(c,${TERRAIN_IDS.indexOf('fresh_pool')}), sound=waterMix(c,${TERRAIN_IDS.indexOf('salt_pool')});
+float oxbow=waterMix(c,${TERRAIN_IDS.indexOf('oxbow')}), bay=waterMix(c,${TERRAIN_IDS.indexOf('eelgrass_bay')});
+float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole+oxbow;
 // Raindrops start at different times in a pair of offset lattices. Keep
 // each ring inside its cell and retire it before it is smaller than a pixel.
 vec3 drops = vec3(0.);
@@ -70,6 +74,11 @@ vec3 base = uTerA[c.soils.x]*c.pools.x + uTerA[c.soils.y]*c.pools.y +
 vec3 deep = uTerB[c.soils.x]*c.pools.x + uTerB[c.soils.y]*c.pools.y +
   uTerB[c.soils.z]*c.pools.z + uTerB[c.soils.w]*c.pools.w;
 float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
+// A shelf in mid-channel stays clear. A deep pocket near the
+// bank darkens below the lip without a hard outline in the reflection.
+float hollow = (hole+sound)*smoothstep(.47,.96,c.wet);
+depth = mix(depth,.025,ford+shelf);
+depth = mix(depth,.98,hollow);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
 if (fresh>.001) {
   // Fine silt warms the shallows while open water reflects cool sky.
@@ -81,8 +90,19 @@ if (fresh>.001) {
   vec3 middle = mix(vec3(.042,.225,.182),vec3(.095,.311,.266),wash.x);
   vec3 lake = mix(mix(nearBank,middle,shoal),vec3(.022,.132,.169),depth*.9);
   lake *= mix(vec3(1.), vec3(.55,.74,.69),c.woods*(1.-.63*depth));
+  vec3 backwater=mix(vec3(.18,.245,.106),vec3(.027,.193,.166),.55*shoal+.45*wash.y);
+  backwater=mix(backwater,vec3(.019,.107,.124),depth*.85);
+  lake=mix(lake,backwater,oxbow*.77);
   col = mix(col,lake,fresh);
 }
+if(bay>.001){
+  vec2 drift=nzs(p*vec2(.92,.63)+.27*w2).xz;
+  float meadow=smoothstep(.357,.613,.78*drift.x+.22*drift.y);
+  vec3 shoal=mix(vec3(.194,.51,.447),vec3(.034,.262,.179),meadow);
+  col=mix(col,mix(shoal,vec3(.017,.154,.21),depth*.829),bay*.831);
+}
+col = mix(col, mix(vec3(.077,.254,.174),vec3(.212,.417,.285),w1),ford*.81);
+col = mix(col, mix(vec3(.059,.353,.343),vec3(.193,.624,.521),w2),shelf*.74);
 col *= 1.0 + (swell - 0.5) * (.42-.23*fresh); col += vec3(0.10, 0.17, 0.20) * (1.-.57*fresh) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
 float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.-.72*fresh) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
@@ -112,10 +132,19 @@ if (macro > .001) {
 }
 col = mix(col,vec3(1.,.99,.95),spark * (.6-.17*macro) * near * (1.-.38*fresh));
 float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
+opacity = mix(opacity,.355+.08*w1,ford+shelf);
 float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2)*(1.-.7*fresh);
 ${GLSL_BOW}
 ${GLSL_SHALLOWS}
+// As the nose goes under, bring out the bottom directly between it
+// and the wildlife camera. The far side and the bank stay reflective.
+if(uDepth>0.) {
+  vec3 ray=(viewMatrix*vec4(vWorld-uDip.xyz,0.)).xyz;
+  float clear=uDepth*smoothstep(-.09,.08,ray.z)*(1.-smoothstep(.25,1.03,length(ray.xy)/uDip.w));
+  opacity=mix(opacity,.231+.069*w1,clear);
+  col=mix(col,vec3(.092,.379,.461)+.12*lean.x,clear*.65);
+}
 diffuseColor.rgb = col;
 ${GLSL_POND_MOOD}
 // The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
@@ -145,12 +174,45 @@ bool inFront() {
 const TANK_F = /* glsl */`
 precision highp float;
 ${GLSL_NOISE}
+uniform vec4 uBelow;
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait; uniform float uLevel;
 ${GLSL_MOOD_PARS}
 ${IN_FRONT}
+uniform vec4 uRaft;
+uniform float uSpread;
+uniform float uSurface;
+// When the animal breaks the surface, show a fine moving edge of water
+// and ripples travelling away from the length of its back. The depth
+// test keeps paws, noses and fins above water in front of the light.
+void skim(inout float white, inout vec3 through, inout float glow) {
+  vec2 p = vWorld.xz;
+  float size = max(.19,length(uRaft.zw));
+  vec2 along = uRaft.zw/size;
+  vec2 d = (p-uRaft.xy)/size;
+  vec2 f = vec2(dot(d,along),dot(d,vec2(-along.y,along.x)));
+  vec2 n = nzs(p*2.57 + vec2(.093,-.074)*uTime).xy;
+  vec2 j = nzs(p*7.7 - vec2(.118,.051)*uTime).zy;
+  float bend = dot(n-.5,vec2(.103,.055)) + .022*(j.x-.5);
+  float dist = length(vec2(max(0.,abs(f.x)-.225),abs(f.y)-uSpread/size)) + bend;
+  float near = 1.-smoothstep(.19,.94,dist);
+  float edge = 1.-smoothstep(.012,.061,abs(dist-.134));
+  float v = dist*43. - 3.35*uTime + bend*13. + j.x*.73;
+  float rip = sin(v)+.2*sin(v*1.91+4.*n.y);
+  float shadow = (1.-smoothstep(.0,.24,dist))*.116;
+  float crest = smoothstep(.35,.94,rip)*.214 + smoothstep(.81,1.07,rip)*.294;
+  float gleam = smoothstep(.63,1.23,n.y+j.y);
+  float lace = smoothstep(.7,1.27, j.x + nz0(p*22.+.13*uTime).z);
+  float shine = smoothstep(.64,1.,sin(112.*dist - 4.19*uTime + n.x*4. + j.y*1.7));
+  float sky = .098*smoothstep(.47,.99,n.x+.31*j.y) + .057*gleam;
+  float fade = uSurface*(1.-.68*uDirt);
+  float sparkle = (edge*.44 + crest)*(.26+.48*gleam+.38*lace) + shine*lace*.159;
+  white = min(.83,white + fade*(sky*.89 + near*sparkle));
+  through *= vec3(1.) + fade*(vec3(-.152,-.045,-.026) + near*.094*rip - shadow);
+  glow += fade*.072;
+}
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
-  if (!uPortrait && inFront()) discard;
+  if (uBelow.w>=0. || (!uPortrait && inFront())) discard;
   vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.065, 0.62, uDirt), white = 0.0;
   // In the wildlife camera, look through the near pane at the subject.
   // Preserve salinity and dirty water, but keep the bright rim and
@@ -174,6 +236,7 @@ void main(){
     through *= mix(vec3(1.07,1.04,1.026),vec3(.94,.981,1.034),depth);
     glow += (.077*beam-.028)*min(1.,path)*(1.-uDirt);
     white = .128*beam*min(1.,path)*(1.-uDirt);
+    if (vFace.x < .5 && uSurface > .0) skim(white,through,glow);
   } else if (vFace.x < 0.5) {
     vec2 p = vWorld.xz, r = vec2(p.x * 0.8 + p.y * 0.8, (p.x - p.y) * 2.1);
     float swell = nz0(p * 0.75 + vec2(uTime * 0.11, uTime * 0.07)).x * 0.6 + nz0(p * 1.9 - vec2(uTime * 0.1, 0.0)).y * 0.4 - 0.58, sf = max(fwidth(swell), 0.003);
@@ -215,7 +278,12 @@ const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 const FAR_F = /* glsl */`
 precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform vec4 uAir, uAirAt;
 ${IN_FRONT}
-void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+${GLSL_NOISE}
+uniform vec4 uBelow;
+uniform float uDusk,uTime;
+void main(){
+${UNDER_GLASS}
+if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
 const TWILIGHT=raw(.295,.493,.694);
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
@@ -229,12 +297,13 @@ export class Water {
   readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
   private plankton?: Plankton;
   private readonly focus = new THREE.Vector4(0,0,0,0);
+  private readonly dive={uDip:{value:new THREE.Vector4(0,0,0,0)},uDepth:{value:0}};
   private pond: THREE.Mesh | null = null;
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: { ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
-      fragmentPars: `${GLSL_BOW_PARS}uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+      key: 'pond', uniforms: { ...this.dive, ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
+      fragmentPars: `${GLSL_BOW_PARS}uniform vec4 uDip; uniform float uDepth; uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */
@@ -305,6 +374,9 @@ export class Water {
   tint(sim: Sim, portraitTank = 0, sight?: PortraitSight): void {
     if (sight) this.focus.set(sight.x, sight.base + .5 * sight.height, sight.z, 1);
     else this.focus.w = 0;
+    const d=sight?.dive;
+    this.dive.uDepth.value=d?.depth??0;
+    if(d)this.dive.uDip.value.set(d.x,d.y,d.z,d.span);
     let featured: Tank | undefined;
     for (const t of this.tanks) {
       const e = sim.d.byId.exhibit(t.id);
@@ -316,13 +388,19 @@ export class Water {
       u.uClear.value = deep?TWILIGHT:CLEAR[e.salinity];
       u.uPortrait.value = t.id === portraitTank;
       u.uLevel.value = t.level;
-      if(t.id === portraitTank) featured = t;
+      if(t.id === portraitTank) {
+        featured = t;
+        const a=sight?.swimmer;
+        u.uSpread.value=a?.spread??0;
+        u.uSurface.value=a ? 1-THREE.MathUtils.smoothstep(Math.abs(t.level-a.up)/a.length,.08,.34) : 0;
+        if(a) u.uRaft.value.set(a.x,a.z,a.length*Math.cos(a.heading),a.length*Math.sin(a.heading));
+      }
     }
     if(featured) this.plankton ??= new Plankton(this.scene, this.shade.u.uTime, ORDER.tank-.25);
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

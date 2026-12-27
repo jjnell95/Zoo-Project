@@ -1,15 +1,16 @@
+import { patrolFor, pathWalk } from './path-patrol.ts';
 import { fieldSubject, study } from './paleontology.ts';
 import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_MONTH } from '../core/types.ts';
-import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
+import { BUILDINGS, PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
-import { hosting } from './feedings.ts';
+import { hosting, stations, LEAD, setupLead } from './feedings.ts';
 import { hearTalk } from './guests.ts';
-import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
+import { barrierDef, stepOpen, viewSpotInfo, walkable } from './paths.ts';
 import { spend } from './reactions.ts';
 import { clearFallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
@@ -104,6 +105,39 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
   if (job.type === 'repair') { const m = edgeMid(s.state.world, job.id), c = mid(s, tile); d.sx = m.x + (c.x - m.x) * 0.55; d.sy = m.y + (c.y - m.y) * 0.55; }
   return true;
 }
+/** Prioritise one real cleanup. A one-off call can take someone off
+ * patrol without changing their regular assignments or cancelling a job.
+ * Preview computes the walk only. Dispatch goes through ordinary work. */
+export function cleanupRun(s:Sim,tile:number,job:'empty'|'sweep'){
+  const w=s.state.world;
+  if(!Number.isInteger(tile)||!walkable(s,tile))return 'Choose a path to clean.';
+  const bin=s.d.byId.building(s.d.buildingAt[tile]);
+  const can=bin&&BUILDINGS[bin.def].role==='bin'?bin:undefined;
+  if(job==='empty'){
+    if(!can)return 'Choose a trash can.';
+    if(!can.litterLoad)return 'This can is empty.';
+  }else if(job!=='sweep'||!w.litter[tile])return 'This path is clean.';
+  const workers=s.state.staff.filter(p=>p.role==='groundskeeper');
+  if(!workers.length)return 'Hire a maintenance worker to tend the paths.';
+  const id=job==='empty'?can!.id:tile;
+  const onIt=workers.find(p=>p.task.type===job&&p.task.id===id);
+  if(onIt)return onIt.name+(onIt.state==='work'?' is cleaning here.':' is on the way.');
+  const free=workers.filter(p=>p.task.type==='patrol'||p.task.type==='none');
+  if(!free.length)return 'All maintenance workers are busy.';
+  const pos=mid(s,tile);
+  const distance=(p:Staff)=>dist(p.x,p.y,pos.x,pos.y);
+  free.sort((a,b)=>distance(a)-distance(b)||a.id-b.id);
+  let best:{worker:Staff;route:number[]}|undefined;
+  for(const p of free){
+    if(best&&distance(p)>2+best.route.length*Math.SQRT2)break;
+    const route=groundRoute(s,under(s,p.x,p.y),tile,true);
+    if(route&&(!best||route.length<best.route.length))best={worker:p,route};
+  }
+  if(!best)return 'No free maintenance worker can reach this path.';
+  const {worker,route}=best;
+  return {worker,route,send(){setOut(s,worker,{type:job,id,tile});}};
+}
+
 function findWork(s: Sim, p: Staff): boolean {
   const d = dutyOf(p), now = s.state.tick;
   if (d.skip.length && now >= d.skipTo) d.skip = [];
@@ -128,7 +162,25 @@ function findWork(s: Sim, p: Staff): boolean {
 /** Nothing to do: a turn along the walks, near the exhibits they look after. */
 function patrol(s: Sim, p: Staff): void {
   const st = s.state, w = st.world, own = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
-  const from = own.length ? mid(s, own[randInt(st, 0, own.length - 1)].tiles[0]) : p;
+  const round=p.patrol,layout=patrolFor(s,p);
+  if(round&&layout){
+    const n=round.stops.length,next=round.next%n,tile=round.stops[next];
+    const from=under(s,p.x,p.y),before=round.stops[(next+n-1)%n];
+    const route=before===from?layout.legs[next].slice():pathWalk(s,from,tile);
+    if(route){
+      const d=dutyOf(p);
+      delete d.ladder;d.tries=0;d.sx=d.sy=-1;
+      p.task={type:'patrol',id:0,tile};p.path=route;p.state='walk';p.until=0;
+      return;
+    }
+    // A new hire may start off the public network.
+    if(setOut(s,p,{type:'patrol',id:0,tile}))return;
+  }
+  const exhibit=own.length?own[randInt(st,0,own.length-1)]:undefined;
+  // A guide assigned to a large aquarium should patrol the public side
+  // of the glass. The first enclosure tile may be a long way around.
+  const stage=exhibit&&p.role==='educator'?stations(s).find(b=>b.inGuide&&b.open&&b.feeding?.exhibit===exhibit.id&&b.feeding.tile>=0):undefined;
+  const from=stage?.feeding?mid(s,stage.feeding.tile):exhibit?mid(s,exhibit.tiles[0]):p;
   for (let k = 0; k < 8; k++) {
     const x = Math.floor(from.x) + randInt(st, -8, 8), y = Math.floor(from.y) + randInt(st, -8, 8);
     if (!inside(w, x, y) || !walkable(s, y * w.w + x)) continue;
@@ -170,6 +222,13 @@ function walk(s: Sim, p: Staff): void {
     const home=s.d.byId.exhibit(t.id);
     if(home&&!home.tank&&home.foodAt!==t.tile&&setOut(s,p,{...t,tile:home.foodAt}))return;
   }
+  if(t.type==='patrol'&&p.patrol&&p.path.length&&d.sx<0){
+    const here=under(s,p.x,p.y);
+    if(t.tile===p.patrol.stops[p.patrol.next%p.patrol.stops.length]&&
+      (!patrolFor(s,p)||here!==p.path[0]&&!stepOpen(s,here,p.path[0]))){
+      drop(s,p);return;
+    }
+  }
   if (t.type === 'patrol' && (now + p.id) % LOOK_ROUND === 0 && findWork(s, p)) return;
   if (siteOf(s, t.type, t.id) === undefined && (t.type === 'feed' || t.type === 'clean' || t.type === 'filter' || t.type==='dive' || t.type === 'heal')) { drop(s, p); return; }
   const r = advance(s, p);
@@ -180,6 +239,11 @@ function walk(s: Sim, p: Staff): void {
 }
 function arrive(s: Sim, p: Staff): void {
   const d = dutyOf(p), t = p.task;
+  if(t.type==='patrol'&&p.patrol&&p.patrol.stops.length&&t.tile===p.patrol.stops[p.patrol.next%p.patrol.stops.length]){
+    p.patrol.next=(p.patrol.next+1)%p.patrol.stops.length;
+    drop(s,p,p.patrol.stops.length===1?14:5);
+    return;
+  }
   if (t.type === 'patrol' || t.type === 'none') { drop(s, p, randInt(s.state, 25, 70)); return; }
   if (t.type === 'capture') { if (d.carry) deliver(s, p); return; }
   if (t.type === 'heal') {
@@ -442,9 +506,61 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   drop(s, p, 10);
 }
 
+/** Pick a guide for an advertised talk before dispatching casual talks
+ * at a viewing rail. An assigned guide can leave a patrol, take an open
+ * path and set up in time. A live audience never loses its guide. */
+function dispatchGuides(s:Sim){
+  const now=s.state.tick;
+  const due=stations(s).flatMap(b=>{
+    const f=b.feeding;
+    if(!b.open||!f?.exhibit||f.tile<0||f.guide||f.until)return [];
+    const left=f.next-now;
+    if(left>LEAD)return left<=setupLead(b)&&(left-LEAD)%20===0?[f]:[];
+    return left>0&&(left%10===0||left===LEAD-1)?[f]:[];
+  });
+  if(!due.length)return;
+  const guides=s.state.staff.filter(p=>p.role==='educator');
+  const free=guides.filter(p=>p.task.type!=='talk'||!hosting(s,p));
+  const pending=due.map(f=>({
+    f,team:free.filter(p=>!p.assigned.length||p.assigned.includes(f.exhibit)),
+  })).sort((a,b)=>a.f.next-b.f.next||a.team.length-b.team.length);
+  const sent=new Set<Staff>();
+  for(const {f,team} of pending){
+    if(guides.some(p=>p.task.type==='talk'&&p.task.id===f.exhibit&&p.task.tile===f.tile))continue;
+    const target=mid(s,f.tile);
+    const distance=(p:Staff)=>dist(p.x,p.y,target.x,target.y);
+    let best:Staff|undefined,score=Infinity,travel=0;
+    // Check routes for the nearest candidates. A fence or lake can turn
+    // the shortest straight line into a long walk round the exhibit.
+    const options=team.filter(p=>!sent.has(p)).sort((a,b)=>distance(a)-distance(b));
+    for(const p of options.slice(0,6)){
+      const from=under(s,p.x,p.y);
+      const route=groundRoute(s,from,f.tile,true);
+      if(!route)continue;
+      let time=0,last:{x:number;y:number}=p;
+      for(const t of route){
+        const to=mid(s,t),ground=footing(s,t);
+        const speed=ground<=10?PATH_SPEED[s.state.world.path[t]]:ground<50?.85:.5;
+        time+=dist(last.x,last.y,to.x,to.y)/(STRIDE*speed);
+        last=to;
+      }
+      // Keep local staff close to home when two guides can be there
+      // in good time. Do not send a distant guide past someone free.
+      const cost=time+(p.assigned.length?0:12)+(p.task.type==='talk'&&p.state==='work'?8:0);
+      if(cost<score){score=cost;best=p;travel=time;}
+    }
+    // Leave a nearby guide at the rail until setup is actually due.
+    if(f.next-now>LEAD && travel+46<f.next-now)continue;
+    if(best&&setOut(s,best,{type:'talk',id:f.exhibit,tile:f.tile})){
+      dutyOf(best).tries=0;sent.add(best);
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ every tick */
 export function tickStaff(s: Sim): void {
   const st = s.state, now = st.tick;
+  dispatchGuides(s);
   // Remember where everybody lives, for the day somebody is found outside.
   if (now % 20 === 3) for (const a of st.animals) if (a.exhibit) a.home = a.exhibit;
   for (const p of st.staff) {

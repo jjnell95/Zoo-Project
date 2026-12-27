@@ -1,7 +1,7 @@
 // Trees, ground cover, reef life and geology. The same builders make the
 // small pictures in the catalog and the full-height plants in the park.
 import { bark, by, crown, twigs, type Grow } from './models-trees.ts';
-import { ramp, rgb } from './models-foliage.ts';
+import { blend, ramp, rgb, shade, type RGB } from './models-foliage.ts';
 import { TAU, facet, lathe, pipe, rod, type Tones, type V3 } from './models-util.ts';
 import { giantLily } from './models-pond.ts';
 import { egg } from './models-parts.ts';
@@ -231,16 +231,51 @@ const coral: Grow = (k, v, _s, r) => {
   }
 };
 
-const clam: Grow = (k, v, _s, r) => {
-  for (const side of [-1, 1]) {
-    for (let i = -3; i <= 3; i++) {
-      const t = i / 3, h = 0.265 - 0.1 * t * t + r() * 0.033;
-      const q: V3 = [t * 0.305, h, side * (0.112 + 0.032 * Math.cos(3.4 * i))];
-      k.add(pipe([[t * 0.108, 0.025, side * 0.022], [t * 0.214, h * 0.4, side * 0.118], q], [0.032, 0.079, 0.053], 6), i % 2 ? '#D5A180' : '#F1D7AF');
-      egg(k, q, [0.085, 0.035, 0.066], i % 2 ? '#22E5D3' : v === 1 ? '#AB68F2' : '#377DEC', [0, 0, -0.3 * t], 5, 3);
+// Two corrugated valves meet at the hinge. Carry each fold through
+// the live mantle, with a soft overhang and a darker incurrent slit.
+const clam: Grow = (k,v,_s,r) => {
+  k.crease=86;
+  const silk:Tones=[
+    ['#7FECD1','#2486A8','#26365E'],
+    ['#C2A8EC','#536CBE','#402F59'],
+    ['#82DAD4','#425BB1','#26274F'],
+  ][v] as Tones;
+  const shell:Tones=['#F6E4C1','#CCA07C','#755D51'];
+  const phase=r()*.96,span=.325+.034*r();
+  for(const side of [-1,1]){
+    const rows:[V3,RGB][][]=[];
+    for(let i=0;i<=22;i++){
+      const u=side*(i/11-1),x=u*span;
+      const edge=Math.sqrt(Math.max(0,1-u*u));
+      const flute=Math.cos(u*15.7+phase+.41*Math.sin(u*5));
+      const lip=.15+.128*edge+.025*flute*edge;
+      const w=side*edge*(.132+.034*flute);
+      const hue=.48+.33*flute;
+      const blue=blend(rgb(silk[1]),rgb(silk[0]),.27+.24*Math.sin(i*1.74-side));
+      rows.push([
+        [[x*.52,-.004,w*.13],ramp(shell,.09)],
+        [[x*.76,lip*.29,w*.82],ramp(shell,.24+.25*hue)],
+        [[x*.94,lip*.57,w*1.12],ramp(shell,hue)],
+        [[x*.98,lip*.74,w*1.09],ramp(shell,.64+.36*hue)],
+        [[x,lip*.87,w*.93],ramp(shell,.47+.43*hue)],
+        [[x*1.02,lip*.899,w*1.112],rgb(silk[2])],
+        [[x*1.024,lip*.958,w*1.16],blue],
+        [[x*1.017,lip,w*.81],ramp(silk,.36+.53*hue)],
+        [[x,lip*.972,w*.48],shade(blue,.78)],
+        [[x,.15+.119*edge,0],ramp(silk,.12+.16*hue)],
+      ]);
     }
+    k.profiles(rows);
   }
-  egg(k, [0, 0.163, 0], [0.29, 0.122, 0.138], '#263480', [0, 0, 0], 10, 4);
+  // The opening has a raised lip. The small exhalant siphon sits
+  // farther towards the hinge than the long intake.
+  const siphon=(x:number,y:number,size:number,stretch:number)=>{
+    k.dress(lathe([[.064,0],[.048,.029],[.033,.024],[.029,.011],[0,.009]],7),
+      (u,h,z)=>Math.hypot((u-x)/stretch,z)>.034*size?ramp(silk,.37+9*(h-y)):rgb('#201E42'),
+      {p:[x,y,0],s:[size*stretch,size,size]});
+  };
+  siphon(.069,.251,1,1.71);
+  siphon(-.14,.242,.77,.91);
 };
 
 const dulse: Grow = (k, v, _s, r) => {

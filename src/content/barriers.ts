@@ -1,4 +1,4 @@
-import type { BarrierId, BarrierDef } from '../core/types.ts';
+import { TANK_DEPTH, type BarrierId, type BarrierDef } from '../core/types.ts';
 // view = how well guests see through. expose = how much of the crowd a shy animal feels. The gap between the two is what research buys.
 const b = (id: BarrierId, name: string, cost: number, height: number, strength: number, climbable: boolean, view: number, expose: number, decay: number, blurb: string, x: Partial<BarrierDef> = {}): BarrierDef => ({ id, name, blurb, cost, height, strength, climbable, view, expose, decay, ...x });
 export const BARRIERS: Record<BarrierId, BarrierDef> = {
@@ -18,4 +18,13 @@ export const BARRIERS: Record<BarrierId, BarrierDef> = {
   rock_bluff: b('rock_bluff', 'Rock bluff', 32, 4.6, 89, false, 0, 0.04, 0.22, 'Overhanging ledges hide the back of the habitat from guests. Pair with a viewing window.', { research: 'natural_barriers' }),
   reinforced_glass: b('reinforced_glass', 'Reinforced glass', 47, 4.5, 90, false, 0.98, 0.4, 0.38, 'Tall, smooth panels for a clear view of big cats and other strong climbers.', { research: 'glasshouse' }),
   rampart: b('rampart', 'Dinosaur fence', 60, 6.5, 100, false, 0.6, 0.5, 0.2, 'Giant steel posts and heavy cable. The only fence that stops a T. rex.', { research: 'mesozoic' }),
+  panorama: b('panorama', 'Panoramic acrylic', 69, 5, 96, false, 1, 0.34, 0.24, 'Bonded clear panels give an uninterrupted view from the gravel to the surface.', { research: 'saltwater', tank: true }),
+  porthole: b('porthole', 'Brass porthole', 62, 5, 96, false, 0.7, 0.2, 0.26, 'A tall, round-ended window. The frame shelters the edges from the crowd.', { research: 'saltwater', tank: true }),
+  reef_wall: b('reef_wall', 'Coral drop-off', 74, 5, 96, false, 0, 0.03, 0.19, 'A solid limestone face dotted with shelves of coral. Leave windows along the path.', { research: 'saltwater', tank: true }),
+  basalt_wall: b('basalt_wall', 'Basalt coast', 60, 5, 96, false, 0, 0.03, 0.15, 'Dark volcanic columns and ribbons of kelp form a secluded underwater cliff.', { research: 'saltwater', tank: true }),
+  root_wall: b('root_wall', 'Mangrove bank', 66, 5, 96, false, 0, 0.03, 0.21, 'Branching roots and trailing leaves line a sheltered, solid riverbank.', { research: 'saltwater', tank: true }),
+  glacier_wall: b('glacier_wall', 'Glacier face', 71, 5, 96, false, 0, 0.03, 0.18, 'Blue ice and a shelf of snow hide a solid tank wall. Pair it with clear viewing panels.', { research: 'saltwater', tank: true }),
 };
+
+/** Height in world units, including the coping above the water line. */
+export const barrierHeight = (id: BarrierId) => BARRIERS[id].tank ? TANK_DEPTH + 0.13 : BARRIERS[id].height * 0.3;

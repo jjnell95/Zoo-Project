@@ -61,7 +61,7 @@ function giant(snow:boolean):RigSpec{
     size:snow?1.09:.96,len:1.194,young:.413,female:.855,
     plan:{
       walk:'biped',run:'sprint',stride:1.037,tilt:.15,tail:'still',walkNeck:.027,runNeck:.073,
-      sit:'squat',sleep:['huddle'],rear:-.08,eat:'hold',hand:[.483,1.596,.082],
+      sit:'squat',sleep:['huddle'],rear:-.08,eat:'hold',hand:[.483,1.596,.082],palm:[.073,-.169,-.031],
       swimPitch:-.43,waterline:.73,headDown:-.63,stoop:[0,.97],heave:.052,
       pose:(j,c)=>giantMotion(j,c,snow),
     },

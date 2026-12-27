@@ -1,6 +1,9 @@
+import { galleryTiles } from '../core/gallery.ts';
+import { PROPS } from '../content/props.ts';
 // The land: chunked soil and paths, and the cut sides of the little blocks shown in the interface. What the ground looks like is worked
 // out by one long shader, `PAINT`, which runs only when a square of view-sheet.ts is painted. What is drawn every frame is that paint under the light.
 import * as THREE from 'three';
+import type { Culler } from './view-batch.ts';
 import type { Sim, TerrainId } from '../core/types.ts';
 import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
@@ -15,9 +18,9 @@ import { shadowOnly } from './view-light.ts';
 import { flowPaths, lay } from './view-flow.ts';
 import { PAVING, PATH_MATH } from './view-paving.ts';
 import { SURFACES } from './surface-data.ts';
-import { GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
+import { GLSL_SEABED, GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { PASSAGE_BED, TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, RIVER_GRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -114,6 +117,14 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   rain_litter:['litter',1.16,.69,.8], laterite:['mud',.86,.64,.8],
   oak_litter:['fall',1.11,.93,.77], bluebell_wood:['litter',.74,.83,1.057],
   redwood_duff:['needles',1.18,.91,.78], sorrel_bed:['litter',.66,.76,.995],
+  flood_meadow:['meadow',1.18,.76,.91],peat_bank:['mud',1.12,.83,.91],
+  alder_litter:['litter',1.21,.82,.86],oxbow:['mud',0,0,0],
+  coastal_turf:['turf',1.32,.78,.957],oyster_sand:['shingle',.93,.49,1.17],
+  basalt_shore:['rock',1.16,.76,.81],eelgrass_bay:['shingle',0,0,0],
+  fresh_ford:['shingle',0,0,0], fresh_pool:['mud',0,0,0],
+  salt_shelf:['sand',0,0,0], salt_pool:['sand',0,0,0],
+  pasture:['turf',1.21,.68,.88], tall_grass:['meadow',1.15,.87,1.04],
+  wallow:['mud',.94,.72,.84], game_trail:['mud',.77,.52,1.02],
   granite:['rock',1.18,.7,.781], alpine_meadow:['meadow',.914,.853,.907],
   wind_sand:['sand',.65,.57,.96], desert_pavement:['shingle',1.07,.73,.924],
 };
@@ -123,7 +134,8 @@ const skins = TERRAIN_IDS.map(id => {
 }).join(',');
 
 // How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
-const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
+const LUSH: Partial<Record<TerrainId, number>> = { pasture: .9, tall_grass: 1, lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
+  flood_meadow:1.13,peat_bank:.31,alder_litter:.48,coastal_turf:.76,basalt_shore:.067,
   redwood_duff:.43,sorrel_bed:1.19,granite:.054,alpine_meadow:.95,
   feather_moss:.7, bilberry_heath:.8, rain_litter:.56, laterite:.06, oak_litter:.4, bluebell_wood:.91 };
 const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
@@ -140,6 +152,7 @@ uniform highp sampler2DArray uSoil;
 uniform float uGroundPixels;
 ${GLSL_SURFACE}
 ${GLSL_TERRAIN}
+${GLSL_SEABED}
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
 const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
@@ -147,7 +160,42 @@ const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
 vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high, float fw){
-  if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(bank(id,.49,.5), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
+  if (isWater(id)) {
+    high = 0.0;
+    vec4 s = soilAt(4.0, p / 2.5, 0.0);
+    bool shelf = id == ${TERRAIN_IDS.indexOf('salt_shelf')};
+    if (shelf || id == ${TERRAIN_IDS.indexOf('fresh_ford')}) {
+      // Pebbles are locked to the actual bottom, below the moving caustics.
+      vec3 gravel = plates(p*9.7+2.5*s.xy);
+      vec3 sand = mix(bank(id,.97,s.r),bank(id,.06,s.g),.46+.17*s.b);
+      float rim = smoothstep(.01,.17+fw*2.,gravel.y);
+      vec3 stone = mix(vec3(.114,.084,.057),vec3(.394,.392,.338),gravel.z)*(.61+.72*rim);
+      vec3 bottom = mix(sand,stone,(shelf?.18:.62)*smoothstep(.284,.636,s.g));
+      if (uNatural>.5) {
+        const int grains=${SURFACES.coral_gravel[0]};
+        bottom *= 1.+.18*reliefOf(texture(uSurface,vec3(p*.917,float(grains))).rgb,grains);
+      }
+      return bottom;
+    }
+    vec3 bed = mix(bank(id,.49,.5), uTerB[id]*.75 + vec3(.02,.05,.04),smoothstep(.4,1.9,c.shore));
+    if(id==${TERRAIN_IDS.indexOf('salt')}||id==${TERRAIN_IDS.indexOf('salt_pool')}||
+        id==${TERRAIN_IDS.indexOf('tide_pool')}||id==${TERRAIN_IDS.indexOf('pack_ice')}){
+      // A streak of shell grit follows each ripple. The hollows keep
+      // the cold water colour when the wildlife camera sees the bottom.
+      float surge=27.*p.x+16.*p.y+13.*lo.x+7.*mid.y+s.z*1.63;
+      float rib=sin(surge)-.47*sin(2.*surge+.74);
+      float drift=smoothstep(.2,.75,.43*mid.z+.29*s.g+.28*lo.y);
+      vec3 sand=mix(vec3(.169,.207,.182),vec3(.457,.397,.297),drift);
+      float grain=s.b-0.5;
+      if(uNatural>.5){
+        const int grit=${SURFACES.coral_gravel[0]};
+        grain=reliefOf(texture(uSurface,vec3(p*.913,float(grit))).rgb,grit);
+      }
+      vec3 floor=mix(bed,sand,.44+.29*drift);
+      return floor*(.784+.439*s.r+.357*grain+.141*rib*(1.-smoothstep(.018,.095,fw)));
+    }
+    return bed * (.55 + .9 * s.r);
+  }
   vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.); float lift = -1.;
   if (uNatural > 0.) {
     // Two orientations break up tiling. Coarse color changes survive
@@ -419,7 +467,8 @@ if (vKind.x == 0) {
       silt *= 1. + clamp(mix(.118*grains,.209*specks,shingle),-.48,.47);
       // Waterlogged soil darkens at freshwater margins. Damp moss
       // follows pockets of turf, fading out on ice, sand and open mud.
-      if (pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
+      if (pool==${TERRAIN_IDS.indexOf('fresh_ford')} || pool==${TERRAIN_IDS.indexOf('fresh_pool')} ||
+          pool==${TERRAIN_IDS.indexOf('oxbow')} || pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
         float turf = isWater(land) ? 0. : LUSH[land];
         float coverNoise = .51*along.y+.23*bend.z+.13*nib.z+.13*n1.x+.054*specks;
         float live = turf*smoothstep(.35,.64,coverNoise+.13*c.woods)*(1.-smoothstep(.26,.58,c.wet));
@@ -459,15 +508,7 @@ else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.2), 0.12);      // land the zoo does not own is a little faded
 { vec2 off = max(max(-gp, gp - uSize), 0.0); g = mix(g, uField, 0.94 * smoothstep(10.0, 40.0, length(off))); }      // far off, everything goes into the haze
 if (inTank > .5) {
-  // Broad ribbons of pale rippled sand with darker rocky shelves beneath
-  // the moving light. This part is baked once in the terrain sheet.
-  vec3 eddy = nz(gp*.42).rgb;
-  float ripple = sin(31.*gp.x + 15.*gp.y + eddy.x*11. + nz(gp*2.1).g*1.5);
-  float bank = smoothstep(.29,.74,eddy.y*.64 + eddy.z*.36);
-  float lum = dot(g,vec3(.25,.64,.11));
-  vec3 sand = g*vec3(.86,1.,1.)*(1.+.089*ripple);
-  vec3 bed = mix(vec3(.031,.125,.15), vec3(.22,.49,.45),bank);
-  g = mix(sand,bed*(.5+lum),.57) * mix(vec3(.55,.7,.91),vec3(1.17,1.06,.89),bank);
+  g=seabed(g,gp,nzm(gp*6.27).rgb);
 }
 float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
 if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);
@@ -504,18 +545,21 @@ if (KIND.x == 1 || KIND.x == 4) {
       c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
       if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.081,.203,.042)*TONE,.77);
       if (KIND.y==1 || KIND.y==7) c = mix(c,vec3(.53,.374,.123)*TONE,.46);
+      if(corner.y>0. && uTouchCount>0)transformed+=vec3(.115,.088,.115)*brushPast(position);
       if (tag >= 4) c *= mix(vec3(1.), vec3(1.36,1.25,1.01), corner.y);
       float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
     } else if (tag >= ${BED_SHADE}) {
       vSpray = vec2(-3.,float(tag & 7)*.5);
     } else if (tag >= ${RUSH}) {
-      float t = float(tag & 3) * .5;
+      float t = float(tag & 3) * (tag >= ${EELGRASS} ? .33333 : .5);
       float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
       transformed.xz += vec2(.024,.013)*sway;
+      if(t>0. && uTouchCount>0)transformed+=t*vec3(.147,.098,.147)*brushPast(position);
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
       if (tag >= ${EELGRASS}) {
-        c = (tag >= ${ALGAE} ? vec3(.411,.071,.089) : vec3(.048,.247,.102))*TONE*(.74+.45*t);
-        transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
+        c = (tag >= ${ALGAE} ? vec3(.374,.064,.103) : tag >= ${RIVER_GRASS} ? vec3(.16,.368,.067) : vec3(.104,.31,.12))*TONE;
+        c *= mix(vec3(.53,.69,.68),vec3(1.33,1.16,.88),t);
+        transformed.xz += t*t*vec2(.023,.008)*sin(p.y*1.19+uTime*.96-t*.83)*(.73+.27*uWind);
         vSpray = vec2(-2.,t);
       } else {
         float meadow = .5+.5*sin(dot(p,vec2(.93,1.73))+sin(p.x*3.7));
@@ -544,6 +588,7 @@ const LIGHT_PARS = /* glsl */`
 ${GLSL_RIPPLES}
 #endif
 uniform sampler2D uCanopy; uniform vec4 uCanopyAt; uniform float uPlain;
+uniform vec3 uCover;
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 ${GLSL_CAUSTIC}
@@ -572,6 +617,17 @@ if (vSpray.y < -.5 && vSpray.x==0.) {
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0, 0.99, 0.95), smoothstep(0.71, 0.89, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.45), near); }
+#endif
+#ifdef TANKS
+// Resolve grains smaller than a texel of the cached terrain sheet only
+// in the close camera. Keep the moving light independent of the grains.
+if(paint.a>.86 && vOwn.a<.5 && uCover.z>.01){
+  vec3 fleck=nz(vWorld.xz*39.2).rgb;
+  float salt=smoothstep(.643,.86,fleck.g);
+  float coal=smoothstep(.645,.865,fleck.b);
+  paint.rgb*=1.+uCover.z*(.36*(fleck.r-.5)-coal*.413);
+  paint.rgb+=vec3(.069,.064,.049)*salt*uCover.z;
+}
 #endif
 // Light passes through the leaves. Retain the blue of the sky in the
 // shadow. The real shadow map, when present, already handles direct sun.
@@ -609,6 +665,9 @@ export class Ground {
   border = 0; private readonly apron: number;
   private readonly group = new THREE.Group();
   private readonly chunks: (THREE.Mesh | null)[] = [];
+  private readonly resident = new Set<number>();
+  private readonly nearby = new Set<number>();
+  private lastSight = -1;
   private readonly dirty = new Set<number>();
   private readonly tiles: Uint8Array; private readonly before: Uint8Array;
   private canopyVersion=-1;
@@ -650,7 +709,7 @@ export class Ground {
   /** Light on tank floors and glints on open sea cost something on every pixel, so they are only compiled in once a zoo has them. */
   private know(what: 'TANKS' | 'SEA'): void { const m = this.material, d = m.defines ??= {}; if (what in d) return; d[what] = ''; m.needsUpdate = true; }
   /** Get the picture of the ground up to date for this camera. Before every frame. */
-  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
+  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera|THREE.PerspectiveCamera, w: number, h: number, dt = 1, moving = false): void {
     const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
     const soft = this.shade.stamp + this.turns; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
     this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt, moving);
@@ -666,10 +725,42 @@ export class Ground {
     const d = ditches(r, i, j);
     return Math.max(reliefY(r, u, v, d, nearWater(r, i, j)) + level - groundY(w, u, v), d.length ? -9 : level - WATER_DROP - 0.17);
   }
+  /** One bit per planted quarter, plus two describing its silhouette.
+   * No save data, deferred jobs or meshes for individual blades. */
+  private planting(sim:Sim){
+    const {props,exhibits}=sim.d.versions;
+    if(this.bedVersion===props && this.tankVersion===exhibits)return;
+    this.bedVersion=props;
+    this.tankVersion=exhibits;
+    const r=this.relief,w=r.world,beds=new Uint8Array(w.w*w.h);
+    for(const p of sim.state.props){
+      const x=Math.floor(p.x),y=Math.floor(p.y),tile=y*w.w+x;
+      const def=PROPS[p.def];
+      if(!r.tank[tile] || (def.kind!=='aquatic'&&def.kind!=='rock'))continue;
+      if(def.size===2)beds[tile]|=15;
+      else beds[tile]|=1<<((p.x-x>=.5?1:0)+(p.y-y>=.5?2:0));
+      if(def.height>=.62)beds[tile]|=32;
+      if(def.biomes.includes('reef')||p.def==='gracilaria')beds[tile]|=16;
+    }
+    // Keep both the low reef mesh and the individual blades out of a
+    // sealed passage. Its floor is still a tank for swimmers and water.
+    for(const e of sim.state.exhibits)if(e.gallery){
+      for(const t of galleryTiles(w.w,e.gallery))beds[t]=PASSAGE_BED;
+    }
+    if(r.beds){
+      const changes:number[]=[];
+      for(let i=0;i<beds.length;i++)if(r.beds[i]!==beds[i])changes.push(i);
+      if(changes.length)this.touch(changes,0);
+    }
+    r.beds=beds;
+  }
+  private bedVersion=-1;
+  private tankVersion=-1;
   /** A planting stroke changes the forest floor, even on level land.
    * Keep shore distances, mowing and the land outside the park intact. */
   updateWoodland(sim: Sim) {
     if (sim.d.versions.props === this.canopyVersion) return;
+    this.planting(sim);
     const w = sim.state.world, a = this.apron, row = w.w + a * 2;
     const woods = woodland(w, sim.state.props);
     this.canopyVersion = sim.d.versions.props;
@@ -692,6 +783,7 @@ export class Ground {
     const w = sim.state.world, n = w.w * w.h, r = this.relief, t = this.tiles, dirt = new Map<number, number>(), tanks = new Set<number>();
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
     for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = e.salinity === 'salt' ? SALT_TANK : FRESH_TANK; } }
+    this.planting(sim);
     if(!this.woods||this.canopyVersion!==sim.d.versions.props){
       this.woods=woodland(w,sim.state.props);
       this.canopyVersion=sim.d.versions.props;
@@ -757,14 +849,50 @@ export class Ground {
   }
   /** The turf lip along the cut edge is painted, so it has to follow the season. */
   repaint(): void { this.rimDirty = true; }
+  /** Big parks may have miles of open water. Build the detailed bank
+   * triangles near the camera, keeping enough margin for the next pan,
+   * reflected shore, canopy shadows and a high mountain on the horizon. */
+  private survey(cull: Pick<Culler, 'sees' | 'version'>) {
+    this.nearby.clear();
+    for (let i = 0; i < this.chunks.length; i++) {
+      const x = (i % this.cw + .5) * CHUNK, z = (Math.floor(i / this.cw) + .5) * CHUNK;
+      if (!cull.sees(x, 3, z, CHUNK + 2)) continue;
+      this.nearby.add(i);
+      this.resident.delete(i);
+      this.resident.add(i);
+      if (!this.chunks[i]) this.dirty.add(i);
+    }
+    // Keep a return trip cheap. Only retire chunks outside the current
+    // padded picture, even at maximum zoom-out or on a tall screen.
+    for (const i of this.resident) {
+      if (this.resident.size <= 64 || this.nearby.has(i)) break;
+      this.resident.delete(i);
+      const mesh = this.chunks[i];
+      if (!mesh) continue;
+      this.sheet.remove(mesh);
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+      this.chunks[i] = null;
+    }
+    this.lastSight = cull.version;
+  }
   /** Rebuild what changed. Returns true when anything did. */
-  update(): boolean {
-    if (!this.dirty.size && !this.rimDirty) return false;
-    if (this.dirty.size) this.sheet.redo();
-    for (const i of this.dirty) this.rebuild(i);
-    this.dirty.clear();
-    if (this.rimDirty) { this.rimDirty = false; if (this.sample) this.buildRim(); }
-    return true;
+  update(cull?: Pick<Culler, 'sees' | 'version'>): boolean {
+    const stream = this.chunks.length > 64 && !this.sample && cull;
+    if (stream && stream.version !== this.lastSight) this.survey(stream);
+    let changed = false;
+    for (const i of stream ? this.nearby : this.dirty) {
+      if (!this.dirty.delete(i)) continue;
+      this.rebuild(i);
+      changed = true;
+    }
+    if (changed) this.sheet.redo();
+    if (this.rimDirty) {
+      this.rimDirty = false;
+      if (this.sample) this.buildRim();
+      changed = true;
+    }
+    return changed;
   }
   private rebuild(i: number): void {
     const t = buildChunk(this.relief, i % this.cw, (i / this.cw) | 0, this.tris), g = new THREE.BufferGeometry();

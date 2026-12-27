@@ -153,6 +153,11 @@ export class Marks {
     else if (r.type === 'building') {
       const b = sim.d.byId.building(r.id); if (!b) return; const D = BUILDINGS[b.def];
       if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
+      if(D.place==='tank'){
+        const s=buildingSpot(sim,b.def,b.x,b.y,b.rot);
+        this.ring(w,s.x,s.z,Math.max(s.w,s.d)*.48*beat,line*1.25,PICKED,3,{up:s.y+.084});
+        return;
+      }
       const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
       this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
     } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95, this.ground.relief.flow?.fences); if (this.overlay === 'views' && this.overOf === r.id && this.best >= 0) this.ring(w, this.best % w.w + 0.5, ((this.best / w.w) | 0) + 0.5, 0.36 * beat, line * 1.3, PICKED, 1); }
@@ -200,9 +205,9 @@ export class Marks {
       // A furnished preview. Reuse the same meshes when the player moves the plan.
       const { structures, plants } = g;
       const plot = g.heights ? { ...w, heights: g.heights } : w;
-      fresh('h:' + structures.map(b => b.def).join() + '/' + plants.map(p => p.def).join(), () => {
+      fresh('h:' + structures.map(b => b.def).join() + '/' + plants.map(p => p.def+':'+(p.form??0)).join(), () => {
         const objects = structures.map(b => { const s = buildingShape(b.def); return this.solidOf([s.body, s.glow, s.spin, s.glass], true); });
-        for (const p of plants) objects.push(this.solidOf([propShape(p.def, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0))], true));
+        for (const p of plants) objects.push(this.solidOf([propShape(p.def, p.form??0, plantSeason(monthFloat(sim.state), sim.state.climate, 0))], true));
         return objects;
       });
       structures.forEach((b, i) => {
@@ -224,14 +229,15 @@ export class Marks {
       });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {
-      const groups = new Map<PropId, typeof g.items>();
+      const groups = new Map<string,{def:PropId;form:number;items:typeof g.items}>();
       for (const p of g.items.slice(0, 400)) {
-        const def = p.def ?? g.def, group = groups.get(def);
-        if (group) group.push(p); else groups.set(def, [p]);
+        const def=p.def??g.def,form=p.form??0,key=def+':'+form,group=groups.get(key);
+        if(group)group.items.push(p);
+        else groups.set(key,{def,form,items:[p]});
       }
       if (!groups.size) { this.ghostKey = ''; this.clearGhost(); return; }
       const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0), mm = new THREE.Matrix4(), r = this.ground.relief;
-      const batches = [...groups].map(([def, items]) => ({ def, items, shape: propShape(def, 0, season), cap: 1 << Math.ceil(Math.log2(items.length)) }));
+      const batches = [...groups.values()].map(({def,form,items}) => ({ def, items, shape: propShape(def, form, season), cap: 1 << Math.ceil(Math.log2(items.length)) }));
       fresh('p:' + g.ok + ':' + batches.map(b => b.shape.id + '/' + b.cap).join(), () => batches.map(b => {
         const m = new THREE.InstancedMesh(own(b.shape), g.ok ? this.goodPlant : this.badPlant, b.cap);
         m.renderOrder = ORDER.ghost; m.frustumCulled = false; return m;
@@ -333,6 +339,17 @@ export class Marks {
       else if (e) { const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, c, pulse); }
     } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
     else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
+    if((g.kind==='stamp'||g.kind==='habitat')&&g.ok){
+      for(const [edges,tone] of [[g.reuse,'#46ffbc'],[g.change,'#ffc333']] as const){
+        if(!edges?.length)continue;
+        const tint=rgb(tone);
+        for(const e of edges){
+          const {x,y,horizontal}=edgeInfo(w,e),u=x+Number(horizontal),v=y+Number(!horizontal);
+          this.strip(w,x,y,u,v,line+.46,BARK,.89,.009);
+          this.strip(w,x,y,u,v,line+.29,tint,pulse,.018);
+        }
+      }
+    }
   }
   private patchDot(w: World, x: number, y: number, r: number, c: RGB): void { const u = this.y(w, x, y) + 0.008; this.ink.quad([[x, u, y - r], [x - r, u, y], [x, u, y + r], [x + r, u, y]], c, 1); }
 

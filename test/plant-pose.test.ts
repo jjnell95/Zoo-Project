@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, field, herd, must, yard } from './fixture-people.ts';
+import { FORMS } from '../src/core/plant-forms.ts';
+import { variantOf } from '../src/render/view-objects.ts';
+import { takeArea, soundPrint, turnPrint } from '../src/sim/blueprint.ts';
+import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
+import { makePlan } from '../src/sim/remix.ts';
 import { hash2 } from '../src/core/rng.ts';
 import { BOUGHS } from '../src/core/canopy.ts';
 import type { Command, PropId, Sim } from '../src/core/types.ts';
@@ -50,4 +55,48 @@ test('size is only for show: price, room, cover, shade and what animals think do
 test('a pose is for single plants and rocks. Hedges, scatter and mixes are left alone', () => {
   const o = (v: Partial<ToolOpts>) => v as ToolOpts, oak: Tool = { kind: 'prop', id: 'oak' };
   assert.ok(poseable(oak, o({ scatter: false }))); assert.ok(!poseable(oak, o({ scatter: true, mix: true }))); assert.ok(!poseable({ kind: 'prop', id: 'clipped_hedge' }, o({}))); assert.ok(!poseable({ kind: 'building', id: 'bench' }, o({}))); assert.ok(!poseable(null, o({})));
+});
+
+test('a planted bed carries each chosen form, including form zero, through editing and a new scenario',()=>{
+  const s=field({freeBuild:true});
+  const e=yard(s,8,10,9,7,'tank_glass','sand');
+  const cmd:Command={type:'prop',items:FORMS.map((form,i)=>({
+    def:'sea_fan' as const,x:10.25+i,y:12.25,form,scale:.85+i*.15,rot:.22+i*1.01
+  }))};
+  const before=saveSim(s),offer=s.preview(cmd);
+  for(const bad of [-1,3,1.4,null,'1',NaN,{}])assert.ok(!s.preview({...cmd,items:[{...cmd.items[0],form:bad as 1}]}).ok);
+  assert.equal(s.preview({...cmd,items:cmd.items.map(({form,...p})=>p)}).cost,offer.cost);
+  assert.deepEqual(offer.planting?.map(q=>q.form),FORMS);
+  must(s,cmd);
+  const forms=(q:Sim)=>q.state.props.filter(p=>p.def==='sea_fan').map(variantOf);
+  assert.deepEqual(forms(s),FORMS);
+  assert.ok(s.undo().ok&&saveSim(s)===before);
+  assert.ok(s.redo().ok);
+  must(s,{type:'gallery',exhibit:e.id,gallery:{from:8+12*s.state.world.w,to:16+12*s.state.world.w,style:'pearl'}});
+  for(const q of [s,loadSim(saveSim(s)),makePlan(s,{name:'Coral Cove',animals:true,staff:true})]){
+    assert.deepEqual(forms(q),FORMS);
+  }
+});
+
+test('a portable planting keeps the three drawings when turned, reflected and stamped with new IDs',()=>{
+  const s=field(),cmd:Command={type:'prop',items:FORMS.map((form,i)=>({
+    def:'oak' as const,x:5.5+i,y:9.5,form,rot:.33+i,scale:.85+i*.15
+  }))};
+  must(s,cmd);
+  // Reproduce one plant saved before the form picker was introduced.
+  const p=s.state.props.find(q=>q.x===6.5&&q.y===9.5)!;
+  delete p.form;
+  const expected=[0,variantOf(p),2];
+  const area=takeArea(s,{x:5,y:9,w:3,h:1});
+  assert.ok(typeof area!=='string');
+  assert.deepEqual(area.print.plants.map(q=>q.form),expected);
+  assert.ok(!soundPrint({...area.print,plants:[{...area.print.plants[0],form:7 as 1}]}));
+  for(const rot of [0,1,2,3] as const)for(const flip of [true,false]){
+    const print=readPrintCode(printCode(turnPrint(area.print,rot,flip)));
+    assert.ok(typeof print!=='string');
+    const home=field();
+    must(home,one('oak',7.5,8.5));
+    must(home,{type:'stamp',print,x:15,y:13,rot:0});
+    assert.deepEqual(home.state.props.slice(-3).sort((a,b)=>a.scale-b.scale).map(variantOf),expected);
+  }
 });

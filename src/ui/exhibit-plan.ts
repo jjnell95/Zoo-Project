@@ -1,3 +1,4 @@
+import { arrivalReview, awaiting, type Palette } from './arrival-review.ts';
 import { homeSpecies, pinniped } from '../sim/coastal.ts';
 import type { AnimalGroup, SpeciesId, Suitability } from '../core/types.ts';
 import { colorsFor, colorIndex } from '../core/animal-colors.ts';
@@ -99,7 +100,9 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>,tank:boole
       const ground=TERRAIN[key as keyof typeof TERRAIN];
       return h('span',null,app.portrait('terrain',key),ground.name+' '+Math.round(qty*100)+'%');
     });
+    const natural=parts.find(v=>v.key==='enrichment')?.activities;
     fill(body,h('div',{class:'hp-score-list'},rows),tip&&h('p',null,tip.advice),
+      natural?.length?h('div',{class:'hp-nature-text'},h('small',null,h('b',null,'Natural enrichment · '),natural.join(' · '))):null,
       h('b',null,'Preferred ground'),h('div',{class:'hp-soil'},soils),
       h('small',null,'Estimated for all planned animals together, with clean water in the current season.'));
   }
@@ -107,12 +110,56 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>,tank:boole
   show(ids[0]);return [h('div',{class:'hp-care-tabs'},switches),body];
 }
 
-export function arrivals(app:App,id:number,close:()=>void){
+export function arrivals(app:App,id:number,close:()=>void,ids?:number[],reviewFirst=false):HTMLElement{
+  const s=app.sim(),e=s.d.byId.exhibit(id);
+  if(!e)return h('p',null,'This exhibit no longer exists.');
+  const walk=ids?.length?ids:[id];
+  if(!reviewFirst&&walk.length===1&&plannedSpecies(e).length<2)return oneArrival(app,id,close,new Map());
+  const sheet=h('div',{class:'rw-arrivals'}),body=h('div'),title=h('b');
+  const menu=h('select',{'aria-label':'Choose exhibit to populate'});
+  const coats=new Map<number,Palette>(),skip=new Set<number>();
+  for(const q of walk)coats.set(q,new Map());
+  let i=Math.max(0,walk.indexOf(id));
+  const review=btn('Review arrivals',()=>{
+    fill(sheet,arrivalReview(app,walk,coats,skip,q=>pick(walk.indexOf(q)),()=>pick(i),(animals,homes)=>{
+      const success=h('div',{class:'batch-success'},icon('check'),
+        h('b',null,plural(animals.length,'animal')+' arrived in '+plural(homes.length,'exhibit')),
+        btn('Name arrivals',()=>app.nameAnimals(animals),{icon:'pencil',kind:'quiet'}));
+      pick(walk.indexOf(homes[0]));
+      sheet.prepend(success);
+    }));
+  },{icon:'paw'});
+  function report(){
+    let waiting=0,groups=0;
+    const options=walk.map((id,k)=>{
+      const e=s.d.byId.exhibit(id)!;
+      const missing=awaiting(s,e);
+      if(missing.length)waiting++;
+      groups+=missing.length;
+      return h('option',{value:k,selected:i===k},(missing.length?'':'✓ ')+e.name);
+    });
+    fill(menu,options);
+    title.textContent=waiting?(walk.length>1?plural(waiting,'exhibit')+' awaiting animals':plural(groups,'group')+' to arrive'):'All groups have arrived';
+    review.hidden=!waiting;
+  }
+  function pick(n:number){
+    i=(n+walk.length)%walk.length;
+    const current=walk[i];
+    fill(body,oneArrival(app,current,close,coats.get(current)!,report));
+    report();
+    fill(sheet,h('header',null,title,review),
+      walk.length>1&&h('div',{class:'arr-walk-choose'},iconBtn('left','Previous exhibit',()=>pick(i-1)),menu,iconBtn('right','Next exhibit',()=>pick(i+1))),body);
+  }
+  pick(i);
+  if(reviewFirst&&!review.hidden)review.click();
+  return sheet;
+}
+
+function oneArrival(app:App,id:number,close:()=>void,colors:Palette,notify?:()=>void):HTMLElement{
   const s=app.sim(),sheet=h('div',{class:'arrivals'});
   const ex=s.d.byId.exhibit(id);
   const planned=ex?plannedSpecies(ex):[];
   if(!ex||!planned.length)return h('p',null,'This exhibit has no group plan.');
-  const colors=new Map<SpeciesId,number>();
   function remember(species:SpeciesId,composition:AnimalGroup){
     const r=s.apply({type:'planGroup',exhibit:id,species,composition});
     if(!r.ok)app.toast(r.reason??'Check this group.','bad');
@@ -122,6 +169,7 @@ export function arrivals(app:App,id:number,close:()=>void){
   const done=btn('View exhibit',()=>{close();app.show({type:'exhibit',id});},{kind:'main',icon:'check'});
   const name=btn('Name arrivals',()=>{app.nameAnimals(latest);},{icon:'pencil'});
   function show(){
+    notify?.();
     const e=s.d.byId.exhibit(id)!;
     const fits=groupForecast(s,e);
     const rows=planned.map(species=>{

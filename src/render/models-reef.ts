@@ -13,25 +13,29 @@ const holdfast = (k:Plant, v:number, radius:number, c = '#816448') =>
 // the current. The topmost ones lie along the surface of the water.
 const kelp: Grow = (k,v,_s,r) => {
   holdfast(k,v,.134);
-  const tones: Tones = ['#F1CA48','#9F9028','#50461B'];
-  const n = 3 + v%2, count = n===3 ? 15 : 11;
+  const tones: Tones = ['#d5b842','#947e24','#49421b'];
+  const n = 3;
   for (let i = 0; i<n; i++) {
-    const ang = TAU*i/n+v, phase = r()*TAU, H = 1.66+r()*.164;
+    const ang = TAU*i/n+v, phase = r()*TAU, H = i?1.2+r()*.49:1.77;
     const at = (t:number): V3 => {
       const p = radial(ang,.052+.114*t,t*H);
       return [p[0]+.059*Math.sin(t*7+phase),p[1],p[2]+.054*Math.cos(t*6+phase)];
     };
-    k.add(pipe([0,.2,.4,.6,.8,1].map(at),[.015,.014,.012,.011,.008,.004],4),'#807122');
-    for (let j=0;j<count;j++) {
-      const t = .031+j/(count-1)*.969, p = at(t), a = j*2.4+phase, upper = j>=count-2;
-      const len = .178+r()*.124, height = upper ? .052 : len*.81, twist = r()*1.47-.72;
-      const w = .047+r()*.024;
-      k.bladeSurface('ribbon',3,1,(x,u) => {
-        const q = radial(a,len*(.69*u+.15*u*u),height*(1.39*u-.61*u*u)+.019*Math.sin(u*TAU),p);
-        const roll = twist*(u*3-1)+.6*Math.sin(phase+u*4);
-        return radial(a+1.57,w*x*Math.cos(roll),w*x*Math.sin(roll),q);
-      },ramp(tones,.23+t*.27),ramp(tones,.48+r()*.45));
-      if (j%2===1) k.add(orb(.014,4,2),'#D8AF41',{p:radial(a,.024,.04,p),s:[1,1.53,1]});
+    k.add(pipe([0,1/6,2/6,3/6,4/6,5/6,1].map(at),[.016,.014,.012,.011,.01,.008,.005],4),'#74611c');
+    for (let j=0;j<9;j++) {
+      const t = .04+j*.12, p = at(t), a = j*2.4+phase, upper = j===8;
+      const len = .227+r()*.15, height = upper ? .054 : len*(.64+.39*r()), twist = r()*1.27-.63;
+      const w = .053+r()*.036, arc=upper?1.01:.66;
+      const path=(u:number)=>{
+        const q = radial(a+.38*u,len*(arc*u+.15*u*u),height*(1.73*u-.91*u*u),p);
+        return radial(a+1.57,.043*Math.sin(u*4.8+phase)*u,.035*u*Math.sin(u*6+phase),q);
+      };
+      k.bladeSurface('ribbon',5,1,(x,u) => {
+        const roll = twist*(u*2-1)+.77*Math.sin(phase+u*4);
+        const wide=x*w*(.18+.89*Math.sin(2.72*u));
+        return radial(a+1.57+.38*u,wide*Math.cos(roll),wide*Math.sin(roll),path(u));
+      },ramp(tones,.28+t*.19),ramp(tones,.45+r()*.51));
+      if (j%2===0) k.add(orb(.018,4,2),'#b69733',{p:path(.109),s:[1,1.56,1]});
     }
   }
 };
@@ -93,20 +97,33 @@ const brain: Grow = (k,v,_s,r) => {
 };
 
 const seaFan: Grow = (k,v,_s,r) => {
-  const [body,rim] = [['#C0376D','#FF92C8'],['#C16713','#FFD771'],['#7F48BF','#D9A7FE']][v].map(rgb);
-  for (let i=0; i<3; i++) {
-    const a = v*.92+.28+i*1.93, R = i ? .201 : .313, H = i ? .38+r()*.14 : .63;
-    const p = radial(a+.63,i*.058,0);
-    const pos = (s:number,t:number) => {
-      const center = radial(a,s*R*(.19+1.08*Math.sqrt(t)),H*(t*(1-.18*s*s)),p);
-      return radial(a+Math.PI/2,.054*Math.sin(3*s+t*4)*t,0,center);
+  const [root,body,rim]=[
+    ['#843352','#C04461','#FF957E'],['#885126','#D78723','#FFD882'],['#562F75','#8750B4','#F1A5D5']
+  ][v].map(rgb);
+  holdfast(k,v,.074,'#794735');
+  for(let i=0;i<3;i++){
+    const a=v*.92+.28+(i?i===1?1.057:-1.413:0);
+    const R=i?.168+.036*r():[.386,.341,.412][v],H=i?.29+r()*.173:.614;
+    const phase=r()*TAU,lean=(r()-.5)*.287;
+    const p=radial(a-.171,i===1?.089:i===2?-.057:0,.027);
+    const pos=(s:number,t:number)=>{
+      const twist=.214*Math.sin(4*t+phase);
+      const w=R*(1+.143*Math.sin(phase+7*t)+.133*s);
+      const y=H*t*(1+.096*s*Math.cos(phase)+.053*Math.sin(9*s+.54*v)-.043*s*s);
+      const center=radial(a+twist,w*(s+t*lean),y,p);
+      return radial(a+1.57,.041*Math.sin(4*s+4*t+phase)*t,0,center);
     };
-    k.add(rod(p,pos(0,.36),.022,5,.01),'#914456');
-    k.bladeSurface('net',7,7,pos,body,rim);
-    for (let j=0;j<5;j++) {
-      const b = (j-2)*.39;
-      k.dress(pipe([p,pos(b*.42,.35),pos(b*.8,.62),pos(b,.92)],[.016,.009,.006,.001],3),
-        (_x,y) => blend(body,rim,y/H));
+    k.dress(pipe([p,pos(0,.126),pos(.067,.234),pos(.04,.365)],[.023,.015,.008,.003],5),(_x,y)=>blend(root,body,y/H));
+    k.bladeSurface('net',i?5:8,i?6:9,pos,blend(root,body,.487),rim);
+    // The central ribs stand proud of the web and split into its
+    // smaller branches. Shorter side fans open at a different angle.
+    const ribs=i?1:2;
+    for(let j=-ribs;j<=ribs;j++){
+      const d=j*(i?.55:.339)+.08*(r()-.5);
+      const tip=.74+.123*r()-.073*Math.abs(d);
+      const side=[pos(0,.073),pos(d*.36,.283),pos(d*.731,.45),pos(d,.604),pos(d*.927,tip)];
+      k.dress(pipe(side,[.014,.01,.0067,.0043,.0012],3),
+        (_x,y)=>blend(root,body,Math.min(1,y/H*1.716)));
     }
   }
 };

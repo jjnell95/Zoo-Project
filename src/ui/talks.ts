@@ -37,6 +37,7 @@ export function feedingPanel(app: App, b: Binds, B: () => Building) {
       row(b, 'Talks given', () => num(schedule()?.sessions ?? 0))),
     b.show(h('p', { class: 'note' }, 'Connect the door to the entrance and a view of the animals within five path tiles.'), () => !location()),
     b.show(h('div', { class: 'btns' }, btn('Hire a tour guide', () => app.dock('staff', 'h:educator'), { icon: 'person' })), () => !!location() && !team().length),
+    btn('Events calendar',()=>app.manageGuests('events',undefined,B().id),{icon:'calendar'}),
     segmented(b, 'Time between talks', ([7, 14, 30] as const).map(v => ({ v, text: v + ' days' })),
       () => schedule()?.days ?? 14, days => { app.run({ type: 'talkInterval', building: B().id, days }, 'click'); b.update(); }));
 }

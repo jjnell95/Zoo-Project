@@ -8,7 +8,8 @@ import type { Drawing } from '../sim/footprint.ts';
  * Symbols for the roof, toys, trees and rocks follow the generated layout. */
 export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
   print:Pick<Blueprint,'stands'|'plants'>,offset:{x:number;y:number},tip:number,radius:number,
-  markers?:{animals:{x:number;y:number}[];food?:number;route?:number[];gate?:number;protected?:(i:number)=>boolean}){
+  markers?:{animals:{x:number;y:number}[];food?:number;route?:number[];gate?:number;protected?:(i:number)=>boolean},
+  patch?:Map<number,number>){
   const g=canvas.getContext('2d')!,{w,h}=d,side=canvas.width/w;
   const tile=(x:number,y:number)=>x>=0&&x<w&&y>=0&&y<h?base[x+y*w]:0;
   const line=(x:number,y:number,u:number,v:number,color:string,size:number)=>{
@@ -26,7 +27,7 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
       for(let i=0;i<3;i++)line(x+i/3,y+1,x+1,y+i/3,'#9e824c77',.026);
       continue;
     }
-    const soil=TERRAIN[TERRAIN_IDS[(d.tiles[k]||t)-1]];
+    const soil=TERRAIN[TERRAIN_IDS[(patch?.get(k)||d.tiles[k]||t)-1]];
     const color=g.createLinearGradient(x,y,x+.45,y+1.2);
     color.addColorStop(0,soil.color);color.addColorStop(1,soil.colorB);
     g.fillStyle=color;g.fillRect(x,y,1,1);
@@ -49,13 +50,18 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     if(!tile(x,y))continue;
     const [width,depth]=footprint(def,b.rot);
     if(def.shelter){
-      const rw=width-.16,rh=depth-.16,a=x+.08,t=y+.08;
+      const rw=def.w-.16,rh=def.d-.16,a=x+.08,t=y+.08;
+      g.save();
+      g.translate(x+width*.5,y+depth*.5);
+      g.rotate(b.rot*Math.PI/2);
+      g.translate(-x-def.w*.5,-y-def.d*.5);
       g.fillStyle='#52331a70';g.fillRect(a+.07,t+.09,rw,rh);
       g.fillStyle='#e6924e';g.fillRect(a,t,rw,rh);
       g.fillStyle='#af502b';g.fillRect(a,t+rh/2,rw,rh/2);
       g.strokeStyle='#663820';g.lineWidth=.05;g.strokeRect(a,t,rw,rh);
       line(a,t+rh/2,a+rw,t+rh/2,'#ffcb76',.081);
       line(a+rw*.35,t+rh,a+rw*.65,t+rh,'#4a3118',.12);
+      g.restore();
     }else if(def.enrich){
       const a=x+width/2,t=y+depth/2;
       circle(a+.055,t+.085,.294,'#52311d6b');circle(a,t,.29,'#6a401e');
@@ -67,6 +73,26 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     if(!tile(Math.floor(x),Math.floor(y)))continue;
     if(def.kind==='rock'){
       circle(x+.035,y+.049,.176,'#5d493bd9');circle(x,y,.16,'#897a68');circle(x-.06,y-.08,.083,'#cbb9a2');
+    }else if(def.kind==='aquatic'){
+      const r=def.size===2?.237:def.height>.72?.163:.126;
+      circle(x+r*.25,y+r*.24,r*1.13,'#12363448');
+      if(def.flexible||def.salinity==='fresh'){
+        // Three splayed fronds remain readable when a whole bed is
+        // painted together. Keep them distinct from tree crowns.
+        for(const t of [-1,1,0]){
+          const u=x+t*r*.87,v=y-r*(t?.45:1.25);
+          line(x,y+r,u,v,'#0b4944',r*.86);
+          line(x,y+r*.57,u,v,t?'#5bc09d':'#b5ea7f',r*.408);
+        }
+      }else{
+        // A low, lobed orange cluster marks rigid reef colonies.
+        circle(x,y+r*.13,r*1.08,'#68333c');
+        for(const t of [-1,1,0]){
+          const u=x+t*r*.65,v=y+r*(t?.24:-.53);
+          circle(u,v,r*.59,'#e47741');
+          circle(u-r*.107,v-r*.185,r*.33,'#ffd999');
+        }
+      }
     }else{
       const r=def.kind==='tree'?.236:.129;
       circle(x+r*.24,y+r*.33,r*1.04,'#233b1c52');
@@ -123,7 +149,19 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     circle(x,y,.46,'#60391c');circle(x,y,.399,'#ffcd54');
     line(x-.19,y,x+.19,y,'#733905',.107);line(x,y-.19,x,y+.19,'#733905',.107);
   }
-  if(tip>=0){
+  if(patch){
+    for(const k of patch.keys()){
+      const x=k%w,y=Math.floor(k/w);
+      const side=(a:number,b:number,c:number,e:number)=>{
+        line(a,b,c,e,'#173d31',.112);
+        line(a,b,c,e,'#fff5ba',.055);
+      };
+      if(!patch.has(k-w))side(x,y,x+1,y);
+      if(x===w-1||!patch.has(k+1))side(x+1,y,x+1,y+1);
+      if(!patch.has(k+w))side(x,y+1,x+1,y+1);
+      if(x===0||!patch.has(k-1))side(x,y,x,y+1);
+    }
+  }else if(tip>=0){
     const x=tip%w-radius,y=Math.floor(tip/w)-radius,n=2*radius+1;
     g.fillStyle='#fff7bd52';g.fillRect(x,y,n,n);
     g.lineWidth=.13;g.strokeStyle='#153927';g.strokeRect(x+.05,y+.05,n-.1,n-.1);

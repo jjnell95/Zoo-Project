@@ -1,6 +1,6 @@
 import { homeSpecies } from './coastal.ts';
-// A list in a plan is a suggestion. Residents always enter through buyAnimal,
-// so costs, unlocks, group limits and undo work the same as individual adoptions.
+// A list in a plan is a suggestion. Arrival orders use the same adoption
+// rules for one group, a mixed exhibit or an entire walk.
 import type { GroupPlans, Command, Exhibit, Sim, SpeciesDef, SpeciesId, TerrainId } from '../core/types.ts';
 import { canAdoptFamily, groupSize, plannedNumber } from './adoption.ts';
 import { SPECIES, TERRAIN } from '../content/index.ts';
@@ -72,10 +72,12 @@ export function exhibitSoils(residents:readonly SpeciesDef[],area:number,water?:
 
 /** Start in different parts of the enclosure. The ordinary adoption
  * preview chooses the actual open tiles for a whole social group. */
-export function plannedArrival(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.family&&canAdoptFamily(id),composition=ex.groups?.[id]) {
+export function arrivalOrder(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.family&&canAdoptFamily(id),composition=ex.groups?.[id],
+  incoming:readonly import('./arrival.ts').Landing[]=[]) {
   const sp=homeSpecies(id,ex.tank),herd=sim.d.animalsIn(ex.id);
   const count=herd.filter(a=>a.species===id).length;
-  const other=herd.find(a=>a.species!==id&&!compatible(a.species,id));
+  const company=incoming.length?[...herd,...incoming]:herd;
+  const other=company.find(a=>a.species!==id&&!compatible(a.species,id));
   const w=sim.state.world.w,number=composition?groupSize(composition):plannedNumber(id),unlocked=sim.canBuy(id);
   const reason=count?'Already here':other?'Would not mix with '+SPECIES[other.species].name:
     !unlocked.ok?unlocked.reason??'Unavailable':
@@ -88,11 +90,17 @@ export function plannedArrival(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.famil
   for(const t of ex.tiles){
     const x=t%w,y=Math.floor(t/w);
     let gap=4;
-    for(const a of herd)gap=Math.min(gap,Math.hypot(a.x-x-.5,a.y-y-.5));
+    for(const a of company)gap=Math.min(gap,Math.hypot(a.x-x-.5,a.y-y-.5));
     const value=gap-Math.hypot(x-xMid,y-yMid)*.18;
     if(value>best){best=value;tile=t;}
   }
   const cmd:Command={type:'buyAnimal',species:id,x:tile%w+.5,y:Math.floor(tile/w)+.5,sex:'f',...(composition?{composition}:{group:number>1,...(family?{family}:{})})};
+  return {count,number,cmd};
+}
+
+export function plannedArrival(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.family&&canAdoptFamily(id),composition=ex.groups?.[id]) {
+  const {count,number,cmd,reason}=arrivalOrder(sim,ex,id,family,composition);
+  if(!cmd)return {count,number,reason};
   const check=sim.preview(cmd);
   return {count,number,reason:check.reason,cmd:check.ok?cmd:undefined,cost:check.cost};
 }

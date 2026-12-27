@@ -25,6 +25,15 @@ vec3 bank(int id, float wet, float value) {
   if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_channel')}) {
     dry = id == ${TERRAIN_IDS.indexOf('swamp')} ? vec3(.23,.237,.09) : vec3(.46,.4,.14);
     mud = vec3(.09,.062,.032);
+  } else if (id == ${TERRAIN_IDS.indexOf('oxbow')}) {
+    dry=vec3(.37,.323,.127);
+    mud=vec3(.102,.074,.035);
+  } else if (id == ${TERRAIN_IDS.indexOf('eelgrass_bay')}) {
+    dry=vec3(.684,.578,.419);
+    mud=vec3(.241,.251,.176);
+  } else if (id == ${TERRAIN_IDS.indexOf('salt_shelf')}) {
+    dry = vec3(.728,.582,.364);
+    mud = vec3(.433,.349,.21);
   } else if (id == ${TERRAIN_IDS.indexOf('tide_pool')}) {
     dry = vec3(.26,.235,.19);
     mud = vec3(.052,.071,.077);
@@ -43,6 +52,38 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     vec3 glimmer = vec3(.058,.11,.116)+.07*smoothstep(.42,.68,nz(p*vec2(7.,31.)+.77*mid.zy).y);
     g = mix(g,mix(vec3(.109,.058,.021)*(.48+s.r),glimmer,pool),bog*.91);
     if (id == ${TERRAIN_IDS.indexOf('hummocks')}) g += vec3(.034,.1,.011)*s.a;
+  } else if (id == ${TERRAIN_IDS.indexOf('flood_meadow')} || id == ${TERRAIN_IDS.indexOf('peat_bank')}) {
+    float turf=id==${TERRAIN_IDS.indexOf('flood_meadow')}?1.:0.;
+    float tuft=smoothstep(.375,.57,patchiness+.16*(s.b-.5));
+    float wet=smoothstep(.521,.71,.47*mid.w+.29*lo.b+.24*s.r);
+    g*=mix(vec3(.76,.71,.624),vec3(1.08,1.19,1.026),tuft);
+    g=mix(g,vec3(.078,.132,.083)*(.5+.64*s.r),wet*(1.-.671*turf));
+    g=mix(g,vec3(.226,.311,.078)*(.57+.58*s.b),.66*tuft*s.a);
+  } else if (id == ${TERRAIN_IDS.indexOf('alder_litter')}) {
+    float leaf=smoothstep(.526,.735,s.a+.193*(mid.a-.5));
+    vec3 green=vec3(.14,.217,.046)*(.67+.71*s.r);
+    g=mix(g,green,smoothstep(.54,.71,patchiness)*.82);
+    g=mix(g,mix(vec3(.449,.201,.034),green,mid.z),leaf*.827);
+  } else if (id == ${TERRAIN_IDS.indexOf('coastal_turf')}) {
+    float wind=nz(vec2(p.x*2.2,p.y*6.2+p.x*.37)+mid.yz*1.15).a;
+    g*=mix(vec3(.644,.883,.878),vec3(1.212,1.09,.951),smoothstep(.29,.723,.61*patchiness+.39*wind));
+    g+=vec3(.11,.064,.105)*s.a*smoothstep(.58,.71,mid.z);
+  } else if (id == ${TERRAIN_IDS.indexOf('basalt_shore')}) {
+    vec3 rock=plates(p*vec2(2.84,2.4)+mid.xz*.72+nz(p*9.2).xy*.154);
+    float top=smoothstep(.02,.17+footprint*2.,rock.y+.09*(s.r-.5));
+    g*=mix(.52,1.02,top)*(.71+.58*rock.z);
+    g=mix(g,vec3(.234,.282,.092)*(.58+.46*s.r),smoothstep(.54,.719,patchiness)*top*.68);
+    g+=vec3(.272,.242,.143)*s.a*smoothstep(.39,.67,mid.x);
+  } else if (id == ${TERRAIN_IDS.indexOf('oyster_sand')}) {
+    // Broken cups of shell in the wet sand, clustered along a wrack line.
+    vec3 shell=plates(p*vec2(13.,17.)+mid.xz*2.4);
+    float fade=1.-smoothstep(.008,.035,footprint);
+    float wrack=smoothstep(.34,.66,.34*mid.z+.48*lo.x+.18*s.b);
+    float rim=smoothstep(.156,.34,shell.x)+.18*sin(45.*shell.x);
+    vec3 pearl=mix(vec3(.312,.211,.148),vec3(.87,.824,.724),clamp(.36*rim+.93*shell.z,0.,1.));
+    float cups=(1.-smoothstep(.21,.277,shell.x))*smoothstep(.54,.69,shell.z);
+    g=mix(g,pearl,fade*cups*wrack);
+    g+=vec3(.106,.109,.112)*s.a*wrack;
   } else if (id == ${TERRAIN_IDS.indexOf('tundra')} || id == ${TERRAIN_IDS.indexOf('lichen_rock')}) {
     float fleck = nz(p*6.2).w;
     float stain = smoothstep(.42,.61,.4*patchiness+.24*fleck+.36*mid.z);
@@ -151,6 +192,20 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     float fan = smoothstep(.276,.57,patchiness);
     vec3 patina = mix(vec3(.101,.069,.061),vec3(.41,.268,.159),stone.z);
     g = mix(g,patina*(.43+s.r),(.7-.53*rock)*fan*(1.-smoothstep(.024,.08,footprint)));
+  } else if (id == ${TERRAIN_IDS.indexOf('wallow')}) {
+    // Bright puddles broken up by little raised islands of drier earth.
+    vec4 puddle=nz(p*2.38+mid.rg*.28);
+    float basin=.41*puddle.r+.31*mid.y+.17*lo.z+.11*s.x;
+    float soak = 1.-smoothstep(.43,.61,basin);
+    g *= 1.15-.57*soak;
+    vec3 sky = mix(vec3(.15,.086,.044),vec3(.29,.282,.229),mid.x);
+    float rim=1.-smoothstep(.002,.014,abs(basin-.445));
+    g = mix(g,sky,.83*(1.-smoothstep(.414,.444,basin)))*(1.-.46*rim);
+  } else if (id == ${TERRAIN_IDS.indexOf('game_trail')}) {
+    float ruts = 1.-smoothstep(.015,.063+footprint,abs(s.r-.43));
+    g *= .96+.16*mid.x-.19*ruts;
+  } else if (id == ${TERRAIN_IDS.indexOf('tall_grass')}) {
+    g *= mix(vec3(.825,.949,.772),vec3(1.28,1.09,.892),smoothstep(.28,.721,patchiness));
   }
   return g;
 }

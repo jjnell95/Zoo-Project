@@ -1,3 +1,5 @@
+import { isSwan } from '../core/waterfowl.ts';
+import { crane } from '../core/display-ground.ts';
 import type { Animal, Sim, SpeciesId } from '../core/types.ts';
 import { DUET_TICKS } from '../core/wildlife.ts';
 import { free, meet } from './meeting.ts';
@@ -6,9 +8,9 @@ import { canPair, waitingFor } from './breeding.ts';
 import { HIDE_BELOW, HUNGRY } from './animal-mind.ts';
 import { tileAt, wetAt } from './animal-nav.ts';
 
-export const dancers=(id:SpeciesId)=>id==='sandhill_crane'||id==='crowned_crane'||id==='trumpeter_swan';
+export const dancers=(id:SpeciesId)=>crane(id)||isSwan(id);
 export const fanTail=(id:SpeciesId)=>id==='peafowl'||id==='wild_turkey';
-const spacing=(id:SpeciesId)=>id==='trumpeter_swan'?1.54:1.94;
+const spacing=(id:SpeciesId)=>isSwan(id)?1.54:1.94;
 
 function ready(s:Sim,a:Animal) {
   return a.composure>=HIDE_BELOW&&a.hunger>=HUNGRY&&a.energy>24&&
@@ -38,7 +40,7 @@ export function checkDisplay(s:Sim,a:Animal){
     b.species!==a.species||a.sex===b.sex||!dancers(a.species)||!canPair(a,b)||!ready(s,a)||!ready(s,b)||
     a.actUntil<=s.state.tick||b.actUntil<=s.state.tick||
     (a.act==='court'&&(b.act!=='court'||Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-spacing(a.species))>.42||
-      (a.species!=='trumpeter_swan'&&wetAt(s,tileAt(s,a.x,a.y)))))){
+      (!isSwan(a.species)&&wetAt(s,tileAt(s,a.x,a.y)))))){
     stop(s,a);if(b?.displayWith===a.id)stop(s,b);
     return;
   }

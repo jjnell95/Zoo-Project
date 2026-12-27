@@ -1,3 +1,4 @@
+import { LAGOON_FISH, DUCKS, GEESE, LAKE_SWANS, WATERFOWL_IDS } from '../content/ids.ts';
 // Names, words for young, and ailments. Names are ordinary ones a zookeeper might write on a door,
 // or ones that fit where a species comes from. None belongs to a well-known animal, real or drawn.
 import { COAST_DINOSAURS } from '../content/ids.ts';
@@ -31,6 +32,8 @@ const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
   scottish_wildcat:'highlands',fallow_deer:'highlands',european_badger:'highlands',addax:'africa',sand_cat:'africa',roadrunner:'west',cape_porcupine:'africa',
   gaur:'india',nilgai:'india',chital:'india',blackbuck:'india',sloth_bear:'india',fishing_cat:'india',painted_stork:'india',lion_tailed_macaque:'india',
   bighorn:'west',elk:'west',whitetail:'west',coyote:'west',sandhill_crane:'west',wild_turkey:'west',american_badger:'west',trumpeter_swan:'west',
+  mallard:'north',shoveler:'north',pintail:'north',wood_duck:'west',mandarin_duck:'east',ruddy_duck:'west',
+  hooded_merganser:'west',canada_goose:'west',bar_headed_goose:'asia',black_swan:'outback',black_necked_swan:'south',
   eland:'africa',waterbuck:'africa',wild_ass:'africa',guineafowl:'africa',honey_badger:'africa',sulcata:'africa',aardwolf:'africa',amur_tiger:'asia',
   gerenuk: 'africa', pallas_cat: 'desert', crested_porcupine: 'africa', japanese_macaque: 'japan',
   red_river_hog: 'africa', dromedary: 'desert', sable_antelope: 'africa', mountain_goat: 'west',
@@ -102,6 +105,11 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'hatchling', frilled_lizard: 'hatchling', panther_chameleon: 'hatchling', green_iguana: 'hatchling',
   leopard_gecko: 'hatchling', blue_tongue: 'newborn', radiated_tortoise: 'hatchling', snapping_turtle: 'hatchling',
   blue_whale: 'calf', commerson: 'calf', sand_tiger: 'pup', wobbegong: 'pup',
+  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,'fry'])),
+  ...Object.fromEntries(DUCKS.map(id=>[id,'duckling'])),...Object.fromEntries(GEESE.map(id=>[id,'gosling'])),
+  ...Object.fromEntries(LAKE_SWANS.map(id=>[id,'cygnet'])),
+  spinner_dolphin:'calf',risso:'calf',fur_seal:'pup',hawksbill:'hatchling',epaulette:'pup',motoro:'pup',
+  blue_ring:'hatchling',sea_nettle:'ephyra',
   axolotl:'larva', anglerfish:'fry', frogfish:'fry',
   javan_rhino:'calf', sumatran_rhino:'calf', amur_leopard:'cub', crab_raccoon:'kit', ground_pangolin:'pup', echidna:'puggle', mole_rat:'pup',
   american_kestrel:'chick', kestrel:'chick', california_condor:'chick', andean_condor:'chick', brown_pelican:'chick', australian_pelican:'chick', kiwi:'chick',
@@ -135,7 +143,7 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gazelle: 'fawn', wildebeest: 'calf', gemsbok: 'calf', hyena: 'cub', meerkat: 'pup', black_bear: 'cub', mandrill: 'infant', chimpanzee: 'infant', leopard: 'cub', black_panther: 'cub', ibex: 'kid', emperor_penguin: 'chick', walrus: 'calf', orca: 'calf', great_white: 'pup', woolly_rhino: 'calf',
 };
 export const youngWord = (id: SpeciesId) => YOUNG[id] ?? 'hatchling';
-const EGGS = new Set<SpeciesId>(['tuatara','thorny_devil','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile','american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi','echidna','axolotl','anglerfish','frogfish','great_grey_owl','roadrunner','painted_stork','guineafowl','sulcata','sandhill_crane','wild_turkey','trumpeter_swan','platypus', 'pelican', 'leafy_seadragon', ...COAST_DINOSAURS, 'archelon', 'asteroceras', 'anomalocaris', 'eurypterus', 'leedsichthys', 'xiphactinus', 'king_cobra', 'reticulated_python', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'radiated_tortoise', 'snapping_turtle', 'moray', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
+const EGGS = new Set<SpeciesId>([...WATERFOWL_IDS,...LAGOON_FISH,'epaulette','hawksbill','blue_ring','tuatara','thorny_devil','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile','american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi','echidna','axolotl','anglerfish','frogfish','great_grey_owl','roadrunner','painted_stork','guineafowl','sulcata','sandhill_crane','wild_turkey','trumpeter_swan','platypus', 'pelican', 'leafy_seadragon', ...COAST_DINOSAURS, 'archelon', 'asteroceras', 'anomalocaris', 'eurypterus', 'leedsichthys', 'xiphactinus', 'king_cobra', 'reticulated_python', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'radiated_tortoise', 'snapping_turtle', 'moray', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
 export const hatches = (id: SpeciesId) => EGGS.has(id);
 
 const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head cold', 'a tooth abscess', 'ringworm'], BEAR = ['a tooth abscess', 'a chest cold', 'mange'], DOG = ['mange', 'kennel cough', 'a tooth abscess'], APE = ['a chest cold', 'an ear infection', 'an upset stomach'];
@@ -158,6 +166,10 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
   gila_monster: REPTILE, frilled_lizard: REPTILE, panther_chameleon: REPTILE, green_iguana: REPTILE,
   leopard_gecko: REPTILE, blue_tongue: REPTILE, radiated_tortoise: REPTILE, snapping_turtle: REPTILE,
   blue_whale: WHALE, commerson: WHALE, sand_tiger: FISH, wobbegong: FISH,
+  ...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,BIRD])),
+  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,FISH])),
+  spinner_dolphin:WHALE,risso:WHALE,fur_seal:WHALE,hawksbill:REPTILE,epaulette:FISH,motoro:FISH,
+  blue_ring:SOFT,sea_nettle:SOFT,
   axolotl:['a skin infection','a gill infection','an upset stomach'], anglerfish:FISH, frogfish:FISH,
   javan_rhino:HOOF, sumatran_rhino:HOOF, amur_leopard:CAT, crab_raccoon:SMALL, ground_pangolin:SMALL, echidna:SMALL, mole_rat:SMALL,
   american_kestrel:BIRD, kestrel:BIRD, california_condor:BIRD, andean_condor:BIRD, brown_pelican:BIRD, australian_pelican:BIRD, kiwi:BIRD,

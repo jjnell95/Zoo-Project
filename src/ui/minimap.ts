@@ -31,7 +31,7 @@ export function drawPlan(sim: Sim, c: HTMLCanvasElement) {
 
 /** Draw on top of the static site plan so a repaint, closure or moving
  * car is reflected without recalculating the terrain. */
-function drawLines(sim:Sim,g:CanvasRenderingContext2D,at:(x:number,y:number)=>[number,number],px:number) {
+export function drawLines(sim:Sim,g:CanvasRenderingContext2D,at:(x:number,y:number)=>[number,number],px:number) {
   const {transport,world:w,tick}=sim.state;
   if(!transport?.length)return;
   const point=(t:number)=>at(t%w.w+.5,Math.floor(t/w.w)+.5);

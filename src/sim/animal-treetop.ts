@@ -135,6 +135,14 @@ export function treetop(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: reado
   // Somebody put a fence between the post and the place on the ground it climbs from or to.
   if ((p.way === 'up' || p.way === 'down' || a.act === 'climb') && (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit || !straight(s, at.x, at.y, a.tx, a.ty, 0, 0))) { letGo(s, a); return; }
   const on = others(all, a), pace = (a.sick ? 0.7 : 1) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1) * (0.94 + 0.12 * ((a.id * 0.618) % 1));
+  // A sloth may rest midway across a rope for a long time. A youngster
+  // ready to leave needs a stable perch first. Finish the crossing
+  // without a rest stop and let it dismount at the next deck.
+  if(p.way==='rope'&&to&&all.some(b=>b.aloft?.way==='ride'&&b.aloft.at===a.id&&
+      (yearsOld(s,b)>=sp.maturity*CARRIED||b.sick))){
+    p.halt=0;p.goal=p.to;
+    if(a.act!=='swing'){a.act='swing';a.actUntil=tick+9999;}
+  }
   if (p.way === 'up' || p.way === 'down') {
     const step = pace / wayUp(s, a, k, at).ticks;
     p.d = clamp(p.d + (p.way === 'up' ? step : -step), 0, 1); seat(s, a, p, k, at, to);

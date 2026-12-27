@@ -17,11 +17,13 @@ interface ShoreLife {
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   walrus:{swim:7,idle:true}, harbor_seal:{swim:9,idle:true}, ribbon_seal:{swim:8,idle:true},
-  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true},
+  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true}, fur_seal:{swim:8.5,idle:true},
   painted_stork: { swim: 3.72 },
   saltwater_crocodile:{swim:6.7}, spectacled_caiman:{swim:5.55}, mata_mata:{swim:8.71,idle:true},
   fishing_cat: { swim: 2.88 },
-  trumpeter_swan: { swim: 8 },
+  trumpeter_swan: { swim: 8 },black_swan:{swim:8},black_necked_swan:{swim:8},
+  mallard:{swim:7},wood_duck:{swim:6},mandarin_duck:{swim:6},shoveler:{swim:9},pintail:{swim:8},
+  hooded_merganser:{swim:10},ruddy_duck:{swim:11},canada_goose:{swim:4},bar_headed_goose:{swim:4},nene:{swim:1.4},
   sandhill_crane: { swim: 2.9 },
   crowned_crane: { swim: 2.3 },
   platypus: { swim: 7, idle: true },

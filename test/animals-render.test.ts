@@ -10,7 +10,9 @@ import { drape } from '../src/render/animals-snakes.ts';
 import { BRANCH_CLIMBERS, SNAKES } from '../src/core/wildlife.ts';
 import { soilY, WATER_DROP } from '../src/render/view-relief.ts';
 import { PondWakes } from '../src/render/view-wakes.ts';
-import { drawnSize } from '../src/core/bodies.ts';
+import { bodyOf, drawnSize } from '../src/core/bodies.ts';
+import { GALLERY_RADIUS } from '../src/core/gallery.ts';
+import { clearGallery, glassRoof } from '../src/sim/gallery-height.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { mealAt, Mouthfuls } from '../src/render/animals-meal.ts';
 import { Effects } from '../src/render/view-effects.ts';
@@ -18,6 +20,11 @@ import { bendPortrait } from '../src/render/animals-skin.ts';
 import { Footing } from '../src/render/animals-contact.ts';
 import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
+import { ROLLERS } from '../src/sim/animal-ground.ts';
+import { DUST_TICKS, dustAt } from '../src/core/wallow.ts';
+import { DABBLE_TICKS, dabbleAt, pondMenu, pondStyle } from '../src/core/waterfowl.ts';
+import { waterDepth } from '../src/content/terrain.ts';
+import { pondDrop } from '../src/render/animals-dabble.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
 const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything with legs or a belly on the ground
@@ -1031,6 +1038,134 @@ test('the climbing branch supports the toes and the loops of a resting tree boa 
         assert.ok(Math.abs(Math.hypot(sole(4)+radius,sole(8))-radius)*unit<.004,id);
         assert.ok(sole(8)*l.side>0,id);
       }
+    }
+  }
+});
+
+test('a dust bath puts the weight on the flank or back without burying the head, antlers or feet',()=>{
+  for(const id of Object.keys(ROLLERS) as SpeciesId[])for(const seed of [.24,.76]){
+    const r=rigOf(id,true,false);
+    for(const tick of [25,30,36,43,51,61]){
+      const dust=dustAt(DUST_TICKS-tick,id),c=cue('roll',{t:tick/10,seed,dust});
+      settle(r,c);animate(r,c);
+      const y=lowest(r,/./)/r.spec.len;
+      assert.ok(y>-.008&&y<.008,id+' at '+tick+' on '+seed+' height '+y);
+      assert.ok(Math.abs(c.p.roll)<(dust.flank?1.11:2.8));
+      if(!dust.flank&&tick===30)assert.ok(Math.abs(c.p.roll)>2.5);
+    }
+  }
+});
+
+test('mane, trunk, neck and antlers move continuously through a full kneel, roll and recovery',()=>{
+  for(const id of ['lion','elephant','elk','zebra','mammoth','giant_panda'] as const){
+    const r=rigOf(id,true,false),c=cue('roll',{dt:1/60,seed:.69});
+    let last:Float32Array|undefined;
+    for(let i=0;i<=DUST_TICKS*6;i++){
+      c.t=i/60;c.dust=dustAt(DUST_TICKS-i/6,id);settle(r,c);animate(r,c);
+      const m=r.joints.m;
+      if(last)for(let a=0;a<m.length;a+=12){
+        const jump=Math.hypot(m[a+3]-last[a+3],m[a+7]-last[a+7],m[a+11]-last[a+11])/r.spec.len;
+        assert.ok(jump<.055,id+' '+r.parts[a/12].name+' frame '+i);
+      }
+      if(!last)last=new Float32Array(m.length);
+      last.set(m);
+    }
+  }
+});
+
+test('pond feeders put their bills in water and clear the bed through both the dive and the return stroke',()=>{
+  for(const id of ALL.filter(pondMenu)){
+    const r=rigOf(id,true,false),scale=drawnSize(SPECIES[id].size)/r.spec.len;
+    const h=r.head,at=r.parts[h].at,dx=r.muzzle[0]-at[0],dy=r.muzzle[1]-at[1];
+    for(const terrain of ['fresh_ford','fresh','fresh_pool'] as const){
+      const depth=waterDepth(terrain),meal=pondStyle(id,depth),surface=Math.min(depth,r.float*scale);
+      let immersed=0;
+      for(let i=0;i<=DABBLE_TICKS;i+=2){
+        const p=dabbleAt(meal,DABBLE_TICKS-i);
+        const sink=surface+pondDrop(p.under,scale,depth,surface);
+        const c=cue('enrich',{t:i/10,dive:p.under,paddling:true,pondMeal:{...p,line:sink/scale,depth:depth/scale}});
+        settle(r,c);
+        const m=animate(r,c).m,q=h*12;
+        const bill=(m[q+4]*dx+m[q+5]*dy+m[q+7])*scale-sink;
+        const low=lowest(r,/torso|neck|jaw|head|Lower|Upper/)*scale-sink;
+        const msg=id+' '+terrain+' at '+i;
+        assert.ok(Math.min(bill,low)>-depth,msg);
+        if(bill<0&&p.reach>.91)immersed++;
+        if(!i||i===DABBLE_TICKS)assert.ok(bill>0,msg);
+      }
+      assert.ok(immersed>=8,id+' '+terrain+' missed the food');
+    }
+  }
+});
+
+test('sea turtle wrists bend through a full stroke and clear an arched passage on both sides',()=>{
+  const g={from:10*SIZE+5,to:10*SIZE+17,style:'lagoon' as const};
+  for(const species of ['hawksbill','sea_turtle','leatherback'] as const){
+    const r=rigOf(species,true,false),body=bodyOf(species,SPECIES[species].size);
+    const length=drawnLength(species),scale=1.06*length/r.spec.len;
+    let maxBend=0,low=Infinity,high=-Infinity;
+    for(let frame=0;frame<16;frame++){
+      const c=cue('swim',{phase:frame/16,mv:1,speed:1,turn:frame<8?1:-1});
+      settle(r,c);
+      const j=animate(r,c),m=j.m;
+      for(const index of r.duos.get('fin')!){
+        const source=r.geo[index],skin=source.clone();
+        assert.ok(source.userData.flexible);
+        bendPortrait(skin,j,r.bindings![index]);
+        const p=skin.attributes.position,rest=source.attributes.position,o=index*12;
+        const spots=[0,.4,.73,1.02,1.28].map(off=>{
+          const a=animal(1,species,9,10.5+off,{heading:frame%2?.47:0});
+          clearGallery(SIZE,g,a,body);
+          return a;
+        });
+        for(let i=0;i<p.count;i+=3){
+          const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+          const height=(m[o+4]*x+m[o+5]*y+m[o+6]*z+m[o+7])*scale;
+          low=Math.min(low,height);high=Math.max(high,height);
+          if(Math.abs(z)<r.spec.len*.3)continue;
+          maxBend=Math.max(maxBend,Math.abs(y-rest.getY(i))*scale);
+          if(height>0)continue;
+          const u=(m[o]*x+m[o+1]*y+m[o+2]*z+m[o+3])*scale;
+          const v=(m[o+8]*x+m[o+9]*y+m[o+10]*z+m[o+11])*scale;
+          for(const a of spots){
+            const y=a.y+u*Math.sin(a.heading)+v*Math.cos(a.heading);
+            if(Math.abs(y-10.5)>GALLERY_RADIUS)continue;
+            assert.ok(a.z+height>=glassRoof(SIZE,g,a.x,y),species+' struck the roof');
+          }
+        }
+        skin.dispose();
+      }
+    }
+    assert.ok(maxBend>.05*length&&low<-.24*length&&high>.22*length,species+' lacks a stroke');
+  }
+});
+
+test('crocodilians glide with the eyes and nostrils clear, feet trailing and a travelling tail stroke',()=>{
+  for(const id of ['crocodile','alligator','spectacled_caiman','saltwater_crocodile','gharial'] as const){
+    for(const male of [false,true])for(const young of [false,true]){
+      const r=rigOf(id,male,young);
+      let left=0,right=0;
+      for(let step=0;step<48;step++){
+        const sweep=step/48,c=cue('swim',{male,grown:young?.15:1,mv:.94,speed:1,phase:.37,sweep,t:5+sweep});
+        settle(r,c);
+        const j=animate(r,c),m=j.m;
+        function at(i:number,x:number,y:number,z:number,row=1){
+          const o=i*12+row*4,p=r.parts[i].at;
+          return (x-p[0])*m[o]*j.sx[i]+(y-p[1])*m[o+1]*j.sy[i]+(z-p[2])*m[o+2]*j.sz[i]+m[o+3];
+        }
+        const nose=at(r.head,r.muzzle[0]-.047,.401,0)-r.float;
+        assert.ok(nose>.005&&nose<.078,id+' nose at '+nose);
+        assert.ok(at(r.head,1.076,.472,.155)>r.float&&at(r.neck[0],.764,.46,0)>r.float);
+        const tip=at(r.tail.at(-1)!,-2.17,.135,0,2);
+        left=Math.min(left,tip);right=Math.max(right,tip);
+        for(const l of r.legs){
+          const [x,y,z]=l.sole;
+          assert.ok(at(l.lower,x,y,z,0)<l.hip[0]-.23);
+          const toe=at(l.lower,x+.17,.016,z);
+          assert.ok(toe<.245&&toe>0,id+' toe at '+toe);
+        }
+      }
+      assert.ok(left<-.24&&right>.24,id+' tail sweeps both ways');
     }
   }
 });

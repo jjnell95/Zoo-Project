@@ -5,7 +5,7 @@ import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS, REGION_TERRAIN } from '../src/content/ids.ts';
 import { plantHeight } from '../src/render/view-objects.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
-import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, PASSAGE_BED, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
 function meadow(moat = false): Relief {
   const s = field(),
@@ -53,7 +53,9 @@ test('Close grass stops at paths, buildings, tanks, exposed rock and water', () 
     r.world.terrain[i] = id;
     return tile(r).n > 0;
   });
-  assert.equal(growing.length, 34);
+  assert.equal(growing.length, 42);
+  assert.deepEqual(growing.slice(-6),['flood_meadow','peat_bank','alder_litter','coastal_turf','oyster_sand','basalt_shore']);
+  assert.ok(growing.includes('pasture') && growing.includes('tall_grass'));
   for (const id of REGION_TERRAIN) assert.ok(growing.includes(id), id);
   for (const id of ['marsh', 'hummocks', 'tundra', 'lichen_rock', 'moraine'] as const) assert.ok(growing.includes(id));
   assert.ok(growing.includes('savanna') && growing.includes('woodland'));
@@ -168,6 +170,14 @@ test('reef beds leave channels of open sand and respect fresh water and construc
   assert.equal(plants('reef', FRESH_TANK).length, 0);
   assert.equal(plants('meadow').length, 0);
   assert.deepEqual(plants('reef'), reef);
+  r.beds=new Uint8Array(r.tank.length).fill(PASSAGE_BED);
+  assert.equal(plants('reef').length,0);
+  assert.equal(tile(r).n,0);
+  r.beds[12*r.world.w+12]=63;
+  assert.ok(tile(r).n>0);
+  assert.equal(tile(r,12,13).n,0);
+  r.beds=undefined;
+  assert.deepEqual(plants('reef'),reef);
   r.built.fill(12);
   assert.equal(plants('reef').length, 0);
 });
@@ -181,4 +191,64 @@ test('wide outcrops sink into a slope while tree roots stay in the middle', () =
   assert.ok(seat(.7)<tree() && seat(1)<seat(.7));
   r.tank.fill(SALT_TANK);
   assert.equal(seat(1),tree());
+});
+
+test('a moving groundcover patch has the same triangles as a fresh patch at edges and after gardening',()=>{
+  const r=meadow(),w=r.world,n=w.w*w.h;
+  r.beds=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    w.terrain[i]=TERRAIN_IDS.indexOf(i%6===0?'reef':i%5===0?'meadow':'snow');
+    if(i%6===0){r.tank[i]=SALT_TANK;r.beds[i]=63;}
+  }
+  const stage=new THREE.Group(),mat=new THREE.MeshBasicMaterial();
+  const cover=new GroundCover(stage,mat);
+  const mesh=stage.children[0] as THREE.Mesh;
+  // Reused tiles precede new ones in the single draw. Check all their
+  // points, colours, normals and bend weights independent of tile order.
+  function rows(p:Float32Array,m:Uint8Array,n:Int8Array,count:number){
+    const bits=new Uint32Array(p.buffer,p.byteOffset,p.length);
+    const out=new Uint32Array(count/3);
+    for(let i=0;i<count;i+=3){
+      let h=0;
+      for(let j=3*i;j<3*(i+3);j++)h=Math.imul(h^bits[j],16777619);
+      for(let j=4*i;j<4*(i+3);j++)h=Math.imul(h^((n[j]<<8)|m[j]),16777619);
+      out[i/3]=h;
+    }
+    return out.sort();
+  }
+  let i=0;
+  for(const [x,z] of [[3,4],[4,4],[5,5],[4,6],[4,6],[2,5],[1,1],[18,7],[w.w-1,w.h-1],[0,0]]){
+    if(++i===5){
+      r.beds.fill(0);
+      r.built[4+6*w.w]=32;
+      cover.invalidate();
+    }
+    cover.update(r,x,z,245);
+    const fresh=new Tris();
+    for(let j=Math.max(0,z-4);j<Math.min(w.h,z+4);j++)
+      for(let k=Math.max(0,x-4);k<Math.min(w.w,x+4);k++)groundCoverTile(r,k,j,fresh);
+    const g=mesh.geometry,a=g.attributes;
+    assert.equal(g.drawRange.count,fresh.n);
+    assert.deepEqual(rows(a.position.array as Float32Array,a.aMat.array as Uint8Array,a.normal.array as Int8Array,fresh.n),
+      rows(fresh.pos,fresh.mat,fresh.nor,fresh.n));
+  }
+  cover.dispose();mat.dispose();
+});
+
+test('shell fragments stay on marine beds and river shingle follows the gravel',()=>{
+  const r=meadow();
+  function grains(water:number,terrain:'oyster_sand'|'shale'|'snow'){
+    const t=12*r.world.w+12;
+    r.tank[t]=water;
+    r.world.terrain[t]=TERRAIN_IDS.indexOf(terrain);
+    const g=tile(r),tags=new Set<number>();
+    for(let i=0;i<g.n;i++)tags.add(g.mat[i*4+3]);
+    return tags;
+  }
+  const marine=grains(SALT_TANK,'oyster_sand');
+  const river=grains(FRESH_TANK,'shale');
+  assert.ok(marine.has(97)||marine.has(99));
+  assert.ok(river.has(103)&&!river.has(97)&&!river.has(99));
+  assert.equal(grains(FRESH_TANK,'oyster_sand').size,0);
+  assert.equal(grains(SALT_TANK,'snow').size,0);
 });

@@ -1,3 +1,4 @@
+import { MAX_SIDE } from '../core/types.ts';
 // Everything needed to start the same custom scenario again. Keep the
 // drawing and its rules separate from the evolving zoo and its save.
 import type { GameState, Goal, LinePlan, PathId, EdgingId, SchemeId, SpeciesId, World } from '../core/types.ts';
@@ -12,7 +13,8 @@ import { SCHEMES } from './paints.ts';
 
 export const CLIMATES={temperate:'Temperate',continental:'Continental',tropical:'Tropical',arid:'Arid',coastal:'Coastal'};
 export const LANDSCAPES={plain:'Meadow',river:'River',lakes:'Lakes',islands:'Islands',bay:'Bay',ridge:'Highlands'};
-export const MAP_SIZES=[40,56,60,64,72,96,128];
+export const BIG_MAPS=[160,192,MAX_SIDE] as const;
+export const MAP_SIZES=[40,56,60,64,72,96,128,...BIG_MAPS];
 export const MARKS={land:'Clear land',forest:'Woods',fresh:'Pond',salt:'Sea',rise:'Hill',summit:'Mountain',mesa:'Mesa',foothills:'Foothills',sand:'Beach',path:'Path',bridge:'Boardwalk'};
 export type Mark=keyof typeof MARKS;
 export type Landscape=keyof typeof LANDSCAPES;

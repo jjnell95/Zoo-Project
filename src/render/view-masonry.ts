@@ -2,6 +2,7 @@
 // Nothing in this file changes the models, collision or barrier condition.
 import * as THREE from 'three';
 import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, ROCK, MOSS, SILT, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
+import { WALL_TONES } from './models-reef-walls.ts';
 import { SURFACES } from './surface-data.ts';
 import { SIGN, WINDOW, setLamp, setSurface, surfaceOf } from './surface-tag.ts';
 
@@ -49,7 +50,19 @@ paint(
   '#E6C68E',
   '#F5DEB3',
 );
-paint('brown_mud', ...SILT);
+// Match boulders to the cliffs and caves, and run the wood grain
+// down the exposed portions of timbers and roots.
+paint('rough_wood', '#704C35','#A87C4D','#503C30','#684630','#7B5039','#876749','#A37954','#73513B',
+  '#865735','#694630','#99683D','#65442D','#AB784F','#AF8F66','#C3A782','#83603F','#B29D7D','#C2AF90','#B5A582','#A89376');
+paint('oak_wood_planks','#B38B56','#966842','#94663B','#AB7A4D','#855936','#704E35','#88613E');
+paint('reed_roof_03','#8B6132','#B78341','#CB9A52','#DAB567','#A38254','#DBB264','#425D2C','#63803B','#7E9A40','#95A747');
+paint('sand_02','#D7B482','#D2AD74','#BCAA83','#CEB990');
+paint('leafy_grass','#385E33','#54783A','#7C9A41','#9CB34D');
+paint('brown_mud', ...SILT,'#694532','#725037','#896748','#796148','#987556','#8F6C49','#503522');
+paint('rock_boulder_cracked',
+  '#42484D','#5B6064','#676967','#505660','#272F38','#353E41','#94958C','#797A72','#AA9A80','#85887C',
+  '#A45838','#BB724A','#C58151','#D5915D','#E5AC70','#773E27','#975036','#AD6641','#89482F',
+  '#795E5A','#927A6A','#A88475','#8B746B','#493D44','#997D74','#786474','#B87376','#CC9A82');
 paint('leafy_grass', ...MOSS, ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
 paint('rock_boulder_cracked',
   '#FFE7D0', '#F1B69B', '#D98D74', // Mineral block
@@ -57,6 +70,14 @@ paint('rock_boulder_cracked',
   '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
   ...ROCK.flat());
+
+// Underwater walls touch the same rocks, gravel, roots and foliage.
+paint('rock_boulder_cracked', ...WALL_TONES.coral, ...WALL_TONES.basalt);
+paint('forest_ground_04',...WALL_TONES.bank);
+paint('snow_field_aerial',...WALL_TONES.ice);
+paint('rough_wood','#83583b','#66462f','#997046');
+paint('coral_gravel','#f2ca87','#c79054','#895c49','#e59d76','#c9664f','#864b46','#ffce84','#cb6244','#722b31');
+paint('leafy_grass','#404c2a','#707d31','#97a652','#434b22','#697526','#988835');
 
 // Panes light up in the evening. They have no grain. Most are of one blue, the rest are the dark glass of the great barn and the yellow glass of a few houses.
 const [shine, ...glass] = [C.shine, C.window, '#4F8FA8', '#F7C66A', '#FFD98A'].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
@@ -131,6 +152,21 @@ if (madeOf > 0 && uNatural > .5) {
     } else if (layer == ${SURFACES.brown_mud[0]}) {
       uv = vWorld.xz * .82;
       strength = .23;
+    } else if (layer == ${SURFACES.snow_field_aerial[0]}) {
+      // Bands of trapped air trail through the split ice. Project in
+      // world space so a line can continue around a corner.
+      vec2 q = vec2(vWorld.x + vWorld.z*.58, vWorld.y - vWorld.x*.20 + vWorld.z*.13);
+      vec4 cloud = nz(q * 4.7);
+      vec4 fine = nz(q * vec2(21.,69.) + cloud.xy * 1.9);
+      float layerLine = sin(143.*q.y + cloud.x*6. + 1.5*fine.z);
+      float band = smoothstep(.64,.925,layerLine)*smoothstep(.27,.8,cloud.y);
+      float frost = smoothstep(.34,.76,n.y*.75+fine.x*.36);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.96,1.), near * min(1.,.76*frost+.21*band));
+      uv = q * .62;
+      strength = .135;
+    } else if (layer == ${SURFACES.forest_ground_04[0]} || layer == ${SURFACES.coral_gravel[0]}) {
+      uv = st * .85;
+      strength = .30;
     } else if (layer == ${SURFACES.leafy_grass[0]}) {
       uv = st * 2.4;
       strength = .32;

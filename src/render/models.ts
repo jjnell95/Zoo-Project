@@ -1,6 +1,10 @@
+import { CURRENT_MODELS } from './models-currents.ts';
+import { LAND_SHELTERS, MARINE_SHELTERS } from './models-shelters.ts';
 import { TROPICS } from './models-tropics.ts';
 import { SIERRA } from './models-sierra.ts';
 import { TRAIL_BUILDINGS } from './models-trails.ts';
+import { WILD_BEDS } from './models-wild-garden.ts';
+import { WATER_PLANTS } from './models-water-garden.ts';
 import { AQUASCAPES } from './models-aquascapes.ts';
 import * as THREE from 'three';
 import { art, type BuildingModel } from './asset-registry.ts';
@@ -49,7 +53,7 @@ const afterLedge = PROP_IDS.indexOf('sun_ledge') + 1;
 const seeds = new Map<PropId, number>();
 PROP_IDS.forEach((id, i) => seeds.set(id, i));
 RELIC_IDS.forEach((id, i) => seeds.set(id, afterLedge + i));
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...AQUASCAPES, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE, ...TAIGA_PLANTS, ...RAINFOREST_PLANTS, ...DECIDUOUS_PLANTS, ...DESERT_PLANTS, ...SIERRA, ...TROPICS };
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...AQUASCAPES, ...WATER_PLANTS, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE, ...TAIGA_PLANTS, ...RAINFOREST_PLANTS, ...DECIDUOUS_PLANTS, ...DESERT_PLANTS, ...SIERRA, ...TROPICS, ...WILD_BEDS };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 
@@ -60,7 +64,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   return k.grown(def.height, reachOf(id), BOUGHS[id]);
 }
-const BUILD: Record<BuildingId, Build> = { ...TRAIL_BUILDINGS, ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS, ...SIGNS, ...TREETOPS };
+const BUILD: Record<BuildingId, Build> = { ...LAND_SHELTERS, ...MARINE_SHELTERS, ...TRAIL_BUILDINGS, ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS, ...CURRENT_MODELS, ...SIGNS, ...TREETOPS };
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */
@@ -73,8 +77,8 @@ function proceduralBuilding(id: BuildingId): BuildingModel {
   return { body, glow: made(q.g), glass: made(q.t), spin: made(q.s) };
 }
 /** One edge long: runs along x from -.5 to .5 at z=0, standing on y=0. `gate` is the version with a service gate. `glass` is drawn transparent. */
-export function barrierModel(id: BarrierId, gate: boolean, variant=0): { body: THREE.BufferGeometry; glass?: THREE.BufferGeometry } {
-  const w = buildBarrier(id, gate, variant); return { body: w.k.build(), glass: made(w.t) };
+export function barrierModel(id: BarrierId, gate: boolean, variant=0, wet=2): { body: THREE.BufferGeometry; glass?: THREE.BufferGeometry } {
+  const w = buildBarrier(id, gate, variant, wet); return { body: w.k.build(), glass: made(w.t) };
 }
 /** Small geometry items lying about. The balloon is white, so a tint colours it. */
 export function itemModel(id: 'crate' | 'balloon' | Dinner): THREE.BufferGeometry {

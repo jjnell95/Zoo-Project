@@ -1,8 +1,10 @@
+import { diveAt } from '../core/dive.ts';
 // How animals get about: which tiles they may use, where things are in their exhibit, and one tick of walking or swimming.
 // Nothing here remembers individual animals. Routes are distance fields towards a target tile, shared and recomputed when
 // something is built, so a loaded game moves exactly as it would have.
 import type { Sim, Animal, Building, SpeciesDef, World } from '../core/types.ts';
 import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES, soilType } from '../content/index.ts';
+import { GroundSites, terrainPace } from './animal-ground.ts';
 import {isLedgeStone} from '../core/ledge.ts';
 import { BOUGHS, GRIP } from '../core/canopy.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
@@ -57,7 +59,7 @@ function land(s: Sim): Land {
       c.solid[t] = b.def === 'hot_spring' ? DEN : c.solid[t] | flag;
     }
   }
-  for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter) hangDoors(s, c, b);
+  for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter&&BUILDINGS[b.def].place!=='tank') hangDoors(s, c, b);
   for (const e of s.state.exhibits) bridge(s, c, e.tiles);
   const spread = (out: Uint8Array, starts: (t: number, x: number, y: number) => boolean) => {
     let head = 0, tail = 0; out.fill(255);
@@ -144,6 +146,7 @@ export interface Fence { tile: number; dx: number; dy: number }  // direction th
 export interface Bough { id: number; x: number; y: number; top: number; facing: number }
 export interface Crag { id:number; tile: number; x: number; y: number; top: number; along: number }
 export interface Region {
+  sites: GroundSites;
   id: number; dry: number[]; wet: number[]; grass: number[];
   cover: number[];                      // tiles worth hiding on, best first
   shade: number[]; plants: number[]; shore: number[]; fence: Fence[];
@@ -156,7 +159,7 @@ export function region(s: Sim, id: number): Region | null {
   if (known) return known;
   const ex = s.d.byId.exhibit(id), w = s.state.world;
   if (!ex) return null;
-  const r: Region = { id, dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], limbs: [], boughs: [], deepest: 0, roomiest: 0.5 };
+  const r: Region = { id, sites:new GroundSites(), dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], limbs: [], boughs: [], deepest: 0, roomiest: 0.5 };
   const seen = new Set<number>();
   for (const t of ex.tiles) {
     const x = t % w.w, y = (t / w.w) | 0, wet = (c.solid[t] & WATER) !== 0, clear = (c.solid[t] & (HARD | ROCK | DEN)) === 0;
@@ -174,6 +177,7 @@ export function region(s: Sim, id: number): Region | null {
     if (s.d.cover[t] >= 0.25 && (clear || (c.solid[t] & DEN))) r.cover.push(t);
     tileEdges(w, x, y).forEach((e, i) => { if (w.barrier[e] || x + EDGE[i][0] < 0 || y + EDGE[i][1] < 0 || x + EDGE[i][0] >= w.w || y + EDGE[i][1] >= w.h) r.fence.push({ tile: t, dx: EDGE[i][0], dy: EDGE[i][1] }); });
     if (!clear) continue;
+    if (!b) r.sites.add(t,TERRAIN_IDS[w.terrain[t]],wet);
     if (wet) { r.wet.push(t); continue; }
     r.dry.push(t);
     if (GRASS[w.terrain[t]]) r.grass.push(t);
@@ -201,8 +205,16 @@ const passable = (s: Sim, c: Land, e: number) => !s.state.world.barrier[e] && !c
 function field(s: Sim, target: number, mask: number): Uint16Array {
   const c = land(s), key = target * 16 + mask, known = c.fields.get(key);
   if (known) return known;
-  if (c.fields.size >= MAX_FIELDS) c.fields.clear();
-  const w = s.state.world, n = w.w * w.h, f = new Uint16Array(n).fill(FAR), goal = c.solid[target] & DEN ? s.d.buildingAt[target] : 0;
+  const w = s.state.world, n = w.w * w.h, goal = c.solid[target] & DEN ? s.d.buildingAt[target] : 0;
+  // One 256 × 256 field is 128 KiB. Recycle the oldest buffer without
+  // invalidating all the other routes when the 8 MiB budget is full.
+  let f: Uint16Array;
+  if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(4 * 1024 * 1024 / n))) {
+    const [old, buffer] = c.fields.entries().next().value!;
+    c.fields.delete(old);
+    f = buffer;
+  } else f = new Uint16Array(n);
+  f.fill(FAR);
   let head = 0, tail = 0;
   f[target] = 0; queue[tail++] = target;
   const spread = (t: number, q: number, e: number, blocked: boolean) => {
@@ -290,6 +302,7 @@ export function showWaypoint(s: Sim, a: Animal, x: number, y: number) {
 
 /* ------------------------------------------------------------------ one tick of movement */
 export interface Gait {
+  bend?:number;                         // lateral correction around a coral head
   mask: number; speed: number;          // tiles per tick
   stop: number;                         // close enough
   turn: number;                         // radians per tick
@@ -324,7 +337,11 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
     if(greeting(a,b))continue;
     alone = false;
-    const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(a, b, g.body, o)) continue;
+    // A displaying pair has coordinated targets. They still keep
+    // physical separation below, but needn't yield the whole route.
+    if(a.raft?.peer===b.id&&b.raft?.peer===a.id)continue;
+    if(a.displayWith===b.id&&b.displayWith===a.id||a.brood&&a.brood.mother===b.brood?.mother)continue;
+    const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(s, a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.
     const c = Math.cos(b.heading), q = Math.sin(b.heading), reach = g.body.half + o.half + 0.3 + g.body.fore * 0.25;
     nearest(b, o, c, q, noseX, noseY); const nx = back.x, ny = back.y, nd = back.d; nearest(b, o, c, q, a.x, a.y);
@@ -339,11 +356,17 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   const amble = left > 1 && !g.direct ? 0.42 * Math.min(1, left - 1) * Math.sin(s.state.tick * 0.043 + a.id * 1.7) : 0;
   const corner = (way.bendX || way.bendY) && len < g.body.fore + 0.45;
   const lead = corner ? Math.min(2.2, g.body.fore / len) : 0;
-  const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble));
+  const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble) + (g.bend??0));
   a.heading += clamp(off, -g.turn, g.turn);
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
-  const facing = Math.cos(off), want = Math.min(g.speed * Math.max(g.glide, facing), 0.35 * left + 0.01);
-  const pace = clamp(want, was - 0.05, was + Math.max(0.006, g.speed * 0.14));
+  // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
+  const stride = !g.mask || a.lure || a.plan==='dive' || a.plan==='riverbed' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
+  const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
+  // Last tick's displacement also contains any shove from a neighbour
+  // and clearance from rocks. A gallop can't carry those impulses forward
+  // as extra speed, especially when turning back into the herd.
+  const coast=a.act==='run'?Math.min(was-.05,g.speed*stride):was-.05;
+  const pace = clamp(want, coast, was + Math.max(0.006, g.speed * 0.14));
   // At a bend take short side steps. Pointing straight down the first
   // leg instead would push the nose into a wall and stall at its foot.
   const side = corner ? 0.75 : 0;
@@ -379,6 +402,11 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // A display needs a real position. The partner may still be a full
   // stride away or on the other side of the waterline.
   if(held<=pace*.3||got>=pace*.45||left>=g.body.fore+.75)return 'going';
+  // The beach is the destination. Turning at the waterline or being
+  // shouldered by a swimming neighbour does not count as hauling out.
+  if(a.plan==='haul'&&(left>.42||wetAt(s,tileAt(s,a.x,a.y))))return 'going';
+  if(a.plan==='dip'&&!wetAt(s,tileAt(s,a.x,a.y)))return 'going';
+  if((a.plan==='fruit'||a.plan==='sticks'||a.plan==='dabble'||a.plan==='submerge')&&left>.28)return 'going';
   if(a.plan==='branch'&&left>.45)return 'going';
   if(a.familyWith&&left>.088)return 'going';
   if(a.displayWith){
@@ -407,7 +435,19 @@ function reachIn(near: Herd): number {
   return near.reach;
 }
 /** One swims well above the other. */
-const apartInDepth = (a: Animal, b: Animal, p: Body, q: Body) => Math.abs(a.z - b.z) > Math.max(0.35, (p.half + q.half) * 1.1);
+function swimHeight(s:Sim,a:Animal,o:Body){
+  if(a.plan!=='dive')return a.z;
+  // Use the same phase as the rendered porpoising arc. A surface
+  // swimmer should not shove a bird underneath it back onto the bank.
+  const phase=diveAt(a,s.state.tick);
+  return phase?(phase.air*.488-phase.under*.29)*(o.fore+o.aft):a.z;
+}
+function apartInDepth(s:Sim,a:Animal,b:Animal,p:Body,q:Body){
+  if(a.plan==='dive'||b.plan==='dive'){
+    return Math.abs(swimHeight(s,a,p)-swimHeight(s,b,q))>Math.max(.174,(p.half+q.half)*.87);
+  }
+  return Math.abs(a.z-b.z)>Math.max(.35,(p.half+q.half)*1.1);
+}
 /** Slide the animal by (dx, dy) without crossing anything. */
 export function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
 /** Nothing at all on the tiles a body lies over, so there is nothing to look at more closely. True most of the time. */
@@ -465,7 +505,7 @@ export function keepOff(s: Sim, a: Animal, g: { mask: number; body: Body }, near
   for (const b of near) {
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a || b.exhibit !== a.exhibit) continue;
     if(greeting(a,b)&&m2>(p.half+bodies(b).half)**2)continue;
-    const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(a, b, p, o)) continue;
+    const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(s, a, b, p, o)) continue;
     // Muzzles meet over the tray. Give the neck less width here while
     // continuing to separate shoulders, hips and tails.
     const share=a.plan==='feed'&&b.plan==='feed'&&a.act==='eat'&&b.act==='eat';

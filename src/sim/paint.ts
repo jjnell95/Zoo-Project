@@ -1,3 +1,4 @@
+import { isProgram, tourProgram, type MarineProgram } from '../core/marine.ts';
 // Paint, zoo colors, fence stain and the words on a sign. All of it is free, for show, and one step of undo.
 import { canDesign, isFacade } from '../content/architecture.ts';
 import type { Building, Coat, Facade, Command, Exhibit, GameState, Outcome } from '../core/types.ts';
@@ -59,7 +60,8 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
 /** Plain text, short, or nothing at all. */
 export const signWords = (v: unknown): string | undefined => (typeof v === 'string' && cleanText(v, MOST_WORDS)) || undefined;
 /** What a new building brings along of its own looks, as far as it can wear it. */
-export function finish(b: Building, cmd: { paint?: Coat; words?: string; facade?: Facade; course?:Course }): Building {
+export function finish(b: Building, cmd: { paint?: Coat; words?: string; facade?: Facade; course?:Course; program?:MarineProgram }): Building {
+  if(b.def==='show_stadium'&&isProgram(cmd.program))b.program=tourProgram(cmd.program);
   if(b.def==='lure_reel'){
     if(isCourse(cmd.course))b.course=[...cmd.course];else delete b.course;
   }

@@ -1,3 +1,4 @@
+import { plantForms } from './plant-forms.ts';
 import { RIDGES, FINISHES } from '../sim/mountains.ts';
 // The left side: four big picture buttons, the small ones under them, and the catalog panel they open. With a tool in hand and no room
 // for the panel (a phone), or for a tool that came from somewhere else, a card at the foot of the picture says what it does.
@@ -16,7 +17,7 @@ import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
 import { BUILDINGS, EDGINGS, EDGING_IDS, SPECIES } from '../content/index.ts';
 import type { EdgingId } from '../core/types.ts';
-import { codeCard, printOptions, shelfOf, SHELVES } from './print-options.ts';
+import { codeCard, joinFences, printOptions, shelfOf, SHELVES } from './print-options.ts';
 import { BIOME, money } from './text.ts';
 import { canAdoptFamily, familySize, groupSize } from '../sim/adoption.ts';
 import { groupWords } from './group-counts.ts';
@@ -75,6 +76,7 @@ export class Dock {
   private again = btn('Reset', () => { this.app.sfx('click'); this.group.value = this.sort.value = ''; this.fillGrid(); }, { cls: 'unfilter', title: 'Show everything in the usual order' });
   private projects = h('div',{class:'projects',hidden:true},
     btn('Workshop',()=>this.app.workshop(),{icon:'house',title:'Design a building (Shift + H)',cls:'open-workshop'}),
+    btn('Exhibit walk',()=>this.app.habitat(undefined,undefined,'walk'),{icon:'paw',title:'Fit habitats beside new or existing paths (Shift + Y)',cls:'open-walk'}),
     btn('Plazas',()=>this.app.plaza(),{icon:'grid',title:'Design a plaza (Shift + J)',cls:'open-plaza'}),
     btn('Transport',()=>this.app.transport(),{icon:'train',title:'Build monorails and gondolas (Shift + T)',cls:'open-transport'}));
   private filters = h('div', { class: 'departments', hidden: true }, this.group, this.sort, this.again);
@@ -162,6 +164,7 @@ export class Dock {
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
     this.projects.hidden = !(cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
     this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths';
+    this.projects.querySelector<HTMLElement>('.open-walk')!.hidden=cat!=='paths';
     this.cat = cat; if (!same) this.held = this.tall = this.det.style.minHeight = ''; this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
     if (!cat) app.tools.set(null);
     else if (cat === 'clear') { if (itemKey) app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.drawClear(); app.tools.set({ kind: 'clear' }); }
@@ -430,6 +433,9 @@ export class Dock {
       v => v === 'custom' ? this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
       out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter), b.show(shapes, () => o.scatter));
       if (t.id !== 'clipped_hedge') {
+        const forms=plantForms(this.app,t.id,plantForm=>T.setOpts({plantForm}));
+        out.push(b.show(forms.el,()=>!o.scatter||!o.mix));
+        b.add(()=>forms.select(o.plantForm));
         out.push(b.show(h('div', { class: 'habitat-style' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }),
           segmented(b, 'Angle', [{ v: true, text: 'Vary angle', title: 'Let each one face its own way' }], () => o.plantRot == null, () => T.setOpts({ plantRot: undefined }))), () => poseable(t, o)));
         out.push(b.show(h('div', { class: 'habitat-style' }, segmented(b, 'Size', [
@@ -456,6 +462,7 @@ export class Dock {
           return { v, text: v === 'box' ? 'Box' : v === 'natural' ? 'Natural' : 'Reserve', title: (o.turn % 2 ? depth + ' × ' + width : width + ' × ' + depth) + ' tiles' };
         }), () => o.style, style => T.setOpts({ style }));
         out.push(h('div', { class: 'habitat-style' }, styles, iconBtn('turnRight', 'Turn habitat (R)', () => T.rotate(), 'sm'), btn('Shuffle', () => T.setOpts({ variation: o.variation + 1 }), { title: 'Try a different layout (F)' })));
+        out.push(joinFences(this.app,b));
         if (o.style === 'box') {
           const dims = () => dimensions(SPECIES[t.id], 'box', o.boxWidth);
           const slider = h('input', { type: 'range', min: 5, max: 24, step: 1, value: dims().width, 'aria-label': 'Box width',

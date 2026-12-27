@@ -1,3 +1,9 @@
+import { naturalCurrent } from '../core/currents.ts';
+import { addBed, addSite, beds, naturalEnrichment, type Features } from './natural-enrichment.ts';
+import { pondMenu } from '../core/waterfowl.ts';
+import { WATERFOWL_IDS } from '../content/ids.ts';
+import { creditsShelter, fitsOpening, shelterFor } from '../core/shelter.ts';
+import { LAGOON_FISH } from '../content/ids.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
 import type { Sim, Animal, Building, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
@@ -23,6 +29,7 @@ export interface Facts {
   rocks: number; relief: number; shade: number; // shade summed over tiles
   shelters: { id: number; def: BuildingDef }[];
   toys: Set<BuildingId>;
+  features: Features;
   springs?: SpringAccess[];
   reels?: Building[];
   posts?: number;                               // climbing poles the player is only holding
@@ -32,22 +39,27 @@ const factCache = perSim(() => new Map<number, Facts>());
 export function facts(s: Sim, ex: Exhibit): Facts {
   const stamp = buildStamp(s), cache = factCache(s), known = cache.get(ex.id);
   if (known && known.stamp === stamp) return known;
-  const w = s.state.world, f: Facts = { stamp, tiles: ex.tiles.length, ground: {}, props: new Map(), rocks: 0, relief: 0, shade: 0, shelters: [], toys: new Set() };
+  const w = s.state.world, f: Facts = { stamp, tiles: ex.tiles.length, ground: {}, props: new Map(), rocks: 0, relief: 0, shade: 0, shelters: [], toys: new Set(), features:beds() };
   let lo = 255, hi = 0;
   const buildings = new Set<number>();
   for (const t of ex.tiles) {
     const id = soilType(TERRAIN_IDS[w.terrain[t]]), x = t % w.w, y = (t / w.w) | 0, row = w.w + 1, v0 = y * row + x;
     f.ground[id] = (f.ground[id] ?? 0) + 1;
     for (const q of [v0, v0 + 1, v0 + row, v0 + row + 1]) { const l = w.heights[q]; if (l < lo) lo = l; if (l > hi) hi = l; }
-    let shade = 0;
+    let shade = 0, clear = !s.d.buildingAt[t];
+    const wet=ex.tank||id==='fresh'||id==='salt';
     for (const p of s.d.propsAt.get(t) ?? []) {
       const def = PROPS[p.def];
       f.props.set(p.def, (f.props.get(p.def) ?? 0) + 1);
-      if (def.kind === 'rock') f.rocks += def.size;
+      if (def.kind === 'rock') {
+        f.rocks += def.size;
+        if(def.size===2)clear=false;
+      } else if(clear) (wet?f.features.water:f.features.land).add(p.def);
       shade += def.shade * (def.size === 2 ? 2 : 0.6); // a whole-tile tree also shades its neighbours
     }
     const b = s.d.buildingAt[t];
     if (b) { buildings.add(b); const def = BUILDINGS[s.d.byId.building(b)?.def ?? 'bin']; if (def.shelter) shade += 1; }
+    if(clear&&!wet)f.features.paint.add(TERRAIN_IDS[w.terrain[t]]);
     f.shade += Math.min(2, shade);
   }
   f.relief = ex.tiles.length ? hi - lo : 0;
@@ -93,6 +105,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   binturong:'family',fallow_deer:'herd',addax:'herd',bairds_tapir:'family',
   gaur:'herd',nilgai:'herd',chital:'herd',blackbuck:'herd',sloth_bear:'family',fishing_cat:'family',painted_stork:'flock',lion_tailed_macaque:'troop',
   bighorn:'herd',elk:'herd',whitetail:'herd',coyote:'pack',sandhill_crane:'flock',wild_turkey:'flock',american_badger:'family',trumpeter_swan:'flock',
+  ...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,'flock'])),
   eland:'herd',waterbuck:'herd',wild_ass:'herd',guineafowl:'flock',honey_badger:'pair',sulcata:'group',aardwolf:'pair',amur_tiger:'pair',
   gerenuk: 'herd', pallas_cat: 'pair', crested_porcupine: 'family', japanese_macaque: 'troop',
   ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',
@@ -106,6 +119,9 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'group', frilled_lizard: 'group', panther_chameleon: 'group', green_iguana: 'group',
   leopard_gecko: 'group', blue_tongue: 'group', radiated_tortoise: 'group', snapping_turtle: 'group',
   blue_whale: 'pod', commerson: 'pod', sand_tiger: 'group', wobbegong: 'group',
+  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,'school'])),
+  spinner_dolphin:'pod',risso:'pod',fur_seal:'colony',hawksbill:'group',blue_ring:'group',sea_nettle:'bloom',
+  motoro:'group',epaulette:'group', arapaima:'group',arowana:'group',ribbon_eel:'group',blue_ram:'pair',mandarinfish:'pair',
   axolotl:'group', anglerfish:'pair', frogfish:'pair',
   javan_rhino:'crash', sumatran_rhino:'crash', amur_leopard:'pair', crab_raccoon:'family', ground_pangolin:'pair', echidna:'group', mole_rat:'colony',
   american_kestrel:'pair', kestrel:'pair', california_condor:'flock', andean_condor:'flock', brown_pelican:'squadron', australian_pelican:'squadron', kiwi:'pair',
@@ -138,7 +154,7 @@ export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
 /** Arctic swimmers also take the plants of the cold coast. */
-const abyssal=new Set<PropId>(['black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
+const abyssal=new Set<PropId>(['tube_worms','glass_sponge','sea_pen','wire_coral','black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
 export const suits = (def: PropDef, sp: SpeciesDef) => sp.id==='anglerfish'?abyssal.has(def.id):def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
 const fits = (p: PropDef, tank: boolean, sp: SpeciesDef) => {
@@ -151,7 +167,7 @@ export const leafOf = (def: PropDef) => (def.kind === 'rock' || (def.relic && !d
 const LUSH = 0.5;
 export const idealLeaf = (sp: SpeciesDef) => sp.foliage * LUSH;
 /** Greenery up to this much per tile is fine. Past it a species that likes open ground minds. The ones from the jungle hardly know what too much is. */
-const plenty = (sp: SpeciesDef) => idealLeaf(sp) * 1.5 + 0.03 + 2.5 * Math.max(0, sp.foliage - 0.2);
+export const plenty = (sp: SpeciesDef) => idealLeaf(sp) * 1.5 + 0.03 + 2.5 * Math.max(0, sp.foliage - 0.2);
 /** Props of the right biome the player can place today, the ones that do most for their price first. Falls back to locked ones, so advice never runs dry. */
 const wantCache = perSim(() => ({ done: -1, lists: new Map<string, PropDef[]>() }));
 function wanted(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[] {
@@ -189,7 +205,7 @@ const HEAT = { arid: 1, tropical: 0.85, continental: 0.75, temperate: 0.6, coast
 /** Who shares the exhibit: heads per species, young counted by how much room they take. */
 interface Company { species: SpeciesId; adults: number; young: number }
 interface Case { s: Sim; ex: Exhibit; f: Facts; sp: SpeciesDef; own: Company; others: Company[] }
-type Judged = { score: number; advice: string | (() => string) } | null; // null = the part does not apply to this species. Advice that has to look things up is only worked out when somebody wants it
+type Judged = { score: number; activities?:string[]; advice: string | (() => string) } | null; // null = the part does not apply to this species. Advice that has to look things up is only worked out when somebody wants it
 
 function company(s: Sim, ex: Exhibit): Map<SpeciesId, Company> {
   const by = new Map<SpeciesId, Company>();
@@ -218,6 +234,21 @@ function completePlan(by:Map<SpeciesId,Company>,ex:Exhibit,counts=plannedCounts(
 }
 
 const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.max(0, c.adults + c.young * 0.5 - 1);
+
+/** Satisfy the most space-demanding group in the exhibit. The designer
+ * reserves room for adults. A live assessment uses each animal's age. */
+export function exhibitRoom(s:Sim,ex:Exhibit){
+  const groups=[...completePlan(company(s,ex),ex).values()];
+  function need(grow:boolean){
+    let sum=0,largest=0;
+    for(const c of groups){
+      const n=roomFor(SPECIES[c.species],grow?{...c,adults:c.adults+c.young,young:0}:c);
+      sum+=n;largest=Math.max(largest,n);
+    }
+    return Math.ceil((sum+largest)/2);
+  }
+  return {now:need(false),grown:need(true)};
+}
 /** "The lions", or "The lion" when it is on its own. */
 const They = (c: Case) => { const [one, many] = spoken(c.sp.id); return `The ${c.own.adults + c.own.young > 1 ? many : one}`; };
 const several = (c: Case) => c.own.adults + c.own.young > 1;
@@ -233,7 +264,7 @@ const PARTS: { key: SuitabilityPart['key']; label: string; weight: number; judge
   { key: 'social', label: 'Friends', weight: 12, judge: social },
   { key: 'company', label: 'Neighbors', weight: 6, judge: neighbors },
   { key: 'climate', label: 'Weather', weight: 6, judge: climate },
-  { key: 'enrichment', label: 'Toys', weight: 8, judge: enrichment },
+  { key: 'enrichment', label: 'Enrichment', weight: 8, judge: enrichment },
 ];
 /** Terrain and plants together are the habitat. A lion on a lawn is a lion on a lawn, however nice its cave: the wrong habitat takes up to this share off the whole score. */
 const HABITAT = 0.35;
@@ -264,17 +295,20 @@ function ground(c: Case): Judged {
 }
 
 /** Greenery per tile, and how much of it is from the wrong part of the world. */
-function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; strangers: PropId[]; most: PropId | null } {
+export function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; strangers: PropId[]; most: PropId | null } {
   let right = 0, wrong = 0, most: PropId | null = null, top = 0;
   const strangers: { id: PropId; c: number }[] = [];
   for (const [id, n] of f.props) {
     const p = PROPS[id], leaf = leafOf(p) * n;
     if (!leaf) continue;
-    if (leaf > top) { top = leaf; most = id; }
+    if (leaf>top || leaf===top&&most!==null&&id<most) { top = leaf; most = id; }
     if (suits(p, sp)) right += leaf; else { const c = Math.max(leaf, 0.25 * n); wrong += c; strangers.push({ id, c }); }
   }
-  strangers.sort((a, b) => b.c - a.c);
-  return { right: f.tiles ? right / f.tiles : 0, wrong: f.tiles ? wrong / f.tiles : 0, strangers: strangers.map(x => x.id), most };
+  // Blueprints count by placement order and the park counts by tile.
+  // Round off floating-point summation noise before judging crowding.
+  const average=(total:number)=>f.tiles?Math.round(total*1e7)/1e7/f.tiles:0;
+  strangers.sort((a,b)=>b.c-a.c||a.id.localeCompare(b.id));
+  return { right: average(right), wrong: average(wrong), strangers: strangers.map(x => x.id), most };
 }
 const BARE = 0.25;                      // what an exhibit without a leaf in it still gets, so that a wrong plant has something to spoil
 function planting(c: Case): Judged {
@@ -377,17 +411,17 @@ function water(c: Case): Judged {
 /** Shelter places of accepted kinds over the places wanted by everyone who would use them. */
 function berths(c: Case, kinds: readonly string[]): { have: number; want: number } {
   let have = 0;
-  for (const b of c.f.shelters) if (kinds.includes(b.def.shelter!)) have += b.def.capacity ?? 0;
+  for (const b of c.f.shelters) if (creditsShelter(c.sp,b.def,kinds)) have += b.def.capacity ?? 0;
   const heads = (x: Company) => x.adults + x.young * 0.5;
   let want = Math.max(1, heads(c.own)) * shelterUnits(c.sp);
   for (const o of c.others) { const sp = SPECIES[o.species]; if (sp.shelter.some(k => kinds.includes(k))) want += heads(o) * shelterUnits(sp); }
   return { have, want };
 }
 const SHELTERS = BUILDING_IDS.filter(id => BUILDINGS[id].shelter);
-const roofs = (kinds: readonly string[]) => SHELTERS.filter(id => kinds.includes(BUILDINGS[id].shelter!));
+const roofs = (kinds: readonly string[],sp:SpeciesDef) => SHELTERS.filter(id => creditsShelter(sp,BUILDINGS[id],kinds));
 function shelter(c: Case): Judged {
   if (!c.sp.shelter.length) return null;
-  const { have, want } = berths(c, c.sp.shelter), score = 100 * clamp(have / want, 0, 1), o = offer(c.s, roofs(c.sp.shelter));
+  const { have, want } = berths(c, c.sp.shelter), score = 100 * clamp(have / want, 0, 1), o = offer(c.s, roofs(c.sp.shelter,c.sp));
   return { score, advice: have ? `The shelter is too small for all of them. Add another, like ${o.what}.${o.after}` : `${They(c)} would like ${o.what} to sleep in.${o.after}` };
 }
 
@@ -426,7 +460,7 @@ function climate(c: Case): Judged {
   const are = several(c) ? 'are' : 'is';
   let score = 100, advice = '';
   if (!sp.coldHardy && (now === 'winter' || now === 'autumn') && COLD[zone] > 0) {
-    const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1), o = offer(s, roofs(['heated', 'great']));
+    const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1), o = offer(s, roofs(['heated', 'great'],sp));
     // Autumn is the warning: enough to show the advice, not enough to hurt.
     score = 100 - 100 * COLD[zone] * (1 - warm) * (now === 'winter' ? 1 : 0.32);
     advice = `${now === 'winter' ? `${They(c)} ${are} cold` : 'Winter is coming'}. Build ${o.what}${have ? ' with room for all of them' : ''}.${o.after}`;
@@ -454,18 +488,24 @@ function ropes(c: Case): Judged {
 }
 function enrichment(c: Case): Judged {
   if (isTreetop(c.sp.id)) return ropes(c);
-  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank'), full = Math.min(ENOUGH_TOYS, all.length);
+  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank');
+  // New aquarium currents are alternatives. Existing tanks keep the same
+  // variety goal that their owners built for before these were available.
+  const full=Math.min(ENOUGH_TOYS,c.ex.tank?all.filter(id=>!naturalCurrent(id)).length:all.length);
   if (!full) return null;
   const blocked = f.springs && all.includes('hot_spring') && !f.springs.some(access => canBathe(access, sp.id));
   // The player can change the starting point without moving the reel.
   // Check it at scoring time using the same cached path as the runner.
   const obstructed = f.reels && all.includes('lure_reel') && !f.reels.some(b => courseFor(s,b));
-  const have = all.filter(id => f.toys.has(id) && !(blocked && id === 'hot_spring') && !(obstructed && id === 'lure_reel')).length;
+  const activities=naturalEnrichment(sp,f.features,c.ex.tank);
+  const have = activities.length+all.filter(id => f.toys.has(id) && !(blocked && id === 'hot_spring') && !(obstructed && id === 'lure_reel')).length;
   const score = DULL + (100 - DULL) * Math.min(1, have / full);
-  if (blocked) return { score, advice: springAdvice(f.springs![0]) };
-  if (obstructed) return {score,advice:'Check the chase lure. '+BLOCKED};
+  const credit=activities.length?{activities}:{};
+  if (blocked) return { score, ...credit, advice: springAdvice(f.springs![0]) };
+  if (obstructed) return {score,...credit,advice:'Check the chase lure. '+BLOCKED};
+  if(activities.length&&have>=full)return {score,activities,advice:''};
   const missing = all.filter(id => !f.toys.has(id)), o = missing.length ? offer(s, missing) : null;
-  return { score, advice: o ? `${They(c)} would like ${have ? 'something else' : 'something'} to play with. Try ${o.what}.${o.after}` : '' };
+  return { score, ...credit, advice: o ? `${They(c)} would like ${have ? 'something else' : 'something'} to play with. Try ${o.what}.${o.after}` : '' };
 }
 
 const NOTHING: Suitability = { score: 0, parts: [] };
@@ -477,7 +517,7 @@ function judge(c: Case, fine = FINE): Suitability {
     const r = p.judge(c);
     if (!r) continue;
     const score = clamp(r.score, 0, 100), high = p.key === 'enrichment' && isTreetop(c.sp.id), weight = high ? ALOFT : p.weight;
-    parts.push({ key: p.key, label: high ? 'Ropes' : p.label, score, weight, advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
+    parts.push({ key: p.key, label: high ? 'Ropes' : p.label, score, weight, ...(r.activities?{activities:r.activities}:{}), advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
     sum += score * weight; total += weight;
     if (p.key === 'terrain' || p.key === 'foliage') { habitat += score * p.weight; home += p.weight; }
     if (p.key === 'company' && score <= 0) hunted = true;
@@ -548,21 +588,22 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
     const by = company(s, ex);
     if(!by.size&&plannedSpecies(ex).includes(species))completePlan(by,ex);
     const own = by.get(species) ?? { species, adults: Math.max(1, sp.groupMin), young: 0 }, was = facts(s, ex);
-    const d = judge(caseFor(s, ex, species, by, own, withOne(was, sp, what))).score - judge(caseFor(s, ex, species, by, own, was)).score;
+    const d = judge(caseFor(s, ex, species, by, own, withOne(was, sp, what,ex.tank))).score - judge(caseFor(s, ex, species, by, own, was)).score;
     return d > FELT ? 1 : d < -FELT ? -1 : 0;
   }
   if ('terrain' in what) return (sp.terrain[soilType(what.terrain)] ?? 0) > 0 ? 1 : -1;
   if ('prop' in what) { const p = PROPS[what.prop]; return p.kind === 'rock' ? (sp.rocks > 0 && suits(p, sp) ? 1 : 0) : !leafOf(p) ? 0 : suits(p, sp) ? 1 : -1; }
   const b = BUILDINGS[what.building];
-  if (b.shelter) return sp.shelter.includes(b.shelter) || (!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
+  if (b.shelter) return shelterFor(sp,b) || (fitsOpening(sp,b)&&!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
   return b.enrich && likedToys(species).includes(what.building) ? 1 : 0;
 }
 /** The same exhibit with one more thing in it. New ground takes the place of whatever there is too much of. */
-function withOne(f: Facts, sp: SpeciesDef, what: Thing): Facts {
-  if ('prop' in what) { const p = PROPS[what.prop]; return { ...f, props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
+function withOne(f: Facts, sp: SpeciesDef, what: Thing,tank:boolean): Facts {
+  if ('prop' in what) { const p = PROPS[what.prop]; const wet=tank||!!pondMenu(sp.id)&&!!f.ground.fresh;
+    return { ...f, features:addBed(f.features,what.prop,wet), props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
   if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, springs: what.building === 'hot_spring' ? ['dry'] : f.springs, posts: isPost(what.building) ? 1 : 0, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
   if (!('terrain' in what)) return f;
   const soil = soilType(what.terrain);
   const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== soil).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];
-  return over ? { ...f, ground: { ...f.ground, [over[0]]: over[1] - 1, [soil]: (f.ground[soil] ?? 0) + 1 } } : f;
+  return over ? { ...f, features:addSite(f.features,what.terrain), ground: { ...f.ground, [over[0]]: over[1] - 1, [soil]: (f.ground[soil] ?? 0) + 1 } } : f;
 }

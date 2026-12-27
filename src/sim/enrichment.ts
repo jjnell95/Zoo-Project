@@ -11,7 +11,7 @@ import { likedToys } from './suitability.ts';
 /** An invitation is for a single item on land. The aerial routes, spring
  * and tank have their own group activities and rules about free seats. */
 export const canInvite = (id: BuildingId) => !!BUILDINGS[id].enrich && !isPost(id)
-  && id!=='current_jet' && id!=='hot_spring';
+  && BUILDINGS[id].place!=='tank' && id!=='hot_spring';
 
 export function enjoys(a: Animal, b: Building) {
   return canInvite(b.def) && homeSpecies(a.species,false).water!=='aquatic' && likedToys(a.species).includes(b.def);
@@ -25,7 +25,7 @@ export function leaveAlone(s:Sim,a:Animal,swim=false) {
   if(a.act==='eat' || a.plan==='feed' || hungry(s,a))return `Let ${a.name} eat first.`;
   if(a.composure<HIDE_BELOW || a.act==='hide' || a.plan==='leave' || a.plan==='retreat')
     return `Give ${a.name} time to settle.`;
-  if(a.plan==='toy'||a.invitedTo)return `${a.name} already has an activity.`;
+  if(a.plan==='toy'||a.plan==='current'||a.invitedTo||a.gather||a.brood||a.raft||a.station)return `${a.name} already has an activity.`;
   if(a.aloft || a.flight || (a.z>.1&&!(swim&&s.d.byId.exhibit(a.exhibit)?.tank)) || !(swim&&a.act==='swim')&&!['idle','walk','groom','play','sit','run'].includes(a.act) ||
     a.familyWith||a.displayWith||a.plan==='chorus'||a.plan==='dig'||a.plan==='launch'||a.plan==='dive'||
     a.plan==='drink' || a.plan==='bank' || a.plan==='chase' || a.plan==='court' || a.plan==='bolt' || a.plan==='perch' || a.plan==='branch')

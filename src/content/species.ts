@@ -1,3 +1,5 @@
+import { WATERFOWL } from './species-waterfowl.ts';
+import { LAGOON_LIFE } from './species-lagoons.ts';
 import { AQUARIA_LIFE } from './species-aquaria.ts';
 import { UNDERSTORY_LIFE } from './species-understory.ts';
 import { SKY_BIRDS_LIFE } from './species-sky-birds.ts';
@@ -12,7 +14,7 @@ import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
 import { WATERLIFE } from './species-waterlife.ts';
 import { TREETOP_LIFE } from './species-treetop.ts';
-import { FOREST_BIRD_IDS } from './ids.ts';
+import { FOREST_BIRD_IDS, DUCKS, GEESE, LAKE_SWANS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
 // One tile is about four meters. Length is true to scale except for the longest dinosaurs, which would not fit through any gate.
@@ -25,6 +27,7 @@ const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
+SMALL.push(...DUCKS); MEDIUM.push(...GEESE,...LAKE_SWANS);
 SMALL.push('wild_turkey'); MEDIUM.push('american_badger','sandhill_crane','trumpeter_swan','coyote','whitetail'); LARGE.push('bighorn','elk');
 SMALL.push('guineafowl','aardwolf'); MEDIUM.push('honey_badger'); LARGE.push('wild_ass','eland','waterbuck');
 SMALL.push('spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'); MEDIUM.push('siamang');
@@ -500,7 +503,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   walrus: {
     id: 'walrus', name: 'Walrus', plural: 'Walruses', latin: 'Odobenus rosmarus', group: 'marine', biome: 'polar', range: 'Arctic coasts', status: 'VU', diet: 'carnivore',
     fact: 'A walrus uses its tusks like ice picks to pull itself out of the water.',
-    designNote: 'Choose a saltwater beach with open resting space, or a large cold tank with a sandy bottom. Keep at least three together.',
+    designNote: 'Keep at least three in a saltwater pool with a beach or a cold tank. Place Arctic clam beds in open water for diving.',
     cost: 1900, release: 38, popularity: 85, babyAppeal: 2.2, lifespan: 28, maturity: 4, gestation: 5, litter: [1, 1], breed: 0.06, research: 'kelp_forest',
     size: 0.8, space: 38, spaceEach: 12, groupMin: 3, groupMax: 10, terrain: { sand: 0.85, reef: 0.15 }, foliage: 0.05, rocks: 0.8, relief: 1,
     shelter: [], coldHardy: true, heatHardy: false, water: 'aquatic', salinity: 'salt', flight: 3, force: 58, jump: 1, climbs: false, danger: 1,
@@ -1375,7 +1378,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   beaver: {
     id: 'beaver', name: 'North American beaver', plural: 'North American beavers', latin: 'Castor canadensis', group: 'land', biome: 'wetland', range: 'Streams and ponds across North America', status: 'LC', diet: 'browser',
     fact: 'A beaver can close its lips behind its orange front teeth. That lets it carry a branch underwater without swallowing water.',
-    designNote: 'Build a broad pond, leave muddy banks and grow trees for cover. A quiet den suits a family.',
+    designNote: 'Put a lodge on a muddy bank and plant willows on the far bank. Watch for branches being ferried home to patch the lodge.',
     cost: 560, release: 14, popularity: 65, babyAppeal: 2.09, lifespan: 16, maturity: 2, gestation: 3, litter: [1, 4], breed: 0.136,
     size: 0.3, space: 21, spaceEach: 5, groupMin: 2, groupMax: 9, terrain: { fresh: 0.38, woodland: 0.32, mud: 0.22, lawn: 0.08 }, foliage: 0.24, rocks: 0.31, relief: 0,
     shelter: ['den', 'open'], coldHardy: true, heatHardy: true, water: 'swim', flight: 3, force: 13, jump: 0.2, climbs: false, danger: 0,
@@ -1384,7 +1387,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   river_otter: {
     id: 'river_otter', name: 'Giant otter', plural: 'Giant otters', latin: 'Pteronura brasiliensis', group: 'land', biome: 'wetland', range: 'Rivers and lakes in tropical South America', status: 'EN', diet: 'piscivore',
     fact: 'Each giant otter has its own pale throat pattern. Family members lift their chins out of the water to recognize one another.',
-    designNote: 'Give a family a long pool and an open bank where they can eat their fish. Add shade, a warm den and a float ring.',
+    designNote: 'Give a family a long pool and an open bank where they can eat their fish. Add shade, a riverside holt and a float ring.',
     cost: 2210, release: 84, popularity: 88, babyAppeal: 2.37, lifespan: 14, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.135, research: 'forest_floor',
     size: 0.43, space: 34, spaceEach: 7, groupMin: 3, groupMax: 10, terrain: { fresh: 0.44, jungle: 0.26, mud: 0.17, lawn: 0.13 }, foliage: 0.25, rocks: 0.39, relief: 0,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 4, force: 25, jump: 1.3, climbs: true, danger: 1,
@@ -1804,10 +1807,12 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...SKY_BIRDS_LIFE,
   ...UNDERSTORY_LIFE,
   ...AQUARIA_LIFE,
+  ...LAGOON_LIFE,
+  ...WATERFOWL,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

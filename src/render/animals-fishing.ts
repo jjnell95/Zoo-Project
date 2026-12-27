@@ -55,6 +55,11 @@ export class FishingPool{
     this.pieces[1].setMatrixAt(this.length,tail.matrix);
     this.length++;
   }
+  carry(tip:THREE.Vector3,angle:number,length:number,t:number,grip:number,throat:number){
+    const span=clamp(length*.205,.073,.155);
+    this.put(tip.x,tip.y,tip.z,angle+(1-throat)*1.492+.112*Math.sin(1.7*t),
+      .157*Math.sin(t*1.17)-.42*throat,span*grip,t*1.84);
+  }
   /** The little school scatters on the strike. Keep the swimming fish
    * on their water tile and the captured one attached to the jaw. */
   show(f:Fishing,x:number,y:number,z:number,angle:number,length:number,tip:THREE.Vector3){

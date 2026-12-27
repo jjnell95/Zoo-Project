@@ -21,7 +21,7 @@ test('aquascaping leaves deliberate open water, preserves fixtures and keeps hab
     for(const shape of ['soft','oval','bend','box'] as const){
       const p={...newEnclosure(s,id),shape};
       const start=habitatPrint(s,p)!;
-      for(const style of ['channel','islets','lagoon'] as const){
+      for(const style of ['channel','islets','lagoon','forest','cove','ridges'] as const){
         const result=arrangeReef(s,p,start,style);
         assert.ok(typeof result!=='string',String(result));
         const {print,frame}=result.layout;

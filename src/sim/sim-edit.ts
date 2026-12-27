@@ -1,3 +1,7 @@
+import { inUse } from './garden-style.ts';
+import { vacateGlass } from './gallery-safety.ts';
+import { busy } from './furnish.ts';
+import { animalTiles } from './resize-exhibit.ts';
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
@@ -58,7 +62,7 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   for (const b of t.buildingsIn) for (const i of buildingTiles(state.world, b)) { d.buildingAt[i] = b.id; t.tiles.add(i); }
   syncProps(c, t, t.propsOut, t.propsIn);
   for (const i of t.paths) t.tiles.add(i);
-  const changed = known ?? (t.edges.size || t.paths.size ? reconcile(c, ed) : new Set<number>());
+  const changed = known ?? (t.edges.size || t.paths.size ? reconcile(c, ed,t.preserve) : new Set<number>());
   if (!known && (t.edges.size || t.paths.size || built)) for (const id of settleGates(c)) changed.add(id);
   for (const id of t.gates) changed.add(id);
   if (ed && !known && t.edges.size) {
@@ -92,6 +96,8 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
     }
   }
   if (changed.size) v.exhibits++;
+  if((t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
+      (state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))vacateGlass(c,ed);
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });
   if (t.propsIn.length || t.propsOut.length) c.emit('props', { added: t.propsIn, removed: t.propsOut });
@@ -115,11 +121,48 @@ export function undo(c: SimCore): Outcome {
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  if(!clean&&ed.cmd?.type==='stylePlants'){
+    for(const p of ed.touched.propsIn){
+      const issue=inUse(c.d.animalsIn(d.exhibitAt[tileOf(state.world,p)]),p);
+      if(issue)return no(issue);
+    }
+  }
+  if(!clean&&ed.cmd?.type==='furnish'){
+    const occupied=animalTiles(c);
+    for(const b of ed.touched.buildingsIn){
+      const issue=busy(c,b);
+      if(issue)return no(issue);
+    }
+    for(const b of ed.touched.buildingsOut)for(const t of buildingTiles(c.state.world,b)){
+      if(occupied.has(t))return no('Let '+occupied.get(t)+' move away before restoring this item.');
+      if(c.state.staff.some(p=>tileOf(c.state.world,p)===t))return no('Let the staff member move away before restoring this item.');
+    }
+    // Reversing a move shouldn't undo wear, repairs, closing a shelter
+    // or the work a beaver has done since the move.
+    for(const b of ed.touched.buildingsOut){
+      const live=d.byId.building(b.id);
+      if(!live)continue;
+      b.condition=live.condition;b.open=live.open;
+      if(live.sticks!==undefined)b.sticks=live.sticks;
+    }
+  }
+  if(!clean&&ed.cmd?.type==='divideExhibit'){
+    const extra=d.exhibitAt[ed.cmd.spare[0]];
+    if(extra&&extra!==ed.cmd.exhibit&&d.animalsIn(extra).length)
+      return no('Move the animals out of the new exhibit before removing this divider.');
+  }
+  if(!clean&&ed.cmd?.type==='resizeExhibit'){
+    // A resident may now occupy the traded strip. Undoing an ordinary
+    // fence would silently hand that animal to the exhibit next door.
+    const used=animalTiles(c);
+    for(const t of [...ed.cmd.take,...ed.cmd.give])
+      if(used.has(t))return no('Let '+used.get(t)+' move away from the boundary before undoing.');
+  }
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
-  const t = ed.touched, back: Touched = { ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
+  const t = ed.touched, back: Touched = { preserve:t.preserve, ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
   if (clean) {
     known = new Set();
@@ -136,6 +179,7 @@ export function undo(c: SimCore): Outcome {
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);
     if (known.size) { d.exhibitAt.fill(0); for (const e of next) for (const i of e.tiles) d.exhibitAt[i] = e.id; }
+    if(ed.displaced)for(const [g,was] of ed.displaced)Object.assign(g,was);
     for (const [id, was] of ed.animals) { const a = d.byId.animal(id); if (a) Object.assign(a, was); }
     for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = was; }
     state.messages.length = ed.messages; state.counters.escapes = ed.escapes; state.nextId = ed.nextId;

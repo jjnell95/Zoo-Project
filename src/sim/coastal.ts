@@ -7,7 +7,7 @@ import { waterAt } from './world.ts';
 import { HARD, ROCK, DEN, standable } from './animal-nav.ts';
 import { DIRS, tileEdges } from '../core/grid.ts';
 
-export const PINNIPEDS:readonly SpeciesId[]=['walrus','sea_lion','harbor_seal','ribbon_seal','leopard_seal'];
+export const PINNIPEDS:readonly SpeciesId[]=['walrus','sea_lion','fur_seal','harbor_seal','ribbon_seal','leopard_seal'];
 export const pinniped=(id:SpeciesId)=>PINNIPEDS.includes(id);
 const profiles=new Map<SpeciesId,SpeciesDef>();
 
@@ -21,7 +21,7 @@ export function homeSpecies(id:SpeciesId,tank:boolean):SpeciesDef{
     profile={...sp,water:'swim',salinity:'salt',shelter:[],relief:0,
       terrain:arctic?{salt:.58,snow:.23,sand:.13,scree:.06}:{salt:.61,sand:.25,reef:.14},
       foliage:arctic?.028:.065,rocks:arctic?.48:.68,
-      designNote:arctic?'Leave a broad, open snow or gravel bank beside a cold saltwater pool. The animals haul out to rest.':
+      designNote:id==='walrus'?sp.designNote:arctic?'Leave a broad, open snow or gravel bank beside a cold saltwater pool. The animals haul out to rest.':
         'Paint a saltwater pool and leave an open beach at its edge so the animals can haul out to rest.'};
     profiles.set(id,profile);
   }

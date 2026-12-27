@@ -28,7 +28,8 @@ function cover(s: Sim, t: number) {
   return Math.min(5,cost);
 }
 
-export function arrivalSpots(s: Sim, ex: Exhibit, def: SpeciesDef, aim: Point, tiles: number[], n: number, residents: Animal[]) {
+export type Landing=Pick<Animal,'x'|'y'|'species'>;
+export function arrivalSpots(s: Sim, ex: Exhibit, def: SpeciesDef, aim: Point, tiles: number[], n: number, residents: readonly Landing[]) {
   const w=s.state.world;
   // Let swimmers arrive on the bank with their group. A player who
   // points directly at the pond can still place them in the water.

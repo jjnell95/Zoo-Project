@@ -1,3 +1,4 @@
+import { plantedForm } from '../core/plant-forms.ts';
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { pondBase } from '../core/roots.ts';
@@ -12,6 +13,7 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
 import { BOUGHS } from '../core/canopy.ts';
 import type { PortraitSight } from './view-camera.ts';
+import { BARRIERS } from '../content/barriers.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLevel } from '../core/grid.ts';
@@ -63,12 +65,25 @@ const DISSOLVE = 'float op = fract(vInst.a) / 0.99; if (op < 0.01) discard; if (
 const DUST = /* glsl */`
 if (uSnow > 0.03) { ${FACE_UP} float lie = smoothstep(0.62, 0.72, abs(fn.y)) * smoothstep(-0.02, 0.02, uSnow * 1.15 + SNOWBIAS - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.95), lie); }
 `;
+// In wildlife view cut a window through only the near face of the
+// occupied shelter. Depth-only passes still cast the whole roof shadow.
+const DEN_PARS='uniform vec4 uDen; uniform vec2 uOpening;';
+const DEN_VIEW=/* glsl */`
+if (vInst.a >= 64.0 && vWorld.y > uOpening.x) {
+  vec3 offset = (viewMatrix * vec4(vWorld - uDen.xyz,0.)).xyz;
+  float oval = length(offset.xy / vec2(uDen.w,uOpening.y));
+  float clear = (1. - smoothstep(.85,1.05,oval)) * smoothstep(-.03,.05,offset.z);
+  if (clear > .99) discard;
+  diffuseColor.a *= 1.-clear;
+}
+`;
 const SOLID = /* glsl */`
 ${DISSOLVE}
+${DEN_VIEW}
 ${GLSL_TAG}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
 ${MASONRY}
-float code = floor(vInst.a), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
+float code = mod(floor(vInst.a),64.), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
 ${DUST.replace('SNOWBIAS', '-0.24').replace('uSnow > 0.03', 'uSnow > 0.03 && sunk < 0.5')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
 if (worn > 0.0) {
@@ -140,7 +155,7 @@ if (isLeaf) {
   col *= through*(.68+speck*.53+.105*leafNoise.y);
   col += vec3(.035,.048,.012)*edge*(.32+.68*light)*(.47+.76*glint);
   diffuseColor.rgb = mix(diffuseColor.rgb, col, jade);
-} else if (vGlow >= 1. && vGlow <= 5.) {
+} else if ((vGlow >= 1. && vGlow <= 5.) || vGlow == 7.) {
   // Follow the surface around the sides of the colony. Use three
   // continuous coordinates so the ridges meet across every triangle.
   vec3 p = vLocal * 52.;
@@ -162,6 +177,17 @@ if (isLeaf) {
     tone *= mix(1.,.42 + .79*groove + .66*rim,1.-smoothstep(.18,1.39,scale));
   } else if (vGlow == 3.) {
     tone *= 1.-.72*pores;
+  } else if (vGlow == 7.) {
+    // Giant clam. Fine growth striations in the shell and a dapple of
+    // iridophores in the living mantle, anchored to the folded surface.
+    float lip = smoothstep(.005,.084,diffuseColor.b-diffuseColor.r);
+    float detail = 1.-smoothstep(.11,.68,scale);
+    float growth = sin(14.*p.y - 5.*abs(p.z) + 3.*n.y);
+    vec2 cell = fract(vec2(p.x, abs(p.z)-p.y)*.92 + n.xy*.73) - .5;
+    float flecks = 1. - smoothstep(.063,.197,length(cell));
+    float facing = clamp(abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.,1.);
+    diffuseColor.rgb += lip * vec3(.19,.53,.38) * (.28*(1.-facing) + detail*flecks);
+    tone = mix(.79+.34*dapple+detail*.079*growth,.71+.54*fine.y+.18*n.y,lip);
   } else if (vGlow == 4.) {
     float facing = abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
     diffuseColor.rgb += .2*pow(1.-facing,3.0);
@@ -208,6 +234,8 @@ const PLANT_LIGHT = /* glsl */`
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.142, 0.159, 0.094);`;
 
 export class Stuff {
+  readonly den = new THREE.Vector4();
+  readonly opening = new THREE.Vector2();
   readonly perch = new THREE.Vector4(0,0,0,0);
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade, indoors = false) {
@@ -218,15 +246,30 @@ export class Stuff {
       return cover && !indoors ? sampled(m) : m;
     };
     this.plant = patch(base(), shade, { indoors, byWater: !indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    const denView={uDen:{value:this.den},uOpening:{value:this.opening}};
     this.solid = patch(base(), shade, {
-      indoors, byWater: !indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
-      vertexBegin: INST_B + 'vBuild = position;' + GLSL_UNTAG + PAINT, fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
+      indoors, byWater: !indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms, ...denView }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
+      vertexBegin: INST_B + 'vBuild = position;' + GLSL_UNTAG + PAINT, fragmentPars: INST_F + DEN_PARS + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
     });
-    this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
-      color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
+    this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', uniforms:denView, vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F+DEN_PARS,
+      color: `${DISSOLVE}
+      ${DEN_VIEW}
+      if (vGlow>1.5) {
+        // Cross-currents refract the turquoise of the show pool. Swimmers
+        // stay visible through the sheen until they dive beneath the bowl.
+        vec2 uv = vWorld.xz * 7.;
+        vec3 flow = nzs(uv*.28+vec2(uTime*.29,-.33*uTime)).xyz;
+        vec3 crests = nz(uv + flow.xy + vec2(-.42,.26)*uTime).xyz;
+        float lace = 1.-smoothstep(.01,.075,abs(crests.z*.67+flow.x*.33-.49));
+        float glint = smoothstep(.63,.89,crests.x*.74+flow.y*.26);
+        diffuseColor.rgb = mix(vec3(.009,.31,.418),vec3(.34,.84,.81),.74*flow.z+.21*crests.y);
+        diffuseColor.rgb += vec3(.78,.89,.96)*(.17*lace+.67*glint);
+        diffuseColor.a = .49+.16*lace+.25*glint;
+      } else {
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); } }` });
     // Wind also moves the shadow.
     this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}${GLSL_LEAF_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}${GLSL_LEAF}`).replace('#include <project_vertex>', '#include <project_vertex>\nif (aLeaf.z != 0.0) gl_Position.z += 0.16 * abs(projectionMatrix[2][2]);'),
-      { uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
+      { ...shade.brush.u, uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
   }
   dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth, this.solidDepth]) m.dispose(); }
 }
@@ -243,8 +286,7 @@ const slim = (g: THREE.BufferGeometry, leaves = false): THREE.BufferGeometry => 
   if (leaves) { for (const [k, n] of [['aLeaf', 4], ['aSpine', 3]] as const) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * n), n)); return g; }
   g.computeBoundingBox(); g.computeBoundingSphere(); return g;
 };
-const VARIANTS = { tree: 3, shrub: 2, grass: 2, aquatic: 2, rock: 3, garden: 2 } as const;
-export const variantOf = (p: { id: number; def: PropId }) => Math.floor(hash2(p.id, 3, 11) * VARIANTS[PROPS[p.def].kind]);
+export const variantOf = (p:Pick<Prop,'id'|'def'|'form'>) => plantedForm(p,PROPS[p.def].kind);
 /** A plant for one season. Seasons that look alike share one shape, which keeps draw calls down. */
 export function propShape(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
@@ -255,7 +297,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const ice = ['ice_slab', 'iceberg', 'ice_arch', 'serac'].includes(id);
   const rock = d.kind === 'rock' && !ice && !['amethyst', 'obsidian', 'geode'].includes(id);
   const trunk = d.kind === 'tree';
-  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
+  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : id === 'giant_clam' ? 7 : /anemone|bubble_coral/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
   const layer = ice ? 6 : id==='hollow_log'||id==='nurse_log'||id==='basking_branch' ? 16 : trunk ? (/pine|spruce|redwood|sequoia|cedar|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
@@ -277,11 +319,19 @@ export const solidShape = (key: string, make: () => THREE.BufferGeometry | undef
   if (dyes) tag(s, dyes(s));
   shapes.set(key, s); return s;
 };
-export const barrierShape = (id: BarrierId, gate: boolean, edge=0) => {
-  const variant=id==='rock_bluff'&&!gate&&edge ? Math.floor(hash2(edge,51)*5) : 0;
-  const k = `barrier:${id}:${gate}:${variant}`;
+/** The dry side of the retaining wall has different growth. Recompute
+ * this when a tank is filled, joined or removed across an existing edge. */
+export function wetFaces(w:Pick<World,'w'|'h'>,e:number,id:BarrierId,water:Uint8Array){
+  if(!BARRIERS[id].tank||BARRIERS[id].view)return 0;
+  const [a,b]=edgeTiles(w,e);
+  return Number(!!water[a])+Number(!!water[b]);
+}
+export const barrierShape = (id: BarrierId, gate: boolean, edge=0, wet=2) => {
+  const variant=id==='rock_bluff'&&!gate&&edge ? Math.floor(hash2(edge,51)*5) :
+    BARRIERS[id].tank&&!BARRIERS[id].view&&edge?Math.floor(hash2(edge,79)*8):0;
+  const k = `barrier:${id}:${gate}:${variant}:${wet}`;
   let m: ReturnType<typeof barrierModel> | null = null;
-  const get = () => (m ??= barrierModel(id, gate, variant));
+  const get = () => (m ??= barrierModel(id, gate, variant, wet));
   return { variant, body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) };
 };
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
@@ -302,7 +352,7 @@ export function buildingShape(id: BuildingId, facade?: Facade) {
     return parts;
   }
   let p = buildingParts.get(id); if (p) return p;
-  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
+  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass, id==='show_stadium'?2:0), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
   if (isSign(id) || FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, id === 'exhibit_sign' ? 0.3 : id === 'welcome_arch' ? 1.3 : 0.98);
   buildingParts.set(id, p); return p;
 }
@@ -355,7 +405,8 @@ export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0,
 export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId): boolean {
   const [a, b] = edgeTiles(sim.state.world, e), ex = ground.relief.exhibitAt, horizontal = edgeInfo(sim.state.world, e).horizontal;
   if (id === 'moat') { const [n, s] = moatSides(ground.relief, e); return horizontal ? n && !s : s && !n; }
-  const ea = a < 0 ? 0 : ex[a], eb = b < 0 ? 0 : ex[b]; if (!ea === !eb) return false;
+  const side=BARRIERS[id].tank?ground.relief.tank:ex;
+  const ea = a < 0 ? 0 : side[a], eb = b < 0 ? 0 : side[b]; if (!ea === !eb) return false;
   return horizontal ? !ea : !eb;
 }
 
@@ -425,7 +476,12 @@ export class Plants {
     this.version = sim.d.versions.props; this.stamp++;
     const m = monthFloat(sim.state);
     for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
-      this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
+      this.marks.set(p.id, this.stamp);
+      // Moving a reef beside a passage keeps its IDs. Replace the old
+      // instances when a plant has a new location or a new pose.
+      const previous=this.all.get(p.id);
+      if(previous?.p===p)continue;
+      if(previous)previous.slot.pool!.remove(previous.slot);
       const d = PROPS[p.def]; if (!d) continue;
       const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, sunk: this.sunk(p), variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
       const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
@@ -497,7 +553,7 @@ export class Plants {
 /* ------------------------------------------------------------------ barriers */
 export type PaintGhost = Extract<Ghost, { kind: 'paint' }>;
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
-interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; cond: number; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
+interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; wet:number; cond: number; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
 /** The paint on a length of fence: that of the exhibit it is round. Between two painted ones the older has its way. */
 function stainOf(sim: Sim, e: number, id: BarrierId, trial: PaintGhost | null): PaintId | null {
   if (!stainable(id)) return null; let out: PaintId | null = null, by = Infinity;
@@ -510,20 +566,21 @@ export class Barriers {
   private pool(key: string, g: THREE.BufferGeometry, o: PoolOpts): Pool { let p = this.pools.get(key); if (!p) this.pools.set(key, p = new Pool(this.scene, g, o)); return p; }
   /** Only light fences sag. Masonry and glass crack where they stand. */
   private lean(e: number, id: BarrierId, cond: number) { return cond < 40 && SAGS.has(id) ? (hash2(e, 4) - 0.5) * 0.34 * (1 - cond / 50) : 0; }
-  sync(sim: Sim): void {
+  sync(sim: Sim,portals?:ReadonlySet<number>): void {
     const w = sim.state.world, gates = new Set(sim.state.exhibits.map(e => e.gate)), n = w.barrier.length;
     for (let e = 0; e < n; e++) {
-      const type = w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
+      const type = portals?.has(e)?0:w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
       const id = BARRIER_IDS[type - 1], gate = gates.has(e), flip = type ? barrierFlip(sim, this.ground, e, id) : false;
-      if (had && had.type === type && had.gate === gate && had.flip === flip) continue;
+      const wet=type?wetFaces(w,e,id,this.ground.relief.tank):0;
+      if (had && had.type === type && had.gate === gate && had.flip === flip && had.wet===wet) continue;
       if (had) this.drop(e, had);
-      if (type) this.put(sim, e, type, gate, flip);
+      if (type) this.put(sim, e, type, gate, flip, wet);
     }
   }
-  private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
-    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate, e), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
-    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
-    this.pool(`${id}:${gate}:${shape.variant}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
+  private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean, wet:number): void {
+    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate, e, wet), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
+    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, wet, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
+    this.pool(`${id}:${gate}:${shape.variant}:${wet}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }
@@ -534,7 +591,7 @@ export class Barriers {
     if (!this.photographing && !sight) return;
     this.photographing = !!sight;
     for (const f of this.all.values()) {
-      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+.15) : 1;
+      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+(sight.audience?1.75:.15)) : 1;
       if (f.op === op) continue;
       f.op = op;
       const state = packState(f.cond,op);
@@ -568,12 +625,14 @@ export class Barriers {
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
+interface House { fronds?:Slot; den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
   private edited = -1;
   restyled = 0;
+  roofSeen = (id:number)=>(this.all.get(id)?.op??0)>.64;
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
+  private thickets?:Pool;
   private readonly tiltTray = new THREE.Quaternion();
   private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number; sx:number; sz:number }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
@@ -608,6 +667,7 @@ export class Houses {
   }
   private place(h: House): void {
     const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.turn), v2.setScalar(1));
+    if(h.fronds)this.thickets!.move(h.fronds.i,mA);
     for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
     if (h.spin >= 0) this.spin(h);
     if (h.sign >= 0) this.solid.move(h.sign, mB.makeTranslation(0, 0, BUILDINGS[h.b.def].d / 2 + 0.1).premultiply(mA));
@@ -618,7 +678,19 @@ export class Houses {
   }
   private put(sim: Sim, b: Building): void {
     const style = facadeKey(b.facade), g = buildingShape(b.def, b.facade), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${style}:${part}`, () => geo), id) : -1;
-    const h: House = { b, style, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    const h: House = { b, style, parts: b.def==='kelp_thicket'?[]:[add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    if(b.def==='kelp_thicket'){
+      // Use the plant material in the water, while the ordinary
+      // building shape remains available to the catalogue and ghost.
+      if(!this.thickets){
+        const shape=slim(g.body.clone(),true);
+        scalar(shape,'aGlow',(_x,y)=>y<.124?1:5);
+        scalar(shape,'aSway',(_x,y)=>1.95*Math.max(0,(y-.12)/1.48)**1.45);
+        this.thickets=new Pool(this.scene,shape,{material:this.stuff.plant,depth:this.stuff.plantDepth,cast:true,castTo:2});
+      }
+      h.fronds={i:-1,pool:null};
+      this.thickets.add(h.fronds,id,1,1,1,packState(100,1));
+    }
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
@@ -629,9 +701,13 @@ export class Houses {
     this.all.set(b.id, h); this.place(h); this.paint(h);
   }
   private paint(h: House): void {
-    const shut = !h.b.open, code = (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
+    const shut = !h.b.open, code = (h.den?64:0) + (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
+    if(h.fronds){
+      this.thickets!.state(h.fronds.i,packState(h.b.condition,h.op));
+      this.thickets!.tint(h.fronds.i,w);
+    }
     for (const i of h.parts) this.solid.look(i, ...w, code);
     if (h.cabins) for (const i of h.cabins) this.turning.look(i, ...w, code);
     if (h.spin >= 0) this.turning.look(h.spin, ...w, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
@@ -645,6 +721,7 @@ export class Houses {
     for (const [id, h] of this.all) { const c = coatOf(sim.state, trial?.building === id ? { def: h.b.def, paint: trial.coat } : h.b); if (c[0] === h.coat[0] && c[1] === h.coat[1]) continue; h.coat = c; this.paint(h); }
   }
   private drop(id: number, h: House): void {
+    if(h.fronds)this.thickets!.remove(h.fronds);
     for (const i of [...h.parts, h.glow, h.sign, h.base]) if (i >= 0) this.solid.remove(i);
     for (const i of [...(h.cabins ?? []), h.spin]) if (i >= 0) this.turning.remove(i);
     if (h.glass >= 0) this.glass.remove(h.glass);
@@ -658,7 +735,7 @@ export class Houses {
       out.add(s.x+.025,s.low+.002,s.z+.016,0,s.w*.5*k+.106,s.d*.5*k+.106,small ? .42 : -.32);
     }
   }
-  commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); }
+  commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); this.thickets?.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
@@ -669,8 +746,17 @@ export class Houses {
       if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
       if (sight && D.height > .23 && h.b.def !== 'hot_spring') {      // whoever is in a spring is looked at in it
         const p = h.spot;
-        goal = sight.shares(p.x,p.z) ? 1 : sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
+        goal = sight.venue===h.b.id || sight.shares(p.x,p.z) ? 1 : sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
       }
+      const occupied=!!sight&&sight.den===h.b.id;
+      if(occupied&&sight){
+        goal=1;
+        const bed=h.spot.y+(h.b.def==='canopy_nest'?.449:.057);
+        this.stuff.den.set(sight.x,Math.max(bed+.064,sight.base+sight.height*.411),sight.z,
+          Math.max(.41,sight.halfWidth*1.27));
+        this.stuff.opening.set(bed,Math.max(.31,sight.height*.751,sight.halfWidth*.79));
+      }
+      if(!!h.den!==occupied){h.den=occupied;look=true;}
       if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
@@ -719,5 +805,5 @@ export class Houses {
     }
     this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;
   }
-  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
+  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); this.thickets?.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
 }

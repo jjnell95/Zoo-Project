@@ -1,3 +1,4 @@
+import { galleryAt, galleryEnds, galleryStride, galleryTiles } from '../core/gallery.ts';
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
 import { links, travelField, type Links } from './transport.ts';
 import type { Sim, BarrierDef, Building, Exhibit, TransitLine } from '../core/types.ts';
@@ -9,8 +10,8 @@ import { carries, cast, line, SIGHT } from './exposure.ts';
 
 /** Distance in a field to somewhere there is no way to. */
 export const FAR = 0xffff;
-/** 384 fields on a 96 by 96 map is about 7 MB. */
-const MAX_FIELDS = 384;
+// Keep the old capacity through 128 × 128 and cap larger maps at 16 MiB.
+const MAX_FIELDS = 384, FIELD_WORDS = 8 * 1024 * 1024;
 const MAX_STEP = 2;            // levels between neighbouring tile centres
 const VIEW_RANGE = 3;          // tiles between a visitor and the nearest exhibit tile
 const MAX_SPOTS = 28;
@@ -44,7 +45,7 @@ export const tileLevel = (s: Sim, x: number, y: number) => {
 };
 /** A path tile nobody has built on. Benches and other onPath furniture do not count as building on it. */
 export function walkable(s: Sim, tile: number): boolean {
-  return tile >= 0 && !!s.state.world.path[tile] && unbuilt(s, tile);
+  return tile >= 0 && (!!s.state.world.path[tile] || !!galleryAt(s,tile)) && unbuilt(s, tile);
 }
 /** Nothing solid stands there, so a path on it can be walked on. */
 function unbuilt(s: Sim, tile: number): boolean {
@@ -57,7 +58,19 @@ function unbuilt(s: Sim, tile: number): boolean {
 /** The tile next door in DIRS[d], or -1 where the map ends, a fence stands or the bank is too steep. Whether there is a path to step on is another question. */
 export function nextDoor(s: Sim, x: number, y: number, d: number): number {
   const w = s.state.world, nx = x + DIRS[d][0], ny = y + DIRS[d][1];
-  return !inside(w, nx, ny) || w.barrier[tileEdges(w, x, y)[d]] || Math.abs(tileLevel(s, nx, ny) - tileLevel(s, x, y)) > MAX_STEP ? -1 : idx(w, nx, ny);
+  if(!inside(w,nx,ny)||Math.abs(tileLevel(s,nx,ny)-tileLevel(s,x,y))>MAX_STEP)return -1;
+  const a=idx(w,x,y),b=idx(w,nx,ny);
+  // The sheltering glass remains intact for the inhabitants. A person
+  // can pass through a tank wall only along the axis of the tube.
+  const here=galleryAt(s,a),there=galleryAt(s,b);
+  if(here||there){
+    const span=Math.abs(b-a);
+    if(here&&galleryStride(w.w,here)!==span||there&&galleryStride(w.w,there)!==span)return -1;
+    if(!here&&s.d.exhibitAt[a]||!there&&s.d.exhibitAt[b])return -1;
+    if(here&&there&&here!==there&&tileLevel(s,nx,ny)!==tileLevel(s,x,y))return -1;
+    return b;
+  }
+  return w.barrier[tileEdges(w,x,y)[d]]?-1:b;
 }
 
 function rebuild(s: Sim, open: Uint8Array): void {
@@ -117,7 +130,7 @@ export function field(s: Sim, target: number): Uint16Array {
   if (hit) { c.fields.delete(target); c.fields.set(target, hit); return hit; }
   const w = s.state.world.w, open = c.open, q = c.queue;
   let f: Uint16Array;
-  if (c.fields.size >= MAX_FIELDS) {
+  if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(FIELD_WORDS / open.length))) {
     const [oldest, arr] = c.fields.entries().next().value!;
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
@@ -135,6 +148,29 @@ export function field(s: Sim, target: number): Uint16Array {
     }
   }
   c.fields.set(target, f);
+  return f;
+}
+
+/** Search many short walks in the same park without building and
+ * clearing a full distance map for every possible service counter.
+ * The returned array is reused and lasts only until the next search. */
+export function serviceRange(s:Sim,limit:number){
+  const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR),tiles:number[]=[];
+  return (door:number)=>{
+    for(const t of tiles)f[t]=FAR;
+    tiles.length=0;
+    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,c.pending,limit,tiles);
+    return tiles;
+  };
+}
+
+/** Distances to the closest of several doors on the guest network.
+ * A manager can compare whole-park coverage before and after a change
+ * without evicting animal or visitor routes from the simulation. */
+export function serviceField(s:Sim,doors:readonly number[]){
+  const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR);
+  const targets=doors.filter(i=>walkable(s,i));
+  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue,c.pending);
   return f;
 }
 
@@ -304,7 +340,7 @@ function viewOf(s: Sim, exhibit: number): View {
   // Something was built. Working the spots out again is slow, so do it only where the change can be seen from.
   const sign = surroundings(s, c, exhibit);
   if (hit && hit.sign === sign) { hit.stamp = stamp; return hit; }
-  const view = { stamp, sign, ...findSpots(s, exhibit) };
+  const view = { stamp, sign, ...findSpots(s, s.d.byId.exhibit(exhibit)) };
   c.views.set(exhibit, view);
   return view;
 }
@@ -326,8 +362,8 @@ function surroundings(s: Sim, c: Cache, exhibit: number): number {
   return h;
 }
 
-function findSpots(s: Sim, exhibit: number): Pick<View, 'spots' | 'all'> {
-  const e = s.d.byId.exhibit(exhibit);
+/** Uncached sightlines for a proposed floor and its new walls. */
+export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined): Pick<View, 'spots' | 'all'> {
   if (!e || !e.tiles.length) return { spots: [], all: [] };
   const w = s.state.world, mine = new Set(e.tiles);
   // A blind or deck lends its position to the path tile at its door, while it is open.
@@ -348,8 +384,15 @@ function findSpots(s: Sim, exhibit: number): Pick<View, 'spots' | 'all'> {
     for (let oy = -VIEW_RANGE; oy <= VIEW_RANGE; oy++) for (let ox = -VIEW_RANGE; ox <= VIEW_RANGE; ox++) {
       if (ox * ox + oy * oy > VIEW_RANGE * VIEW_RANGE + 1 || !inside(w, x + ox, y + oy)) continue;
       const i = idx(w, x + ox, y + oy);
-      if (!mine.has(i) && walkable(s, i)) cand.add(i);
+      if (!mine.has(i) && w.path[i] && walkable(s, i)) cand.add(i);
     }
+  }
+  if(e.gallery){
+    const line=galleryTiles(w.w,e.gallery);
+    for(const t of galleryEnds(w.w,w.h,e.gallery))cand.delete(t);
+    // Leave the doorways clear where there is room. Interior viewing
+    // spots go through the usual plant, sight, crowd and animal checks.
+    for(const t of line.length>3?line.slice(1,-1):line)if(walkable(s,t))cand.add(t);
   }
   for (const door of lookouts.keys()) if (!mine.has(door)) cand.add(door);
 

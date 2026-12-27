@@ -6,6 +6,8 @@ export interface Crown { low: number; high: number; wide: number; top: number }
 type Row = [low: number, high: number, wide: number, top: number];
 /** Trees: from where to where the leaves go on one of ordinary size, and how far out from the trunk they stand low down and high up. A tree that is not here has none worth eating. */
 const CROWNS: Partial<Record<PropId, Row>> = {
+  crabapple:[.48,1.13,.31,.34],persimmon:[.679,1.543,.429,.322],marula:[.975,1.697,.49,.37],
+  guava:[.372,.908,.305,.271],mulberry:[.547,1.39,.449,.382],mesquite:[.425,1.24,.407,.329],
   coast_redwood:[2.03,5.46,.448,.23],sequoia:[2.21,4.33,.47,.38],vine_maple:[.53,1.21,.38,.288],
   whitebark_pine:[.676,1.56,.409,.268],incense_cedar:[.389,2.31,.32,.24],
   acacia: [1, 1.38, 0.44, 0.41], baobab: [1.27, 1.82, 0.47, 0.42], kapok: [1.63, 2.49, 0.44, 0.38], banana: [0.4, 0.96, 0.33, 0.25], tree_fern: [0.42, 0.92, 0.37, 0.24], bamboo: [0.25, 1.38, 0.26, 0.31],
@@ -22,7 +24,7 @@ const CROWNS: Partial<Record<PropId, Row>> = {
   lycopod: [1.96, 2.48, 0.41, 0.39], water_tupelo: [0.81, 1.79, 0.43, 0.36], mountain_hemlock: [0.3, 1.75, 0.4, 0.14], orchard_tree: [0.73, 1.24, 0.49, 0.29], street_tree: [1.23, 2.01, 0.47, 0.28],
 };
 /** All spines, or it smells of old meat. */
-const NASTY = new Set<PropId>(['agave', 'barrel_cactus', 'rafflesia', 'foxglove', 'desert_rose']);
+const NASTY = new Set<PropId>(['bracken','jack_in_pulpit','arrowhead','agave', 'barrel_cactus', 'rafflesia', 'foxglove', 'desert_rose']);
 const crowns = new Map<PropId, Crown | null>();
 /** The leaves of a plant, or null when there is nothing on it to eat: rocks, garden ornaments, fossils, dead trees, what grows under the sea. Bushes and tufts are leaves nearly all the way down. */
 export function crownOf(d: PropDef): Crown | null {

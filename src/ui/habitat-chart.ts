@@ -41,7 +41,10 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
       h('p', { class: 'faint' }, sp.designNote),
       h('div',{class:'ex-management'},
         btn('Edit terrain',()=>app.editTerrain(e.id),{icon:'brush',kind:'main'}),
-        !e.tank&&btn('Edit fence',()=>app.editFence(e.id),{icon:'wall'}),
+        btn('Furnish exhibit',()=>app.furnish(e.id),{icon:'house'}),
+        btn('Plant exhibit',()=>app.plantExhibit(e.id),{icon:'tree'}),
+        e.tank&&btn('Aquarium passage',()=>app.passage(e.id),{icon:'crowd'}),
+        btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(e.id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(e.id),{icon:'food'})),
       species.length > 1 && !e.tank && h('small', null, 'Targets reserve water for all residents.'),
       section(title, h('div', { class: 'soil-chart' }, goals.map(g => {

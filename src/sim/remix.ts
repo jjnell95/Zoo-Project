@@ -1,3 +1,5 @@
+import { copyTrail } from '../core/trails.ts';
+import { placeOnReef } from './reef-contact.ts';
 // Start a separate custom scenario from the layout of a running park.
 // Reuse the ground, construction and selected residents. A new simulation
 // supplies the calendar, accounts, mail, counters, research and goals.
@@ -23,13 +25,20 @@ function facility(b:Building):Building {
   const {id,def,x,y,rot,price,open,paint,words,facade,feeding,course}=b;
   return {id,def,x,y,rot,price,open,condition:100,queue:0,used:0,income:0,incomeLast:0,litterLoad:0,
     ...(paint?{paint:[...paint]}:{}),...(words?{words}:{}),...(facade?{facade:{...facade}}:{}),
+    ...(b.program?{program:structuredClone(b.program)}:{}),
+    ...(b.eventDelay?{eventDelay:b.eventDelay}:{}),
+    ...(b.inGuide?{inGuide:true}:{}),
+    ...(b.eventDelay&&def==='show_stadium'?{show:{next:b.eventDelay,tank:0,until:0,performers:[],
+      ...(b.program?{gap:b.program.days}:{})}}:{}),
     ...(course?{course:[...course]}:{}),
-    ...(feeding?{feeding:{days:feeding.days,next:LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
+    ...(feeding?{feeding:{days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
 function home(e:Exhibit,intended=e.intended):Exhibit {
   const {id,name,tiles,gate,gateManual,tank,salinity,foodAt,stain}=e;
   return {id,name,tiles:tiles.slice(),gate,gateManual,tank,salinity,foodAt,waterQuality:100,food:0,dirt:0,
     donations:0,donationsLast:0,viewers:0,viewersLast:0,quality:0,stars:0,built:0,spent:0,spentLast:0,
+    ...(e.gallery?{gallery:{...e.gallery}}:{}),
+    ...(e.viewPlan?{viewPlan:{...e.viewPlan}}:{}),
     ...(intended?{intended}:{}),...(e.groups?{groups:structuredClone(e.groups)}:{}),...(e.family?{family:true}:{}),...(e.feedingSpot!==undefined?{feedingSpot:e.feedingSpot}:{}),...(e.community?{community:[...e.community]}:{}),...(stain?{stain}:{})};
 }
 
@@ -50,6 +59,7 @@ function resident(a:Animal,tick:number,tank:boolean):Animal {
 function employee(p:Staff):Staff {
   const {id,role,name,wage,skill,x,y,heading,assigned}=p;
   return {id,role,name,wage,skill,x,y,heading,assigned:assigned.slice(),px:x,py:y,hired:0,
+    ...(p.patrol?{patrol:{stops:p.patrol.stops.slice(),reach:p.patrol.reach,next:0}}:{}),
     task:{type:'none',id:0,tile:-1},state:'idle',until:0,path:[],done:0};
 }
 
@@ -74,6 +84,8 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.world.barrierCond.forEach((_,i,a)=>{if(s.world.barrier[i])a[i]=100;});
   s.entrance={...from.entrance};
   s.seed=from.seed;
+  if(from.guestLimit)s.guestLimit=from.guestLimit;
+  if(from.trails?.length)s.trails=from.trails.map(copyTrail);
   s.props=structuredClone(from.props);
   s.wild=from.wild;
   s.nextId=from.nextId;
@@ -88,6 +100,8 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
     }
     if(from.pedigree)s.pedigree=structuredClone(from.pedigree);
   }
+  const cast=new Set(s.animals.map(a=>a.id));
+  for(const b of s.buildings)if(b.program)b.program.cast=b.program.cast.filter(id=>cast.has(id));
   if(from.transport?.length)s.transport=structuredClone(from.transport).map(l=>({...l,riders:0,started:0}));
   else delete s.transport;
   // Rebuild the spatial indexes on the copied park before using them.
@@ -95,6 +109,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   if(text.length>MAX_SAVE_CHARS) throw Error('This park is too large for a scenario file.');
   const plan=loadSim(text) as SimCore;
   for(const a of plan.state.animals){
+    placeOnReef(plan,a);
     const fit=suitability(plan,a);
     if(fit.parts.length)a.suitability=fit.score;
   }

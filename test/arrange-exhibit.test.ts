@@ -137,7 +137,7 @@ test('a reed group turns as one, contributes three plants to care and cost and s
   const start=habitatPrint(sim,p)!,{print}=start;
   const tile=roomTiles(print,print.rooms[0]).find(t=>TERRAIN[print.soil[t]!].water==='fresh')!;
   const place=(rot:number,clump=true)=>{
-    const result=arrange(sim,p,start,{plant:'reeds',scale:1.15,rot,clump},tile);
+    const result=arrange(sim,p,start,{plant:'reeds',form:2,scale:1.15,rot,clump},tile);
     assert.ok(typeof result!=='string',String(result));
     p.arrangement=result.arrangement;
     return result.layout.print;
@@ -150,6 +150,7 @@ test('a reed group turns as one, contributes three plants to care and cost and s
   for(let q=0;q<4;q++){
     const b=place(q*Math.PI/2);
     assert.equal(p.arrangement!.plants.length,1);
+    assert.deepEqual(b.plants.map(x=>x.form),[2,2,2]);
     assert.deepEqual(b.plants.map(x=>x.scale),[1.15,1.08,1.01]);
     assert.ok(b.plants.every(o=>tileOf(b,o)===tile));
     rotations.add(b.plants.map(({x,y})=>[x,y].join(',')).sort().join(' '));
@@ -162,6 +163,7 @@ test('a reed group turns as one, contributes three plants to care and cost and s
   ok(sim,{type:'stamp',print:copy,x:10,y:10,rot:0});
   for(const zoo of [trial.sim,sim,loadSim(saveSim(sim))]){
     const stems=zoo.state.props.filter(o=>o.def==='reeds');
+    assert.deepEqual(stems.map(o=>o.form),[2,2,2]);
     assert.deepEqual(stems.map(o=>o.scale).sort(),[1.01,1.08,1.15]);
     assert.equal(new Set(stems.map(o=>tileOf(zoo.state.world,o))).size,1);
   }

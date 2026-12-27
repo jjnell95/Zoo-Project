@@ -8,7 +8,7 @@ import { soilType } from '../content/terrain.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noiseAt } from './view-shade.ts';
-import { holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
+import { waterBlade, holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, PASSAGE_BED, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
 type Grass = [frequency: number, height: number, width: number, flower?: number];
@@ -39,6 +39,10 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
   oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
   redwood_duff:[.216,.052,.0056],sorrel_bed:[.914,.064,.0076,.107],
+  flood_meadow:[.87,.122,.0062,.031],peat_bank:[.316,.093,.0064,.009],
+  alder_litter:[.288,.073,.007,.024],coastal_turf:[.734,.088,.006,.081],
+  basalt_shore:[.056,.075,.0048],oyster_sand:[.044,.086,.0043],
+  pasture:[.58,.055,.0065,.041], tall_grass:[.89,.242,.0088,.143],
   granite:[.045,.081,.006],alpine_meadow:[.844,.125,.0076,.294],
   wind_sand:[.04,.079,.0038],desert_pavement:[.12,.068,.004],
 };
@@ -56,6 +60,7 @@ const GRASS = 8,
   DULSE = 80,
   AMBER = 88,
   ROOT_SHADE = 96,
+  NACRE = 97, PINK_SHELL = 99, SHINGLE = 103,
   LITTER = ROOT_SHADE + 4;     // crumbs of soil, a dry stem, a fallen leaf, by the last two bits. Its neighbors 104 and up are the rushes of view-relief.ts
 
 /** Fan the blades away from the root. Three triangles put a bend at the
@@ -106,6 +111,24 @@ function litter(out: Tris, id: number, x: number, y: number, z: number, a: numbe
   out.tri(x - dx * l, low, z - dz * l, x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone, tone, tone + 22, tag);
   out.tri(x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l, low, z + dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone - 12, tone, tone + 10, tag);
   out.tri(x - dx * l, low, z - dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, x + dz * w, low, z - dx * w, MODE.blade, id, tone - 20, tone + 8, tone - 20, tag);
+}
+
+/** Drooping oat grains hang from separate branches. Keep each stem
+ * rooted and use the same flex for the awns as the top of the stalk. */
+function seedHead(out:Tris,id:number,x:number,y:number,z:number,h:number,a:number){
+  const dx=Math.cos(a),dz=Math.sin(a),r=h*.011;
+  const u=x+h*.18*dx,v=z+h*.18*dz;
+  out.tri(x-r,y,z,x+r,y,z,u,y+h,v,MODE.blade,id,66,68,129,STRAW,STRAW,STRAW+2);
+  out.tri(x,y,z-r,x,y,z+r,u,y+h,v,MODE.blade,id,65,76,148,STRAW,STRAW,STRAW+2);
+  for(let i=0;i<4;i++){
+    const angle=a+2.39*i,ca=Math.cos(angle),sa=Math.sin(angle),t=1-i*.061;
+    const bx=x+(u-x)*t,bz=z+(v-z)*t,by=y+t*h;
+    const reach=h*(.037+i*.026),tipX=bx+ca*reach,tipZ=bz+sa*reach,tipY=by+h*(.042+i*.008);
+    out.tri(bx-r*.48,by,bz,bx+r*.48,by,bz,tipX,tipY,tipZ,MODE.blade,id,113,123,154,STRAW+2);
+    const w=h*.014,q=tipX+h*.042*ca,s=tipZ+h*.042*sa,m=tipY-h*.038;
+    out.tri(tipX,tipY,tipZ,q+sa*w,m,s-ca*w,q-sa*w,m,s+ca*w,MODE.blade,id,172,126,168,STRAW+2);
+    out.tri(q+sa*w,m,s-ca*w,q+ca*w,m-h*.069,s+sa*w,q-sa*w,m,s+ca*w,MODE.blade,id,156,114,138,STRAW+2);
+  }
 }
 
 function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number, turn: number, color: number) {
@@ -169,51 +192,88 @@ function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number
   out.tri(x - c, b, z + c, x + c, b, z + c, x, b + c * 0.6, z - c, MODE.blade, id, 138, 133, 167, YELLOW + 2);
 }
 
-/** At tank scale, an eelgrass ribbon curves in the current. Keep its
- * breadth above the root, only tapering over the final third of the blade. */
-function ribbon(out: Tris, id: number, x:number,y:number,z:number,h:number,w:number,a:number,lean:number,tone:number,tag:number) {
-  const dx=Math.cos(a),dz=Math.sin(a);
-  let r=w*.36,lx=x-r*dz,lz=z+r*dx,rx=x+r*dz,rz=z-r*dx,py=y,dye=38;
-  for(let i=1;i<=3;i++) {
-    const t=i/3;
-    r=w*(i===1?.94:i===2?.79:.061);
-    const bend=t*t*h, sweep=bend*(.12+.19*t);
-    const cx=x+dx*lean*bend+sweep,cz=z+dz*lean*bend-sweep*.4,cy=y+h*t*(1-.14*t*lean);
-    const left=cx-r*dz, back=cz+r*dx, right=cx+r*dz, front=cz-r*dx;
-    const bright=Math.floor(tone*(.36+t*.99));
-    out.tri(lx,py,lz,rx,py,rz,right,cy,front,MODE.blade,id,dye,dye,bright,tag+i-1,tag+i-1,tag+i);
-    out.tri(lx,py,lz,right,cy,front,left,cy,back,MODE.blade,id,dye,bright,bright,tag+i-1,tag+i,tag+i);
-    lx=left;lz=back;rx=right;rz=front;py=cy;dye=bright;
-  }
-}
-
 // Short ribbons of eelgrass and tufts of branching red algae. Very fine
 // shoots grow on sand, with thicker and taller colonies on the rocky shelf.
 // Leave broad glades of sand between patches, including in big tanks.
+// Cast shells and water-worn stones sit in the gaps between plants.
+// At this scale they only belong to the sliding wildlife patch. The
+// ribs run out from a common hinge with a little light on the lip.
+function flake(out:Tris,id:number,x:number,y:number,z:number,angle:number,r:number,tag:number,seed:number){
+  const shell=tag!==SHINGLE;
+  const c=Math.cos(angle),s=Math.sin(angle),tall=r*(shell?.368:.461);
+  const count=shell?10:7,hue=92+seed*43;
+  const hx=x-(shell?.51:.13)*r*c,hz=z-(shell?.51:.13)*r*s;
+  let px=0,pz=0;
+  for(let j=0;j<=count;j++){
+    const a=j*TAU/count;
+    const front=Math.cos(a),width=shell?.72+.24*front:.67;
+    const size=r*(1+.084*Math.sin(3*a+seed*7));
+    const u=size*front,v=size*width*Math.sin(a);
+    const q=x+u*c-v*s,b=z+u*s+v*c;
+    if(j){
+      const glint=shell?(j%2?1.17:.816):.67+.33*Math.sin(j);
+      out.tri(hx,y+tall,hz,q,y+.001,b,px,y+.001,pz,MODE.blade,id,hue*1.21,hue*glint,hue*glint,tag);
+    }
+    px=q;pz=b;
+  }
+}
+
+const shells=TERRAIN_IDS.map(t=>t==='shell_bed'||t==='oyster_sand');
+const gravelBank=TERRAIN_IDS.map(t=>soilType(t)==='scree'||t==='tidal_rock'||t==='black_sand');
+function shingle(r:Relief,x:number,z:number,id:number,salt:boolean,out:Tris){
+  const bank=gravelBank[id],bar=shells[id]&&salt;
+  if(!salt&&(!bank||TERRAIN_IDS[id]==='tidal_rock'))return;
+  if(!bank&&!bottom[id])return;
+  const groups=bar?8:bank?5:3;
+  for(let i=0;i<groups;i++){
+    const u=9*x+i,seed=hash2(u,z,6140);
+    if(seed<(bar?.097:bank?.179:.351))continue;
+    const px=x+.078+.844*hash2(u,z,6141),pz=z+.078+.844*hash2(u,z,6142);
+    const size=(bar?.022:bank?.029:.017)*(.57+.72*seed);
+    const y=groundY(r.world,px,pz);
+    const count=1+Math.floor(hash2(u,z,6143)*3.78);
+    for(let k=0;k<count;k++){
+      const angle=k*2.4+seed*7,dist=k===0?0:size*(1.16+.47*k);
+      const dx=px+dist*Math.cos(angle),dz=pz+dist*Math.sin(angle);
+      const tint=hash2(u,z+k,6144),width=size*(k===0?1:.26+.51*tint);
+      const tag=!salt||tint<(bank?.867:.173)?SHINGLE:tint>.739?PINK_SHELL:NACRE;
+      if(k===0)holdfast(out,id,dx,y,dz,width*1.57,ROOT_SHADE);
+      flake(out,id,dx,y,dz,angle+tint*7,width,tag,tint);
+    }
+  }
+}
+
 const bottom = TERRAIN_IDS.map(t=>soilType(t)==='reef'?2:soilType(t)==='sand'?1:0);
 function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
-  const rich = bottom[id]===2;
-  if (!bottom[id]) return;
+  const tile=z*r.world.w+x, bed=r.beds?.[tile], salt=r.tank[tile]===SALT_TANK;
+  if(bed===PASSAGE_BED)return;
+  shingle(r,x,z,id,salt,out);
+  const rich = salt&&bottom[id]===2;
+  if (!bed&&(!salt||!bottom[id])) return;
   const cells = rich ? 6 : 5;
   for(let i=0; i<cells*cells; i++){
     const u=x*cells+i%cells, v=z*cells+Math.floor(i/cells);
     const patch=hash2(u>>1,v>>1,1214);
-    if(hash2(u,v,1235) > (rich ? .53 : .29)*(.032+patch*patch*1.68)) continue;
+    const q=((i%cells)*2>=cells?1:0)+(Math.floor(i/cells)*2>=cells?2:0);
+    const live=!!bed&&!!(bed&(1<<q));
+    if(!live && !salt)continue;
+    if(hash2(u,v,1235) > (live?.83:rich?.53:.29)*(.032+patch*patch*1.68)) continue;
     const px = (u+.14+hash2(u,v,1201)*.72)/cells, pz=(v+.14+hash2(u,v,1202)*.72)/cells;
     const a=hash2(u,v,1210)*TAU;
     const kind = hash2(u>>1,v>>1,1232);
-    const tag = rich && kind<.35 ? (kind<.24?DULSE:AMBER) : (kind>.67?KELP:EEL);
+    const tag=rich&&kind<.38?(kind<.187?DULSE:AMBER):kind>.68?KELP:EEL;
     const red=tag===AMBER||tag===DULSE;
-    const length = (rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
-    const wide = red?.0078:tag===EEL?.0032:.005;
+    const length = (live?.215:rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
+    const wide=(red?.01135:tag===EEL?.00372:.0084)*(.631+hash2(u,v,1212)*.744);
+    const form=red?'fan':tag===EEL?'ribbon':'paddle';
     const floor=groundY(r.world,px,pz);
     holdfast(out,id,px,floor,pz,Math.min(.083,.016+.58*length),ROOT_SHADE);
-    const tone = 83+Math.floor(hash2(u,v,1228)*49);
-    for(let k=0;k<(red?9:6);k++){
+    const tone=98+Math.floor(hash2(u,v,1228)*51);
+    for(let k=0;k<(red?6:tag===KELP?5:6);k++){
       const dir=a+k*2.4;
       const len=length*(.61+.5*hash2(u,v,k+1216));
-      const lean=(red?.35:.14)+hash2(u,v,1241+k)*(red?.57:.54);
-      ribbon(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag);
+      const lean=(red?.27:.185)+hash2(u,v,1241+k)*(red?.61:.67);
+      waterBlade(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag,form);
     }
   }
 }
@@ -226,8 +286,8 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     id = w.terrain[tile],
     stand = settings[id];
   if (r.built[tile] || w.path[tile]) return;
-  if (r.tank[tile]===SALT_TANK) return seaBed(r,x,z,id,out);
-  if (!stand || r.tank[tile]) return;
+  if (r.tank[tile]) return seaBed(r,x,z,id,out);
+  if (!stand) return;
   const [frequency, height, width, flowers] = stand;
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);
@@ -267,13 +327,16 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
       if (k < blades) blade(out, id, bx, py, bz, long, w, spread, lean, t, c);
       else wisp(out, id, bx + Math.cos(spread) * 0.013, py, bz + Math.sin(spread) * 0.013, long * 0.72, w * 0.92, spread, lean, t, c);
     }
-    if (flowers && hash2(u, v, 140) < flowers)
-      bloom(out, id, px, py, pz, height * (0.79 + 0.74 * hash2(u, v, 141)), a, hash2(u >> 1, v >> 1, 142));
+    if (flowers && hash2(u, v, 140) < flowers){
+      const stem=height*(.79+.74*hash2(u,v,141));
+      if(id===oats&&hash2(u>>1,v>>1,139)<.935)seedHead(out,id,px,py,pz,stem,a);
+      else bloom(out,id,px,py,pz,id===oats?stem*.42:stem,a,hash2(u>>1,v>>1,142));
+    }
   }
 }
-const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath] = (
+const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats] = (
   ['savanna','straw','redearth','woodland','jungle','moss','meadow','bluebell_wood',
-    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath'] as const
+    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass'] as const
 ).map((id) => TERRAIN_IDS.indexOf(id));
 
 /** One draw call only when close enough to see a blade. The geometry
@@ -283,6 +346,7 @@ export class GroundCover {
   readonly focus = new THREE.Vector3();
   private readonly data = new Tris();
   private readonly mesh: THREE.Mesh;
+  private readonly spans:{x:number;z:number;start:number;count:number}[]=[];
   private x = NaN;
   private z = NaN;
   constructor(group: THREE.Object3D, material: THREE.Material) {
@@ -294,6 +358,38 @@ export class GroundCover {
   }
   invalidate() {
     this.x = NaN;
+    this.spans.length=0;
+  }
+
+  /** Keep overlapping tiles in the original buffer. Copy each old
+   * span only toward the start so no unread tile can be overwritten.
+   * A step along one axis now grows eight tiles instead of 64. */
+  private grow(r:Relief,u:number,v:number){
+    const t=this.data,w=r.world;
+    const x0=Math.max(0,u-4),x1=Math.min(w.w,u+4);
+    const z0=Math.max(0,v-4),z1=Math.min(w.h,v+4);
+    let keep=0;
+    t.n=0;
+    for(const tile of this.spans){
+      const {x,z,start,count}=tile;
+      if(x<x0||x>=x1||z<z0||z>=z1)continue;
+      if(start!==t.n&&count){
+        t.pos.copyWithin(3*t.n,3*start,3*(start+count));
+        t.nor.copyWithin(4*t.n,4*start,4*(start+count));
+        t.mat.copyWithin(4*t.n,4*start,4*(start+count));
+      }
+      tile.start=t.n;
+      t.n+=count;
+      this.spans[keep++]=tile;
+    }
+    this.spans.length=keep;
+    for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++){
+      if(x>=this.x-4&&x<this.x+4&&z>=this.z-4&&z<this.z+4)continue;
+      const start=t.n;
+      groundCoverTile(r,x,z,t);
+      this.spans.push({x,z,start,count:t.n-start});
+    }
+    this.x=u;this.z=v;
   }
   update(relief: Relief, x: number, z: number, pixels: number) {
     const m = this.mesh;
@@ -306,13 +402,8 @@ export class GroundCover {
     const u = Math.round(x),
       v = Math.round(z);
     if (u !== this.x || v !== this.z) {
-      this.x = u;
-      this.z = v;
-      const w = relief.world,
-        t = this.data;
-      t.n = 0;
-      for (let j = Math.max(0, v - 4); j < Math.min(w.h, v + 4); j++)
-        for (let i = Math.max(0, u - 4); i < Math.min(w.w, u + 4); i++) groundCoverTile(relief, i, j, t);
+      this.grow(relief,u,v);
+      const t=this.data;
       if (t.n && m.geometry.attributes.position?.array !== t.pos) {
         m.geometry.dispose();
         const g = (m.geometry = new THREE.BufferGeometry());
@@ -351,8 +442,16 @@ export const COVER_VERTEX = /* glsl */ `
   // Green shoots keep something of the ground they stand in, or they look planted on a dry plain.
   if (materialId == ${GREEN}) c = mix(c, vec3(.101,.205,.044)*TONE, .74);
   if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
+  if(KIND.y==${oats} && materialId<=${STRAW})
+    c=mix(c, mix(vec3(.28,.29,.056),vec3(.6,.404,.124),.3+.36*uMonthMix.z+.30*uMonthMix.w)*TONE,.4);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
-  if ((tag & 252) == ${LITTER}) {
+  if(tag==${NACRE}||tag==${PINK_SHELL}||tag==${SHINGLE}){
+    transformed.xz=p;
+    vec3 nacre=tag==${PINK_SHELL}?vec3(.67,.34,.247):vec3(.804,.706,.507);
+    vec3 stone=mix(vec3(.094,.088,.091),vec3(.292,.266,.231),.5+.5*sin(p.y*27.+8.*p.x));
+    c=(tag==${SHINGLE}?stone:nacre)*TONE;
+    vSpray=vec2(-2.,1.);
+  } else if ((tag & 252) == ${LITTER}) {
     t = float(tag & 3) * .5;
     // t is the kind here: soil, straw or leaf. None of it bends.
     transformed.xz = p;
@@ -363,12 +462,15 @@ export const COVER_VERTEX = /* glsl */ `
     transformed = position;
     vSpray = vec2(-3.,t*show);
   } else if (materialId >= ${EEL}) {
-    t *= 2./3.;
-    vec3 weed = materialId == ${EEL} ? vec3(.077,.244,.126) :
-      materialId == ${KELP} ? vec3(.185,.247,.058) :
-      materialId == ${DULSE} ? vec3(.395,.045,.117) : vec3(.494,.211,.049);
+    t *= 2./7.;
+    vec3 weed = materialId == ${EEL} ? vec3(.092,.31,.133) :
+      materialId == ${KELP} ? vec3(.234,.355,.069) :
+      materialId == ${DULSE} ? vec3(.504,.066,.126) : vec3(.506,.258,.056);
     c = weed*TONE*mix(vec3(.61,.76,.78),vec3(1.18,1.04,.74),t);
-    transformed.xz = p + t*t*(vec2(.009,.004)*sway + vec2(.021,.007)*sin(p.y*1.19+uTime*.96)*uWind);
+    float flow=.73+.27*uWind;
+    float wave=sin(p.y*1.19+uTime*.96-t*.83)*flow;
+    transformed.xz=p+t*t*(vec2(.006,.003)*sway+vec2(.018,.006)*wave);
+    transformed.y+=t*t*.006*wave;
     vSpray = vec2(-2.,t);
   } else if (materialId >= ${WHITE}) {
     vec3 tint = materialId == ${WHITE} ? vec3(.96,.88,.63) :
@@ -381,5 +483,7 @@ export const COVER_VERTEX = /* glsl */ `
     c *= mix(vec3(.76,.88,.63),vec3(1.11,1.,.74),t);
     vSpray = vec2(-1.,t);
   }
+  if(uTouchCount>0 && t>0. && materialId<${ROOT_SHADE})
+    transformed+=min(1.,t)*vec3(.093,.073,.093)*brushPast(position)*show;
   if (materialId < ${EEL}) c = mix(c,vec3(.8,.86,.92),uSnow*.63);
 `;

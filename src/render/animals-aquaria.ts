@@ -55,7 +55,17 @@ const axolotl:RigSpec={
       if(!swimming){
         j.oy[0]*=.12;j.rz[0]*=.18;j.rx[0]*=.13;
       }
-      j.rz[j.at('jaw')]=c.act==='eat'?-.39*Math.max(0,Math.sin(c.t*7.31))**3:-.024*flick;
+      if(c.ambush){
+        // A short suction strike. The gills fold back at the instant
+        // the jaw opens, then fan out as water leaves the mouth.
+        const {lunge,approach,close,take,t}=c.ambush;
+        j.rz[0]=-.036*approach+.073*close;
+        j.ry[0]=-.047*c.ambush.sideways;
+        j.rz[j.at('jaw')]=-.384*close-.072*take*Math.sin(t*1.43)**4;
+        j.ry[j.at('tail')]-=.23*lunge;
+        j.sy[0]+=.056*close;
+        wing(j,'gill',flick+.27*close,-.23*close,.05);
+      }else j.rz[j.at('jaw')]=c.act==='eat'?-.39*Math.max(0,Math.sin(c.t*7.31))**3:-.024*flick;
     },
   }),
   build(b){

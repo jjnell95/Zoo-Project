@@ -20,6 +20,9 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   gaur:[.59,.46,.15],nilgai:[.64,.50,.15],chital:[.59,.43,.13],blackbuck:[.6,.44,.13],
   sloth_bear:[.62,.4,.16],fishing_cat:[.63,.67,.13],painted_stork:[.59,.45,.13],lion_tailed_macaque:[.42,.68,.12],
   bighorn:[.58,.45,.15],elk:[.62,.42,.13],whitetail:[.62,.45,.13],coyote:[.69,.72,.12],
+  mallard:[.56,.45,.17],wood_duck:[.514,.45,.166],mandarin_duck:[.514,.45,.166],shoveler:[.585,.42,.16],pintail:[.51,.511,.15],
+  hooded_merganser:[.59,.45,.168],ruddy_duck:[.534,.52,.174],nene:[.506,.45,.168],canada_goose:[.506,.45,.17],
+  bar_headed_goose:[.506,.45,.17],black_swan:[.51,.46,.167],black_necked_swan:[.51,.46,.167],
   sandhill_crane:[.57,.48,.15],wild_turkey:[.38,.63,.19],american_badger:[.61,.67,.22],trumpeter_swan:[.51,.45,.16],
   eland:[.59,.44,.17],waterbuck:[.61,.45,.14],wild_ass:[.57,.39,.14],guineafowl:[.45,.49,.22],
   honey_badger:[.61,.67,.15],sulcata:[.57,.43,.29],aardwolf:[.7,.76,.13],amur_tiger:[.58,.63,.13],
@@ -81,6 +84,13 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   panther_chameleon: [0.75, 0.54, 0.11], green_iguana: [0.29, 0.71, 0.07], leopard_gecko: [0.41, 0.59, 0.08],
   blue_tongue: [0.55, 0.54, 0.11], radiated_tortoise: [0.57, 0.43, 0.27], snapping_turtle: [0.48, 0.54, 0.19],
   blue_whale: [0.5, 0.5, 0.07], commerson: [0.5, 0.51, 0.1], sand_tiger: [0.5, 0.5, 0.07],
+  spinner_dolphin:[.52,.49,.083], risso:[.45,.55,.114], fur_seal:[.48,.54,.118], hawksbill:[.598,.46,.298],
+  epaulette:[.42,.58,.083], blue_ring:[.49,.30,.306], ribbon_eel:[.47,.57,.046], sea_nettle:[.48,.66,.48],
+  motoro:[.29,.72,.297], yellow_tang:[.47,.53,.087], regal_angelfish:[.47,.54,.09], copperband:[.47,.54,.093],
+  royal_gramma:[.47,.54,.079], mandarinfish:[.47,.54,.103], parrotfish:[.47,.53,.101], bannerfish:[.47,.53,.089],
+  pajama_cardinal:[.47,.53,.102], garibaldi:[.47,.53,.104], cleaner_wrasse:[.47,.53,.082], barracuda:[.49,.51,.049],
+  discus:[.47,.54,.102], cardinal_tetra:[.47,.53,.082], arapaima:[.47,.53,.098], piranha:[.47,.53,.103],
+  arowana:[.54,.53,.067], archerfish:[.47,.53,.084], blue_ram:[.47,.54,.094],
   axolotl:[.32,.68,.15], anglerfish:[.47,.55,.21], frogfish:[0.51,0.55,0.22],
   javan_rhino:[.622,.438,.169], sumatran_rhino:[.606,.438,.169], amur_leopard:[.636,.865,.115],
   crab_raccoon:[.582,.832,.157], ground_pangolin:[.474,.617,.118], echidna:[.621,.498,.231], mole_rat:[.56,.721,.118],
@@ -105,6 +115,11 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();
+/** Scale of a live drawing, allowing for a calf or hatchling. */
+export function bodyLength(id:SpeciesId,b:Body){
+  const r=BODIES[id];
+  return r?b.fore/r[0]:b.fore+b.aft;
+}
 /** The grown body of a species, in tiles. */
 export function bodyOf(id: SpeciesId, size: number): Body {
   let b = cache.get(id); if (b && b.size === size) return b;

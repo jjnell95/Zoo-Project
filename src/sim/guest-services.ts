@@ -1,9 +1,16 @@
 // Buildings as visitors see them: where the door is, where the line forms, who is being served.
-import type { Building, BuildingDef, GuestGroup, Sim } from '../core/types.ts';
+import type { Building, BuildingDef, GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
 import { DIRS, footprint, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { doorTile, pathRevision, stepOpen } from './paths.ts';
+
+export const SERVICE_REACH=80;
+export function serves(d:BuildingDef,need:GuestNeed){
+  // A ride's energy bonus is incidental. Guests don't visit it for a rest.
+  return (d.relief?.[need]??0)>0&&d.role!=='ride'&&d.role!=='house'&&d.role!=='show'&&
+    (d.role!=='teach'||need==='energy');
+}
 
 export interface Service {
   b: Building; def: BuildingDef; door: number;     // door: path tile, -1 when cut off
@@ -59,6 +66,9 @@ export function linePoint(s: Sim, v: Service, n: number): [number, number] {
 export function servePoint(s: Sim, v: Service, g: GuestGroup, place: number): [number, number] {
   const w = s.state.world, { b, def } = v;
   if (def.onPath) return [b.x + 0.5, b.y + 0.5];
+  // While the party is inside the stadium, the path simulation keeps
+  // its place at the door. The stands give each person a separate route.
+  if(def.role==='show')return [tx(w,v.door)+.5,ty(w,v.door)+.5];
   if (!goInside(def)) {
     const side = [0, -0.3, 0.3][place % 3];
     return [tx(w, v.door) + 0.5 - v.ox * 0.24 + v.oy * side, ty(w, v.door) + 0.5 - v.oy * 0.24 + v.ox * side];

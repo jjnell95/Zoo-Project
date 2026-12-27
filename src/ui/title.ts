@@ -12,7 +12,7 @@ import type { NewGame, SaveMeta } from '../core/game.ts';
 import { NAME, TAGLINE } from '../core/brand.ts';
 import { DIFFICULTY, FREE_MAPS, SCENARIOS, SPECIES, SPECIES_IDS, freeMap, type FreeMap } from '../content/index.ts';
 import { creativeZoo, blankPlot } from '../content/creative.ts';
-import { MAX_SIDE } from '../sim/world.ts';
+import { BIG_MAPS } from '../content/zoo-design.ts';
 import { money, months } from './text.ts';
 import { nextUp } from './order.ts';
 import { CustomZoo } from './custom-zoo.ts';
@@ -23,7 +23,7 @@ import { seedFrom } from '../content/zoo-design.ts';
 export { seedFrom };
 /** What a freeform zoo may start with, as the sim counts it. 0 is no limit. */
 export const PURSES = [5000, 10000, 25000, 50000, 0] as const;
-const SIZES = [{ v: 0, text: 'As shown' }, { v: 40, text: 'Small' }, { v: 56, text: 'Medium' }, { v: 72, text: 'Large' }, { v: 96, text: 'Huge' }, { v: MAX_SIDE, text: 'Vast' }];
+const SIZES = [{ v: 0, text: 'As shown' }, { v: 40, text: 'Small' }, { v: 56, text: 'Medium' }, { v: 72, text: 'Large' }, { v: 96, text: 'Huge' }, { v: 128, text: 'Vast' }, ...BIG_MAPS.map(v=>({v,text:v+' × '+v}))];
 const CLIME = { temperate: 'Warm summers, cool winters', continental: 'Cold, snowy winters', arid: 'Hot and dry', tropical: 'Hot all year', coastal: 'Mild sea air' } as const;
 interface Form { map: FreeMap; name: string; money: number; all: boolean; start: 'bare' | 'plaza' | 'herd'; size: number; seed: string }
 
@@ -122,13 +122,13 @@ export class Title {
     const description = () => f.start === 'bare' ? 'Flat grass, an entrance and room to build.' : f.start === 'plaza' ? 'Paths and guest facilities in the landscape shown.' : `Includes a starter exhibit with ${plural(f.map.starters)}.`;
     const cards = h('div', { class: 'cards' }, FREE_MAPS.map(m => { const x = h('button', { class: 'mapcard', onclick: () => { app.sfx('click'); f.map = m; if (!f.name.trim()) name.value = defaultName(m.name); wrap.classList.add('picked'); b.update(); } }, h('span', { class: 'card-pic' }, shotOf(`map-${m.id}`)), h('b', null, m.name)); b.attr(x, 'aria-pressed', () => String(f.map === m)); return x; }));
     const sizeOf = () => f.size ? [f.size, f.size] : f.map.size;
-    const sizeName = () => { const [w] = sizeOf(); return w <= 44 ? 'Small' : w <= 56 ? 'Medium' : w <= 72 ? 'Large' : w <= 96 ? 'Huge' : 'Vast'; };
+    const sizeName = () => { const [w] = sizeOf(); return w <= 44 ? 'Small' : w <= 56 ? 'Medium' : w <= 72 ? 'Large' : w <= 96 ? 'Huge' : w <= 128 ? 'Vast' : w+' × '+w; };
     const detail = h('div', { class: 'pick-detail' }, h('div', { class: 'pick-scroll' }, b.swap(h('figure', { class: 'big-shot' }), () => f.map.id, () => shotOf(`map-${f.map.id}`)), b.text(h('h3'), () => f.map.name), b.text(h('p', { class: 'lead' }), () => f.start === 'bare' ? 'An empty plot in this climate.' : f.map.blurb), b.text(h('p', { class: 'dim' }), () => `${sizeName()} map. ${CLIME[f.map.climate]}.`),
       field('Money', segmented(b, 'Money', PURSES.map(v => ({ v, text: v ? money(v) : 'Unlimited' })), () => f.money, v => { f.money = v; })),
       field('Animals', segmented(b, 'Animals', [{ v: false, text: 'Unlock with research' }, { v: true, text: 'All unlocked' }], () => f.all, v => { f.all = v; })),
       field('Start with', segmented<Form['start']>(b, 'Start with', [{ v: 'bare', text: 'Empty plot' }, { v: 'plaza', text: 'Plaza' }, { v: 'herd', text: 'Animals' }], () => f.start, v => { f.start = v; }), b.text(h('small'), description)),
       h('details', { class: 'more-opts' }, h('summary', null, 'More options'), field('Map size', segmented(b, 'Map size', SIZES, () => f.size, v => { f.size = v; }, 'map-sizes'),
-        b.text(h('small', { 'aria-live': 'polite' }), () => sizeOf().join(' × ') + ' tiles' + (f.size === MAX_SIDE ? '. Best on a fast device.' : ''))),
+        b.text(h('small', { 'aria-live': 'polite' }), () => sizeOf().join(' × ') + ' tiles' + (f.size > 128 ? '. Best on a fast desktop.' : ''))),
         h('label', { class: 'field' }, h('span', null, 'Map code'), seed, h('small', null, 'Any word or number. The same code always makes the same map.')))),
     h('div', { class: 'pick-go' }, btn('All maps', () => wrap.classList.remove('picked'), { icon: 'left', cls: 'pick-back' }), h('label', { class: 'field' }, h('span', null, 'Zoo name'), name), btn('Play', start, { kind: 'main', cls: 'go', icon: 'play' })));
     wrap.append(cards, detail); this.board('Freeform', wrap);

@@ -1,3 +1,4 @@
+import { Culler } from '../src/render/view-batch.ts';
 // Things that stand where the eye expects them: nothing sticks through a fence, floats, or sinks.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { box, land } from './core-util.ts';
@@ -60,4 +61,31 @@ test('awnings have a top, and the lamp over a door hangs under its eaves', () =>
     const mesh = new THREE.Mesh(buildingShape(id).body, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); for (const x of [-0.3, 0.02, 0.3]) for (const d of [-0.06, 0, 0.06]) { const hit = new THREE.Raycaster(new THREE.Vector3(x, 5, z + d), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0]; assert.ok(hit && hit.point.y > y, `${id}: ${hit?.point.y}`); }
   }
   for (const id of ['encounter', 'washrooms', 'first_aid', 'vet_hospital'] as const) { const g = buildingShape(id).body; g.computeBoundingBox(); for (const l of lightsOf(id)) if (l.size) assert.ok(l.z <= g.boundingBox!.max.z, `${id}: a lamp hangs in the air at ${l.z}`); }
+});
+
+test('replanting a sea fan under the same ID moves its rendered trunk, changes its crown and removes the old instance',()=>{
+  const s=land(), w=s.state.world, tank=new Uint8Array(w.w*w.h).fill(1);
+  const fan:Prop={id:9003,def:'sea_fan',x:20.25,y:20.75,rot:0,form:0,scale:1};
+  s.state.props=[fan];
+  const stuff=new Stuff(new Shade()),scene=new THREE.Scene();
+  const view=new Plants(scene,stuff,{relief:{world:w,exhibitAt:s.d.exhibitAt,tank,built:s.d.buildingAt}} as never);
+  const culler=new Culler();culler.sees=culler.shows=()=>true;
+  const active=()=>{
+    view.commit(culler);
+    const live:THREE.InstancedMesh[]=[];
+    scene.traverse(o=>{if(o instanceof THREE.InstancedMesh&&o.count)live.push(o);});
+    assert.equal(live.length,1);assert.equal(live[0].count,1);
+    return live[0];
+  };
+  const vertices=()=>Array.from(active().geometry.attributes.position.array);
+  view.sync(s);const original=vertices();
+  s.state.props[0]={...fan,x:21.25,form:2,scale:1.15,rot:.91};
+  s.d.versions.props++;view.sync(s);
+  const next=active(),matrix=new THREE.Matrix4();
+  assert.ok(vertices().some((v,i)=>v!==original[i]));
+  next.getMatrixAt(0,matrix);assert.equal(matrix.elements[12],21.25);
+  assert.ok(Math.abs(matrix.getMaxScaleOnAxis()-1.15)<1e-5);
+  s.state.props[0]=fan;s.d.versions.props++;view.sync(s);
+  assert.deepEqual(vertices(),original);
+  view.dispose();stuff.dispose();
 });

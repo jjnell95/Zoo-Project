@@ -1,3 +1,4 @@
+import { GALLERY_HEIGHT, galleryAt } from '../core/gallery.ts';
 // Divers use the dry service gate, cross the coping and descend on the
 // inside. A route is a return trip. Only the submerged leg is saved as
 // floor tiles, so changing the camera never changes the work schedule.
@@ -50,7 +51,7 @@ export function diveRequest(s:Sim,e:Exhibit){
 function headroom(s:Sim,t:number){
   const b=s.d.byId.building(s.d.buildingAt[t]);
   if(b&&b.def==='float_toy')return -1;
-  let level=b?BUILDINGS[b.def].height:0;
+  let level=b?BUILDINGS[b.def].height:galleryAt(s,t)?GALLERY_HEIGHT:0;
   for(const p of s.d.propsAt.get(t)??[]){
     const d=PROPS[p.def];
     if(!d.flexible)level=Math.max(level,d.height*p.scale);

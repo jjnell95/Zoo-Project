@@ -34,6 +34,23 @@ export class Plant extends Kit {
   /** Limbs and roots are round however few sides they are given, so what `build` makes is shaded across every edge that bends less than `degrees`. Without `build` that goes for all that follows. */
   private readonly rounds: [at: number, n: number, degrees: number][] = [];
   round(degrees: number, build?: () => void): this { const at = this.size; build?.(); this.rounds.push([at, build ? this.size - at : Infinity, degrees]); return this; }
+  /** Join a run of coloured profiles. Turning a profile back on
+   * itself makes a continuous rolled lip without a seam in the light. */
+  profiles(rows:[V3,RGB][][]):this{
+    const g=new THREE.BufferGeometry(),pos:number[]=[],colors:number[]=[];
+    const put=([p,c]:[V3,RGB])=>{pos.push(...p);colors.push(...c);};
+    for(let i=1;i<rows.length;i++){
+      const a=rows[i-1],b=rows[i];
+      for(let j=1;j<b.length;j++){
+        put(a[j-1]);put(b[j-1]);put(a[j]);
+        put(a[j]);put(b[j-1]);put(b[j]);
+      }
+    }
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    this.parts.push(soften(g,this.crease));this.size+=pos.length/3;
+    return this;
+  }
   /** A form painted point by point. */
   dress(g: THREE.BufferGeometry, paint: (x: number, y: number, z: number, up: number) => RGB, o: Place = {}): this {
     const q = placed(g.index ? g.toNonIndexed() : g, o); for (const k of Object.keys(q.attributes)) if (k !== 'position') q.deleteAttribute(k); soften(q); const p = q.attributes.position, n = q.attributes.normal, c = new Float32Array(p.count * 3);

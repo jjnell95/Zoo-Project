@@ -6,23 +6,29 @@ import { shutLookout } from '../src/sim/paths.ts';
 import { readiness, VIEW_SAYS } from '../src/sim/readiness.ts';
 import { bestView, viewField, viewLine, viewsOf } from '../src/sim/views.ts';
 import { footprint, idx } from '../src/core/grid.ts';
-import { BARRIER_IDS, BUILDINGS } from '../src/content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS } from '../src/content/index.ts';
 import type { BarrierId, Building, Exhibit, Sim, SpeciesId } from '../src/core/types.ts';
 import { box, build, field, herd, must, pave, yard } from './fixture-people.ts';
 
 const LAYOUTS = Number(process.env.LAYOUTS ?? 70), TICKS = 420;
+const tanks = BARRIER_IDS.filter(b => BARRIERS[b].tank);
+const land = BARRIER_IDS.filter(b => !BARRIERS[b].tank);
 /** Numbers by lot, the same every time. */
 const lot = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 interface Lot { s: Sim; e: Exhibit; deck?: Building; about: string }
 function draw(n: number): Lot {
   const r = lot(n * 7919 + 1), of = <T>(l: readonly T[]) => l[Math.floor(r() * l.length)], s = field(), { x, y } = s.state.entrance, W = s.state.world.w; s.state.admission = 0;
   const gap = of([0, 0, 0, 0, 1, 1, 2, 5]), w = 4 + Math.floor(r() * 5), h = 4 + Math.floor(r() * 5), ex = x + 1 + gap, ey = y - 18;
-  const fence: BarrierId = r() < 0.5 ? of(['stockade', 'hedge', 'stone_wall'] as const) : of(BARRIER_IDS.filter(b => b !== 'tank_glass')), about = [`#${n}`, `${w}x${h}`, fence, `gap ${gap}`];
+  // Keep every aquarium wall in the suite, regardless of its share of the catalog.
+  const fixed = tanks[n-LAYOUTS];
+  const fence: BarrierId = fixed ?? (r() < 0.5 ? of(['stockade', 'hedge', 'stone_wall'] as const) : of(land)), about = [`#${n}`, `${w}x${h}`, fence, `gap ${gap}`];
   pave(s, x, y - 23, 1, 24);
   const e = yard(s, ex, ey, w, h, fence, 'savanna');
   // One side in another fence, the one along the path or a different one.
-  if (r() < 0.3) { const b = of(['glass_wall', 'moat', 'hedge', 'stockade', 'bamboo_screen'] as const), side = r() < 0.5 ? 0 : 1, V = W * (s.state.world.h + 1), at = side ? ex + w : ex; must(s, { type: 'barrier', edges: Array.from({ length: h }, (_, j) => V + (ey + j) * (W + 1) + at), barrier: b }); about.push(`${b} on the ${side ? 'far' : 'near'} side`); }
-  if (r() < 0.35) { const deep = 1 + Math.floor(r() * w), long = r() < 0.5 ? h : 1 + Math.floor(r() * h); must(s, { type: 'prop', items: box(s, ex, ey, deep, long).flatMap(t => [0.25, 0.75].flatMap(a => [0.25, 0.75].map(b => ({ def: 'banana' as const, x: t % W + a, y: Math.floor(t / W) + b })))) }); about.push(`green ${deep}x${long}`); }
+  if (!fixed && r() < 0.3) { const b = of(['glass_wall', 'moat', 'hedge', 'stockade', 'bamboo_screen'] as const), side = r() < 0.5 ? 0 : 1, V = W * (s.state.world.h + 1), at = side ? ex + w : ex; must(s, { type: 'barrier', edges: Array.from({ length: h }, (_, j) => V + (ey + j) * (W + 1) + at), barrier: b }); about.push(`${b} on the ${side ? 'far' : 'near'} side`); }
+  assert.equal(e.tank, !!fixed);
+  const plant = e.tank ? 'kelp' : 'banana';
+  if (r() < 0.35) { const deep = 1 + Math.floor(r() * w), long = r() < 0.5 ? h : 1 + Math.floor(r() * h); must(s, { type: 'prop', items: box(s, ex, ey, deep, long).flatMap(t => [0.25, 0.75].flatMap(a => [0.25, 0.75].map(b => ({ def: plant as 'kelp'|'banana', x: t % W + a, y: Math.floor(t / W) + b })))) }); about.push(`green ${deep}x${long}`); }
   if (gap > 1 && r() < 0.5) { for (let j = ey - 1; j < ey + h; j += 2) s.apply({ type: 'building', def: 'cafeteria', x: x + 1, y: j, rot: 1 }); about.push('shops between'); }
   let deck: Building | undefined;
   if (r() < 0.55) {
@@ -32,7 +38,7 @@ function draw(n: number): Lot {
   }
   if (r() < 0.25) { s.apply({ type: 'path', tiles: box(s, ex, ey + h, 2, 1), path: 'gravel' }); about.push('stray tiles'); }
   if (r() < 0.2) { const cut = y - 9 + Math.floor(r() * 5); must(s, { type: 'bulldoze', tiles: [idx(s.state.world, x, cut)], what: 'paths' }); about.push(`cut ${y - cut} from the gate`); }
-  const who = of(['zebra', 'capybara', 'prairie_dog', 'elephant', 'giraffe', 'lion'] as SpeciesId[]); herd(s, who, ex + w / 2 - 0.5, ey + h / 2 - 0.5, 3); about.push(who);
+  const who = e.tank ? 'clownfish' : of(['zebra', 'capybara', 'prairie_dog', 'elephant', 'giraffe', 'lion'] as SpeciesId[]); herd(s, who, ex + w / 2 - 0.5, ey + h / 2 - 0.5, 3); about.push(who);
   return { s, e, deck, about: about.join(', ') };
 }
 /** Everybody who stood at the fence for a while: how many made something out, and why the others did not. */
@@ -52,7 +58,7 @@ const rowOf = (s: Sim, e: Exhibit) => readiness(s, e.id)!.rows.find(r => r.key =
 
 test('the list, the Guests tab, the Views layer and the guests tell one story about every layout', () => {
   const met: Record<string, number> = {}, bad: string[] = []; let again = 0, gone = 0;
-  for (let n = 0; n < LAYOUTS; n++) {
+  for (let n = 0; n < LAYOUTS + tanks.length; n++) {
     const { s, e, deck, about } = draw(n), row = rowOf(s, e), line = viewLine(s, e.id), f = viewField(s, e.id), looks = viewsOf(s, e.id), best = bestView(s, e.id), blocked = /^(Plants are|A building is|The fence is)/.exec(line)?.[0];
     const kind = Object.entries(VIEW_SAYS).find(([, t]) => t === row.text)?.[0] ?? 'fair', no = (what: string) => bad.push(`${about}: ${what}. Row: ${row.text} Line: ${line}`); met[kind] = (met[kind] ?? 0) + 1;
     // The panel. A line about the best spot goes with a row that is done, and the row is glad only when nothing is in the way there.
@@ -71,12 +77,12 @@ test('the list, the Guests tab, the Views layer and the guests tell one story ab
     if (s.d.byId.exhibit(e.id) !== e || !s.d.animalsIn(e.id).length) { gone++; continue; }      // some fences do not hold an elephant
     if (odd()) no(`${row.done ? 'they should see in' : 'most should see nothing'}, and ${told}`);
     // Where two things are in the way they may name the one and the list the other. But both have to be there.
-    const real: Record<string, boolean> = { plants: /green/.test(about), building: /shops/.test(about), fence: /stockade|hedge|stone_wall|concrete_wall|timber|rampart|bamboo/.test(about) };
+    const real: Record<string, boolean> = { plants: /green/.test(about), building: /shops/.test(about), fence: BARRIER_IDS.some(id => about.includes(id) && BARRIERS[id].view <= 0.7) };
     for (const k in real) if (!real[k] && (kind === k || r.why[k])) no(`there is no such ${k}, ${told}`);
     // What the row asks for has to help.
     if (kind === 'shut') { const t = draw(n); must(t.s, { type: 'setOpen', building: deck!.id, open: true }); if (!rowOf(t.s, t.e).done) no('opened, and the row still is not done'); const q = stand(t.s, t.e, 1200); if (!q.saw && !q.why.hiding) no(`opened, and ${JSON.stringify(q)}`); }
   }
-  if (process.env.LAYOUTS) console.log(`${LAYOUTS} layouts ${JSON.stringify(met)}, ${bad.length} contradictions, ${again} watched for longer, ${gone} broken open`);
+  if (process.env.LAYOUTS) console.log(`${LAYOUTS} land and ${tanks.length} aquarium layouts ${JSON.stringify(met)}, ${bad.length} contradictions, ${again} watched for longer, ${gone} broken open`);
   assert.deepEqual(bad, [], `${JSON.stringify(met)}`);
   for (const k of ['ok', 'fair', 'fence', 'plants', 'shut', 'cut', 'none']) assert.ok(met[k], `no layout was about ${k}: ${JSON.stringify(met)}`);
 });

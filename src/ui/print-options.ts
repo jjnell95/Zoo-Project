@@ -12,6 +12,13 @@ import type { Tool } from './tools.ts';
 /** Which of the four, by picture as well as by word. */
 const choice = (b: Binds, get: () => (typeof PARTS)[number]['v'], set: (v: (typeof PARTS)[number]['v']) => void) => segmented(b, 'What to take', PARTS.map(p => ({ v: p.v, text: p.name, title: p.title })), get, set, 'print-parts');
 
+export function joinFences(app:App,b:Binds){
+  const tools=app.tools;
+  return b.attr(btn('Join fences',()=>{tools.setOpts({join:!tools.opts.join});app.sfx('click');},
+    {icon:'wall',cls:'join-walls',title:'Snap one tile to the next exhibit. Green panels stay. Gold panels upgrade for both groups.'}),
+    'aria-pressed',()=>String(!!tools.opts.join));
+}
+
 export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const T = app.tools, o = T.opts;
   if (t.kind === 'copy') return [choice(b, () => o.part, v => { T.setOpts({ part: v }); app.sfx('click'); })];
@@ -19,6 +26,14 @@ export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const saved = t.id[0] === 's', example = t.id[0] === 'e', held = T.tool?.kind === 'stamp' && T.hand?.id === t.id, flip = b.attr(btn('Flip', () => T.flip(), { icon: 'flip', title: 'Mirror it (F)' }), 'aria-pressed', () => String(o.flip)), out: HTMLElement[] = !held ? [] : [h('div', { class: 'print-turn' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), flip)];   // one that is still locked is only looked at, and can be kept, shared or thrown away all the same
   if (held && T.hand?.box) out.unshift(choice(b, () => T.hand?.part ?? 'all', v => { T.include(v); app.sfx('click'); }));
   const hand = T.hand;
+  if(held&&hand?.print.rooms.length){
+    const join=joinFences(app,b);
+    if(t.move||!hand.print.path.some(Boolean))out.push(join);
+    else out.push(h('div',{class:'print-turn'},join,b.attr(btn('Share paths',()=>{
+      T.setOpts({shareWalk:!o.shareWalk});app.sfx('click');
+    },{icon:'path',cls:'join-walls',title:'Snap onto existing paths. Keep the paving, share seats and fit new signs nearby.'}),
+      'aria-pressed',()=>String(!!o.shareWalk))));
+  }
   if (held && !t.move && hand?.print.rooms.length === 1 && hand.print.rooms[0].species) {
     out.push(btn('Test habitat', () => {
       const print = turnPrint(hand.print, o.rot, o.flip);

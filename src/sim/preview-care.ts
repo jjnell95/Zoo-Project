@@ -1,3 +1,4 @@
+import { turnCourse } from '../core/lure.ts';
 import type { Building, Command, Exhibit, Outcome, Prop, Sim, SpeciesId, Suitability } from '../core/types.ts';
 import { BUILDINGS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { growsOn } from '../core/roots.ts';
@@ -39,8 +40,8 @@ function reason(a:Suitability,b:Suitability){
  * the changed layers are copied. Use the accepted subset of a stroke,
  * including any automatic leveling or loss of plants under a new pond.
  * The real assessment reads this view with its own, short-lived caches. */
-export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
-  if(!quote.ok || !s.state.exhibits.length)return [];
+export function previewGround(s:Sim,cmd:Command,quote:Outcome) {
+  if(!quote.ok || !s.state.exhibits.length)return;
   const w=s.state.world,bad=new Set(quote.bad),areas=new Set<number>();
   const mark=(t:number)=>{const e=s.d.exhibitAt[t];if(e)areas.add(e);};
   switch(cmd.type){
@@ -49,16 +50,16 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
       break;
     case 'sculpt':break;
     case 'prop':for(const p of quote.planting??[])mark(tileOf(w,p));break;
-    case 'building':for(const t of buildingTiles(w,cmd))mark(t);break;
+    case 'furnish':case 'building':for(const t of buildingTiles(w,cmd))mark(t);break;
     case 'removeBuilding':{
       const old=s.d.byId.building(cmd.id);
       if(old)for(const t of buildingTiles(w,old))mark(t);
       break;
     }
-    default:return [];
+    default:return;
   }
   if(quote.earth)for(const [v] of quote.earth)for(const t of tilesAt(w,v))mark(t);
-  if(!areas.size)return [];
+  if(!areas.size)return;
 
   const world={...w}, state={...s.state,world}, d={...s.d};
   const preview:Sim=Object.assign(Object.create(s),{state,d});
@@ -100,8 +101,10 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
       d.propsAt.set(t,[...d.propsAt.get(t)??[],p]);
     }
   }
-  if(cmd.type==='building'){
-    incoming=newStructure(state.nextId++,cmd);
+  if(cmd.type==='building'||cmd.type==='furnish'){
+    const old=cmd.type==='furnish'&&cmd.from!==undefined?s.d.byId.building(cmd.from):undefined;
+    if(old)remove.add(old.id);
+    incoming=old&&old.def===cmd.def?relocated(old,cmd):newStructure(state.nextId++,cmd);
     if(!BUILDINGS[cmd.def].onPath)for(const t of buildingTiles(w,cmd))clear(t);
   }
   if(cmd.type==='removeBuilding')remove.add(cmd.id);
@@ -128,6 +131,13 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
     }
     d.byId={...s.d.byId,building:id=>id===incoming?.id?incoming:remove.has(id)?undefined:s.d.byId.building(id)};
   }
+  return {preview,areas,incoming};
+}
+
+export function previewCare(s:Sim,cmd:Command,quote:Outcome,all=false):CarePreview[]{
+  const change=previewGround(s,cmd,quote);
+  if(!change)return [];
+  const {preview,areas}=change;
   const out:CarePreview[]=[];
   for(const id of areas){
     const ex=s.d.byId.exhibit(id);
@@ -139,9 +149,17 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
       const next=after.get(species)!;
       return {species,before:old.score,after:next.score,reason:reason(old,next)};
     });
-    if(rows.some(x=>Math.abs(x.after-x.before)>FELT))out.push({exhibit:id,plan:!who.size,rows});
+    if(all||rows.some(x=>Math.abs(x.after-x.before)>FELT))out.push({exhibit:id,plan:!who.size,rows});
   }
   return out;
+}
+
+/** Keep the animal's own work on the roof and the player's paint,
+ * condition and chase course. Its coordinates remain local to the reel. */
+export function relocated(b:Building,{x,y,rot}:Pick<Building,'x'|'y'|'rot'>):Building{
+  const next={...b,x,y,rot};
+  if(b.course)next.course=turnCourse(b.course,((rot-b.rot+4)%4) as Building['rot']);
+  return next;
 }
 
 /** The new building used for both the preview and actual placement. */

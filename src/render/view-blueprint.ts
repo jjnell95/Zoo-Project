@@ -1,15 +1,17 @@
+import { passageModel } from './view-gallery.ts';
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
 // instanced draw, whatever the size of the blueprint, and nothing is worked out again until the pointer reaches another tile.
 import * as THREE from 'three';
 import { facadeKey } from '../content/architecture.ts';
+import { TANK_DEPTH } from '../core/types.ts';
 import type { BarrierId, BuildingId, EdgingId, Ghost, PaintId, PropId, Sim, World } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import { BARRIER_IDS, BUILDINGS, PATH_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIER_IDS, BARRIERS, BUILDINGS, PATH_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { coatOf } from '../content/paints.ts';
 import { edgeInfo, edgeTiles, groundY, hEdge, inside, vEdge } from '../core/grid.ts';
 import { lengthOf, type Span } from '../core/treetops.ts';
 import { coverOf, roomTiles, standTiles } from '../sim/blueprint.ts';
-import { printRopes } from '../sim/print-zoo.ts';
+import { printRopes, printZoo } from '../sim/print-zoo.ts';
 import { noise } from '../sim/world.ts';
 import { GROWS } from './models-edging.ts';
 import { paintedColors } from './models-paint.ts';
@@ -20,7 +22,7 @@ import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
 import { plainer } from './view-lite.ts';
 import type { Relief } from './view-relief.ts';
-import { barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape } from './view-objects.ts';
+import { wetFaces, barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape } from './view-objects.ts';
 import type { Season } from './view-shade.ts';
 
 type Stamp = Extract<Ghost, { kind: 'stamp' }>;
@@ -35,7 +37,7 @@ const LIFT = 0.075, STRIDE = 24;                             // vertices to a ti
 const homes = new WeakMap<Blueprint, Uint8Array>();
 function insideOf(p: Blueprint): Uint8Array { let h = homes.get(p); if (!h) { homes.set(p, h = new Uint8Array(p.w * p.h)); for (const r of p.rooms) for (const t of roomTiles(p, r)) h[t] = 1; } return h; }
 export function fenceFlip(p: Blueprint, e: number, id: BarrierId): boolean {
-  const [a, b] = edgeTiles(p, e), h = insideOf(p), n = a >= 0 && h[a] === 1, s = b >= 0 && h[b] === 1; if (n === s) return false;
+  const [a, b] = edgeTiles(p, e), h = BARRIERS[id].tank?tanked(p):insideOf(p), n = a >= 0 && h[a] === 1, s = b >= 0 && h[b] === 1; if (n === s) return false;
   return (edgeInfo(p, e).horizontal ? s : n) !== (id === 'moat');
 }
 /** A tile laid over the ground in four pieces, so that it follows a slope. */
@@ -50,11 +52,11 @@ function patch(out: Float32Array, k: number, w: World, x: number, y: number, up:
 const mottle = (x: number, y: number) => 0.7 * noise(x / 2.6, y / 2.6, 17) + 0.3 * noise(x * 1.7, y * 1.7, 5);
 /** The color of the drawn ground at a corner, a side or the middle of a tile, `a` and `b` being 0, 1 or 2 half tiles into it. Neighbors run into each other,
  *  a pond has a pale shore, and the floor of a tank is seen through its water. Under a path, and where the blueprint says nothing, `other` is the color. */
-export function drawnGround(p: Blueprint, i: number, a: number, b: number, light: number, other: RGB, out: RGB = [0, 0, 0]): RGB {
+export function drawnGround(p: Blueprint, i: number, a: number, b: number, light: number, other: RGB, out: RGB = [0, 0, 0], tintDepth=.66): RGB {
   const x = i % p.w, y = Math.floor(i / p.w), xs = a === 0 ? [x - 1, x] : a === 2 ? [x, x + 1] : [x], ys = b === 0 ? [y - 1, y] : b === 2 ? [y, y + 1] : [y]; let n = 0, water = 0, r = 0, g = 0, l = 0;
   for (const j of ys) for (const k of xs) { if (k < 0 || j < 0 || k >= p.w || j >= p.h) continue; const id = p.path[j * p.w + k] ? null : p.soil[j * p.w + k]; if (!id) continue; const s = TERRAIN_IDS.indexOf(id), c = SOIL[s], d = DARK[s]; n++; if (TERRAIN[id].water) water++; r += c[0] + (d[0] - c[0]) * light; g += c[1] + (d[1] - c[1]) * light; l += c[2] + (d[2] - c[2]) * light; }
   if (!n) { out[0] = other[0]; out[1] = other[1]; out[2] = other[2]; return out; }
-  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? 0.66 : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
+  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? tintDepth : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
   for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (DEEP[q] - out[q]) * deep; } return out;
 }
 const tanks = new WeakMap<Blueprint, Uint8Array>();
@@ -126,11 +128,22 @@ export class PrintGhost {
   private lighten(): void { for (const r of this.rows) { const p = r.base && plainer(r.base, r.cell); if (!p) continue; const g = dyed(p, r.coat); g.setDrawRange(0, p.userData.seen); r.mesh.geometry.dispose(); r.mesh.geometry = g; r.base = null; } }
   private furnish(sim: Sim, p: Blueprint, season: Season): void {
     this.clear();
-    for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], [x, y] = besidePath(at.sim, def, at.x + g.x, at.y + g.y); if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
+    for (const list of gather(p.plants,g=>g.def+':'+(g.form??0)).values()){
+      const {def,form}=list[0];
+      this.row(propShape(def, form??0, season), true, list.length, (m, i, at) => { const g = list[i], [x, y] = besidePath(at.sim, def, at.x + g.x, at.y + g.y); if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
+    }
     for (const list of gather(p.stands, b => `${b.def}/${facadeKey(b.facade)}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId, list[0].facade); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
     const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
-    for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}`)) {
-      const [id, gate, stain] = k.split('/') as [BarrierId, string, PaintId | ''], s = barrierShape(id, gate === 'true');
+    const portals=p.rooms.some(r=>r.gallery)?passageModel(printZoo(p),(g,poses)=>{
+      this.row(g,false,poses.length,(m,i,at)=>{
+        const local=poses[i],w=at.sim.state.world,x=at.x+local.elements[12],z=at.y+local.elements[14];
+        if(x<0||z<0||x>w.w||z>w.h)return false;
+        m.copy(local).setPosition(x,groundY(w,x,z),z);
+        return true;
+      });
+    }):undefined;
+    for (const [k, list] of gather(portals?p.fence.filter(f=>!portals.has(f[0])):p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}/${wetFaces(p,f[0],f[1],tanked(p))}`)) {
+      const [id, gate, stain, wet] = k.split('/') as [BarrierId, string, PaintId | '', string], s = barrierShape(id, gate === 'true',0,+wet);
       for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; }, 0.05, stain && g === s.body ? [stain, null] : undefined);
     }
   }
@@ -155,7 +168,7 @@ export class PrintGhost {
     const net = g.ok ? printRopes(p) : null, up = (x: number, y: number, base: number) => { let top = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) top = Math.max(top, groundY(next, Math.floor(g.x + x) + i, Math.floor(g.y + y) + j)); return top - base; };
     this.tie(net ? net.ropes.map(r => ({ x0: g.x + r.x0, y0: g.y + r.y0, h0: r.h0 + up(r.x0, r.y0, r.a.base), x1: g.x + r.x1, y1: g.y + r.y1, h1: r.h1 + up(r.x1, r.y1, r.b.base) })) : [], ink);
     // A tank is shown full.
-    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: 1, inset: 0, c: SEA, a: 0.3 }), next);
+    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: TANK_DEPTH, inset: 0, c: SEA, a: 0.3 }), next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
   dispose(): void { this.clear(); this.walk.dispose(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }

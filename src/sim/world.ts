@@ -7,7 +7,8 @@ import { hash2 } from '../core/rng.ts';
 export const BASE_LEVEL = 2;           // leaves room to dig as well as to build up
 export const MAX_LEVEL = 16;
 export const MAX_STEP = 2;             // levels between neighbouring vertices
-export const MIN_SIDE = 24, MAX_SIDE = 128;
+export { MAX_SIDE } from '../core/types.ts';
+export const MIN_SIDE = 24;
 export const SCULPT = 6;                // dollars per vertex per level
 const RIM = 2;                         // unowned strip on three sides. The street side keeps one tile
 

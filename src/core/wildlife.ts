@@ -1,4 +1,4 @@
-import { AQUARIA_ANIMALS } from '../content/ids.ts';
+import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, LAGOON_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
@@ -52,6 +52,7 @@ export const LAND_REPTILES = new Set<SpeciesId>([
   'marine_iguana',
 ]);
 export const LAND_BIRDS = new Set<SpeciesId>([
+  ...WATERFOWL_IDS,
   'roadrunner','great_grey_owl','kiwi','australian_pelican','brown_pelican',
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
   'guineafowl',
@@ -71,6 +72,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   'pelican',
 ]);
 export const SHARKS_RAYS = new Set<SpeciesId>([
+  'motoro','epaulette',
   'reef_shark',
   'hammerhead',
   'manta_ray',
@@ -87,6 +89,7 @@ export const SHARKS_RAYS = new Set<SpeciesId>([
   'wobbegong',
 ]);
 export const BONY_FISH = new Set<SpeciesId>([
+  ...LAGOON_FISH,
   'sunfish',
   'marlin',
   'bluefin',
@@ -101,9 +104,9 @@ export const BONY_FISH = new Set<SpeciesId>([
   'moorish_idol',
   'triggerfish',
 ]);
-const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
+const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -121,6 +124,13 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='crab_raccoon'?'raccoon racoon racoons crab eating':
     id==='amur_leopard'?'amur lepoard far eastern leopard':
     id==='ground_pangolin'?'Temmincks African ground pangolin':
+    id==='motoro'?'freshwater river ray motoro Amazon stingray':
+    id==='blue_ring'?'blue ring blue ringed octopus':
+    id==='blue_ram'?'German blue ram freshwater dwarf cichlid':
+    id==='barracuda'?'barracuda cuda':
+    id==='copperband'?'copperband butterfly fish':
+    id==='arapaima'?'pirarucu paiche freshwater':
+    id==='epaulette'?'walking shark':
     id==='axolotl'?'salamander amphibian freshwater Mexican walking fish':
     id==='anglerfish'?'angler fish black seadevil deep sea lantern lure':
     id==='frogfish'?'angler fish painted frog fish coral camouflage':
@@ -134,7 +144,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
 
 /** The groups apply within the two living collections. A penguin is in Land
  * even though it swims, and the prehistoric collection has its own filters. */
-export function animalGroups({ id, group }: SpeciesDef): string[] {
+export function animalGroups({ id, group, salinity }: SpeciesDef): string[] {
   if (group === 'prehistoric') return [];
   if(group==='cryptid')return ['Cryptids','New arrivals'];
   const tags =
@@ -144,15 +154,16 @@ export function animalGroups({ id, group }: SpeciesDef): string[] {
         : LAND_REPTILES.has(id)
           ? ['Reptiles']
           : ['Mammals']
-      : id==='axolotl'?['Amphibians','Freshwater']:BONY_FISH.has(id)
+      : id==='axolotl'?['Amphibians']:BONY_FISH.has(id)
         ? ['Bony fish']
         : SHARKS_RAYS.has(id)
           ? ['Sharks and rays']
           : INVERTEBRATES.has(id)
             ? ['Invertebrates']
-            : id === 'sea_turtle' || id === 'leatherback'
+            : id === 'sea_turtle' || id === 'hawksbill' || id === 'leatherback'
               ? ['Sea turtles']
               : ['Marine mammals'];
+  if (group==='marine'&&salinity==='fresh')tags.push('Freshwater');
   if (CANOPY_BIRDS.has(id)) tags.push('Flying birds');
   if (SNAKES.has(id)) tags.push('Snakes');
   if (SHORES.has(id)) tags.push('Wild Shores');

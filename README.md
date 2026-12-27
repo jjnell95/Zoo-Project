@@ -17,6 +17,8 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
+| **Zoo tours → Millpond Gardens** | Walk between 16 ponds with shared walls. Watch cygnets ride a swan and mergansers dive, or copy a planted wetland for your park. |
 | **Zoo tours → Wildwood Reserve** | Shape a blank landscape along the river, edit a staffed park before opening, or visit 49 animals in 15 exhibits. |
 | **Zoo tours → Redwood Bay** | Design a park among redwoods and granite peaks or edit 30 staffed exhibits, including the walrus beach, reef and rhino glades. |
 | **Zoo tours → Willow Bend Zoo** | Cross the lake on a boardwalk, then follow four waterfalls up the hill. Meet 130 animals in 19 exhibits, with siamangs on ropes, macaques in a hot spring, giant otters, pelicans and leafy seadragons. Stop at one of seven feeding talks. |
@@ -26,17 +28,26 @@ npm run build
 | **Zoo tours → Lakeside Wildlife Park** | Walk the Treetop Walk under swinging siamangs, explore Kingfisher Island, watch 142 animals in 57 exhibits, catch a harbor seal show or follow one of four feeding talks. |
 | **Zoo tours → Atlas Gardens** | Visit 383 animals across 152 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Zoo tours → The Hidden Glen** | Choose an optional folklore valley with eight residents across four exhibits. |
-| **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
+| **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Map size** for maps up to 256 × 256. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The nine tours cover all 330 catalog entries. The four cryptids live in The Hidden Glen and earn no conservation credit. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The eleven tours cover all 369 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
-## Build across six biomes
+## Living habitats
 
-In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods** or **Sierra** to set the soil and planting. **Climate** controls the weather. Choose **Mix all six** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+- **Expand a zoo.** Under **Options → Expand zoo**, pick a size and surrounding landscape. **Open larger zoo** starts a paused copy with the original animals, guests, staff and accounts. Save the copy under a new name. Undo history starts fresh.
+- **Fit exhibits together.** Press **Shift + B** to draw over spare ground and try **What fits?** Press **Shift + Y** for **Exhibit walk** to plan up to ten habitats along a path. Shared walls save space. Check the gates and room for each family before building.
+- **Make a natural shoreline.** Try **Shape water** in the habitat designer. Adjust the bank and depth to leave shallow feeding shelves beside a deeper swimming channel. Select a built exhibit and use **Plant exhibit → Edit existing** to change the growth form, size or angle of one plant or a patch. **Furnish exhibit** lets you change shelters and enrichment.
+- **Bring guests underwater.** Select a tank and choose **Aquarium passage**. Connect both ends to paths or compatible passages through adjoining tanks. Use **Walk through** to see the view from inside.
+- **Stage a marine show.** Place a **Show stadium** within eight tiles of a tank with eligible animals. Select **Create show**, pick the cast and arrange up to six acts. **Rehearse** runs with the zoo clock stopped. Choose **Save show** and check the schedule against feeding talks.
+- **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals.
 
-Select **Build first → Habitats → Nature plans** to compare 21 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+## Build across eight biomes
+
+In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands** or **Coast** to set the soil and planting. **Climate** controls the weather. Choose **Mix all eight** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+
+Select **Build first → Habitats → Nature plans** to compare 37 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -89,7 +100,7 @@ To rebuild the park, choose **Custom zoo → My designs → Import design** and 
 
 ## Build your own scenario
 
-1. Choose **Custom zoo → Blank plot** for a flat site. For a different landscape, choose a climate, map size from 40 × 40 to 128 × 128, and a seed. In **Draw**, paint woods, water, hills, beaches, paths and boardwalks. You can undo changes before starting.
+1. Choose **Custom zoo → Blank plot** for a flat site. For a different landscape, choose a climate, map size from 40 × 40 to 256 × 256, and a seed. In **Draw**, paint woods, water, hills, beaches, paths and boardwalks. You can undo changes before starting.
 2. Select **Choose animals** or open the **Animals** tab. Inspect adults and young, listen to calls and add your favorites to the plan. Put the animal you want to house first at the top. **Build first** opens its habitat designer with construction free and the clock stopped.
 3. In **Habitats**, use **My plan** to work through the list. Rotate or mirror any layout and save a blueprint to reuse it. Connect the viewing paths to the gate. Add a shop, plaza or transport line where it helps guests get around.
 4. In **Open zoo**, write a brief and set the opening month, admission, research and cash. Choose up to six goals and an optional deadline. Try breeding a chosen species, keeping animals happy or building mixed exhibits.
@@ -114,6 +125,7 @@ For full control, open **Habitats** with **Shift + L**. Choose a species, shape 
 
 - **Animals** lets you combine up to three compatible species. Select **Edit group** to choose how many adult males, adult females and young to bring in. Review the suitability forecast for every species. If you shrink the fence after choosing the group, check **Room** before you adopt. The empty exhibit remembers the whole group, including young animals and companions.
 - **Enclosure → Fence sections** lets you paint individual stretches. Try a rock bluff at the back and reinforced glass along the viewing path.
+- **Terrain → Shape water** grows a lagoon, cove, winding river, oxbow, island or twin pools inside the enclosure. Click the model to position the water. Set the coverage, bank material and depth profile. Turn on the grid to see the shallows, swimming lanes and deep water. In a built habitat, choose **Edit terrain → Shape water → Use shoreline**. You can keep painting before you choose **Apply terrain**.
 - **Terrain → Paint terrain** sets the shoreline and ground cover. In **Shape hills**, drag to raise a ridge. The preview shows the peak and the animals’ preferred height. Water, foundations and fence edges stay level.
 - In **Arrange in 3D**, move a shelter or click a rock again to turn it. Try **Plants → Common reed → Group of 3** in a capybara pond. Alternate large clumps with small ones and leave a dry landing. **Q** and **E** turn the view, **G** toggles the grid, and **Ctrl + Z** and **Ctrl + Y** undo and redo placements.
 - **Enrichment** lets you choose toys and a feeding spot. Add a chase lure and set its course across clear land.
@@ -140,6 +152,18 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
 Choose from 206 land animals, 56 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
+
+## Fit more exhibits along a path
+
+Open **Paths → Exhibit walk** or press **Shift + Y**. Add up to ten exhibits. Each can have its own species, family, plants, pool and furnishings. Use the pencil on a card to open its full habitat designer. A line of habitats can share a wall, even when the animals need different fences.
+
+- For a **new path**, choose **Balance sides** to place habitats along both edges of one walk. Drag a numbered exhibit onto another in **Plan view** to swap them. Choose **Fit to space** to set a footprint, extra room and fixed sizes. **Choose site** checks the layout against the park.
+- To build beside **existing paths**, choose **Follow paths**. Mark the area, including any bends or junctions, or use **Next path**. **Compact** saves land for later and **Fill area** grows exhibits into nearby corners. **Keep shapes** keeps all outlines intact. Hand-drawn details and arrangements keep their original shapes in every mode.
+- To **choose a view**, select a group in the list, then click land along the path to pin the exhibit to that tile. Select the group again to unpin it. A pin sets a location. The enclosure can still grow around it.
+- Before building, **compare costs**. Review the available and required tiles beside each group, predicted care and the price for the whole site. A solid planted retaining wall lets a tank and a land exhibit share an edge. **Share water filters** checks for running filters close enough to serve the new tanks. Clearing plants and rocks is optional.
+- **Build here** leaves the existing paths and furniture in place. Review and adopt the groups together or leave the enclosures empty for now. **Save blueprint** includes the nearby paving shown in the model.
+
+For one enclosure, press **Shift + B** to **Fill a gap**. Use **Zoo map** to find a site or draw a box over spare ground. **What fits?** compares animal groups for that outline. You can also select an existing exhibit and choose **Build next door**, **Resize exhibit** or **Resize exhibit → Divide**. Check both sides of a moved boundary before keeping the changes.
 
 ## Run a transport network
 
@@ -287,6 +311,19 @@ A feeding talk needs a tour guide and a spot within five path tiles of a view of
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
 
+### Manage guests
+
+Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps use connected paths, so a restroom across an enclosure can still be a long walk away.
+
+- **Service map** shows gaps in food, drinks, restrooms and places to rest. Choose a path to check a site, or use **Plan several** to set a budget and try a group of facilities. Click a numbered site to leave it out. The coverage preview counts each path tile once. You can undo the whole order.
+- **Exhibits** compares sightings, crowds and the view from each side. Select a quieter approach, highlight a habitat or pause new visits. **Facilities** shows lines, prices and turnaways.
+- **Cleanliness** helps place bins, send a worker to a mess or assign a path patrol. **Events** shows conflicts between feeding talks and marine shows. **Gate & tickets** controls admission and how many guests can enter. Groups stay together.
+- **Trails** lets you create up to twelve named walks. Click two to ten exhibits in order or ask for suggestions. You can also start at a favorite exhibit with **Exhibits → Start trail**. Select **Shorten route** to find a shorter order through the same viewing spots. Estimates include the return to the gate.
+
+Choose an ink color and **Path markers**. Numbered stops can stand alone or go with a line of fish, paw prints or leaves. Select **No markers** for a plain path. Pick a service below the map to check the route. **Plan facilities** targets uncovered stretches and considers doors on nearby side paths too.
+
+After **Save trail**, the gate offers the walk to arriving groups. A party picks at most one card, with time to stop for food, shows and rest. Pause sign-ups to let groups finish. The **Report** counts arrivals, completed stops and actual animal sightings separately. Click a stop to see why parties dropped out or choose **Follow** to watch one family's day and see its stamps. Editing the stops starts a new report. Groups already walking keep their cards.
+
 ## Controls and saves
 
 | Control | Action |
@@ -299,6 +336,8 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | F | Shuffle a habitat plan or flip a blueprint |
 | C / Ctrl + X / Ctrl + V | Copy part of the zoo, move it, take up the last copy again |
 | Shift + L | Habitat designer |
+| Shift + B | Fill a gap between exhibits |
+| Shift + Y | Exhibit walk for new or existing paths |
 | Shift + H | Building Workshop |
 | Shift + J | Plaza designer |
 | Shift + T | Transport |

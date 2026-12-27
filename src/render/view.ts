@@ -1,7 +1,15 @@
+import { Galleries } from './view-gallery.ts';
+import { Inlays } from './view-trails.ts';
+import { clamAt } from '../core/clams.ts';
+import { pinniped } from '../sim/coastal.ts';
+import { branchTree } from '../sim/lodge.ts';
+import { isSwan } from '../core/waterfowl.ts';
+import { PROPS } from '../content/props.ts';
+import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
-import type { View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
+import type { PassageEye, View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -27,6 +35,9 @@ import { Signs, type HeadShot } from './view-signs.ts';
 import { Ropes, perchView, swingView } from './view-ropes.ts';
 import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
+import { arena } from '../sim/shows.ts';
+import { shellAt } from '../core/otter.ts';
+import { TANK_DEPTH } from '../core/types.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
@@ -42,7 +53,7 @@ import { Springs } from './view-springs.ts';
 import { Mood } from './view-mood.ts';
 import { Lamps } from './view-lamps.ts';
 import { Motes } from './view-motes.ts';
-import { APRON, commonLevel, levelY } from './view-relief.ts';
+import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
 import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
@@ -50,8 +61,11 @@ import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pic
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
+  touring=false;
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
+  readonly galleries:Galleries;
+  readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
@@ -86,6 +100,8 @@ export class Stage {
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
     this.transit = new TransitView(this.scene, this.shade, sim);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
+    this.galleries=new Galleries(this.scene,this.shade);
+    this.inlays=new Inlays(this.scene,this.shade,this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
     this.offs.push(
@@ -135,7 +151,9 @@ export class Stage {
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms || bent?.length || this.fences) this.water.buildTanks(sim);
     this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length || this.fences) this.houses.reseat(sim); this.ropes.sync(sim);
-    if (this.fences) this.barriers.sync(sim); if (land || bent?.length) this.barriers.refit(sim);
+    const ports=(this.fences||land||this.rooms)&&this.galleries.sync(sim);
+    if(this.fences||ports)this.barriers.sync(sim,this.galleries.ports);
+    if (land || bent?.length) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }
   private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
@@ -169,7 +187,24 @@ export class Stage {
     const at = follow && this.where(follow, alpha);
     const watched = follow?.type === 'animal' && sim.d.byId.animal(follow.id);
     const worker=follow?.type==='staff'?sim.d.byId.staff(follow.id):undefined;
-    if(at&&worker&&rig.close){
+    const venue=follow?.type==='building'?sim.d.byId.building(follow.id):undefined;
+    if(at&&venue?.def==='show_stadium'&&rig.close){
+      const w=venue.show;
+      const tank=w?.bill?.stage==='tank' && sim.d.byId.exhibit(w.tank);
+      const ring=tank && arena(sim,venue,tank);
+      const turn=venue.rot*Math.PI/2+Math.PI/2;
+      const spot=ring ? {x:ring.x, up:groundY(sim.state.world,ring.x,ring.y)+TANK_DEPTH-.21, y:ring.y} :
+        {x:at.x+.28*Math.cos(turn), up:at.y+.78, y:at.z+.28*Math.sin(turn)};
+      const frame='show/'+venue.id+'/'+(tank?tank.id:0)+'/'+rig.width+'/'+rig.height;
+      if(frame!==this.framed){
+        rig.audience(spot,(ring?Math.atan2(at.z-ring.y,at.x-ring.x):turn)-.32,!!ring);
+        this.framed=frame;
+      }
+      rig.activity('',0,0,0,0);
+      sight=new PortraitSight(rig.toEye,spot.x,spot.up-.7,spot.y,ring?1.85:3.05,1.92,false,this.print);
+      if(!ring)sight.venue=sight.audience=venue.id;
+      rig.follow(spot);
+    }else if(at&&worker&&rig.close){
       const spot={x:at.x,up:at.y+.23,y:at.z};
       const frame='staff/'+worker.id+'/'+rig.width+'/'+rig.height;
       if(frame!==this.framed){
@@ -183,21 +218,137 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
+        const orchard=watched.plan==='fruit'&&watched.act==='eat'?fruitSource(sim,watched):undefined;
+        const sticks=watched.plan==='sticks'?watched.gather:undefined;
+        const cutting=sticks?.stage==='gnaw'?branchTree(sim,watched):undefined;
+        const lodge=sticks?.lodge?sim.d.byId.building(sticks.lodge):undefined;
+        const bringing=lodge&&(sticks?.stage==='carry'||sticks?.stage==='weave');
+        const meal = cutting??orchard??leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         let length=f.length,height=f.height;
-        const mateId=watched.familyWith||watched.displayWith;
+        const mateId=watched.familyWith||watched.displayWith||watched.station?.peer||watched.raft?.peer;
         const partner=mateId&&sim.d.byId.animal(mateId);
         const both=partner&&(partner.familyWith===watched.id||partner.displayWith===watched.id)
           &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
-        const other=both&&this.where({type:'animal',id:partner.id},alpha);
-        if(both&&other){
+        const served=partner&&partner.station?.peer===watched.id&&partner.act==='groom'&&watched.act==='groom'&&partner.exhibit===watched.exhibit;
+        const rafting=partner&&partner.raft?.peer===watched.id&&watched.raft&&partner.act==='social'&&watched.act==='social';
+        const other=partner&&(both||served||rafting)&&this.where({type:'animal',id:partner.id},alpha);
+        const shelterId=watched.haven?.site??sim.d.buildingAt[Math.floor(watched.y)*sim.state.world.w+Math.floor(watched.x)];
+        const place=shelterId?sim.d.byId.building(shelterId):undefined;
+        const den=place&&BUILDINGS[place.def].shelter?place:undefined;
+        if(den&&watched.plan==='shelter'&&rig.automaticFrame){
+          const d=BUILDINGS[den.def],width=clamp(d.w*.831,length*1.104,Math.max(1.53,length*1.67));
+          spot.up+=Math.min(.271,d.height*.123);
+          rig.activity('den-'+den.id,(den.rot+1)*Math.PI*.5,.382,width,Math.max(height,d.height*.381));
+        }else if(bringing&&lodge&&rig.automaticFrame){
+          const dx=lodge.x+1-at.x,dy=lodge.y+1-at.z,dist=Math.hypot(dx,dy);
+          const reveal=clamp((3.22-dist)*.591,0,1);
+          spot.x+=dx*.264*reveal;spot.y+=dy*.264*reveal;
+          spot.up+=.342*reveal;
+          rig.activity('lodge'+lodge.id,(lodge.rot+1)*Math.PI*.5,1.054,Math.max(length*1.36,2.37*reveal),height+.51*reveal);
+        }else if(watched.brood?.start&&rig.automaticFrame){
+          const line=watched.brood;
+          let left=at.x,right=left,near=at.z,far=near;
+          let size=f.length;
+          for(const q of sim.d.animalsIn(watched.exhibit)){
+            if(q.brood?.mother!==line.mother)continue;
+            const p=this.where({type:'animal',id:q.id},alpha);
+            if(!p)continue;
+            if(q.id===line.mother){
+              const adult=this.animals.framing(sim,q);
+              size=adult.length;height=adult.height;spot.up=p.y+adult.rise;
+            }
+            left=Math.min(left,p.x);right=Math.max(right,p.x);
+            near=Math.min(near,p.z);far=Math.max(far,p.z);
+          }
+          spot.x=(left+right)*.5;spot.y=(near+far)*.5;
+          length=size*1.22+Math.hypot(right-left,far-near);
+          const across=line.heading+(line.length*.5+line.behind)*line.curve*.82;
+          rig.activity('brood'+line.mother,across,Math.PI*.5,length,Math.max(.236*length,height));
+        }else if(watched.plan==='current'&&watched.current&&rig.automaticFrame&&watched.act==='enrich'){
+          const run=watched.current,loop=run.method==='loop';
+          // Watch the turning circle side-on. The centre of the loop
+          // stays steady instead of leading the animal into a rise.
+          const pull=loop?.77:run.method==='filter'?.245:.311;
+          spot.x+=(watched.tx-spot.x)*pull;spot.y+=(watched.ty-spot.y)*pull;
+          const mid=groundY(sim.state.world,watched.tx,watched.ty)+watched.tz+(loop?.432:run.method==='rise'?.271:.058);
+          spot.up+=(mid-spot.up)*pull;
+          length=Math.max(f.length*(loop?1.16:1.138),loop?2.18:1.52);
+          height=Math.max(f.height,loop?1.219:Math.min(1.316,length*.5));
+          rig.activity('current'+run.at,run.heading,loop?1.093:1.143,length,height);
+        }else if(watched.plan==='shoal'&&rig.automaticFrame){
+          // Frame the local shoal, excluding stragglers as they gather.
+          // The selected fish keeps some weight when on the outside.
+          const reach=clamp(f.length*4,2.6,5.7);
+          let dx=0,dy=0,dz=0,mass=1.7,spread=0;
+          for(const b of sim.d.animalsIn(watched.exhibit)){
+            if(b===watched||b.species!==watched.species||b.plan!=='shoal')continue;
+            const p=this.where({type:'animal',id:b.id},alpha);
+            if(!p)continue;
+            const u=p.x-at.x,v=p.z-at.z,w=p.y-at.y;
+            const r=Math.hypot(u,v,w);
+            const weight=clamp((reach-r)*2/reach,0,1);
+            mass+=weight;dx+=u*weight;dy+=v*weight;dz+=w*weight;
+            spread+=weight*r*r;
+          }
+          spot.x+=dx/mass;spot.y+=dy/mass;spot.up+=dz/mass;
+          length=f.length+Math.min(reach,Math.max(1.77,2.47*Math.sqrt(spread/mass)));
+          height=Math.max(f.height,.223*length);
+          rig.activity('school',watched.heading,1.338,length,height);
+        }else if(watched.plan==='forage'&&watched.species==='archerfish'&&watched.act==='enrich'&&rig.automaticFrame){
+          const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.035;
+          spot.x+=dx*.365;spot.y+=dy*.365;
+          length=1.385;height=.913;
+          rig.activity('hunt',Math.atan2(dy,dx),1.46,length,height);
+        }else if(watched.plan==='forage'&&watched.act==='enrich'&&rig.automaticFrame){
+          const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          const catchPose=shellAt(watched,sim.state.tick-1+alpha);
+          spot.x+=dx*.194;spot.y+=dy*.194;
+          const clam=clamAt(watched,sim.state.tick-1+alpha);
+          if(clam){
+            spot.up-=f.length*.066*clam.down;
+            length=f.length*1.02;height=Math.max(f.height,f.length*.509);
+            rig.activity('clams',watched.biteHeading??watched.heading,1.247,length,height);
+          }else if(catchPose){
+            // Follow the shell from the stony bed to the paws in the air.
+            spot.up+=f.length*(-.099+.174*catchPose.climb);
+            length=f.length*1.09;height=Math.max(f.height,f.length*(.542+.176*catchPose.lift));
+            rig.activity('shellfish',watched.biteHeading??watched.heading,1.07,length,height);
+          }else{
+            spot.up-=f.length*.114;
+            length=f.length*1.228;height=Math.max(f.height,f.length*.644);
+            rig.activity('forage',Math.atan2(dy,dx),1.285,length,height);
+          }
+        }else if(watched.plan==='breach'&&rig.automaticFrame){
+          const surface=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH;
+          spot.up+=(surface-spot.up)*.46;
+          length=f.length*1.36;
+          height=Math.max(1.156,f.length*1.04);
+          rig.activity('breach',Math.atan2(watched.ty-at.z,watched.tx-at.x),1.31,length,height);
+        }else if(rafting&&other&&rig.automaticFrame){
+          const group=watched.raft!;
+          spot.x=(at.x+other.x)*.5;spot.y=(at.z+other.z)*.5;
+          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.052;
+          length=Math.max(f.length,this.animals.framing(sim,partner).length)*1.15;
+          height=length*.54;
+          rig.activity('otter-'+Math.min(watched.id,partner.id),group.heading+(group.role==='companion'?0:1.24),
+            group.role==='companion'?.88:0,length,height);
+        }else if(served&&other&&rig.automaticFrame){
+          const dx=other.x-at.x,dy=other.z-at.z;
+          const g=this.animals.framing(sim,partner);
+          length=Math.max(f.length,g.length)*1.28+Math.hypot(dx,dy);
+          height=Math.max(f.height,g.height)+.18;
+          spot.x+=dx*.48;spot.y+=dy*.48;spot.up+=(other.y-at.y)*.48;
+          const client=watched.species==='cleaner_wrasse'?partner:watched;
+          rig.activity('wrasse'+partner.id,client.heading+partner.station!.side*.848,0,length,height);
+        }else if(both&&other){
           const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
-          const leap=watched.act==='court'&&watched.species!=='trumpeter_swan'?.21:0;
+          const leap=watched.act==='court'&&!isSwan(watched.species)?.21:0;
           const base=Math.min(at.y+f.rise-f.height*.5,other.y+g.rise-g.height*.5);
           height=Math.max(at.y+f.rise+f.height*.5,other.y+g.rise+g.height*.5)-base+leap;
           length=Math.hypot(dx,dy)+.61*(g.length+f.length);
@@ -208,6 +359,17 @@ export class Stage {
           rig.activity('swing'+from+'/'+to,()=>swingView(treetops(sim),from,to,rig.yaw,Math.asin(rig.toEye.y),f.height),0,length,height);
         }else if(watched.aloft?.way==='deck'){
           rig.activity('deck'+watched.aloft.at,()=>perchView(treetops(sim),spot,rig.yaw,watched.heading),0,0,0);
+        }else if(orchard&&rig.automaticFrame){
+          // Keep the trunk and the fall in the shot. The tree can still
+          // fade if a manual orbit puts it between the animal and eye.
+          const dx=orchard.x-at.x,dy=orchard.y-at.z;
+          spot.x+=dx*.233;spot.y+=dy*.233;
+          const crown=PROPS[orchard.def].height*orchard.scale;
+          const lift=clamp(crown*.35-height*.326,-height*.112,height*.256);
+          spot.up+=lift;
+          length=Math.max(length*1.103,length*.653+Math.hypot(dx,dy));
+          height+=Math.max(lift*1.73,0);
+          rig.activity('orchard'+orchard.id,Math.atan2(dy,dx),1.855,length,height);
         }else if(meal){
           // A walk can turn into browsing after the camera has opened.
           // Look past the shoulder so the feeding tree stays in the shot.
@@ -237,6 +399,11 @@ export class Stage {
           height=f.length*.93;length=f.length*1.51;
           spot.x+=Math.cos(heading)*f.length*.046;spot.y+=Math.sin(heading)*f.length*.046;
           rig.activity(watched.plan==='dive'?'plunge':'paddle',heading,1.24,length,height);
+        }else if((watched.plan==='haul'||watched.plan==='dip')&&pinniped(watched.species)){
+          const bearing=()=>Math.hypot(watched.ty-at.z,watched.tx-at.x)>.23?
+            Math.atan2(watched.ty-at.z,watched.tx-at.x):watched.heading;
+          length*=1.092;
+          rig.activity(watched.plan,bearing,1.31,length,height);
         }else if(watched.lure&&watched.lure.release>=0){
           const [dx,dy]=watched.lure.course,heading=Math.atan2(-dy,-dx);
           const p=watched.lure.caught<0?1:clamp(1-(sim.state.tick-watched.lure.caught)/8,0,1);
@@ -264,6 +431,31 @@ export class Stage {
         }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        const dip=clamAt(watched,sim.state.tick-1+alpha);
+        const depth=dip?.down??f.dive;
+        if(depth&&!sim.d.byId.exhibit(watched.exhibit)?.tank){
+          const x=dip?watched.tx:at.x,z=dip?watched.ty:at.z;
+          const y=soilY(sim.state.world,x,z,this.ground.relief);
+          sight.dive={x,y,z,span:Math.max(.547,f.length*.881),depth};
+        }
+        if(rafting&&other){
+          sight.swimmer={x:(at.x+other.x)*.5,z:(at.z+other.z)*.5,
+            up:groundY(sim.state.world,at.x,at.z)+TANK_DEPTH,heading:watched.raft!.heading,
+            length:Math.max(f.length,this.animals.framing(sim,partner).length),
+            spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
+        }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
+          sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
+        if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
+        if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
+        if(den)sight.den=den.id;
+        if(bringing&&lodge){
+          // Only cut a window if a manual orbit puts the den between
+          // the subject and the viewer. Keep a clear view of the roof.
+          const facing=(lodge.rot+1)*Math.PI*.5;
+          if(Math.cos(rig.yaw-facing)<-.08)sight.den=lodge.id;
+          else sight.venue=lodge.id;
+        }
+        if(cutting)sight.ledge=cutting;
         sight.meal = meal; sight.posts = posts;
         if(watched.ledge?.start)sight.ledge=watched.ledge;
         else if(watched.act==='sit'&&(watched.plan==='branch'||watched.plan==='perch'))
@@ -271,22 +463,34 @@ export class Stage {
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : this.transit.follow());
-    rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    rig.update(dt);
+    const animalDots=this.touring?Math.max(640,rig.width/3):rig.width/rig.span;
+    const plantPixels=(this.touring?240:animalDots)*this.dense;
+    this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
     // pixels per tile even when a whole reed bed is visible in the park.
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
-    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
+    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
     this.water.reflections.u.uRain.value = this.sky.rain;
     this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
+    this.inlays.sync(sim);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
-    billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
+    this.animals.roofSeen=this.houses.roofSeen;
+    this.people.onStage??=id=>this.animals.away(id);
+    billing(sim, this.animals.cast); this.animals.net = treetops(sim);
+    // The orthographic rig follows the lens only to stream the nearby
+    // scenery. Never apply the distant map's size boost under the glass.
+    this.animals.sync(drawn,alpha,this.time,dt,animalDots,this.cull);
+    this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
+    this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
+    this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
     if(sight?.meal&&watched)sight.brow=this.animals.brow(watched.id);
@@ -303,7 +507,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.transit, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -357,19 +561,35 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     return best;
   };
   /** Nearest building or piece of furniture along the beam, and how far off it is. */
-  const standing = (b: Beam, limit: number): { id: number; t: number; open: boolean } | null => {
-    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = limit;
-    for (const h of sim.state.buildings) { const D = BUILDINGS[h.def]; if (!D) continue; const p = buildingSpot(sim, h.def, h.x, h.y, h.rot), m = D.onPath ? 0.08 : 0.04, t = hitBox(b, p.x - p.w / 2 + m, p.low, p.z - p.d / 2 + m, p.x + p.w / 2 - m, p.y + D.height * 0.92, p.z + p.d / 2 - m); if (t >= 0 && t < near) { near = t; hit = { id: h.id, t, open: D.onPath || OPEN.has(h.def) }; } }
+  const standing = (b: Beam, limit: number, wet: number, floor: number): { id: number; t: number; open: boolean } | null => {
+    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = floor;
+    for (const h of sim.state.buildings) {
+      const D = BUILDINGS[h.def]; if (!D) continue;
+      const p = buildingSpot(sim,h.def,h.x,h.y,h.rot),m = D.onPath ? .08 : .04;
+      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
+      if(t<0||t>=near)continue;
+      // Aiming through the water can reach furniture on this tank's
+      // floor, without selecting a building behind the opposite pane.
+      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
+      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
+    }
     return hit;
   };
   // Let fades finish before holding the scenery. Full quality, screenshots,
   // editing and all moving or close cameras always use the normal render.
   let quiet = 0;
+  let glass:THREE.PerspectiveCamera|undefined;
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
     // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
     gl.info.render.frame++;
+    if(glass){
+      glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
+      ground.show(gl,glass,w,h,dt,true);
+      gl.render(scene,glass);
+      return;
+    }
     snap(rig.camera, w, h);
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
@@ -408,6 +628,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const view: View = {
     setSim(sim, opening) {
       if (!shared) coats(false);
+      glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
@@ -417,6 +638,30 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
+    },
+    passageAnimal(cx,cy){
+      if(!stage||!glass)return;
+      const r=canvas.getBoundingClientRect();
+      ray.origin.copy(glass.position);
+      ray.direction.set((cx-r.left)*2/r.width-1,1-(cy-r.top)*2/r.height,.5).unproject(glass).sub(ray.origin).normalize();
+      return stage.animals.pick(ray)?.id;
+    },
+    passageEye({x,y,across,height,yaw,pitch,fov}:PassageEye){
+      if(!stage)return;
+      const w=stage.sim.state.world,base=groundY(w,x,y),tank=stage.sim.d.exhibitAt[Math.floor(y)*w.w+Math.floor(x)];
+      const q=stage.sim.d.byId.exhibit(tank);
+      stage.touring=true;
+      const eye=glass??=new THREE.PerspectiveCamera(71,1,.021,58);
+      // A paused tour still delivers input frames. Let a still view sleep.
+      const target=-Math.PI*.5-yaw;
+      if(Math.abs(x-eye.position.x)+Math.abs(y-eye.position.z)+Math.abs(base+height-eye.position.y)+
+          Math.abs(eye.fov-fov)+Math.abs(eye.rotation.x-pitch)+Math.abs(eye.rotation.y-target)<1e-7)return;
+      eye.position.set(x,base+height,y);
+      eye.fov=fov;
+      eye.rotation.set(pitch,target,0,'YXZ');
+      stage.shade.u.uBelow.value.set(+!across,+across,base,1-(q?.waterQuality??100)/100);
+      if(Math.hypot(stage.rig.x-x,stage.rig.y-y)>.48)stage.rig.place(x,y,20);
+      demand.wake();
     },
     frame(dt, alpha, paused = false, covered = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
@@ -447,7 +692,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       s.hover = { x: fx, y: g.up, z: fy };
       if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
-      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + 0.05);
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
       if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
@@ -496,7 +741,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       return (studio ??= new Studio(gl)).study(model,turn,px,light);
     },
     workshop(b, turn, px = 512, light) { return (studio ??= new Studio(gl)).workshop(b, turn, px, stage?.sim.state.zooName ?? 'Zoo', stage?.sim.state.colors, light); },
-    design(print, px, station, residents, light, map) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map); },
+    design(print, px, station, residents, light, map, plant) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map, plant); },
     stationPoint(id,index){
       const line=stage?.transit.fleets.get(id)?.layout;
       const p=line?.stations[index];

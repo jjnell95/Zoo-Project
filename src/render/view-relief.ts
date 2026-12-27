@@ -4,7 +4,7 @@ import { MAX_LEVEL } from '../sim/world.ts';
 import type { World } from '../core/types.ts';
 import { LEVEL_H, WATER_DROP } from '../core/types.ts';
 import { TERRAIN_IDS, BARRIER_IDS, PATH_IDS } from '../content/ids.ts';
-import { soilType, TERRAIN } from '../content/terrain.ts';
+import { POND_DEPTH, soilType, TERRAIN, waterDepth } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
 import { noiseAt, warp, fray } from './view-shade.ts';
@@ -12,7 +12,8 @@ import { flowPaths, type Flow } from './view-flow.ts';
 
 export const CHUNK = 16;
 export { WATER_DROP };
-export const WATER_BED = 0.44;      // pond floor below the bank
+export const WATER_BED = WATER_DROP + POND_DEPTH; // ordinary lake floor below the bank
+const depths = TERRAIN_IDS.map(waterDepth);
 export const MOAT_DEPTH = 0.72;
 export const PATH_RISE = 0.05;
 const MOAT = BARRIER_IDS.indexOf('moat') + 1;
@@ -24,11 +25,12 @@ export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, 
 
 export const TANK_FLOOR = 128; // high bit of the terrain id in the soil mesh
 export const FRESH_TANK = 1, SALT_TANK = 2;
-export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
+export const PASSAGE_BED = 64; // outside the six bits for living cover
+export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; beds?: Uint8Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
 const pond = (r: Relief, x: number, y: number): number => {
   const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
-  return WATER_ID[w.terrain[i]] && !r.tank[i] ? 1 : 0;
+  return r.tank[i] ? 0 : depths[w.terrain[i]];
 };
 /** Does the tile or one of its eight neighbours hold open water? */
 export function nearWater(r: Relief, x: number, y: number): boolean {
@@ -37,24 +39,54 @@ export function nearWater(r: Relief, x: number, y: number): boolean {
 }
 /** 0 on dry land, 1 in the middle of water, 0.5 exactly on the drawn shoreline. The shader computes the same field. */
 export function waterness(r: Relief, x: number, y: number): number {
-  const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
-  return fray((pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v, x, y);
+  return pool(r, x, y, false);
 }
-const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.245) / 0.74)); return WATER_BED * t * t * (3 - 2 * t); };
+const sink = (r: Relief, x: number, y: number) => pool(r, x, y, true);
+/** Interpolate the depth of submerged corners only. All paints share
+ * the original bank profile down to the water line, even where a deep
+ * pool meets dry ground or a ford follows a one-tile stream. */
+function pool(r: Relief, x: number, y: number, bed: boolean): number {
+  const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
+  const a = pond(r, ix, iy), b = pond(r, ix+1, iy), c = pond(r, ix, iy+1), d = pond(r, ix+1, iy+1);
+  const wet = (((a ? 1-u : 0) + (b ? u : 0)) * (1-v) + ((c ? 1-u : 0) + (d ? u : 0)) * v);
+  const w = fray(wet, x, y);
+  if (!bed) return w;
+  const t = Math.min(1, Math.max(0, (w - .245) / .74));
+  const original = WATER_BED * t * t * (3 - 2 * t);
+  if (original <= WATER_DROP || wet < 1e-6) return original;
+  const depth = ((a * (1-u) + b * u) * (1-v) + (c * (1-u) + d * u) * v) / wet;
+  return WATER_DROP + (original - WATER_DROP) * depth / POND_DEPTH;
+}
+
+/** A contact solver visits the same four corners many times in one
+ * pose. Reuse their exact heights until the next pose or terrain edit. */
+export class BedSamples {
+  private keys=new Int32Array(256).fill(-1);
+  private heights=new Float64Array(256);
+  clear(){this.keys.fill(-1);}
+  read(r:Relief,x:number,y:number){
+    const a=x*4,b=y*4,id=a+b*(r.world.w*4+1),at=(a&15)+(b&15)*16;
+    if(this.keys[at]!==id){
+      this.heights[at]=groundY(r.world,x,y)-sink(r,x,y);
+      this.keys[at]=id;
+    }
+    return this.heights[at];
+  }
+}
 
 /** Exact height of the triangle fan used by buildChunk on dry land. A
  * straight line from the centre to an edge never leaves its triangle.
  * At a pond, sample the bank mesh and optionally cap immersion for a swimmer. */
-export function soilY(w: World, px: number, py: number, r?: Relief, maxDepth = Infinity): number {
+export function soilY(w: World, px: number, py: number, r?: Relief, maxDepth = Infinity, bedSamples?: BedSamples): number {
   px = Math.max(0, Math.min(px, w.w - 1e-5));
   py = Math.max(0, Math.min(py, w.h - 1e-5));
   const x = Math.floor(px), y = Math.floor(py);
   if (r && nearWater(r, x, y)) {
     const u = Math.floor(px * 4) / 4, v = Math.floor(py * 4) / 4;
-    const a = groundY(w, u, v) - sink(r, u, v);
-    const b = groundY(w, u + .25, v) - sink(r, u + .25, v);
-    const c = groundY(w, u, v + .25) - sink(r, u, v + .25);
-    const d = groundY(w, u + .25, v + .25) - sink(r, u + .25, v + .25);
+    const a = bedSamples ? bedSamples.read(r, u, v) : groundY(w, u, v) - sink(r, u, v);
+    const b = bedSamples ? bedSamples.read(r, u + .25, v) : groundY(w, u + .25, v) - sink(r, u + .25, v);
+    const c = bedSamples ? bedSamples.read(r, u, v + .25) : groundY(w, u, v + .25) - sink(r, u, v + .25);
+    const d = bedSamples ? bedSamples.read(r, u + .25, v + .25) : groundY(w, u + .25, v + .25) - sink(r, u + .25, v + .25);
     const s = (px - u) * 4, t = (py - v) * 4;
     const bed = Math.abs(a - d) <= Math.abs(b - c)
       ? (s > t ? a + s * (b - a) + t * (d - b) : a + t * (c - a) + s * (d - c))
@@ -192,26 +224,43 @@ const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIP
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
 
 function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a: number, s: number, h: number, tone: number) {
-  // A tilted, bevelled rim replaces the pointed pyramid. Darken the
-  // buried edge so the stones sit in the sand even without shadows.
+  // A water-worn crown, with its long axis turned into the current.
+  // Keep the tiny chips at 15 triangles. A few larger river stones get
+  // a rounder outline. The dark contact edge is partly buried.
+  const from = out.n, n = s>.071 ? 8 : 5;
+  const c = Math.cos(a), d = Math.sin(a);
+  const ratio = .58+.37*hash2(px*263,pz*263,178);
   const v: [number,number,number][] = [];
-  for (let q=0;q<5;q++) {
-    const t=a-q*1.256637, f=s*(.78+hash2(px*263+q,pz*263,134)*.54);
-    v.push([Math.cos(t)*f,h*(.61+.27*hash2(px*263+q,pz*263,139)),Math.sin(t)*f*.84]);
+  for (let q=0;q<n;q++) {
+    const t=-q*2*Math.PI/n, f=s*(.87+hash2(px*263+q,pz*263,134)*.28);
+    const x=Math.cos(t)*f, z=Math.sin(t)*f*ratio;
+    v.push([c*x-d*z,h*(.697+.148*hash2(px*263+q,pz*263,139)),d*x+c*z]);
   }
-  const dark=Math.floor(tone*.63);
-  for (let q=0;q<5;q++) {
-    const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%5];
-    out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, px+.65*ax,py+ay,pz+.65*az, MODE.chip,id,dark,dark,tone);
-    out.tri(px+.65*ax,py+ay,pz+.65*az, px+bx,py-.012,pz+bz, px+.65*bx,py+by,pz+.65*bz, MODE.chip,id,tone,dark,tone);
-    out.tri(px+.65*ax,py+ay,pz+.65*az, px+.65*bx,py+by,pz+.65*bz, px,py+h,pz, MODE.chip,id,tone,tone,tone+12);
+  const dark=Math.floor(tone*.54), high=Math.min(tone+21,255);
+  for (let q=0;q<n;q++) {
+    const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%n];
+    const x0=px+.656*ax, z0=pz+.656*az, x1=px+.656*bx, z1=pz+.656*bz;
+    out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, x0,py+ay,z0, MODE.chip,id,dark,dark,tone);
+    out.tri(x0,py+ay,z0, px+bx,py-.012,pz+bz, x1,py+by,z1, MODE.chip,id,tone,dark,tone);
+    out.tri(x0,py+ay,z0, x1,py+by,z1, px,py+h,pz, MODE.chip,id,tone,tone,high);
+  }
+  // Use the normal of the parent ellipsoid, retaining a little of each
+  // facet so that the broken highlights survive in afternoon sunlight.
+  const m=out.nor, p=out.pos;
+  for (let q=from;q<out.n;q++) {
+    const dx=p[3*q]-px, dz=p[3*q+2]-pz;
+    const x=(c*dx+d*dz)/s, z=(c*dz-d*dx)/(ratio*ratio*s);
+    const k=4*q;
+    const nx=c*x-d*z+m[k]*.0012, ny=Math.max(.142,(p[3*q+1]-py)*s/(h*h))+m[k+1]*.0012;
+    const nz=d*x+c*z+m[k+2]*.0012, scale=127/Math.sqrt(nx*nx+ny*ny+nz*nz);
+    m[k]=Math.round(nx*scale); m[k+1]=Math.round(ny*scale); m[k+2]=Math.round(nz*scale);
   }
 }
 
 // Stands of rushes on open freshwater banks. Use a dedicated range of the
 // blade tags so these stay rooted when the travelling fine-grass patch moves.
 export const RUSH = 104, RUSH_SEED = 108;
-export const EELGRASS = 112, ALGAE = 120, BED_SHADE = 128;
+export const EELGRASS = 112, RIVER_GRASS = 116, ALGAE = 120, BED_SHADE = 128;
 /** A small contact shadow ties each clump to the bottom. The shader
  * samples the actual painted substrate beneath it. */
 export function holdfast(out: Tris, id: number, x: number, y: number, z: number, radius: number, tag: number) {
@@ -224,6 +273,51 @@ export function holdfast(out: Tris, id: number, x: number, y: number, z: number,
   }
 }
 
+
+/** The long leaves curve in the current, with a soft roll across
+ * each rounded tip. The wildlife patch has seven heights in its shader
+ * tag. Coarse beds retain three spans even in a very large aquarium. */
+export function waterBlade(out:Tris,id:number,x:number,y:number,z:number,h:number,w:number,
+  a:number,lean:number,tone:number,tag:number,form?:'ribbon'|'paddle'|'fan'){
+  const dx=Math.cos(a),dz=Math.sin(a),long=form==='ribbon'||!form&&tag!==ALGAE;
+  const n=form?7:3,blade=long?.54:.28;
+  const twist=Math.sin(3.2*a+2.041*x+z),sweep=.15+.13*twist;
+  const force=lean*(long?.935:.816);
+  let lx=x-w*blade*dz,lz=z+w*blade*dx,rx=x+w*blade*dz,rz=z-w*blade*dx;
+  let ly=y,ry=y,light=42,dark=37;
+  for(let i=1;i<=n;i++){
+    const u=i/n,t=1-(1-u)**1.31;
+    const bow=t*t*h,arc=bow*(force+.06*Math.sin(5*t+twist));
+    const cx=x+dx*arc+bow*sweep,cz=z+dz*arc-bow*.117;
+    const cy=y+h*t*(1-(.214+.226*t)*force*t);
+    const width=long?.835+.173*Math.sin(t*3.1):
+      form==='fan'?.19+Math.sin(t*2.37)*(.95+.265*Math.cos(5.2*Math.PI*u+twist)):
+      .238+Math.sin(t*2.171)*.79;
+    const r=w*width*(i===n?(long?.158:.127):i+1===n&&form?.813:1);
+    const turn=a+twist*t*(.59+.54*t)+.21*Math.sin(t*4.4+a),wx=Math.sin(turn)*r,wz=Math.cos(turn)*r;
+    const edge=(i===n?0:r*(.25*twist+.59*Math.sin(6.62*t+a)));
+    const left=cx-wx,back=cz+wz,right=cx+wx,front=cz-wz;
+    const up=cy+edge,down=cy-edge;
+    const bright=Math.min(245,tone*(.43+.97*t)),shadow=bright*(.726+.13*Math.sin(a+4*t));
+    out.tri(lx,ly,lz,rx,ry,rz,right,down,front,MODE.blade,id,light,dark,shadow,tag+i-1,tag+i-1,tag+i);
+    out.tri(lx,ly,lz,right,down,front,left,up,back,MODE.blade,id,light,shadow,bright,tag+i-1,tag+i,tag+i);
+    lx=left;lz=back;rx=right;rz=front;ly=up;ry=down;light=bright;dark=shadow;
+  }
+}
+
+// Small, permanent groups show where the bed is from a distance. The
+// wildlife camera fills the gaps between them with its finer grass patch.
+function tuft(out:Tris,id:number,x:number,y:number,z:number,u:number,v:number,angle:number,scale:number,h:number,tag:number,count:number){
+  const red=tag===ALGAE;
+  for(let i=0;i<count;i++){
+    const a=angle+i*2.39996;
+    const spread=(.012+.016*hash2(u,v+i,1006))*scale;
+    const lean=(red?.38:.14)+hash2(u+i,v,304)*(red?.69:.64);
+    const l=h*(.34+.78*hash2(u,v+i,303)),w=scale*(.6+.44*hash2(u+i,v,162))*(red?.0152:.0094);
+    const tone=86+Math.floor(57*hash2(u,v+i,317));
+    waterBlade(out,id,x+Math.cos(a)*spread,y-.017,z+Math.sin(a)*spread,l+.017,w,a,lean,tone,tag);
+  }
+}
 
 function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: number, v: number, angle: number, scale: number, tall: number, tag: number, blades = tag === RUSH ? 10 : 8) {
   for (let i=0; i<blades; i++) {
@@ -269,6 +363,28 @@ function seedHeads(out:Tris, id:number, x:number, y:number, z:number, angle:numb
 
 // Larger sea grasses bridge the scale between a reef tank seen from the
 // paths and the individual strands that resolve in the wildlife camera.
+// Grow an apron of smaller leaves at the planted quarter-tile. Neither
+// a cleared lane nor a neighbouring tank inherits these colonies. Keeping
+// one mask per tile also caps the cost of the densest hand-built gardens.
+function understory(r:Relief,x:number,z:number,id:number,mask:number,salt:boolean,out:Tris){
+  for(let q=0;q<4;q++){
+    if(!(mask&(1<<q)))continue;
+    const ox=x+(q&1)*.5,oz=z+(q>>1)*.5;
+    const u=x*2+(q&1), v=z*2+(q>>1);
+    const red=salt && (mask&16) && hash2(u,v,212)>.713;
+    const count=mask&32?5:3;
+    for(let j=0;j<count;j++){
+      const angle=j*2.4+hash2(u,v,815)*6.283;
+      const radius=.085+.155*hash2(u+j,v,217);
+      const px=ox+.25+Math.cos(angle)*radius, pz=oz+.25+Math.sin(angle)*radius;
+      const scale=.71+.54*hash2(u+j,v,325),y=groundY(r.world,px,pz);
+      const h=scale*(mask&32?.256:.172)*(red?.863:1);
+      const tag=red?ALGAE:salt?EELGRASS:RIVER_GRASS;
+      holdfast(out,id,px,y,pz,.113*scale,BED_SHADE);
+      tuft(out,id,px,y,pz,u+j,v,angle,scale*.85,h,tag,red?4:3);
+    }
+  }
+}
 function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
   const habitat = soilType(TERRAIN_IDS[id]);
   const rock = habitat === 'reef';
@@ -279,10 +395,10 @@ function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
     const drift = noiseAt(px*.78+11,pz*.78+8,2);
     if (drift + hash2(u,v,124)*.29 < (rock ? .69 : .89)) continue;
     const scale = (.47+.93*hash2(u,v,219))*(rock ? 1.12 : .89);
-    const tag = rock && noiseAt(px*.97,pz*.97,0) > .5 ? ALGAE : EELGRASS;
+    const tag = rock && noiseAt(px*.97,pz*.97,0) > .557 ? ALGAE : EELGRASS;
     const y = groundY(r.world,px,pz);
     holdfast(out,id,px,y,pz,.129*scale,BED_SHADE);
-    sedge(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag);
+    tuft(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.175*scale,tag,5);
   }
 }
 export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris, textured = true) {
@@ -294,7 +410,7 @@ export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out:
     if (!pond(r,u,v)) bank = true;
     else {
       const t = TERRAIN_IDS[w.terrain[v*w.w+u]];
-      if (t === 'fresh' || t === 'swamp' || t === 'reed_channel') green = true;
+      if (t === 'fresh' || t === 'fresh_ford' || t === 'fresh_pool' || t === 'swamp' || t === 'reed_channel') green = true;
     }
   }
   if (!bank) return;
@@ -407,6 +523,9 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   out.hard = out.n;
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
+    const bed=r.beds?.[tile];
+    if(bed===PASSAGE_BED)continue;
+    if(bed&&r.tank[tile])understory(r,x,y,id,bed,r.tank[tile]===SALT_TANK,out);
     if (r.tank[tile] === SALT_TANK) rockPool(r,x,y,id,out);
     if (me.wet && !me.d.length && !r.tank[tile]) fringes(r,flow,x,y,out);
     // Tufts and stones, scattered by hash so they never move between rebuilds.

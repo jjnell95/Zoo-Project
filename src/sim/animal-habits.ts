@@ -1,3 +1,14 @@
+import { riverText } from '../core/hippos.ts';
+import { clamAction, clamFood } from '../core/clams.ts';
+import { huntingText, preyFor } from '../core/bottom-hunt.ts';
+import { swimCaption } from '../core/currents.ts';
+import { shellActivity } from '../core/otter.ts';
+import { workingOnLodge } from './lodge.ts';
+import { familyCaption } from './brood.ts';
+import { dabbling } from './dabbling.ts';
+import { isSwan } from '../core/waterfowl.ts';
+import { picking } from './orchard.ts';
+import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -8,7 +19,8 @@ import { ledgeWord } from '../core/ledge.ts';
 import { diveAt } from '../core/dive.ts';
 import { chaseStage } from '../core/lure.ts';
 import { activeToy, atToy } from '../core/enrichment.ts';
-import { PROPS, BUILDINGS, SPECIES } from '../content/index.ts';
+import { ford, pool, WADERS } from './animal-ground.ts';
+import { PROPS, BUILDINGS, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { springSeats } from '../core/springs.ts';
 import { bodyFor, setOut, settle } from './animal-mind.ts';
@@ -35,6 +47,48 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
+  if(a.plan==='raft'&&a.raft){
+    const q=s.d.byId.animal(a.raft.peer);
+    if(a.act!=='social')return 'Swimming over to '+(q?.name??'another otter');
+    if(a.raft.role==='mother')return 'Cradling '+(q?.name??'her pup')+' at the surface';
+    if(a.raft.role==='pup')return 'Riding on '+(q?.name??'mother')+'’s belly';
+    return 'Holding paws with '+(q?.name??'another otter');
+  }
+  if(a.plan==='clean'&&a.station){
+    const other=s.d.byId.animal(a.station.peer);
+    if(other)return a.species==='cleaner_wrasse'?(a.act==='groom'?'Cleaning ':'Approaching ')+other.name:
+      (a.act==='groom'?'Being cleaned by ':'Waiting for ')+other.name;
+  }
+  if(clamFood(a))return clamAction(a,s.state.tick);
+  if(a.plan==='forage'&&preyFor(a.species))return huntingText(a,s.state.tick);
+  if(a.species==='sea_otter'&&a.plan==='forage')return shellActivity(a,s.state.tick);
+  if(a.plan==='forage')return a.act==='enrich'?dietFor(a)?.activity:a.species==='archerfish'?'Rising under an insect':'Approaching a feeding patch';
+  if(a.plan==='current'&&a.current)return a.act==='enrich'?swimCaption[a.current.method]:'Swimming towards the current';
+  if(a.plan==='shoal')return 'Swimming in formation';
+  if(a.plan==='breach')return a.species==='spinner_dolphin'?'Spinning leap':'Breach at the surface';
+  if(a.species==='epaulette'&&a.act==='walk')return 'Walking on paired fins';
+  if(a.species==='octopus'||a.species==='blue_ring'){
+    if(a.act==='walk')return 'Crawling on eight arms';
+    if(a.act==='swim')return 'Jetting through the water';
+  }
+  if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='brood')return familyCaption(s,a);
+  if(a.plan==='sticks')return workingOnLodge(s,a);
+  if(a.plan==='riverbed'||a.plan==='submerge')return riverText(a,s.state.tick);
+  if(a.plan==='dabble')return dabbling(s,a);
+  if(a.plan==='fruit')return picking(s,a);
+  if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';
+  if(a.plan==='wallow')return a.act==='roll'?'Cooling off in the mud':'Heading to the wallow';
+  if(a.plan==='graze'&&a.act==='eat'){
+    const t=TERRAIN_IDS[s.state.world.terrain[tileAt(s,a.x,a.y)]];
+    if(t==='pasture'||t==='tall_grass')return t==='pasture'?'Cropping the grazing lawn':'Grazing in the tall grass';
+  }
+  if((a.act==='swim'&&!a.plan) || a.plan==='dip'){
+    const t=TERRAIN_IDS[s.state.world.terrain[tileAt(s,a.x,a.y)]];
+    if(ford(t))return 'Crossing the shallows';
+    if(pool(t))return 'Swimming in the deep pool';
+    if(a.act==='swim'&&WADERS.has(a.species))return 'Wading';
+  }
   if(a.plan==='observe')return FIELD_ACTIONS[a.species]?.[1];
   if(a.act==='swim'&&a.species==='mata_mata')return 'Hunting below the surface';
   if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';
@@ -66,7 +120,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(b?.displayWith===a.id){
       if(a.act==='idle')return 'Waiting for '+b.name;
       if(a.act!=='court')return 'Meeting '+b.name;
-      return (a.species==='trumpeter_swan'?'Bowing with ':'Dancing with ')+b.name;
+      return (isSwan(a.species)?'Bowing with ':'Dancing with ')+b.name;
     }
   }
   if(a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species))return 'Sniffing the air';

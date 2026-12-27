@@ -1,3 +1,5 @@
+import { fixture } from '../sim/furnish.ts';
+import { showPanel } from './marine-show.ts';
 import { prehistoricSite, published } from '../sim/paleontology.ts';
 import { divingAt, diveIssue } from '../sim/diving.ts';
 import { homeSpecies } from '../sim/coastal.ts';
@@ -8,7 +10,7 @@ import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { adviceFor, adviceIn, adviceOf, btn, carers, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
 import type { App, Category } from './app.ts';
-import type { Animal, Exhibit, GuestGroup, Ref } from '../core/types.ts';
+import type { Animal, Exhibit, GuestGroup, PropId, Ref } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, PROPS, SPECIES, TERRAIN, BARRIER_IDS } from '../content/index.ts';
 import { outline } from './geom.ts';
@@ -21,7 +23,7 @@ import { familyPanel } from './animal-family.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
 import { feedingPanel } from './talks.ts';
 import { animalPlay, itemPlay } from './enrichment.ts';
-import { sitter } from './animal-study.ts';
+import { residentSitter } from './animal-study.ts';
 import { colorIndex, coatOfAnimal } from '../core/animal-colors.ts';
 import { comments } from './comments.ts';
 import { buildingColors, dressed, fenceColor, signPanel } from './paint-shop.ts';
@@ -94,7 +96,7 @@ export class Inspector {
     const age = () => { const y = api.ageYears(sim, A()); return y < 1 ? `${plural(Math.max(1, Math.round(y * 12)), 'month')} old` : `${plural(Math.floor(y), 'year')} old`; };
     const picture=b.swap(h('button',{class:'resident-preview',title:'Preview animal','aria-label':'Preview animal',
       onclick:()=>app.study(a.species,{color:colorIndex(A()),sex:a.sex,young:!api.isAdult(sim,A())})}),
-      ()=>String(api.isAdult(sim,A())),()=>app.portrait('species',sitter(a.species,a.sex,!api.isAdult(sim,A()),colorIndex(A()))));
+      ()=>residentSitter(sim,A()),()=>app.portrait('species',residentSitter(sim,A())));
     const head = this.head(picture, () => A().name, () => `${sp.name}, ${A().sex === 'm' ? 'male' : 'female'}`, name => app.run({ type: 'rename', ref: me, name }));
     head.querySelector('.in-name')!.append(h('div', { class:'pet-buttons' },
       btn('Name animal', () => app.nameAnimals([id]), { icon:'pencil', cls:'rename-pet' }),
@@ -111,7 +113,8 @@ export class Inspector {
         homeSpecies(a.species,!!home()?.tank).water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
         bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return a.species==='kiwi'?'Incubating a clutch':a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
-    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)))];
+    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)),
+      bb.text(h('small',{class:'hp-nature-text'}),()=>api.suitability(sim,A()).parts.find(q=>q.key==='enrichment')?.activities?.join(' · ')??''))];
     const family = (bb: Binds) => familyPanel(app,bb,A);
     const send = async () => { const v = api.transferValue(sim, A()), n = A().name; if (await app.ask({ title: `Send ${n} to another zoo?`, body: `Another zoo will take good care of ${a.sex === 'm' ? 'him' : 'her'} and pays you ${money(v.fee)}. ${n} will not come back.`, yes: `Send ${n}`, no: 'Keep' }) && sim.d.byId.animal(id)) app.run({ type: 'transferAnimal', id }, 'good'); };
     return [head, alarm, ...this.tabbed('Animal', [{ id: 'now', name: 'Status', make: status }, { id: 'needs', name: 'Advice', make: needs }, { id: 'habitat', name: 'Habitat', make: bb => habitatChart(app, bb, A) }, { id: 'family', name: 'Family', make: family },
@@ -121,7 +124,14 @@ export class Inspector {
   /* ---------------------------------------------------------------- exhibit */
   private exhibit(id: number): HTMLElement[] | null {
     const { app, b } = this, sim = app.sim(), E = () => sim.d.byId.exhibit(id)!, e = E(); if (!e) return null; const me: Ref = { type: 'exhibit', id }, people = () => headcount(sim.d.animalsIn(id)), living = () => sim.d.animalsIn(id), job = e.tank ? 'aquarist' : 'keeper';
-    const pic = b.swap(h('span', { class: 'row-p' }), () => people()[0]?.species ?? '', () => { const f = people()[0]; return f ? app.portrait('species', f.species) : icon(e.tank ? 'wave' : 'yard', 'pic-ic'); });
+    const subject=()=>people()[0]?.animals[0];
+    const pic=b.swap(h('span',{class:'row-p'}),()=>{
+      const a=subject();
+      return a?residentSitter(sim,a):'';
+    },()=>{
+      const a=subject();
+      return a?app.portrait('species',residentSitter(sim,a)):icon(e.tank?'wave':'yard','pic-ic');
+    });
     const head = this.head(pic, () => E().name, () => `${e.tank ? 'Tank' : 'Exhibit'}, ${exhibitSize(E())}`, name => app.run({ type: 'rename', ref: me, name }));
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };
@@ -140,8 +150,14 @@ export class Inspector {
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
-        bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
+        btn('Furnish exhibit',()=>app.furnish(id),{icon:'house',title:'Add, move or exchange shelters and enrichment'}),
+        btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
+        e.tank&&btn('Aquarium passage',()=>app.passage(id),{icon:'crowd',title:'Let guests walk under the water and through adjoining tanks'}),
+        btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
+        btn('Resize exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Claim unused ground or move a shared wall'}),
+        btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),
+        btn('Fill a gap',()=>app.neighbor(id,true),{icon:'map',title:'Draw on spare land and compare groups that fit (Shift + B)'}),
         e.tank&&bb.swap(h('div',{class:'dive-action'}),()=>{
           const diver=sim.state.staff.find(p=>divingAt(p,id));
           return diver?String(diver.id)+Boolean(diver.dive):diveIssue(sim,E())||
@@ -179,6 +195,7 @@ export class Inspector {
     const views = (bb: Binds) => { const x = h('button', { class: 'btn btn-plain', title: 'Color the paths by how well guests can see (O)', onclick: () => { app.setOverlay(showing() ? 'none' : 'views'); app.sfx('click'); b.update(); } }, icon('eye'), bb.text(h('span'), () => showing() ? 'Hide views' : 'Show views')); bb.attr(x, 'aria-pressed', () => String(showing())); return h('div', { class: 'btns' }, x); };
     const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
       bb.show(bb.text(h('p', { class: 'note' }), best), () => seen()?.done !== false && !!best()), views(bb),
+      btn('Manage visits',()=>app.manageGuests('exhibits',undefined,id),{icon:'crowd'}),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),
@@ -254,7 +271,12 @@ export class Inspector {
       for (const e of outline(w, E().tiles)) if (w.barrier[e]) { const id = BARRIER_IDS[w.barrier[e] - 1]; add('barrier', id, BARRIERS[id].name); }
       for (const t of E().tiles) { ground.set(w.terrain[t], (ground.get(w.terrain[t]) ?? 0) + 1); for (const p of sim.d.propsAt.get(t) ?? []) add('prop', p.def, PROPS[p.def].name); }
       for (const x of sim.state.buildings) if (sim.d.exhibitAt[x.y * w.w + x.x] === E().id) add('building', x.def, BUILDINGS[x.def].name);
-      const T = Object.values(TERRAIN), n = E().tiles.length || 1; return [h('div', { class: 'mix' }, [...ground].sort((a, c) => c[1] - a[1]).map(([k, c]) => h('i', { style: `width:${(c / n) * 100}%;background:${T[k].color}`, title: `${T[k].name}, ${Math.round((c / n) * 100)}%` }))), h('div', { class: 'chips' }, [...things.values()].slice(0, 24).map(x => h('span', { class: 'chip', title: `${x.name}, ${x.n}` }, app.portrait(x.kind, x.id), x.n > 1 && h('em', null, num(x.n)))))];
+      const T = Object.values(TERRAIN), n = E().tiles.length || 1; return [h('div', { class: 'mix' }, [...ground].sort((a, c) => c[1] - a[1]).map(([k, c]) => h('i', { style: `width:${(c / n) * 100}%;background:${T[k].color}`, title: `${T[k].name}, ${Math.round((c / n) * 100)}%` }))), h('div', { class: 'chips' }, [...things.values()].slice(0, 24).map(x => {
+        const label=x.name+', '+x.n,face=app.portrait(x.kind,x.id),count=x.n>1&&h('em',null,num(x.n));
+        if(x.kind==='prop'&&!PROPS[x.id as PropId].relic)return h('button',{class:'chip',title:'Edit '+label,
+          'aria-label':'Edit '+label,onclick:()=>app.editPlants(E().id,x.id as PropId)},face,count);
+        return h('span',{class:'chip',title:label},face,count);
+      }))];
     });
   }
 
@@ -268,11 +290,16 @@ export class Inspector {
       : b.show(h('div', { class: 'alarm' }, icon('alert'), h('span', null, 'Guests cannot get in. Build a path to the front.'), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
       canDesign(x.def) ? h('div',{class:'edit-shop'},btn('Remodel',()=>app.workshop(x.def,id),{icon:'house',title:'Edit in the building workshop'}),b.text(h('b'),()=>B().facade?.sign||'')) : null,
+      d.role==='show'?showPanel(app,b,B):null,
+      inside&&b.swap(h('div',{class:'fit-existing'}),()=>String(sim.d.versions.exhibits),()=>{
+        const e=sim.d.byId.exhibit(sim.d.exhibitAt[B().x+B().y*sim.state.world.w]);
+        return e&&fixture(x.def,e.tank)?btn('Move or replace',()=>app.furnish(e.id,id),{icon:'move'}):null;
+      }),
       itemPlay(app,b,B), signPanel(app, b, B), x.def === 'encounter' ? feedingPanel(app, b, B) : null,
       sells ? section('Price', h('div', { class: 'price-row' }, stepper(b, 'Price', () => price(B().price), () => set(B().price - 0.025), () => set(B().price + 0.025)), b.swap(h('span', { class: 'price-say' }), () => priceWord(B().price / d.price!), () => { const w = priceWord(B().price / d.price!); return [face(w === HIGH ? -1 : w === STEEP ? 0 : 1), h('small', null, w)]; }))) : null,
-      h('div', { class: 'facts2' }, sells ? [row(b, 'Earned this month', () => cash(B().income)), row(b, 'Earned last month', () => cash(B().incomeLast))] : null, d.capacity && !inside ? row(b, 'Guests served', () => num(B().used)) : null, x.show || d.role === 'show' ? row(b, 'Next show', () => { const w = B().show, now = sim.state.tick; if (!w || !api.stageFor(sim, B())) return 'Needs a tank with show animals nearby'; return w.until > now ? 'On right now!' : w.next <= now ? 'Starting soon' : `In ${plural(Math.max(1, Math.ceil((w.next - now) / TICKS_PER_DAY)), 'day')}`; }) : null, d.serveTicks && !inside ? row(b, 'Waiting in line', () => B().queue ? num(B().queue) : 'Nobody') : null, d.upkeep ? row(b, 'Upkeep', () => `${money(d.upkeep)} a month`) : null),
+      h('div', { class: 'facts2' }, sells ? [row(b, 'Earned this month', () => cash(B().income)), row(b, 'Earned last month', () => cash(B().incomeLast))] : null, d.capacity && !inside ? row(b, 'Guests served', () => num(B().used)) : null,  d.serveTicks && !inside ? row(b, 'Waiting in line', () => B().queue ? num(B().queue) : 'Nobody') : null, d.upkeep ? row(b, 'Upkeep', () => `${money(d.upkeep)} a month`) : null),
       d.role === 'bin' ? meter(b, 'Room left', () => 100 - B().litterLoad) : null, front ? null : meter(b, 'Condition', () => B().condition), inside ? buildingFacts(d).slice(1, 2).map(f => h('p', { class: 'note' }, f)) : null,
-      front ? [h('div', { class: 'facts2' }, row(b, 'Guests this month', () => num(sim.state.counters.guestsThisMonth)), row(b, 'Guests last month', () => num(sim.state.counters.guestsLastMonth)), row(b, 'Admission price', () => price(sim.state.admission))), h('div', { class: 'btns' }, btn('Change the price', () => app.book('zoo', 'overview'), { icon: 'ticket' }))] : null, buildingColors(app, b, B));
+      front ? [h('div', { class: 'facts2' }, row(b, 'Guests this month', () => num(sim.state.counters.guestsThisMonth)), row(b, 'Guests last month', () => num(sim.state.counters.guestsLastMonth)), row(b, 'Admission price', () => price(sim.state.admission))), h('div', { class: 'btns' }, btn('Manage guests',()=>app.manageGuests('gate'),{icon:'crowd'}),btn('Change the price', () => app.book('zoo', 'overview'), { icon: 'ticket' }))] : null, buildingColors(app, b, B));
     const sell = async () => { const back = -sim.preview({ type: 'removeBuilding', id }).cost; if (await app.ask({ title: `Sell the ${lower(d.name)}?`, body: back > 0 ? `You get ${money(back)} back.` : 'You get nothing back for it.', yes: 'Sell it', no: 'Keep it', danger: true })) app.run({ type: 'removeBuilding', id }, 'demolish'); };
     const door = d.serveTicks && !inside ? this.act('gate', '', 'Open or close', () => { app.run({ type: 'setOpen', building: id, open: !B().open }, 'click'); b.update(); }) : null; if (door) b.text(door.querySelector('span')!, () => B().open ? 'Close' : 'Open');
     return [this.head(dressed(app, b, B), d.name, () => `${roleWord[d.role]}${B().open ? '' : ', closed'}`), shut, body, front ? this.foot(this.act('crosshair', 'Go there', 'Bring it to the middle of the view', () => app.show({ type: 'building', id }))) : this.foot(door, this.act('move', 'Move', 'Put it somewhere else', () => app.tools.set({ kind: 'building', id: x.def, move: id })), this.act('coin', 'Sell', 'Take it down and get some money back', () => void sell()))];
@@ -320,7 +347,9 @@ export class Inspector {
     const where = () => { const t = P().task, ex = t.id && (t.type === 'feed' || t.type === 'clean' || t.type === 'talk' || t.type === 'filter'||t.type==='dive'||t.type==='observe') ? sim.d.byId.exhibit(t.id) : null, an = t.type === 'heal' || t.type === 'capture' ? sim.d.byId.animal(t.id) : null; return ex ? ` at ${ex.name}` : an ? `: ${an.name}` : ''; };
     const mine = () => sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
     const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P().task.type)}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
-      picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) : null];
+      picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) :
+        [bb.text(h('small'),()=>P().patrol?plural(P().patrol!.stops.length,'patrol stop')+' · '+P().patrol!.reach+' steps to each side':'Cleans paths throughout the park.'),
+          btn('Path patrol',()=>app.manageGuests('clean',undefined,id),{icon:'map'})]];
     const route = (bb: Binds) => [bb.text(h('p', { class: 'note' }), () => p.role==='paleontologist' ? 'Choose prehistoric exhibits for observation. Leave all unchecked to cover the whole park. Lab work continues during digs.' : P().assigned.length ? 'Works only at the exhibits you checked.' : 'Check the exhibits they should look after.'), bb.list(h('div', { class: 'ticks' }), mine, e => e.id, (e, b2) => tick(b2, () => e().name, () => { const n = sim.d.animalsIn(e().id).length; return n ? plural(n, 'animal') : 'Empty'; }, () => P().assigned.includes(e().id), on => { app.run({ type: 'assign', staff: id, exhibits: on ? [...P().assigned, e().id] : P().assigned.filter(x => x !== e().id) }, 'click'); b.update(); }), p.role === 'aquarist' ? 'There are no tanks yet.' : 'There are no exhibits yet.')];
     const fire = async () => { if (await app.ask({ title: `Let ${P().name} go?`, body: `${role.name}, ${lower(skillWord(P().skill))}. Somebody new has to learn the job from the start.`, yes: 'Let them go', no: 'Keep', danger: true })) app.run({ type: 'fire', id }, 'close'); };
     return [this.head(app.portrait('staff', p.role), () => P().name, () => role.name, name => app.run({ type: 'rename', ref: me, name })), ...this.tabbed('Staff', [{ id: 'now', name: 'Job', make: now }, ...(picks ? [{ id: 'route', name: 'Exhibits', make: route }] : [])]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('out', 'Let go', 'They stop working here', () => void fire()))];

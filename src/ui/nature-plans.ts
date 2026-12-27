@@ -13,6 +13,22 @@ import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
 const hints:Record<NatureSpecies,string>={
+  mallard:'Leave an open bend between the floating plants. Try Lead ducklings to watch a family pass the viewing glass.',
+  black_swan:'Keep the middle of the pond clear for a family swim and the pair’s bowing display.',
+  black_necked_swan:'Leave room between the beds for the family to turn. The smallest cygnet can climb onto its mother’s back.',
+  trumpeter_swan:'Plant low leaves near the front. Give these long necks room to reach under the surface.',
+  hooded_merganser:'Place a deep pool beside the reeds. Watch a merganser dive after a minnow and bring it to the surface.',
+  shoveler:'Paint a broad shelf of shallow water. Watch the bill sweep sideways through tiny prey.',
+  mandarin_duck:'Shade a backwater with trees. Keep a low margin at the front to see the drake’s orange sails.',
+  canada_goose:'Carry the grazing lawn right down to the pond, away from the busiest path. Try a swim with the goslings.',
+  bar_headed_goose:'Set short grass beside the lake. Leave a clear passage from the feeding spot to the water.',
+  wood_duck:'Frame the pond with tall trees. Put the viewing window on the sunny side so you can watch the ducklings.',
+  pintail:'Paint a long reed bed at the back of the pond. Leave the front open for dabbling.',
+  ruddy_duck:'Add deep water for diving with a fringe of reeds. Watch the upright tail disappear below the surface.',
+  nene:'Keep this pool small. Plant low grasses among the volcanic rocks and leave room on the upland turf for grazing.',
+  pelican:'Keep a long stretch of clear water. Invite the flock to herd fish toward a shallow bank.',
+  australian_pelican:'Set low planting at the front of the lagoon. Leave open water between the resting beaches.',
+  brown_pelican:'Shelter a saltwater pool with a basalt headland. Keep the center deep and leave the sand clear.',
   raccoon:'Leave a dry bank beside the creek. Invite a raccoon to feel for a catch with its front paws.',
   black_bear:'Keep the fishing bank open. Give the cubs room to play in the shade of the redwoods.',
   elk:'Frame the grazing meadow with tall trunks. Try a low bed of sorrel along the viewing path.',

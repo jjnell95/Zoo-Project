@@ -1,0 +1,79 @@
+.ms-inspect {background:linear-gradient(135deg,#164952,#136572);border:1px solid #153630;color:var(--cream);border-radius:.52rem;padding:.62rem;display:grid;gap:.35rem;line-height:1.2}
+.ms-inspect strong {font:700 1.12rem var(--plate-font);overflow-wrap:anywhere;color:#ffdd7e}
+.ms-inspect>span {font-size:.94rem}
+.ms-inspect .btns {margin:0}
+.ms-inspect progress {width:100%;accent-color:#6feadc}
+.modal.marine-editor {width:61rem}
+.marine-editor .modal-body {padding:.55rem .68rem .62rem}
+.ms-sheet {--sea:#114b56;--aqua:#207888;--foam:#fffcf2;--stroke:#bf9958}
+.ms-banner,.ms-switch,.ms-mode,.ms-bottom,.ms-sheet h3,.ms-bar>div {display:flex;gap:.52rem;align-items:center}
+.ms-banner {gap:1rem;color:#fef4d9;padding:.63rem 1rem .72rem;background:radial-gradient(ellipse at 94% -72%,#4aaca0,transparent 68%),linear-gradient(110deg,#123d4e,#12565b);box-shadow:inset 0 0 0 1px #103f4d, inset 0 0 0 2px #ffd88866; border-radius:.6rem}
+.ms-banner .ic {width:3.5rem;height:3.5rem;color:#8adee4}
+.ms-banner label {display:grid;gap:.16rem;font-size:.9rem;min-width:0}
+.ms-banner label:first-of-type {flex:1}
+.ms-sheet select,.mm .ms-sheet input {width:100%;font-size:1rem;color:#302713;background-color:#fffdfa;border:1px solid #715233;border-radius:.32rem;min-height:2rem;padding:.2rem .42rem}
+.ms-sheet select {padding-right:1.35rem;text-overflow:ellipsis}
+.mm .ms-sheet input {font-size:1.09rem;font-weight:650}
+.ms-total {color:#ffdf8e;font-weight:700;letter-spacing:.01em}
+.ms-columns {display:grid;grid-template-columns:42% minmax(0,1fr);margin:.72rem .12rem;gap:1rem}
+.ms-performers,.ms-order {min-width:0;display:flex;flex-direction:column;gap:.48rem}
+.ms-order {padding-left:1rem;border-left:1px solid #b59154}
+.ms-sheet h3 {color:var(--sea);font-size:1.13rem;justify-content:space-between}
+.ms-sheet h3 small {font:450 .88rem var(--text);color:var(--soft)}
+.ms-help,.ms-note {font-size:.9rem;color:var(--soft);line-height:1.19}
+.ms-switch {padding:.16rem;background:#a98147;border-radius:.55rem;gap:.12rem}
+.ms-switch button {display:flex;align-items:center;justify-content:center;flex:1;background:#ebd8ac;padding:.45rem .18rem;border-radius:.39rem;color:#5b3418;gap:.38rem;font-size:.94rem;font-weight:650}
+.ms-switch button[aria-pressed=true] {background:var(--sea);color:white;box-shadow:inset 0 1px 1px #74d8d08f,0 1px 3px #382410ad}
+.ms-switch .ic {width:1.24rem;height:1.24rem}
+.ms-mode {justify-content:space-between;margin-bottom:-.25rem}
+.ms-mode b {color:var(--sea);font-size:.97rem}
+.mm .ms-mode .btn {padding:.18rem .35rem;min-height:1.65rem;font-size:.91rem}
+.ms-list,.ms-cast {display:flex;flex-direction:column;gap:.29rem;overflow:auto;scrollbar-width:thin;padding:.14rem .21rem .14rem .08rem;scrollbar-color:#b59057 transparent}
+.ms-cast {max-height:15rem}
+.ms-list {max-height:17.2rem}
+.ms-list>*,.ms-cast>* {flex:none}
+.ms-animal,.ms-act,.ms-menu button {background:var(--foam);border:1px solid var(--stroke);box-shadow:0 1px 0 #9c703682;border-radius:.49rem}
+.ms-animal {display:grid;grid-template-columns:2.78rem minmax(0,1fr) auto 1.6rem;gap:.27rem;align-items:center;padding:.2rem .4rem .2rem .13rem}
+.ms-animal>:first-child {display:block;width:2.72rem;height:2.72rem}
+.ms-animal :is(b,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-animal small {font-size:.83rem;color:#694d2b}
+.ms-animal .ready {color:#2d6a33}
+.ms-animal .resting {color:#a34322;max-width:6.3rem;white-space:normal}
+.ms-animal>span:last-child,.ms-act small {border-radius:50%;width:1.48rem;height:1.48rem;display:grid;place-items:center;background:#e0e9d6;color:#194b4c;font-weight:700}
+.ms-animal>span:last-child .ic {width:1rem;height:1rem}
+.ms-animal[aria-pressed=true],.ms-act.hover {background:#def5ef;border-color:#206760}
+.ms-animal[aria-pressed=true]>span:last-child,.ms-act small {background:var(--sea);color:#fff7e5}
+.ms-absent {display:grid;justify-items:center;gap:.54rem;padding:1.5rem 1rem;text-align:center;background:#fff9ea87;border-radius:.6rem;color:var(--sea)}
+.ms-absent .ic {width:2.4rem;height:2.4rem}
+.ms-absent p {font-size:.94rem;color:var(--soft)}
+.ms-act {display:grid;align-items:center;gap:.28rem;grid-template-columns:1.7rem 2.25rem minmax(0,1fr) 3.6rem repeat(3,1.9rem);padding:.22rem .23rem .22rem .4rem;cursor:grab}
+.ms-act:active {cursor:grabbing}
+.ms-act>svg,.ms-menu svg {width:2rem;height:1.58rem;color:var(--sea)}
+.ms-act small {font-size:.91rem}
+.ms-act>span {font-variant-numeric:tabular-nums;color:var(--soft);text-align:right;padding-right:.32rem;font-size:.89rem}
+.mm .ms-act .ib {height:1.89rem;min-height:1.89rem;width:1.89rem;padding:.32rem}
+.mm .ms-act .ib:last-child {box-shadow:none;border-color:transparent;background:none;color:#92412a}
+.ms-menu {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.33rem}
+.ms-menu button {display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:.32rem .1rem;font-size:.87rem;font-weight:630;line-height:1.11;gap:.12rem;color:var(--sea)}
+.ms-menu button:hover:enabled,.ms-switch button:hover:enabled:not([aria-pressed=true]),.ms-animal:hover:enabled {background:#fff2ad;border-color:#9a6b2f}
+.ms-description {min-height:2.1rem}
+.ms-bottom {border-top:1px solid var(--stroke);padding-top:.63rem}
+.ms-bottom .btn {flex-shrink:0}
+.ms-bottom .ms-note {flex:1}
+.ms-warn {color:var(--bad)}
+.ms-bar {flex-direction:column;max-width:calc(100% - 1rem);width:54rem;padding:.58rem .85rem}
+.ms-bar>div {width:100%}
+.ms-timeline {overflow-x:auto;gap:.24rem!important}
+.ms-timeline button {flex:1;display:block;text-align:center;border:1px solid #efd88550;border-radius:.35rem;background:#fffded19;color:var(--cream);padding:.38rem .22rem;font-weight:600;font-size:.93rem;line-height:1.06}
+.ms-timeline .current,.ms-timeline button:hover {background:#ffda71;color:#1b3729}
+.ms-rehearsal select {color:var(--ink);max-width:12rem}
+@media(max-width:54rem){
+ .ms-columns {grid-template-columns:1fr;gap:.6rem}
+ .ms-order {border:0;padding:0}
+ .ms-banner,.ms-bottom {flex-wrap:wrap}
+ .ms-banner .ic,.ms-total,.ms-rehearsal .et-camera {display:none}
+ .ms-banner label {flex:1 0 10rem}
+ .ms-bottom .ms-note {min-width:100%}
+ .ms-act {grid-template-columns:1.5rem 1fr 3.3rem repeat(3,1.9rem)}
+ .ms-act>svg {display:none}
+}

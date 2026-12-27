@@ -1,10 +1,11 @@
+import { clamCorners, shapePool, recommendedPool, type Pool } from './pools.ts';
 import { homeSpecies } from './coastal.ts';
 // Rework one existing enclosure in a temporary drawing. It uses ordinary
 // terrain commands, so applying many strokes costs and undoes as one edit.
 import type { Command, Exhibit, Sim, SpeciesId, TerrainId, World } from '../core/types.ts';
 import { DIRS, edgeTiles, flat, tileEdges } from '../core/grid.ts';
 import { growsOn } from '../core/roots.ts';
-import { PROPS, SPECIES, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
+import { PROPS, SPECIES, TERRAIN, TERRAIN_IDS, soilType, waterDepth } from '../content/index.ts';
 import { hash2 } from '../core/rng.ts';
 import { standable, HARD, ROCK, DEN } from './animal-nav.ts';
 import { exhibitSpecies } from './adoption.ts';
@@ -17,7 +18,7 @@ import { terrainIndex, waterAt } from './world.ts';
 const DRY=1,FRESH=2,SALT=4;
 const flag=TERRAIN_IDS.map(id=>TERRAIN[id].water==='salt'?SALT:TERRAIN[id].water?FRESH:DRY);
 
-export function exhibitGround(s:Sim,e:Exhibit){
+export function exhibitDrawing(s:Sim,e:Exhibit){
   const world=s.state.world;
   let x=world.w,y=world.h,right=0,bottom=0;
   for(const t of e.tiles){
@@ -27,18 +28,25 @@ export function exhibitGround(s:Sim,e:Exhibit){
   const w=right-x+1,h=bottom-y+1;
   const index=(t:number)=>t%world.w-x+(Math.floor(t/world.w)-y)*w;
   const at=(i:number)=>x+i%w+(y+Math.floor(i/w))*world.w;
-  const base=new Uint8Array(w*h),permitted=new Uint8Array(w*h),walkable=new Uint8Array(w*h);
+  const base=new Uint8Array(w*h);
+  for(const t of e.tiles)base[index(t)]=world.terrain[t]+1;
+  return {x,y,w,h,index,at,base};
+}
+
+export function exhibitGround(s:Sim,e:Exhibit){
+  const world=s.state.world;
+  const {x,y,w,h,index,at,base}=exhibitDrawing(s,e);
+  const permitted=new Uint8Array(w*h),walkable=new Uint8Array(w*h);
   const d={w,h,tiles:new Uint8Array(w*h)};
   const occupied=new Set<number>();
   for(const list of [s.state.staff,s.state.guests,s.state.animals])
     for(const a of list)occupied.add(tileOf(world,a));
   const gates=new Set(e.gate<0?[]:edgeTiles(world,e.gate));
-  const anchors:number[]=[];
+  const anchors:number[]=[],clams:{i:number;x:number;y:number}[]=[];
   const herd=s.d.animalsIn(e.id),species=exhibitSpecies(e,herd);
   const needsLand=!e.tank&&(!species.length||species.some(id=>SPECIES[id].water!=='swim'));
   for(const t of e.tiles){
     const i=index(t),old=world.terrain[t],type=flag[old];
-    base[i]=old+1;
     walkable[i]=+standable(s,t,HARD|ROCK|DEN);
     if((gates.has(t)||e.foodAt===t||occupied.has(t))&&type===DRY&&walkable[i])anchors.push(i);
     if(!world.owned[t]||world.path[t])continue;
@@ -50,6 +58,7 @@ export function exhibitGround(s:Sim,e:Exhibit){
       if(occupied.has(t))allowed&=type;
       for(const p of s.d.propsAt.get(t)??[]){
         const def=PROPS[p.def];
+        if(p.def==='clam_bed')clams.push({i,x:p.x%1,y:p.y%1});
         if(!growsOn(def,null))allowed&=~DRY;
         if(!growsOn(def,'fresh'))allowed&=~FRESH;
         if(!growsOn(def,'salt'))allowed&=~SALT;
@@ -67,7 +76,7 @@ export function exhibitGround(s:Sim,e:Exhibit){
   }
   // Only a lost route matters. A pre-existing island shouldn't prevent a
   // keeper from improving the rest of the exhibit, even one stroke at a time.
-  function components(map:World){
+  function components(map:World,previous?:Int32Array){
     const groups=new Int32Array(w*h);
     for(const start of anchors){
       if(groups[start])continue;
@@ -77,6 +86,7 @@ export function exhibitGround(s:Sim,e:Exhibit){
         for(let k=0;k<4;k++){
           const [dx,dy]=DIRS[k],nx=i%w+dx,next=i+dx+dy*w;
           if(nx<0||nx>=w||!walkable[next]||groups[next]||map.barrier[edges[k]]||waterAt(map,at(next)))continue;
+          if(previous)previous[next]=i;
           groups[next]=start+1;q.push(next);
         }
       }
@@ -92,6 +102,38 @@ export function exhibitGround(s:Sim,e:Exhibit){
         return 'The new pond cuts off a land route. Leave a dry crossing.';
     }
     return '';
+  }
+  /** Every proposal starts from the same pre-edit map. If a new
+   * waterway cuts off an occupied bank, reserve the shortest existing
+   * walks between the gate, the feeding spot and the residents. */
+  function pool(profile:Pool,share:number,source:Uint8Array=d.tiles){
+    const pref=recommendedPool(ideal);
+    const tiles=base.map((v,i)=>source[i]||v);
+    const locked=source.slice();
+    // Save an existing dive lane with the clam bed. A prior brush
+    // stroke still takes precedence over the automatic shoreline.
+    for(const {i,x,y} of clams){
+      const swim=(j:number)=>!!tiles[j]&&flag[tiles[j]-1]===SALT&&waterDepth(TERRAIN_IDS[tiles[j]-1])>.26;
+      const corners=clamCorners(i,w,x,y),square=corners.find(q=>q.every(swim));
+      const keep=square??corners.flatMap(q=>q.slice(0,3)).filter(swim);
+      for(const j of keep)locked[j]=1;
+    }
+    const trial=()=>{
+      const shape=shapePool({w,h,tiles},profile,share,{allow,dry:pref.dry,locked});
+      const strokes=shape.tiles.map((v,i)=>v===base[i]?source[i]:v);
+      return {...shape,strokes};
+    };
+    let proposal=trial();
+    if(start&&blocked(worldFor(proposal.strokes))){
+      const previous=new Int32Array(base.length).fill(-1);
+      components(world,previous);
+      for(const from of anchors){
+        let i=from;
+        while(i>=0){locked[i]=1;i=previous[i];}
+      }
+      proposal=trial();
+    }
+    return proposal;
   }
   const before=assess(s,e);
   function review(tiles=d.tiles){
@@ -160,5 +202,5 @@ export function exhibitGround(s:Sim,e:Exhibit){
     }
     return tiles;
   }
-  return {x,y,w,h,at,index,d,base,species,herd,allow,review,suggest,worldFor,goals,ideal};
+  return {x,y,w,h,at,index,d,base,species,herd,allow,review,suggest,pool,worldFor,goals,ideal};
 }

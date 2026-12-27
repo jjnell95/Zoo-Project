@@ -7,7 +7,7 @@ import { bands, blot, shade, stripe, type RigBuilder, type Shape, type Slice, ty
 type Colors={back:string;hide:string;shade:string;fold:string;sole:string;toes:string};
 type Measures=[x:number,y:number,z:number,knee:number,hock:number,pad:number,r:number];
 
-function stockyLeg(b:RigBuilder,which:'front'|'hind',c:Colors,form:Measures,kind:'rhino'|'hippo'){
+export function stockyLeg(b:RigBuilder,which:'front'|'hind',c:Colors,form:Measures,kind:'rhino'|'hippo'){
   const [x,y,z,knee,hock,pad,r]=form;
   const fore=which==='front',rhino=kind==='rhino';
   const scale=r/.18,dx=fore?.043*scale:-.021*scale,ankle=pad-dx;
@@ -231,7 +231,7 @@ export function rhinoceros(species:'indian'|'black'|'white'|'javan'|'sumatran'):
 export const hippo:RigSpec={
   size:.9,len:3.55,young:.43,female:.915,
   plan:{skin:'hide',voice:'wheeze',gape:1.19,sleep:['sternal','side'],walkNeck:.025,runNeck:.053,headDown:-.219,
-    stride:1.22,run:'trot',waterline:.836,swimPitch:.026,shy:.3,tail:'still'},
+    bottomWalker:[2.049,1.154,.215],stride:1.22,run:'trot',waterline:.836,swimPitch:.026,shy:.3,tail:'still'},
   sitter(cue){
     cue.mv=.17;cue.phase=.285;cue.p.nyaw=.157;cue.p.hyaw=.137;
     cue.p.n0=.026;cue.p.head=cue.male?.04:-.056;

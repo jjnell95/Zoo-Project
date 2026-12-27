@@ -77,7 +77,7 @@ export function newEnclosure(s:Sim,species:SpeciesId):Enclosure {
   const window=safe.find(b=>b.id==='glass_wall')?.id??safe.find(b=>b.id==='reinforced_glass')?.id;
   const fence=s.state.freeBuild&&sp.cat&&sp.relief?safe.find(b=>b.id==='rock_bluff')?.id:undefined;
   return {species,...(shore?{shore}:{}),shape:'soft',...habitatSize(species,'soft'),variation:0,
-    foliage:1,rocks:1,hills:true,pool:'right',filter:sp.water==='aquatic',window,fence,
+    garden:'drifts',clearing:.26,foliage:1,rocks:1,hills:true,pool:'right',filter:sp.water==='aquatic',window,fence,
     walk:'corner',surface:'paw_stones',edging:'stone',wide:false,
     name:habitatName(sp.name,shore?' Cove':sp.water==='aquatic'?' Lagoon':' Gardens'),
     sign:true,benches:true,lamps:false};
@@ -98,8 +98,8 @@ export function habitatPrint(s:Sim,p:Enclosure) {
   const left=loop?band:0,top=(loop?band:0)+(filter?1:0);
   const w=left+width+(right?band:0),h=top+depth+(walk?band:0);
   const plan=habitatFor(s,{type:'habitat',species,x:left+(width>>1),y:top+(depth>>1),style:'natural',variation:p.variation},
-    {width,depth,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
-      groups:p.groups,course:p.course,water:p.water,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
+    {width,depth,garden:p.garden,clearing:p.clearing,margins:p.margins,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
+      groups:p.groups,course:p.course,water:p.water,poolPlan:p.poolPlan,feedingSpot:p.feedingSpot,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
   const safe=sharedFences(s,sp,neighbors), allowed=(id?:BarrierId)=>safe.find(b=>b.id===id)?.id;
   const fence=allowed(p.fence)??plan.fence,window=allowed(p.window)??fence;
   if(!fence||!window) return null;
@@ -151,7 +151,8 @@ export function habitatPrint(s:Sim,p:Enclosure) {
     const put=(def:'lamp'|'exhibit_sign'|'bench'|'bin',x:number,y:number,rot:0|2=0)=>{
       const free=(x:number,y:number)=>inside(print,x,y) && print.path[at(x,y)] && !print.stands.some(b=>b.x===x && b.y===y);
       if(!free(x,y)) {
-        if(!drawing)return;
+        if(!drawing&&p.walk!=='front')return;
+        // A narrow front walk can put the lamps on the bench and bin.
         // Follow a hand-drawn edge when the middle has a deep notch.
         let best=Infinity,bx=x,by=y;
         for(let j=0;j<h;j++)for(let i=0;i<w;i++){
@@ -191,4 +192,23 @@ export function pinInSketch(s:Sim,p:Enclosure,draft:Blueprint,turn:0|1|2|3,flip:
   const y=Math.floor(v)-layout.frame.y;
   const test=habitatPrint(s,{...p,feedingSpot:{x,y}});
   return test?.print.rooms[0].feedingSpot!==undefined?{x,y}:undefined;
+}
+
+/** Grow the axes independently so a new shelter can fit into a narrow
+ * row of exhibits. Never shrink the room or stretch a hand-drawn fence.
+ * The real layout tests doors, water and the other furnishings. */
+export function fitFurnishings(s:Sim,p:Enclosure){
+  if(p.drawing)return;
+  const ask=[...p.shelter?[p.shelter]:[],...p.toys??[]];
+  if(!ask.length)return;
+  const options:{width:number;depth:number;area:number;change:number}[]=[];
+  for(let width=p.width;width<=Math.min(28,p.width+5);width++){
+    for(let depth=p.depth;depth<=Math.min(28,p.depth+5);depth++){
+      options.push({width,depth,area:width*depth,change:Math.abs(width*p.depth-depth*p.width)});
+    }
+  }
+  for(const {width,depth} of options.sort((a,b)=>a.area-b.area||a.change-b.change)){
+    const fit=habitatPrint(s,{...p,width,depth});
+    if(fit&&ask.every(id=>fit.print.stands.some(q=>q.def===id)))return {width,depth};
+  }
 }

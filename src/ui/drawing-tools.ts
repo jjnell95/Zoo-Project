@@ -4,13 +4,14 @@ import { paintDrawing, type Drawing } from '../sim/footprint.ts';
 /** Keep each drag a single reversible edit. A lost touch rolls the whole
  * stroke back. Both the footprint and terrain boards use the same keys. */
 export function drawingTools(canvas:HTMLCanvasElement,d:Drawing,
-  brush:()=>{radius:number;value:boolean|number},
+  brush:()=>{radius:number;value:boolean|number;paint?:(from:number,to:number,initial:Uint8Array)=>void},
   refresh:(live?:boolean)=>void,draw:()=>void,mask?:Uint8Array,allow?:(i:number,value:number)=>boolean){
   const {w,h:depth}=d,undo:Uint8Array[]=[],redo:Uint8Array[]=[];
   let tip=-1,pointer=-1,last=-1,before:Uint8Array|null=null;
   function stroke(from:number,to:number){
-    const {radius,value}=brush();
-    paintDrawing(d,from,to,radius,value,allow);
+    const {radius,value,paint}=brush();
+    if(paint)paint(from,to,before??d.tiles.slice());
+    else paintDrawing(d,from,to,radius,value,allow);
     if(mask)for(let i=0;i<mask.length;i++)if(!mask[i])d.tiles[i]=0;
   }
   function history(from:Uint8Array[],to:Uint8Array[]){
@@ -71,6 +72,7 @@ export function drawingTools(canvas:HTMLCanvasElement,d:Drawing,
     }else return;
     e.stopPropagation();e.preventDefault();draw();
   };
-  return {commit,undo:()=>history(undo,redo),redo:()=>history(redo,undo),
+  function clearHistory(){undo.length=redo.length=0;tip=-1;}
+  return {commit,clearHistory,undo:()=>history(undo,redo),redo:()=>history(redo,undo),
     get canUndo(){return !!undo.length;},get canRedo(){return !!redo.length;},get tip(){return tip;}};
 }

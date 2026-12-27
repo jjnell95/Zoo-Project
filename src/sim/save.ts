@@ -1,3 +1,10 @@
+import { buildingTiles, tileOf } from './derive.ts';
+import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
+import { PATROL_REACH } from './path-patrol.ts';
+import { SHOW_SEATS } from '../core/stands.ts';
+import { validDelay } from '../core/events.ts';
+import { isProgram } from '../core/marine.ts';
+import { MAX_SIDE } from '../core/types.ts';
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
 import { designScenario } from './designer.ts';
@@ -166,7 +173,7 @@ export function readState(text: string): Loaded {
   const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
   if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
   const w = num(rw.w, 0), h = num(rw.h, 0);
-  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > 256 || h > 256) throw new Error('This save is damaged: the map has no sensible size.');
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > MAX_SIDE || h > MAX_SIDE) throw new Error('This save is damaged: the map has no sensible size.');
   const n = w * h, e = edgeCount(w, h), size = { heights: (w + 1) * (h + 1), terrain: n, path: n, barrier: e, barrierCond: e, litter: n, owned: n };
   const world = { w, h } as World;
   for (const k of LAYERS) world[k] = unpack(rw[k], size[k], k);
@@ -227,7 +234,27 @@ export function readState(text: string): Loaded {
   if(!state.design || typeof state.openingPlan!=='string')delete state.openingPlan;
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
-  for (const g of state.guests) mendDay(g.visit);
+  for (const g of state.guests){
+    const v=g.visit,a=v?.aisle;
+    if(a&&(!whole(1,1e12)(a.venue)||!whole(0,state.tick)(a.entered)||
+       a.leaving!==undefined&&!whole(a.entered,state.tick)(a.leaving)||
+       !Array.isArray(a.seats)||a.seats.length!==g.members.length||
+       new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))delete v!.aisle;
+    mendDay(v);
+  }
+  for(const p of state.staff)if(p.patrol){
+    const {stops,reach,next}=p.patrol;
+    must(p.role==='groundskeeper'&&next<stops.length&&PATROL_REACH.includes(reach)&&
+      new Set(stops).size===stops.length&&stops.every(whole(0,n-1)),'invalid maintenance patrol');
+  }
+  for(const b of state.buildings) {
+    if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');
+    if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
+    if(b.sticks!==undefined)must(b.def==='beaver_lodge'&&Number.isSafeInteger(b.sticks)&&b.sticks>=0,'invalid branch count');
+    if(b.program!==undefined)must(b.def==='show_stadium'&&isProgram(b.program),'invalid marine show');
+    if(b.show?.reserved!==undefined)must(b.def==='show_stadium'&&b.show.called===true&&whole(1,1e12)(b.show.reserved),'invalid regular show date');
+    if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
+  }
   mendLooks(state.buildings); mendLines(state);
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;
@@ -241,6 +268,13 @@ export function readState(text: string): Loaded {
       }
     }
   }
-  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[], state.trails??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  let blocked:Set<number>|undefined;
+  for(const e of state.exhibits){
+    if(!e.gallery){if(e.viewPlan?.inside)removeGallery(e);continue;}
+    blocked??=new Set([...state.props.map(p=>tileOf(world,p)),...state.buildings.flatMap(b=>buildingTiles(world,b))]);
+    if(!e.tank||!galleryFits(world.w,world.h,e.tiles,e.gallery)||
+      galleryTiles(world.w,e.gallery).some(t=>blocked!.has(t)||world.path[t]))removeGallery(e);
+  }
   return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

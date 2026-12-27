@@ -19,7 +19,7 @@ export interface Question { title: string; body: string; yes: string; no?: strin
 /** The animals the player is working for, so that the catalog can say what they like. */
 export interface Client { species: SpeciesId[]; exhibit: number }
 
-export interface HabitatTarget { name:string; preview(print:Blueprint,adopt:boolean):void }
+export interface HabitatTarget { name:string; nextTo?:number; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
   game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
   /** The running zoo. Only in-play panels call this. */
@@ -35,11 +35,21 @@ export interface App {
   plantMix(id: PropId): void;
   transport(id?: number): void;
   plaza(station?: number): void;
-  habitat(species?:SpeciesId,target?:HabitatTarget):void;
-  arrivals(exhibit:number):void;
+  habitat(species?:SpeciesId,target?:HabitatTarget,findSpace?:boolean|'walk'):void;
+  neighbor(exhibit:number,findSpace?:boolean):void;
+  arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;
   editTerrain(exhibit:number):void;
+  resizeExhibit(exhibit:number):void;
+  plantExhibit(exhibit:number):void;
+  editPlants(exhibit:number,kind?:PropId,saved?:()=>void):void;
+  passage(exhibit:number,align?:number):void;
+  tourPassage(model:import('../sim/gallery-tour.ts').PassageTour):void;
+  furnish(exhibit:number,building?:number):void;
   editFence(exhibit:number):void;
   editCourse(building:number):void;
+  editShow(building:number):void;
+  manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
+  rehearse(model:import('../sim/rehearsal.ts').Rehearsal):void;
   feedingSpot(exhibit:number):void;
   testExhibit(trial:import('../sim/exhibit-trial.ts').ExhibitTrial,light:import('../core/types.ts').ModelLight,pin:(tile:number)=>void):void;
   opening():void;

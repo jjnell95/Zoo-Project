@@ -42,3 +42,23 @@ test('the young keep up with their mother', () => {
 test('animals do something worth watching every little while', () => {
   for (const id of ['lion', 'elephant', 'gorilla', 'brown_bear', 'zebra'] as const) { const b = new Bench(40, 40, 6); b.yard(8, 8, 12, 10, 'rampart', 'savanna'); for (let i = 0; i < 4; i++) spawnAnimal(b, id, i % 2 ? 'f' : 'm', 10 + i * 2, 12); let fun = 0, gap = 0, worst = 0; b.run(5000, () => { b.state.exhibits[0].food = 20; for (const a of b.state.animals) { a.composure = 90; a.happiness = 75; a.sick = null; } if (b.state.animals.some(a => ['play', 'roar', 'roll', 'groom', 'rear', 'enrich', 'court', 'social', 'run'].includes(a.act))) { fun++; gap = 0; } else worst = Math.max(worst, ++gap); }); assert.ok(fun > 1500 && worst < 700, `${id}: ${(fun / 50).toFixed(0)}% of the time, longest wait ${worst / 10} s`); }
 });
+
+test('a grazing mare also keeps a resting foal close across different herd movements',()=>{
+  let apart=0,samples=0;
+  for(const seed of [1,6,10,15,19,23]){
+    const b=new Bench(48,48,seed);
+    b.yard(6,6,24,20,'moat','savanna');
+    const mare=spawnAnimal(b,'zebra','f',14,14);
+    const foal=spawnAnimal(b,'zebra','m',14.5,14.5,{ageYears:.1,dam:mare.id});
+    for(let i=0;i<4;i++)spawnAnimal(b,'zebra','f',12+i*2,12);
+    b.run(4000,()=>{
+      b.state.exhibits[0].food=20;
+      for(const a of b.state.animals)a.composure=90;
+      foal.born=b.state.tick-700;
+      if(b.state.tick%10)return;
+      samples++;
+      if(Math.hypot(foal.x-mare.x,foal.y-mare.y)>5)apart++;
+    });
+  }
+  assert.ok(apart/samples<.2,'frequent separations while the herd is grazing');
+});

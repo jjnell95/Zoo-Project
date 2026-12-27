@@ -61,6 +61,16 @@ export const LANDSCAPE_ANIMALS = [
 ] as const;
 export type LandscapeAnimalId = typeof LANDSCAPE_ANIMALS[number];
 
+export const LAGOON_FISH = [
+  'ribbon_eel','yellow_tang','regal_angelfish','copperband','royal_gramma','mandarinfish','parrotfish',
+  'bannerfish','pajama_cardinal','garibaldi','cleaner_wrasse','barracuda','discus',
+  'cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',
+] as const;
+export const LAGOON_ANIMALS = [
+  'spinner_dolphin','risso','fur_seal','hawksbill','epaulette','blue_ring',
+  'sea_nettle','motoro', ...LAGOON_FISH,
+] as const;
+
 export const AQUARIA_ANIMALS = ['axolotl','anglerfish','frogfish'] as const;
 
 export const UNDERSTORY_ANIMALS = ['javan_rhino','sumatran_rhino','amur_leopard','crab_raccoon','ground_pangolin','echidna','mole_rat'] as const;
@@ -70,6 +80,12 @@ export const SKY_BIRDS_ANIMALS = ['american_kestrel','kestrel','california_condo
 export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','emerald_boa','gaboon_viper','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile'] as const;
 
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
+
+export const DUCKS = ['mallard','mandarin_duck','wood_duck','shoveler','pintail','ruddy_duck','hooded_merganser'] as const;
+export const GEESE = ['canada_goose','nene','bar_headed_goose'] as const;
+export const LAKE_SWANS = ['black_swan','black_necked_swan'] as const;
+export const WATERFOWL_IDS = [...DUCKS,...GEESE,...LAKE_SWANS] as const;
+export type WaterfowlId = typeof WATERFOWL_IDS[number];
 
 export const SPECIES_IDS = [
   // land
@@ -118,6 +134,8 @@ export const SPECIES_IDS = [
   ...SKY_BIRDS_ANIMALS,
   ...HERPS_ANIMALS,
   ...LEGENDS_ANIMALS,
+  ...LAGOON_ANIMALS,
+  ...WATERFOWL_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -130,6 +148,14 @@ export const REGION_TERRAIN = [
   'oak_litter','bluebell_wood','wind_sand','desert_pavement',
   'redwood_duff','sorrel_bed','granite','alpine_meadow',
 ] as const;
+export const HABITAT_TERRAIN = [
+  'fresh_ford', 'fresh_pool', 'salt_shelf', 'salt_pool',
+  'pasture', 'tall_grass', 'wallow', 'game_trail',
+] as const;
+export const WATERSIDE_TERRAIN=[
+  'flood_meadow','peat_bank','alder_litter','oxbow',
+  'coastal_turf','oyster_sand','basalt_shore','eelgrass_bay',
+] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
@@ -137,6 +163,8 @@ export const TERRAIN_IDS = [
   'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
   ...WILDS_TERRAIN,
   ...REGION_TERRAIN,
+  ...HABITAT_TERRAIN,
+  ...WATERSIDE_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -148,6 +176,7 @@ export type PathId = typeof PATH_IDS[number];
 export const BARRIER_IDS = [
   'chain_link','split_rail','stockade','hedge','bamboo_screen','steel_mesh','stone_wall','electric','concrete_wall','heavy_timber',
   'moat','glass_wall','tank_glass','rampart','rock_bluff','reinforced_glass',
+  'panorama','porthole','reef_wall','basalt_wall','root_wall','glacier_wall',
 ] as const;
 export type BarrierId = typeof BARRIER_IDS[number];
 
@@ -181,6 +210,20 @@ export const AQUASCAPE_IDS = [
   'button_polyps','rose_anemone','blue_sponge','feather_star',
   'turtle_grass','coral_knoll','coral_bridge','sea_lace',
   'vallisneria','waterweed','hornwort','willow_moss',
+] as const;
+export const WATER_GARDEN = [
+  'bull_kelp','sugar_kelp','sea_grapes','feather_caulerpa','gracilaria',
+  'manatee_grass','shoal_grass','oarweed','carnation_coral','scroll_coral',
+  'star_polyps','wire_coral','vase_sponge','glass_sponge','sea_pen',
+  'tree_worms','tube_worms','mangrove_root','amazon_sword','tiger_lotus',
+  'fanwort','red_rotala','java_fern','hairgrass','sunken_root',
+] as const;
+export const WILD_GARDEN = [
+  'crabapple','persimmon','marula','guava','mulberry','mesquite',
+  'blackberry','gooseberry','blueberry','buckthorn','buffaloberry','tsamma',
+  'wild_strawberry','bearberry','red_clover','jack_in_pulpit','blanket_flower','blue_grama',
+  'fountain_grass','red_oat','bracken','resurrection_fern','glasswort','sea_lavender',
+  'cordgrass','scouring_rush','arrowhead','water_hawthorn','frogbit','golden_club',
 ] as const;
 export const PROP_IDS = [
   // savanna / dry
@@ -234,6 +277,9 @@ export const PROP_IDS = [
   ...AQUASCAPE_IDS,
   ...SIERRA_PLANTS,
   ...TROPIC_PLANTS,
+  ...WATER_GARDEN,
+  ...WILD_GARDEN,
+  'clam_bed',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -252,6 +298,9 @@ export type PropId = typeof PROP_IDS[number] | RelicId;
 export const TRAIL_AMENITIES = [
   'refill_station', 'mist_arch', 'orchard_cart', 'forest_table', 'quiet_garden', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
 ] as const;
+export const LAND_HIDEAWAYS = ['savanna_thatch','cedar_break','strand_shelter','bamboo_bower','hollow_cedar','root_den','basalt_cave','mesa_overhang','reed_rookery','canopy_nest','winter_garden','earth_lodge','forest_hall','dune_hall'] as const;
+export const BANK_DENS = ['beaver_lodge','otter_holt'] as const;
+export const WATER_HIDEAWAYS = ['amphora','root_arch','reef_shelf','kelp_tunnel','lava_tube'] as const;
 export const BUILDING_IDS = [
   'entrance',
   // food, drink, comfort
@@ -282,7 +331,8 @@ export const BUILDING_IDS = [
   'climbing_pole', 'treetop_tower',
   // Foraging, browsing and scent enrichment
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
-  ...TRAIL_AMENITIES,
+  ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS, ...BANK_DENS,
+  'plankton_spring','bubble_rock','kelp_thicket',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

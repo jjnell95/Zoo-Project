@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import { GALLERY_STYLES, galleryTiles, galleryStride, type GalleryStyle } from '../core/gallery.ts';
+import { tx, ty, tileEdges, edgeMid, groundY } from '../core/grid.ts';
+import type { Sim } from '../core/types.ts';
+import { doorways } from '../sim/gallery.ts';
+import { galleryBay, galleryGlass, galleryPortal } from './models-gallery.ts';
+import { modelMaterial } from './kit.ts';
+import { patch, type Shade } from './view-shade.ts';
+
+type Piece={style:GalleryStyle;m:THREE.Matrix4};
+export function glassPassages(s:Sim){
+  const w=s.state.world;
+  const bays:Piece[]=[],portals=new Map<number,Piece>();
+  for(const e of s.state.exhibits){
+    const g=e.gallery;
+    if(!g||!e.tank)continue;
+    const along=galleryStride(w.w,g)!==1;
+    const at=(x:number,z:number,flip=false)=>new THREE.Matrix4()
+      .makeRotationY((along?-Math.PI*.5:0)+(flip?Math.PI:0)).setPosition(x,groundY(w,x,z),z);
+    for(const t of galleryTiles(w.w,g))bays.push({style:g.style,m:at(tx(w,t)+.5,ty(w,t)+.5)});
+    for(const [i,end] of doorways(s,g,false).entries()){
+      if(!end.open)continue;
+      const t=i?g.to:g.from,d=along?i?2:0:i?1:3;
+      const edge=tileEdges(w,tx(w,t),ty(w,t))[d];
+      if(portals.has(edge))continue;
+      const p=edgeMid(w,edge);
+      portals.set(edge,{style:g.style,m:at(p.x,p.y,!!i)});
+    }
+  }
+  return {bays,portals};
+}
+
+/** The same bays and entrances on the model table and the translucent
+ * blueprint. Geometry here is shared. Each view owns only its wrappers. */
+const shapes=new Map<string,THREE.BufferGeometry>();
+export function passageModel(s:Sim,put:(g:THREE.BufferGeometry,poses:THREE.Matrix4[])=>void){
+  if(!s.state.exhibits.some(e=>e.gallery))return;
+  const {bays,portals}=glassPassages(s);
+  for(const style of GALLERY_STYLES)for(const door of [false,true]){
+    const list=door?[...portals.values()]:bays;
+    const poses=list.filter(piece=>piece.style===style).map(piece=>piece.m);
+    if(!poses.length)continue;
+    const key=style+'-'+door;
+    let shape=shapes.get(key);
+    if(!shape){
+      shape=door?galleryPortal(style):galleryBay(style);
+      shapes.set(key,shape);
+    }
+    put(shape,poses);
+  }
+  return portals;
+}
+
+// The reflected band and rim depend on the viewing angle. The same
+// material is readable from above, from the bank and inside a vault.
+const film=()=>new THREE.ShaderMaterial({
+  side:THREE.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,
+  vertexShader:`
+    varying vec3 n,dir;
+    void main(){
+      vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+      n=normalMatrix*mat3(instanceMatrix)*normal;
+      dir=isOrthographic?vec3(0.,0.,1.):-p.xyz;
+      gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`
+    varying vec3 n,dir;
+    void main(){
+      vec3 m=normalize(n);
+      float f=1.-abs(dot(m,normalize(dir)));
+      float catchLight=pow(max(0.,dot(m,normalize(vec3(-.33,.73,.5)))),43.);
+      gl_FragColor=vec4(mix(vec3(.28,.69,.77),vec3(.88,1.,.97),f),.083+.47*f*f+.28*catchLight);
+    }`
+});
+
+export class Galleries{
+  private meshes:THREE.InstancedMesh[]=[];
+  private solid:THREE.MeshLambertMaterial;
+  private glass=film();
+  private design='';
+  ports=new Set<number>();
+  constructor(private scene:THREE.Scene,shade:Shade){
+    this.solid=patch(modelMaterial(),shade,{key:'aquarium-passage'});
+  }
+  sync(s:Sim){
+    const {bays,portals}=glassPassages(s);
+    const design=[...portals.keys()].join(',')+'|'+bays.map(({style,m})=>
+      [style,m.elements[0],m.elements[12],m.elements[13],m.elements[14]].join(',')).join(';');
+    if(this.design===design)return false;
+    this.clear();this.design=design;
+    this.ports=new Set(portals.keys());
+    if(!bays.length)return true;
+    const draw=(name:string,parts:Piece[],geo:()=>THREE.BufferGeometry,glass=false)=>{
+      if(!parts.length)return;
+      const mesh=new THREE.InstancedMesh(geo(),glass?this.glass:this.solid,parts.length);
+      mesh.name=name;
+      parts.forEach(({m},i)=>mesh.setMatrixAt(i,m));
+      mesh.receiveShadow=!glass;
+      if(glass)mesh.renderOrder=.85;
+      this.scene.add(mesh);this.meshes.push(mesh);
+    };
+    for(const style of GALLERY_STYLES){
+      draw('Gallery · '+style,bays.filter(q=>q.style===style),()=>galleryBay(style));
+      draw('Arch · '+style,[...portals.values()].filter(q=>q.style===style),()=>galleryPortal(style));
+    }
+    draw('Aquarium passage',bays,galleryGlass,true);
+    return true;
+  }
+  private clear(){
+    for(const mesh of this.meshes){
+      this.scene.remove(mesh);mesh.geometry.dispose();mesh.dispose();
+    }
+    this.meshes.length=0;
+  }
+  dispose(){this.clear();this.solid.dispose();this.glass.dispose();}
+}

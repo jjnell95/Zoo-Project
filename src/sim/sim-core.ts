@@ -1,5 +1,5 @@
 // The Sim object itself: state, lookups, events, money and the undo stack. What commands do lives in commands.ts.
-import type { Sim, GameState, ScenarioDef, SimEvents, Command, Outcome, Unlockable, SpeciesId, LedgerKey, Message, Ref, Prop, Building, Exhibit, Animal } from '../core/types.ts';
+import type { Sim, GameState, ScenarioDef, SimEvents, Command, Outcome, Unlockable, SpeciesId, LedgerKey, Message, Ref, Prop, Building, Exhibit, Animal, GuestGroup } from '../core/types.ts';
 import { cleanText } from '../core/text.ts';
 import { SPECIES, RESEARCH } from '../content/index.ts';
 import { spoken } from './animal-names.ts';
@@ -73,6 +73,7 @@ export interface Edit {
   exhibits: Exhibit[];                             // copies from before
   closed: Exhibit[];                               // the ones among them this edit did away with
   ruins: GameState['ruins']; fallen: GameState['fallen'];
+  displaced?: Map<GuestGroup,GuestGroup>;          // parties who stood in a closed passage
   animals: Map<number, Animal>; assigned: Map<number, number[]>;
   charged: [number, number][];                     // what went on the books of which exhibits
   touched: Touched;
@@ -82,7 +83,7 @@ export interface Edit {
 /** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
 export interface Undone { ed: Edit; rev: number; photo: () => void }
 /** What needs refreshing after a change. */
-export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
+export interface Touched { preserve?:{exhibit:number;tile:number}; ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
 export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });
 
 type Handler = (e: never) => void;

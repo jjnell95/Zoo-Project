@@ -55,10 +55,11 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let joins = 0;
-  for (const id of [...COAST_SEAS, 'whale_shark', 'dolphin', 'pacific_dolphin'] as const) {
+  for (const id of [...COAST_SEAS, 'whale_shark', 'manatee', 'dugong', 'dolphin', 'pacific_dolphin'] as const) {
     const continuous = rigOf(id, true, false).spec.continuous;
     const dolphin = id === 'dolphin' || id === 'pacific_dolphin';
-    if (dolphin) assert.ok(continuous, id + ' needs a shared skin');
+    const sirenian = id === 'manatee' || id === 'dugong';
+    if (dolphin || sirenian) assert.ok(continuous, id + ' needs a shared skin');
     if (!continuous) continue;
     for (const young of [true, false]) {
       const r = rigOf(id, true, young);
@@ -74,6 +75,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         return [{ parent, child, index: shared.map((key) => [left.get(key)!, right.get(key)!]) }];
       });
       if (dolphin) assert.equal(seams.length, 4, 'skull, peduncle and flukes must stay connected');
+      if (sirenian) assert.equal(seams.length, 3, id + ' keeps its neck and tail connected');
       joins += seams.length;
       for (let i = 0; i <= 8; i++) {
         const c: Cue = {
@@ -108,7 +110,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         const sections = r.parts.map((_, n) => posed(r, n));
         for (const { parent, child, index } of seams)
           for (const pair of index)
-            for (const attr of dolphin ? ['position', 'normal', 'color'] : ['position', 'normal']) {
+            for (const attr of dolphin || sirenian ? ['position', 'normal', 'color'] : ['position', 'normal']) {
               a.fromBufferAttribute(sections[parent].attributes[attr], pair[0]);
               b.fromBufferAttribute(sections[child].attributes[attr], pair[1]);
               assert.ok(a.distanceTo(b) < 0.00002, id + ' ' + r.parts[child].name + ' ' + attr + ' ' + a.distanceTo(b));
@@ -178,6 +180,22 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
   shade.dispose();
 });
 
+test('crocodilian skin joins the neck and four tail sections while the jaw and feet move independently', () => {
+  for (const id of ['crocodile', 'alligator', 'spectacled_caiman', 'saltwater_crocodile', 'gharial'] as const) {
+    const r = rigOf(id, true, false);
+    const links = (name: string) => r.bindings![r.byName.get(name)!].links.map(l => (l.undo ? '-' : '+') + r.parts[l.index].name);
+    assert.deepEqual(links('torso').sort(), ['+neck', '+tail'], id);
+    assert.deepEqual(links('neck'), ['-neck', '+head'], id);
+    assert.deepEqual(links('head'), ['-head'], id);
+    assert.deepEqual(links('jaw'), [], id);
+    for (const leg of r.legs) assert.deepEqual(r.bindings![leg.lower].links, [], id);
+    assert.deepEqual(links('tail'), ['-tail', '+tail2'], id);
+    assert.deepEqual(links('tail2'), ['-tail2', '+tail3'], id);
+    assert.deepEqual(links('tail3'), ['-tail3', '+tail4'], id);
+    assert.deepEqual(links('tail4'), ['-tail4'], id);
+  }
+});
+
 test('a zebra bends its neck, the root of its tail and its legs, and nothing else', () => {
   const r = rigOf('zebra', true, false),
     part = (name: string) => r.byName.get(name)!;
@@ -192,7 +210,7 @@ test('a zebra bends its neck, the root of its tail and its legs, and nothing els
   assert.deepEqual(links('tail'), ['-tail']);
   for (const name of ['torso', 'head', 'earR']) assert.ok(!r.geo[part(name)].userData.flexible, name);
   for (const name of ['neck', 'tail', 'frontUpperR', 'hindLowerL']) assert.ok(r.geo[part(name)].userData.flexible, name);
-  assert.ok(!rigOf('flamingo', true, false).bindings && !rigOf('crocodile', true, false).bindings);
+  assert.ok(!rigOf('flamingo', true, false).bindings);
   // No link on a head set straight on the body: tusks and ears ride on it.
   const elephant = rigOf('elephant', true, false);
   assert.deepEqual(elephant.bindings![elephant.head].links, []);

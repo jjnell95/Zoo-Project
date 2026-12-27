@@ -225,18 +225,54 @@ function paintLeaves(): Board {
     }
     b.leaf(X+M,Y+2,Math.PI*.5,119,3,.58,.62,{shape:NEEDLE});
   });
-  // The sea fan branches into finer, interconnected ribs, narrowing
-  // towards both edges. Small windows let the tank show through.
-  on('net',70,(r,X,Y) => {
-    for (let j = 0; j < 18; j++) {
-      const a = .19 + j*.161, len = (.87 + r()*.12) * Math.min(115,57/Math.abs(Math.cos(a)));
-      const c = Math.cos(a), s = Math.sin(a);
-      b.leaf(X+M,Y+3,a,len,2.25,.59,0,{shape:NEEDLE,bend:3*(r()-.5)});
-      for (let i = 0; i < len; i += 3.5+r()*1.8) {
-        const x = X+M+c*i, y = Y+3+s*i;
-        for (const side of [-1,1]) b.leaf(x,y,a+side*(.64+r()*.91),8+i*.048,1.27,.53+r()*.35,.2,
-          {shape:NEEDLE,bend:r()*6-3,shade:.17,fold:.043});
+  // Sea fans form a connected web. New branches fork as each layer
+  // widens, then rejoin across the current. Short pale ends around
+  // the rim leave a different silhouette from the strong inner ribs.
+  on('net',70,(r,X,Y)=>{
+    type Node=[x:number,y:number,shade:number];
+    function branch([x,y,tone]:Node,[u,v,tip]:Node,a:number,end:number){
+      const w=Math.max(a,end)+.52,dx=u-x,dy=v-y,ll=dx*dx+dy*dy||1;
+      for(let i=Math.floor(Math.min(x,u)-w);i<=Math.max(x,u)+w;i++){
+        for(let j=Math.floor(Math.min(y,v)-w);j<=Math.max(y,v)+w;j++){
+          const t=Math.max(0,Math.min(1,((i+.5-x)*dx+(j+.5-y)*dy)/ll));
+          const h=i+.5-x-t*dx,k=j+.5-y-t*dy,d=Math.hypot(h,k),rad=a+(end-a)*t;
+          if(d>=rad+.52)continue;
+          const ink=(tone+(tip-tone)*t)*(.93-.119*h+.103*k-.107*d/rad);
+          b.put(X+i,Y+j,ink*1.06,ink,ink*.974,Math.min(1,rad+.52-d));
+        }
       }
+    }
+    let previous:Node[]=[[64,2,.36]];
+    const layers=22;
+    for(let step=1;step<=layers;step++){
+      const t=step/layers,spread=Math.sin(t*1.781)**.748;
+      const width=spread*(55+Math.sin(step*1.031)*1.21);
+      const n=Math.floor(1+spread*24+r()*1.83);
+      const next:Node[]=[];
+      for(let i=0;i<n;i++){
+        const side=i*2/(n-1)-1;
+        const x=64+side*width+3.24*Math.sin(6*t+side*2.17)+3.37*(r()-.5);
+        const y=4+t*(112-side*side*24+5*Math.sin(5*side+3*t)+2.647*Math.sin(11*side))+
+          (r()-.5)*(3.38+1.64*t);
+        const q:Node=[x,y,.436+.228*t+.223*r()];
+        const near=Math.round(i*(previous.length-1)/(n-1)),p=previous[near];
+        const thick=.69+r()*.31+(1-t)**4*.51;
+        branch(p,q,thick,thick*.825);
+        if(i&&step>1&&r()>.168){
+          const mid=next[i-1],f=r()*.816;
+          const pt:Node=[x+(p[0]-x)*f,y+(p[1]-y)*f,q[2]];
+          branch(mid,pt,.69+r()*.23,.54);
+        }
+        if(near>0&&step>2&&r()<.236){
+          branch(previous[near-1],q,.612,.791);
+        }
+        if(step===layers||step>3&&(i===0||i===n-1)){
+          const reach=2.46+r()*4.21;
+          branch(q,[x+side*reach*.66+(r()-.5)*3,y+reach*(1.14-.65*Math.abs(side)),.986],.915,.578);
+        }else if(r()<.26)b.stone(X+x,Y+y,1.08,.926,r()*TAU,.892,.66);
+        next.push(q);
+      }
+      previous=next;
     }
   });
   const petal: Outline = t => Math.sin(Math.PI * t**1.44)**.53;
