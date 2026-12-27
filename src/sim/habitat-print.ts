@@ -192,3 +192,22 @@ export function pinInSketch(s:Sim,p:Enclosure,draft:Blueprint,turn:0|1|2|3,flip:
   const test=habitatPrint(s,{...p,feedingSpot:{x,y}});
   return test?.print.rooms[0].feedingSpot!==undefined?{x,y}:undefined;
 }
+
+/** Grow the axes independently so a new shelter can fit into a narrow
+ * row of exhibits. Never shrink the room or stretch a hand-drawn fence.
+ * The real layout tests doors, water and the other furnishings. */
+export function fitFurnishings(s:Sim,p:Enclosure){
+  if(p.drawing)return;
+  const ask=[...p.shelter?[p.shelter]:[],...p.toys??[]];
+  if(!ask.length)return;
+  const options:{width:number;depth:number;area:number;change:number}[]=[];
+  for(let width=p.width;width<=Math.min(28,p.width+5);width++){
+    for(let depth=p.depth;depth<=Math.min(28,p.depth+5);depth++){
+      options.push({width,depth,area:width*depth,change:Math.abs(width*p.depth-depth*p.width)});
+    }
+  }
+  for(const {width,depth} of options.sort((a,b)=>a.area-b.area||a.change-b.change)){
+    const fit=habitatPrint(s,{...p,width,depth});
+    if(fit&&ask.every(id=>fit.print.stands.some(q=>q.def===id)))return {width,depth};
+  }
+}

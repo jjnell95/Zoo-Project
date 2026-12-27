@@ -21,7 +21,7 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>,body:Body,speed:number,food?:Prop):BedProfile{
+export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>,body:Body,speed:number,food?:Prop,opening?:number):BedProfile{
   const d=s.d,w=s.state.world;
   const x=a.x,y=a.y,c=Math.cos(a.heading),h=Math.sin(a.heading);
   const half=Math.min(.314,body.half);
@@ -64,7 +64,7 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
       if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
-    if(b&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,BUILDINGS[b.def].height);
+    if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,BUILDINGS[b.def].height);
   }
   return {floor,ahead:Math.max(floor,ahead),bend};
 }

@@ -90,7 +90,8 @@ export interface BuildingDef extends Unlockable {
   radius?: number;                // effect radius in tiles (bins, lamps, viewing blind, info booth)
   enrich?: number;                // enrichment points for animals that like it
   likes?: SpeciesId[] | 'all';    // which species benefit (shelter or enrichment)
-  shelter?: 'open' | 'den' | 'heated' | 'nest' | 'great'; // shelter kind
+  shelter?: 'open' | 'den' | 'heated' | 'nest' | 'great' | 'reef'; // shelter kind
+  opening?: number;               // largest adult size that can enter
   cover?: number;                 // 0..1 hiding value on its tiles
 }
 
@@ -121,7 +122,7 @@ export interface SpeciesDef extends Unlockable {
   foliage: number;                      // ideal cover per tile 0..1 (average PropDef.cover over exhibit)
   rocks: number;                        // ideal rocks per 10 tiles
   relief: number;                       // ideal elevation range in levels, 0..4
-  shelter: ('open' | 'den' | 'heated' | 'nest' | 'great')[]; // acceptable shelter kinds. Empty = none needed
+  shelter: ('open' | 'den' | 'heated' | 'nest' | 'great' | 'reef')[]; // acceptable shelter kinds. Empty = none needed
   coldHardy: boolean; heatHardy: boolean;   // false + bad season = needs shelter 'heated' or shade
   water: 'none' | 'drink' | 'swim' | 'aquatic';  // aquatic = lives in a tank
   salinity?: 'fresh' | 'salt';

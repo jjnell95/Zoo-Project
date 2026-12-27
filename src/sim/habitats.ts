@@ -1,3 +1,4 @@
+import { shelterFor } from '../core/shelter.ts';
 import { plantingBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
@@ -112,7 +113,7 @@ export function furnishings(s:Sim,residents:readonly SpeciesDef[]) {
   const tank=residents[0].water==='aquatic';
   const shelters=BUILDING_IDS.filter(id=>{
     const b=BUILDINGS[id],kind=b.shelter;
-    return kind&&b.capacity&&s.unlocked(b)&&residents.some(q=>q.shelter.includes(kind));
+    return kind&&b.capacity&&s.unlocked(b)&&residents.some(q=>shelterFor(q,b));
   });
   const toys=[...new Set(residents.flatMap(q=>likedToys(q.id)))].filter(id=>
     !isPost(id)&&s.unlocked(BUILDINGS[id])&&(tank||BUILDINGS[id].place!=='tank'));
@@ -254,7 +255,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     return out;
   };
   const spoils = (keys: number[], front?: number[]) => {
-    if (tank) return false;
+    if (tank) return [...fronts,...front?[front]:[]].some(f=>!f.some(t=>clear.has(t)&&!keys.includes(t)));
     const left = parts(new Set([...clear].filter(k => !keys.includes(k))));
     return (!CANOPY_BIRDS.has(sp.id) && left.length > parts(clear).length) || [...fronts, ...front ? [front] : []].some(f => !f.some(k => dry.has(k) && left.some(p => p.has(k))));
   };
@@ -285,7 +286,14 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const flat = id === 'mud_wallow';
       if (!flat && (spoils(keys, front) || (neat && nooks(keys)))) continue;
       for (const k of keys) { free.delete(k); if (!flat) clear.delete(k); }
-      if (front) fronts.push(front);
+      if (front) {
+        fronts.push(front);
+        // Leave water just outside the entry clear of automatic coral,
+        // rocks and aquarium toys. The owner can still garden by hand.
+        if(tank&&d.shelter==='reef')for(const k of front){
+          if(free.has(k))lanesForAnimals.add(k);
+        }
+      }
       structures.push({ x: t.x, y: t.y, rot: 0, def: id });
       return true;
     }
@@ -310,6 +318,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   }
   const preferred=drawing?.shelter;
   if(preferred!==null){
+  // Optional cover is chosen explicitly. Aquariums and seal beaches
+  // still work with open water and an unobstructed stretch of sand.
+  const extra=preferred&&BUILDINGS[preferred];
+  if(extra&&s.unlocked(extra)&&residents.some(q=>shelterFor(q,extra))&&
+      !residents.some(q=>q.shelter.length&&shelterFor(q,extra)))place(extra.id,.27,.22);
   if(shared){
     // Use common shelters where possible. Subtract capacity already installed
     // and count every group that would be comfortable in those same shelters.
@@ -317,12 +330,12 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       if(!animal.shelter.length)continue;
       const needs= residents.filter(q=>q.shelter.some(k=>animal.shelter.includes(k)));
       const demand=needs.reduce((n,q)=>n+plannedNumber(q.id,drawing?.groups)*shelterUnits(q),0);
-      const accepts=(id:BuildingId)=>{const kind=BUILDINGS[id].shelter;return kind&&animal.shelter.includes(kind);};
+      const accepts=(id:BuildingId)=>shelterFor(animal,BUILDINGS[id]);
       const places=structures.reduce((n,b)=>n+(accepts(b.def)?BUILDINGS[b.def].capacity??0:0),0);
       const options=BUILDING_IDS.filter(id=>accepts(id)&&BUILDINGS[id].capacity&&s.unlocked(BUILDINGS[id]));
       const rank=(id:BuildingId)=>{
         const roof=BUILDINGS[id];
-        const accepted=needs.filter(q=>q.shelter.includes(roof.shelter!)).length;
+        const accepted=needs.filter(q=>shelterFor(q,roof)).length;
         const warm=roof.shelter==='heated'&&s.state.climate!=='tropical'&&needs.some(q=>!q.coldHardy);
         if(id===preferred)return 1000;
         return accepted*100+(warm?20:0)-roof.cost/1000;
@@ -334,7 +347,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       }
     }
   }else{
-  const roofs = BUILDING_IDS.map(id => BUILDINGS[id]).filter(b => b.shelter && sp.shelter.includes(b.shelter) && s.unlocked(b));
+  const roofs = BUILDING_IDS.map(id => BUILDINGS[id]).filter(b => sp.shelter.length && shelterFor(sp,b) && s.unlocked(b));
   const winter = !box && !sp.coldHardy && s.state.climate !== 'tropical';
   const rank = (b: typeof roofs[number]) => b.id===preferred?-2:winter && b.shelter === 'heated' ? -1 : b.cost;
   const roof = roofs.sort((a, b) => rank(a) - rank(b))[0];

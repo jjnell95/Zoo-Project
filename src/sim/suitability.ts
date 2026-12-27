@@ -1,3 +1,4 @@
+import { creditsShelter, fitsOpening, shelterFor } from '../core/shelter.ts';
 import { LAGOON_FISH } from '../content/ids.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
@@ -384,17 +385,17 @@ function water(c: Case): Judged {
 /** Shelter places of accepted kinds over the places wanted by everyone who would use them. */
 function berths(c: Case, kinds: readonly string[]): { have: number; want: number } {
   let have = 0;
-  for (const b of c.f.shelters) if (kinds.includes(b.def.shelter!)) have += b.def.capacity ?? 0;
+  for (const b of c.f.shelters) if (creditsShelter(c.sp,b.def,kinds)) have += b.def.capacity ?? 0;
   const heads = (x: Company) => x.adults + x.young * 0.5;
   let want = Math.max(1, heads(c.own)) * shelterUnits(c.sp);
   for (const o of c.others) { const sp = SPECIES[o.species]; if (sp.shelter.some(k => kinds.includes(k))) want += heads(o) * shelterUnits(sp); }
   return { have, want };
 }
 const SHELTERS = BUILDING_IDS.filter(id => BUILDINGS[id].shelter);
-const roofs = (kinds: readonly string[]) => SHELTERS.filter(id => kinds.includes(BUILDINGS[id].shelter!));
+const roofs = (kinds: readonly string[],sp:SpeciesDef) => SHELTERS.filter(id => creditsShelter(sp,BUILDINGS[id],kinds));
 function shelter(c: Case): Judged {
   if (!c.sp.shelter.length) return null;
-  const { have, want } = berths(c, c.sp.shelter), score = 100 * clamp(have / want, 0, 1), o = offer(c.s, roofs(c.sp.shelter));
+  const { have, want } = berths(c, c.sp.shelter), score = 100 * clamp(have / want, 0, 1), o = offer(c.s, roofs(c.sp.shelter,c.sp));
   return { score, advice: have ? `The shelter is too small for all of them. Add another, like ${o.what}.${o.after}` : `${They(c)} would like ${o.what} to sleep in.${o.after}` };
 }
 
@@ -433,7 +434,7 @@ function climate(c: Case): Judged {
   const are = several(c) ? 'are' : 'is';
   let score = 100, advice = '';
   if (!sp.coldHardy && (now === 'winter' || now === 'autumn') && COLD[zone] > 0) {
-    const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1), o = offer(s, roofs(['heated', 'great']));
+    const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1), o = offer(s, roofs(['heated', 'great'],sp));
     // Autumn is the warning: enough to show the advice, not enough to hurt.
     score = 100 - 100 * COLD[zone] * (1 - warm) * (now === 'winter' ? 1 : 0.32);
     advice = `${now === 'winter' ? `${They(c)} ${are} cold` : 'Winter is coming'}. Build ${o.what}${have ? ' with room for all of them' : ''}.${o.after}`;
@@ -561,7 +562,7 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
   if ('terrain' in what) return (sp.terrain[soilType(what.terrain)] ?? 0) > 0 ? 1 : -1;
   if ('prop' in what) { const p = PROPS[what.prop]; return p.kind === 'rock' ? (sp.rocks > 0 && suits(p, sp) ? 1 : 0) : !leafOf(p) ? 0 : suits(p, sp) ? 1 : -1; }
   const b = BUILDINGS[what.building];
-  if (b.shelter) return sp.shelter.includes(b.shelter) || (!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
+  if (b.shelter) return shelterFor(sp,b) || (fitsOpening(sp,b)&&!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
   return b.enrich && likedToys(species).includes(what.building) ? 1 : 0;
 }
 /** The same exhibit with one more thing in it. New ground takes the place of whatever there is too much of. */

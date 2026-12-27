@@ -1,3 +1,4 @@
+import { refuge, shelterSwim } from './refuges.ts';
 import { attend, cleaning } from './cleaning-station.ts';
 import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
 import { inStep, turnSchool, type Schools } from './school.ts';
@@ -139,6 +140,16 @@ export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number, schools?:Schools): void {
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
+  if(a.haven){
+    if(shelterSwim(s,a,peers,was))return;
+    delete a.haven;
+    if(a.plan==='shelter'){a.plan=null;a.actUntil=s.state.tick;}
+  }
+  else if(r.dens.length&&a.actUntil<=s.state.tick&&!a.sick&&!hungry(s,a)&&
+      (a.energy<44||a.composure<HIDE_BELOW||chance(s.state,.148))){
+    const visit=refuge(s,a,r);
+    if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
+  }
   if (sp.id==='blue_ring'||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'||sp.id === 'octopus' || sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');

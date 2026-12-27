@@ -49,7 +49,19 @@ paint(
   '#E6C68E',
   '#F5DEB3',
 );
-paint('brown_mud', ...SILT);
+// Match boulders to the cliffs and caves, and run the wood grain
+// down the exposed portions of timbers and roots.
+paint('rough_wood', '#704C35','#A87C4D','#503C30','#684630','#7B5039','#876749','#A37954','#73513B',
+  '#865735','#694630','#99683D','#65442D','#AB784F','#AF8F66','#C3A782','#83603F','#B29D7D','#C2AF90','#B5A582','#A89376');
+paint('oak_wood_planks','#B38B56','#966842','#94663B','#AB7A4D','#855936','#704E35','#88613E');
+paint('reed_roof_03','#8B6132','#B78341','#CB9A52','#DAB567','#A38254','#DBB264','#425D2C','#63803B','#7E9A40','#95A747');
+paint('sand_02','#D7B482','#D2AD74','#BCAA83','#CEB990');
+paint('leafy_grass','#385E33','#54783A','#7C9A41','#9CB34D');
+paint('brown_mud', ...SILT,'#694532','#725037','#896748','#796148','#987556','#8F6C49','#503522');
+paint('rock_boulder_cracked',
+  '#42484D','#5B6064','#676967','#505660','#272F38','#353E41','#94958C','#797A72','#AA9A80','#85887C',
+  '#A45838','#BB724A','#C58151','#D5915D','#E5AC70','#773E27','#975036','#AD6641','#89482F',
+  '#795E5A','#927A6A','#A88475','#8B746B','#493D44','#997D74','#786474','#B87376','#CC9A82');
 paint('leafy_grass', ...MOSS, ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
 paint('rock_boulder_cracked',
   '#FFE7D0', '#F1B69B', '#D98D74', // Mineral block

@@ -1,3 +1,5 @@
+import { shelterFor } from '../core/shelter.ts';
+import { tileAt } from '../sim/animal-nav.ts';
 import { homeSpecies } from '../sim/coastal.ts';
 // The same invitation from either end: choose an item in an animal's
 // panel, or choose a resident at the enrichment item itself.
@@ -24,8 +26,12 @@ function watch(app: App, a: Animal) {
 }
 
 function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnimal:boolean) {
-  const s=app.sim(), here=()=>animal().plan==='toy' && animal().invitedTo===item().id;
-  const active=()=>here() && (!!animal().lure||['enrich','roll','rear'].includes(animal().act));
+  const s=app.sim(), here=()=>{
+    const a=animal();
+    if(a.plan==='shelter')return (a.haven?.site??s.d.buildingAt[tileAt(s,a.tx,a.ty)])===item().id;
+    return a.plan==='toy'&&a.invitedTo===item().id;
+  };
+  const active=()=>here() && (!!animal().lure||['enrich','roll','rear','sleep'].includes(animal().act));
   const status=()=>s.state.planning ? 'Open the zoo to start' : !app.game.speed() ? 'Waiting for play' :
     active() ? habitWord(s,animal()) ?? doing(animal()) : 'On the way';
   const photo=fromAnimal ? app.portrait('building',item().def) : app.portrait('species',sitter(animal().species,animal().sex,!api.isAdult(app.sim(),animal()),colorIndex(animal())));
@@ -54,7 +60,7 @@ function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnima
 
 export function animalPlay(app:App,b:Binds,A:()=>Animal) {
   const s=app.sim(),sp=homeSpecies(A().species,!!s.d.byId.exhibit(A().exhibit)?.tank);
-  if(sp.water==='aquatic')return null;
+  if(sp.water==='aquatic')return b.swap(h('div',{class:'play-with'}),()=>activityVersion(s,A()),()=>activityPicker(app,A()));
   return b.swap(h('div',{class:'play-with'}),()=>activityVersion(s,A()),bb=>{
     const a=A();
     if(a.escaped || !a.exhibit)return null;
@@ -71,15 +77,23 @@ export function animalPlay(app:App,b:Binds,A:()=>Animal) {
 
 export function itemPlay(app:App,b:Binds,B:()=>Building) {
   const s=app.sim();
-  if(!canInvite(B().def))return null;
+  const def=BUILDINGS[B().def];
+  if(!def.shelter&&!canInvite(B().def))return null;
   const residents=()=>{
     const id=s.d.exhibitAt[B().y*s.state.world.w+B().x];
-    return id&&!s.d.byId.exhibit(id)?.tank?s.d.animalsIn(id).filter(a=>enjoys(a,B())):[];
+    const tank=!!s.d.byId.exhibit(id)?.tank;
+    return id?s.d.animalsIn(id).filter(a=>def.shelter?
+      shelterFor(homeSpecies(a.species,tank),def):!tank&&enjoys(a,B())):[];
   };
   const course=B().def==='lure_reel'?h('div',{class:'lc-action'},
     btn('Set chase course',()=>app.editCourse(B().id),{icon:'ball'}),
     b.text(h('small'),()=>{const d=courseFor(s,B());return d?distanceLabel(d)+(B().course?'':' · Auto'):'Course blocked';})):null;
-  return section('Invite an animal',course,b.list(h('div',{class:'play-menu'}),residents,a=>a.id,
+  const occupancy=def.shelter?b.text(h('p',{class:'note'}),()=>{
+    const group=residents(),asleep=group.filter(a=>a.act==='sleep'&&a.plan==='shelter'&&
+      s.d.buildingAt[tileAt(s,a.x,a.y)]===B().id).length;
+    return asleep+' resting here · '+group.length+' can use this shelter';
+  }):null;
+  return section('Invite an animal',occupancy,course,b.list(h('div',{class:'play-menu'}),residents,a=>a.id,
     (animal,bb)=>entry(app,bb,animal,B,false),'No animals here use this item.'),
     b.show(h('p',{class:'note'},'Animals need a clear approach. Let them eat and rest first.'),()=>residents().length>0));
 }

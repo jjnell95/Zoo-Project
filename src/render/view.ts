@@ -215,7 +215,14 @@ export class Stage {
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
         const served=partner&&partner.station?.peer===watched.id&&partner.act==='groom'&&watched.act==='groom'&&partner.exhibit===watched.exhibit;
         const other=partner&&(both||served)&&this.where({type:'animal',id:partner.id},alpha);
-        if(watched.plan==='shoal'&&rig.automaticFrame){
+        const shelterId=watched.haven?.site??sim.d.buildingAt[Math.floor(watched.y)*sim.state.world.w+Math.floor(watched.x)];
+        const place=shelterId?sim.d.byId.building(shelterId):undefined;
+        const den=place&&BUILDINGS[place.def].shelter?place:undefined;
+        if(den&&watched.plan==='shelter'&&rig.automaticFrame){
+          const d=BUILDINGS[den.def],width=clamp(d.w*.831,length*1.104,Math.max(1.53,length*1.67));
+          spot.up+=Math.min(.271,d.height*.123);
+          rig.activity('den-'+den.id,(den.rot+1)*Math.PI*.5,.382,width,Math.max(height,d.height*.381));
+        }else if(watched.plan==='shoal'&&rig.automaticFrame){
           // Frame the local shoal, excluding stragglers as they gather.
           // The selected fish keeps some weight when on the outside.
           const reach=clamp(f.length*4,2.6,5.7);
@@ -330,6 +337,7 @@ export class Stage {
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
+        if(den)sight.den=den.id;
         sight.meal = meal; sight.posts = posts;
         if(watched.ledge?.start)sight.ledge=watched.ledge;
         else if(watched.act==='sit'&&(watched.plan==='branch'||watched.plan==='perch'))

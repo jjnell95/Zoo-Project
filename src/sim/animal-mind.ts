@@ -1,3 +1,4 @@
+import { fitsOpening, shelterFor } from '../core/shelter.ts';
 import { SEADEVIL_MALE } from '../core/bodies.ts';
 import { WALLOW_TICKS } from '../core/wallow.ts';
 import { grazingPlaces, swimmingPlaces, BATHERS, footingRoom } from './animal-ground.ts';
@@ -176,7 +177,8 @@ export function fitsIn(b: Building, sp: SpeciesDef): boolean {
   const def = BUILDINGS[b.def];
   if (b.def === 'hide_box') return sp.size <= 0.65;
   if (b.def === 'climbing_frame') return sp.climbs && sp.size <= 0.7;
-  if (def.shelter) return sp.shelter.includes(def.shelter) || (def.shelter === 'nest' ? sp.size < 0.35 : def.shelter === 'great' || sp.size < 0.9);
+  if (def.shelter) return shelterFor(sp,def) || (def.shelter!=='reef'&&def.id!=='reed_rookery'&&fitsOpening(sp,def)&&
+    (def.shelter === 'nest' ? sp.size < 0.35 : def.shelter === 'great' || sp.size < 0.9));
   return true;
 }
 /** Go to the best cover away from people. Without any: pace the back fence when badly frightened, otherwise give ground. */
@@ -281,12 +283,39 @@ export function approaches(s: Sim, a: Animal, sp: SpeciesDef, b: Building) {
 /** Which way a building faces, as a step. */
 const FRONT = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const;
 /** A place to lie in a shelter: tail to the back wall and head to the door, side by side. Null when it is full. The longest animals keep their heads outside. */
-function berth(s: Sim, a: Animal, b: Building): { x: number; y: number } | null {
-  const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), [ox, oy] = FRONT[b.rot], wide = ox ? fd : fw, deep = ox ? fw : fd, body = bodyFor(s, a), lane = body.half * 2 + 0.12, lanes = Math.max(1, Math.floor((wide - 0.1) / lane)), taken = new Set<number>();
-  const in0 = Math.min(body.aft + 0.12, deep - 0.25), back = ox ? (ox > 0 ? b.x : b.x + fw) : oy > 0 ? b.y : b.y + fd, side = ox ? b.y : b.x;
-  for (const q of s.d.animalsIn(a.exhibit)) { if (q === a || q.plan !== 'shelter') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
+function berth(s: Sim, a: Animal, b: Building, nearest=false): { x: number; y: number } | null {
+  const def=BUILDINGS[b.def],[fw,fd]=footprint(def,b.rot),[ox,oy]=FRONT[b.rot];
+  const deep=def.d, pad=b.def==='reed_rookery'?.161:b.def==='canopy_nest'?.47:
+    def.opening?(def.shelter==='den'||b.def==='earth_lodge'?.22:.16)*def.w:
+    b.def==='dune_hall'?.53:0;
+  const wide=def.w-2*pad,body=bodyFor(s,a),lane=body.half*2+.12;
+  const lanes=b.def==='reed_rookery'?2:Math.max(1,Math.floor((wide-.1)/lane)),taken=new Set<number>();
+  const in0=Math.min(Math.max(body.aft+.12,pad?deep*(b.def==='canopy_nest'?.414:.564):0),deep-.25);
+  const back=ox?(ox>0?b.x:b.x+fw):oy>0?b.y:b.y+fd,side=(ox?b.y:b.x)+pad;
+  for (const q of s.d.animalsIn(a.exhibit)) { if (q.id === a.id || q.plan !== 'shelter') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
   const free = Array.from({ length: lanes }, (_, i) => i).filter(i => !taken.has(i)); if (!free.length) return null;
-  const across = side + (pick(s.state, free) + 0.5) * (wide / lanes), along = back + (ox || oy) * in0; return ox ? { x: along, y: across } : { x: across, y: along };
+  const slot=nearest?free.sort((a,b)=>Math.abs(a+.5-lanes*.5)-Math.abs(b+.5-lanes*.5))[0]:pick(s.state,free);
+  const across = side + (slot + 0.5) * (wide / lanes), along = back + (ox || oy) * in0; return ox ? { x: along, y: across } : { x: across, y: along };
+}
+/** Invitations use a deterministic free place. Merely viewing the menu
+ * or previewing the command must never draw a random number. */
+export function seekShelter(s:Sim,a:Animal,sp:SpeciesDef,r:Region,site?:number){
+  const choices=r.dens.filter(b=>(site===undefined||b.id===site)&&b.open&&b.condition>0&&shelterFor(sp,BUILDINGS[b.def]))
+    .map(b=>berth(s,a,b,true)).filter((p):p is {x:number;y:number}=>!!p)
+    .sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y));
+  return choices.some(p=>setOut(s,a,sp,'shelter',p.x,p.y));
+}
+
+/** Rise along the ramp, including on the return trip, in any rotation. */
+export function sleepFloor(s:Sim,a:Animal){
+  if(a.aloft||a.flight||a.ledge)return;
+  const id=s.d.buildingAt[tileAt(s,a.x,a.y)];
+  if(!id)return;
+  const b=s.d.byId.building(id);
+  if(b?.def==='canopy_nest'){
+    const [dx,dy]=FRONT[b.rot],u=(a.x-b.x-1)*dx+(a.y-b.y-1)*dy;
+    a.z=Math.max(a.z,.431*clamp((1.02-u)/.626,0,1));
+  }else if(b?.def==='reed_rookery'&&a.plan==='shelter')a.z=Math.min(.067,a.pz+.031);
 }
 /** Turn to lie with the head to the door. True while there is still some way to turn. */
 function turnIn(s: Sim, a: Animal): boolean {
@@ -394,7 +423,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     if(!wetAt(s,t)&&s.d.cover[t]>=REFUGE){
       a.plan='shelter';settle(s,a,'sleep',180,380);return;
     }
-    if(bed(r.dens.filter(b=>fitsIn(b,sp))))return;
+    if(bed(r.dens.filter(b=>b.open&&b.condition>0&&fitsIn(b,sp))))return;
   }
   if(a.dam){
     if(approachMother(s,a,sp,peers))return;
@@ -409,7 +438,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const life = shoreLife(sp.id), h = HABITS[life?.idle ? 'diver' : sp.diet], young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, now = season(s), slow = SLOW.has(sp.id), sick = !!a.sick;
   const cold = now === 'winter' && !sp.coldHardy && st.climate !== 'tropical', hot = (now === 'summer' && !sp.heatHardy) || (st.climate === 'arid' && now === 'summer');
   const herd = herdCentre(s, a, sp, peers), astray = herd.n ? Math.max(0, Math.hypot(herd.x - a.x, herd.y - a.y) - 2 - Math.sqrt(herd.n) * (0.4 + lengthOf(bodyFor(s, a)) * 0.5)) : 0;
-  const dens = r.dens.filter(b => fitsIn(b, sp)), toys = toysFor(s, sp, r);
+  const dens = r.dens.filter(b => b.open&&b.condition>0&&fitsIn(b, sp)), toys = toysFor(s, sp, r);
   const mate = !young && a.happiness > 65 ? peers.find(b => b.species === a.species && b.sex !== a.sex && canPair(a,b) && colonyPair(s,a,b) && b.happiness > 65 && !b.pregnant && !a.pregnant && grown(s, b)) : undefined;
   const lively = (young ? 3.6 : a.happiness > 55 ? (PLAYFUL.has(sp.id) ? 1.3 : 0.45) : 0.05) * (sick || old || (slow && sp.id !== 'giant_panda') ? 0.2 : 1), cheer = (sick ? 0.2 : 1) * (a.happiness > 45 ? 1 : 0.5);
   const limbs=BRANCH_CLIMBERS.has(sp.id)&&!sick?r.limbs.filter(c=>!wetAt(s,c.tile)&&

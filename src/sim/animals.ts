@@ -1,3 +1,4 @@
+import { sleepFloor } from './animal-mind.ts';
 import { formSchools } from './school.ts';
 import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 // The life of every animal: arriving, needs, health, breeding, age, and the daily round. What it does from moment to moment
@@ -132,10 +133,11 @@ export function moveAnimals(s: Sim) {
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was, schools);
     else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
-    else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
+    else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (r.dens.length) sleepFloor(s,a); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
     if(a.station&&a.plan!=='clean')delete a.station;
+    if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
     if(a.biteHeading!==undefined&&a.plan!=='forage')delete a.biteHeading;
     if(a.lure&&!a.invitedTo)delete a.lure;
     if(a.ledge&&(!r||tank||a.plan!=='perch'))delete a.ledge;

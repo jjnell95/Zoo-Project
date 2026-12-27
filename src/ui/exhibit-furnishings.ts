@@ -1,3 +1,4 @@
+import { fitFurnishings } from '../sim/habitat-print.ts';
 import { designSpecies } from '../sim/coastal.ts';
 import type { BuildingId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -24,6 +25,12 @@ export function furnishExhibit(app:App,p:Enclosure,layout:()=>Blueprint|undefine
     choices.map(id=>h('option',{value:id,selected:id===current},id==='auto'?'Automatic':id==='none'?'No shelter':BUILDINGS[id].name)));
   const view=sampleField('Shelter',menu,choices,id=>id==='auto'?icon('brush'):
     id==='none'?icon('minus'):app.portrait('building',id));
+  const roofInfo=h('small',{class:'hp-roof-info'});
+  const resize=btn('Fit furnishings',()=>{
+    const room=fitFurnishings(app.sim(),p);
+    if(room){Object.assign(p,room);refresh();}
+    else note.textContent='Try another pool position or enlarge the enclosure under Enclosure.';
+  },{icon:'wall',title:'Find the least extra space for your choices. Tries up to five more tiles in each direction.'});
   const note=h('small',{class:'hp-toy-note','aria-live':'polite'});
   const grid=h('div',{class:'hp-toy-grid'});
   const auto=btn('Auto',()=>{delete p.toys;refresh();});
@@ -60,6 +67,18 @@ export function furnishExhibit(app:App,p:Enclosure,layout:()=>Blueprint|undefine
       label.textContent=d?distanceLabel(d)+(b.course?'':' · Auto'):'Course blocked';
       label.classList.toggle('warn',!d);
     }
+    const id=p.shelter===undefined?installed().find(q=>BUILDINGS[q].shelter):p.shelter;
+    const roof=id&&BUILDINGS[id];
+    const inPlace=installed().filter(q=>q===id).length;
+    const wanted=[...p.shelter?[p.shelter]:[],...p.toys??[]];
+    resize.hidden=!!p.drawing||!wanted.some(q=>!installed().includes(q));
+    roofInfo.hidden=!roof;
+    if(roof){
+      const kind=roof.shelter==='reef'?'Underwater':roof.shelter==='great'?'Heated hall':
+        roof.shelter==='open'?'Open shade':roof.shelter==='heated'?'Heated':roof.shelter==='nest'?'Nest':'Den';
+      fill(roofInfo,h('b',null,kind+' · '+roof.w+' × '+roof.d+' tiles'),
+        ' · '+(inPlace?inPlace+' in plan':'Needs space')+' · '+roof.name);
+    }
     count.textContent='Enrichment · '+selected.length;
     auto.setAttribute('aria-pressed',String(!p.toys));
     clear.disabled=!selected.length&&!!p.toys;
@@ -71,9 +90,9 @@ export function furnishExhibit(app:App,p:Enclosure,layout:()=>Blueprint|undefine
     p.shelter=id==='auto'?undefined:id==='none'?null:id;
     refresh();
     if(p.shelter)note.textContent=BUILDINGS[p.shelter].blurb;
-    if(id==='none')note.textContent='An animal with no shelter can get cold or struggle to hide. Check suitability before building.';
+    if(id==='none')note.textContent=residents[0].water==='aquatic'?'Underwater refuges are optional. Leave a clear swimming lane to the opening.':'An animal with no shelter can get cold or struggle to hide. Check suitability before building.';
   };
   sync();explain();
-  return h('div',{class:'hp-furnish'},shelters.length?view:null,
+  return h('div',{class:'hp-furnish'},shelters.length?view:null,roofInfo,resize,
     toys.length?h('div',{class:'hp-friend-head'},count,h('div',{class:'hp-more hp-toy-actions'},auto,clear)):null,reel,grid,note);
 }

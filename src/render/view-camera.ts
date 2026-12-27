@@ -31,6 +31,7 @@ export class PortraitSight {
   /** The posts it climbs between. A slim one never hides much. */
   posts: readonly { x: number; y: number; rim: number }[] = [];
   ledge?:{x:number;y:number};
+  den?:number; // look into this shelter, keeping the bed and far wall
   venue?:number; // the live stage is part of the subject
   shares(x: number, z: number) {
     if(this.ledge&&Math.hypot(this.ledge.x-x,this.ledge.y-z)<.21)return true;
@@ -81,6 +82,7 @@ export class Rig {
     return this.drop(at.x,at.up-margin*this.span/(this.aspect*this.up.y),at.y);
   }
   private sceneKey='';
+  private normalPitch=PORTRAIT_ELEVATION;
   private handTurn=false;
   // Unlike an animated quarter turn, a hand drag applies its angles
   // immediately. Remember the change for the next draw only.
@@ -124,7 +126,7 @@ export class Rig {
    * Subsequent frames keep the player's own angle and magnification. */
   audience(at: Subject, yaw:number, tank:boolean) {
     this.sceneKey=''; this.handTurn=false;
-    this.yaw=yaw; this.pitch=tank?.53:.48;
+    this.yaw=yaw; this.normalPitch=this.pitch=tank?.53:.48;
     this.bodySpan=Math.max(tank?6.95:5.1,(tank?4.6:3.05)*this.framedAspect);
     this.span=this.goalSpan=this.bodySpan;
     this.spin=this.glide=this.anchor=null;
@@ -141,7 +143,7 @@ export class Rig {
       // behind them. Leave room for looking down when browsing.
       const tall = height > length * 1.24;
       this.yaw = heading + (tucked ? tucked * 1.57 : side * (meal ? 1.75 : tall ? .79 : Math.PI/3));      // with its head in a tree it is seen from the side, and the tree stands clear of it
-      this.pitch = tucked ? .58 : tall ? .334 : PORTRAIT_ELEVATION;
+      this.normalPitch=this.pitch = tucked ? .58 : tall ? .334 : PORTRAIT_ELEVATION;
     }
     this.bodySpan = portraitSpan(length,height,this.framedAspect,this.pitch) * (height>length*1.24 ? .932 : 1);
     this.frameWings(wingspan);
@@ -247,6 +249,14 @@ export class Rig {
     this.orbitPending = false;
     if (!this.moving) return;
     const turning = !!this.spin;
+    if(this.close&&this.bodySpan&&!this.handTurn){
+      // An animal at the door reads most clearly from just above its eyes.
+      const target=this.sceneKey.startsWith('den-')?.246:this.normalPitch;
+      if(Math.abs(target-this.pitch)>.0001){
+        this.pitch+=(target-this.pitch)*(this.still?1:1-Math.exp(-dt*8));
+        this.axes();
+      }
+    }
     if (this.spin) { this.spin.t += dt / SPIN; if (this.spin.t >= 1) { this.yaw = this.close ? this.spin.to : this.yawOf(this.rot); this.spin = null; } else this.yaw = this.spin.from + (this.spin.to - this.spin.from) * ease(this.spin.t); this.axes(); }
     const gap = Math.log(this.goalSpan / this.span);
     if (Math.abs(gap) < 0.002) { this.span = this.goalSpan; if (this.anchor) this.hold(); this.anchor = null; } else { this.span *= Math.exp(gap * (1 - Math.exp(-dt * 14))); if (this.anchor) this.hold(); }

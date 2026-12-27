@@ -63,12 +63,25 @@ const DISSOLVE = 'float op = fract(vInst.a) / 0.99; if (op < 0.01) discard; if (
 const DUST = /* glsl */`
 if (uSnow > 0.03) { ${FACE_UP} float lie = smoothstep(0.62, 0.72, abs(fn.y)) * smoothstep(-0.02, 0.02, uSnow * 1.15 + SNOWBIAS - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.95), lie); }
 `;
+// In wildlife view cut a window through only the near face of the
+// occupied shelter. Depth-only passes still cast the whole roof shadow.
+const DEN_PARS='uniform vec4 uDen; uniform vec2 uOpening;';
+const DEN_VIEW=/* glsl */`
+if (vInst.a >= 64.0 && vWorld.y > uOpening.x) {
+  vec3 offset = (viewMatrix * vec4(vWorld - uDen.xyz,0.)).xyz;
+  float oval = length(offset.xy / vec2(uDen.w,uOpening.y));
+  float clear = (1. - smoothstep(.85,1.05,oval)) * smoothstep(-.03,.05,offset.z);
+  if (clear > .99) discard;
+  diffuseColor.a *= 1.-clear;
+}
+`;
 const SOLID = /* glsl */`
 ${DISSOLVE}
+${DEN_VIEW}
 ${GLSL_TAG}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
 ${MASONRY}
-float code = floor(vInst.a), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
+float code = mod(floor(vInst.a),64.), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
 ${DUST.replace('SNOWBIAS', '-0.24').replace('uSnow > 0.03', 'uSnow > 0.03 && sunk < 0.5')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
 if (worn > 0.0) {
@@ -208,6 +221,8 @@ const PLANT_LIGHT = /* glsl */`
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.142, 0.159, 0.094);`;
 
 export class Stuff {
+  readonly den = new THREE.Vector4();
+  readonly opening = new THREE.Vector2();
   readonly perch = new THREE.Vector4(0,0,0,0);
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade, indoors = false) {
@@ -218,12 +233,14 @@ export class Stuff {
       return cover && !indoors ? sampled(m) : m;
     };
     this.plant = patch(base(), shade, { indoors, byWater: !indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    const denView={uDen:{value:this.den},uOpening:{value:this.opening}};
     this.solid = patch(base(), shade, {
-      indoors, byWater: !indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
-      vertexBegin: INST_B + 'vBuild = position;' + GLSL_UNTAG + PAINT, fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
+      indoors, byWater: !indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms, ...denView }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
+      vertexBegin: INST_B + 'vBuild = position;' + GLSL_UNTAG + PAINT, fragmentPars: INST_F + DEN_PARS + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
     });
-    this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
+    this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', uniforms:denView, vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F+DEN_PARS,
       color: `${DISSOLVE}
+      ${DEN_VIEW}
       if (vGlow>1.5) {
         // Cross-currents refract the turquoise of the show pool. Swimmers
         // stay visible through the sheen until they dive beneath the bowl.
@@ -581,7 +598,7 @@ export class Barriers {
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
+interface House { den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
   private edited = -1;
   restyled = 0;
@@ -642,7 +659,7 @@ export class Houses {
     this.all.set(b.id, h); this.place(h); this.paint(h);
   }
   private paint(h: House): void {
-    const shut = !h.b.open, code = (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
+    const shut = !h.b.open, code = (h.den?64:0) + (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
     for (const i of h.parts) this.solid.look(i, ...w, code);
@@ -684,6 +701,15 @@ export class Houses {
         const p = h.spot;
         goal = sight.venue===h.b.id || sight.shares(p.x,p.z) ? 1 : sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
       }
+      const occupied=!!sight&&sight.den===h.b.id;
+      if(occupied&&sight){
+        goal=1;
+        const bed=h.spot.y+(h.b.def==='canopy_nest'?.449:.057);
+        this.stuff.den.set(sight.x,Math.max(bed+.064,sight.base+sight.height*.411),sight.z,
+          Math.max(.41,sight.halfWidth*1.27));
+        this.stuff.opening.set(bed,Math.max(.31,sight.height*.751,sight.halfWidth*.79));
+      }
+      if(!!h.den!==occupied){h.den=occupied;look=true;}
       if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }

@@ -14,6 +14,8 @@ declare module '../core/types.ts' {
     /** Clear approach to one sponge, tuft of grass or patch of coral. */
     biteHeading?:number;
     station?:{peer:number;side:-1|1};
+    /** A reserved place inside a submerged shelter, including a way out. */
+    haven?:{site:number;stage:'approach'|'align'|'enter'|'rest'|'exit';lane:number;through:boolean};
     trail?: { left: number; bearing?: number };
     /** A specific enrichment item to approach, even when there is another right beside it. */
     invitedTo?: number;

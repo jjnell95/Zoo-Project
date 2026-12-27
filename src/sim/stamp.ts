@@ -127,7 +127,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     }
     if (def && !def.onPath) {
       if (def.place === 'tank' && !tank) return 'That only works inside a tank.';
-      if (def.role !== 'enrich' && (wet(t) || tank)) return 'That needs dry land.';
+      if (def.role !== 'enrich' && def.place!=='tank' && (wet(t) || tank)) return 'That needs dry land.';
     }
     if (p.soil[i] && TERRAIN[p.soil[i]!].water && ex?.tank) return 'That tank is already full of water.';
     for (const q of growing.get(t) ?? []) {

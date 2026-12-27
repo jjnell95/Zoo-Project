@@ -1,3 +1,5 @@
+import { refuge } from './refuges.ts';
+import { shelterFor } from '../core/shelter.ts';
 import { cleaning, stationOffer } from './cleaning-station.ts';
 import { reefMenu, reefVisit } from './reef-life.ts';
 import { schools, inviteSchool } from './school.ts';
@@ -6,7 +8,7 @@ import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
-import {SPECIES} from '../content/index.ts';
+import {BUILDINGS,SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
 import {LEAPERS} from '../core/ledge.ts';
 import {canScaleCave,hasRoof,hasSlab,seekLedge} from './ledges.ts';
@@ -21,7 +23,7 @@ import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
 import {takeWing} from './animal-flight.ts';
 import {toTreetops} from './animal-treetop.ts';
-import {baskOn,bodyFor,call,calls,goFishing,growth,hungry,setOut,settle} from './animal-mind.ts';
+import {baskOn,bodyFor,call,calls,goFishing,growth,hungry,setOut,settle,seekShelter} from './animal-mind.ts';
 import {leaveAlone} from './enrichment.ts';
 import {drinkingEdge,drinkingPlaces,drinks} from './waterhole.ts';
 import {maskFor,region,standable,tileAt,wetAt} from './animal-nav.ts';
@@ -63,7 +65,10 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   const list:{key:string;label:string}[]=[];
   if(!r||a.escaped)return list;
   const sp=homeSpecies(id,!!s.d.byId.exhibit(a.exhibit)?.tank);
+  const cover=r.dens.some(b=>b.open&&b.condition>0&&shelterFor(sp,BUILDINGS[b.def]));
+  if(sp.water!=='aquatic'&&cover)list.push({key:'shelter',label:'Use shelter'});
   if(sp.water==='aquatic'){
+    if(cover)list.push({key:'shelter',label:'Take cover'});
     if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
@@ -129,7 +134,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   return '';
 }
 
-export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=>void){
+export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number):string|(()=>void){
   const a=s.d.byId.animal(id);
   if(!a||!a.exhibit||a.escaped||!activitiesFor(s,a,true).some(q=>q.key===key))return 'Choose an activity for this animal.';
   const aquarium=!!s.d.byId.exhibit(a.exhibit)?.tank;
@@ -142,6 +147,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='shelter')return refuge(s,a,region(s,a.exhibit)!,site)??'Choose a shelter with space inside and open water at the entrance.';
     if(key==='clean')return cleaning(s,a)??'Wait for a compatible reef fish with open water beside it.';
     if(key==='forage'||key==='spit')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
     if(key==='shoal')return inviteSchool(s,a);
@@ -185,7 +191,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
   // starts. Only the flat motion fields below belong to this command.
   const peers=residents.map(b=>({...b})),subject=peers.find(b=>b.id===id);
   if(!subject)return 'Choose an animal in this exhibit.';
-  const reason=route(s,subject,key,peers);
+  const reason=route(s,subject,key,peers,site);
   if(reason)return reason;
   const changed=peers.filter((b,i)=>b===subject||(key==='drive'&&b.plan==='fish'&&(residents[i].plan!=='fish'||residents[i].tx!==b.tx||residents[i].ty!==b.ty))||b.id===subject.familyWith||b.id===subject.displayWith);
   if(!trial)for(const q of changed){
@@ -205,9 +211,10 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
   };
 }
 
-function route(s:Sim,a:Animal,key:string,peers:Animal[]){
+function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
   const r=region(s,a.exhibit)!,sp=homeSpecies(a.species,false);
   switch(key){
+    case 'shelter':return seekShelter(s,a,sp,r,site)?'':'Leave room inside and a clear way to the shelter door.';
     case 'haul':return haulOut(s,a,sp,peers)?'':'Clear a dry, open edge beside the saltwater pool.';
     case 'branch':
       return r.limbs.some(c=>!wetAt(s,c.tile)&&!peers.some(b=>b!==a&&b.plan==='branch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)

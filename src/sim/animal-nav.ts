@@ -59,7 +59,7 @@ function land(s: Sim): Land {
       c.solid[t] = b.def === 'hot_spring' ? DEN : c.solid[t] | flag;
     }
   }
-  for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter) hangDoors(s, c, b);
+  for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter&&BUILDINGS[b.def].place!=='tank') hangDoors(s, c, b);
   for (const e of s.state.exhibits) bridge(s, c, e.tiles);
   const spread = (out: Uint8Array, starts: (t: number, x: number, y: number) => boolean) => {
     let head = 0, tail = 0; out.fill(255);

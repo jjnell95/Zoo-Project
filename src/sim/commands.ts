@@ -460,7 +460,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     if (w.path[t]) return 'There is a path in the way.';
     if (def.place === 'tank' && !ex?.tank) return 'That only works inside a tank.';
     if (def.place === 'grounds' && ex) return `That goes outside the fence, not in ${ex.name}.`;
-    if (def.role !== 'enrich' && (waterAt(w, t) || ex?.tank)) return 'That needs dry land.';
+    if (def.role !== 'enrich' && def.place!=='tank' && (waterAt(w, t) || ex?.tank)) return 'That needs dry land.';
     return null;
   });
   if (s.bad.length) return no(s.why, s.bad, def.cost);
@@ -811,7 +811,7 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
-    delete a.flight; delete a.aloft; delete a.invitedTo; delete a.lure; delete a.ledge; delete a.familyWith; delete a.displayWith; delete a.station; delete a.biteHeading; a.plan=null;
+    delete a.flight; delete a.aloft; delete a.invitedTo; delete a.lure; delete a.ledge; delete a.familyWith; delete a.displayWith; delete a.station; delete a.haven; delete a.biteHeading; a.plan=null;
     if (!h.ex.tank) a.z=a.pz=a.tz=0;
     a.act = !h.ex.tank && def.water==='swim' && waterAt(c.state.world,tileOf(c.state.world,a)) ? 'swim' : 'idle';
     a.actUntil = c.state.tick;
@@ -1046,7 +1046,10 @@ function draft(c: SimCore, cmd: Command): Plan {
       return typeof result==='string'?no(result):{ok:true,cost:0,act:result};
     }
     case 'animalActivity': case 'invite': {
-      const result=cmd.type==='animalActivity'?planActivity(c,cmd.id,cmd.key):invitation(c,cmd.id,cmd.building);
+      const item=cmd.type==='invite'&&c.d.byId.building(cmd.building);
+      const result=cmd.type==='animalActivity'?planActivity(c,cmd.id,cmd.key):
+        item&&BUILDINGS[item.def].shelter?planActivity(c,cmd.id,'shelter',false,item.id):
+        invitation(c,cmd.id,cmd.building);
       return typeof result==='string' ? no(result) : {ok:true,cost:0,act:result};
     }
     case 'transferAnimal': return planTransfer(c, cmd.id);
