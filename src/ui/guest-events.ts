@@ -116,7 +116,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
         const days=Number((e.target as HTMLSelectElement).value) as Interval;
         if(app.run({type:'talkInterval',building:b.id,days},'click').ok)refresh('This talk repeats every '+days+' days.');
       }},[7,14,30].map(v=>h('option',{value:v,selected:v===q.days},'Every '+v+' days')))):
-      h('small',null,q.days===undefined?'Automatic shows every ten days.':q.days?'Performers rest for '+q.days+' days between shows.':'');
+      h('small',null,q.days===undefined?'Automatic shows every ten days.':q.days==='monthly'?'Same day every month. Missed dates resume next month.':q.days?'Performers rest for '+q.days+' days between shows.':'');
     const why=q.talk?'':showProblem(s,b,b.program,true);
     const call=btn('Call audience',()=>{
       if(app.run({type:'callShow',building:id},'click').ok)refresh('Doors open. Resume play to let guests arrive.');

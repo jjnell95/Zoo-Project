@@ -119,7 +119,7 @@ export function printCode(p: Blueprint): string {
   if(programs.length||visits.length||dates.length){
     o.num(PROGRAMS);o.num(programs.length);
     for(const {i,show} of programs){
-      o.num(i); o.text(show.title); o.num(show.days); o.num(+(show.stage==='tank'));
+      o.num(i); o.text(show.title); o.num(show.days==='monthly'?31:show.days); o.num(+(show.stage==='tank'));
       o.num(show.acts.length);
       for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
     }
@@ -256,7 +256,9 @@ export function readPrintCode(text: unknown): Blueprint | string {
       for(let k=i.num(stands.length);k>0;k--){
         const b:PrintStand=pick(stands,i.num());
         if(b.program||b.def!=='show_stadium')return damaged;
-        const program={title:i.text(144),days:i.num(30),stage:i.num(1)?'tank':'pool',
+        // Days 0–30 retain their original on-demand / post-show rest meaning.
+        const title=i.text(144),days=i.num(31);
+        const program={title,days:days===31?'monthly':days,stage:i.num(1)?'tank':'pool',
           acts:Array.from({length:i.num(MAX_ACTS)},()=>pick(ACT_IDS,i.num())),tank:0,cast:[]};
         if(!isProgram(program))return damaged;
         b.program=program;

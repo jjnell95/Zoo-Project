@@ -6,7 +6,7 @@ import { tx, ty } from '../core/grid.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH, type Building, type Sim } from '../core/types.ts';
 import { FEEDING_LENGTH, nearestExhibit, program, stations } from './feedings.ts';
 import { connected, doorTile } from './paths.ts';
-import { EVERY, LENGTH, moveShow, nextShow, stageFor, stadiums } from './shows.ts';
+import { EVERY, LENGTH, monthlySlot, moveShow, nextShow, stageFor, stadiums } from './shows.ts';
 import { hireStaff } from './staff.ts';
 
 export function locked(b:Building){
@@ -27,6 +27,7 @@ export function locked(b:Building){
 export function earliest(s:Sim,b:Building){
   const first=s.state.tick+EVENT_LEAD;
   if(b.def!=='show_stadium'||!b.show?.ended)return first;
+  if(b.program?.days==='monthly')return Math.max(first,b.show.ended+8*TICKS_PER_DAY);
   return Math.max(first,b.program?b.show.ended+b.program.days*TICKS_PER_DAY:(b.show.last??0)+EVERY);
 }
 
@@ -84,7 +85,7 @@ export function events(s:Sim){
     const until=venue?.until??0;
     const next=talk?f?.next??now+(b.eventDelay??EVENT_LEAD):nextShow(s,b);
     const length=talk?FEEDING_LENGTH:b.program?runTime(b.program):LENGTH;
-    const interval=talk?(days??14)*TICKS_PER_DAY:days===undefined?EVERY:days?length+days*TICKS_PER_DAY:0;
+    const interval=days==='monthly'?TICKS_PER_MONTH:talk?(days??14)*TICKS_PER_DAY:days===undefined?EVERY:days?length+days*TICKS_PER_DAY:0;
     const issue=!b.open?'Closed':away?'No path to entrance':!home?talk?'Needs a viewing spot':'Needs a cast and tank':
       talk&&!guides.length?'Needs a guide':'';
     return {b,talk,door,home,guides,local,guide,days,until,next,length,interval,issue,
@@ -101,11 +102,14 @@ export function sessions(q:ParkEvent,now:number,start=q.next,horizon=TICKS_PER_M
   const missed=q.interval>0?Math.max(0,Math.floor((now-start)/q.interval)):0;
   const first=start+missed*q.interval;
   for(let t=first;t<now+horizon;){
-    const end=t===q.next&&q.until?q.until:t+q.length;
+    const current=t===q.next,show=current?q.b.show:undefined;
+    const length=show?.tank?(show.bill?runTime(show.bill):LENGTH):q.length;
+    const end=current&&q.until?q.until:t+length;
     if(end>now)out.push({start:t,end,event:q});
     if(!q.interval)break;
     // An edit during a live show changes its next interval, never its finale.
-    t+=!q.talk&&q.days&&t===q.next&&q.until?end-t+q.days*TICKS_PER_DAY:q.interval;
+    if(q.days==='monthly')t=monthlySlot(t,end,show?.reserved);
+    else t+=!q.talk&&q.days&&show?.tank?end-t+q.days*TICKS_PER_DAY:q.interval;
   }
   return out;
 }

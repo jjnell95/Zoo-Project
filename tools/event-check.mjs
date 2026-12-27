@@ -74,6 +74,7 @@ try {
   await shot('marine');
   await control('Edit show').click();
   assert.equal(await page.getByLabel('Show name',{exact:true}).inputValue(),'Spirals in the sound');
+  assert.equal(await page.getByLabel('Show schedule',{exact:true}).inputValue(),'monthly');
   await shot('editor');
   assert.deepEqual(errors,[]);
   console.log('Spread feeding talks, assigned a new guide, rescheduled the marine show and opened its editor.');

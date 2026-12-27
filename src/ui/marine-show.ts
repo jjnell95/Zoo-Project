@@ -86,9 +86,9 @@ export function showEditor(app:App,id:number,close:()=>void){
   const s=app.sim(),b=s.d.byId.building(id)!;
   const original=b.program, p=original?structuredClone(original):debut();
   const title=h('input',{type:'text',value:p.title,maxlength:36,'aria-label':'Show name',oninput:()=>{p.title=showTitle(title.value);status();}});
-  const gap=h('select',{'aria-label':'Show schedule'},GAPS.map(v=>h('option',{value:v},v?v+' days between shows':'On demand only')));
+  const gap=h('select',{'aria-label':'Show schedule'},GAPS.map(v=>h('option',{value:v},v==='monthly'?'Same day every month':v?v+' days of rest':'On demand only')));
   gap.value=String(p.days);
-  gap.onchange=()=>{p.days=+gap.value as MarineProgram['days'];status();};
+  gap.onchange=()=>{p.days=gap.value==='monthly'?'monthly':+gap.value as MarineProgram['days'];status();};
   const stamp=h('span',{class:'ms-total'}),acts=h('div',{class:'ms-list'}), roster=h('div',{class:'ms-cast'});
   const tanks=showTanks(s,b);
   const tank=h('select',{'aria-label':'Tank'},h('option',{value:0},'Nearest suitable tank'),tanks.map(({tank,distance})=>
@@ -122,7 +122,7 @@ export function showEditor(app:App,id:number,close:()=>void){
     rehearseButton.title=missing||why||'Try the whole show with the zoo clock stopped';
     stamp.textContent=p.acts.length+' / '+MAX_ACTS+' acts · '+seconds(runTime(p));
     const changed=JSON.stringify(original)!==JSON.stringify(p);
-    note.textContent=missing||(changed&&error)||why||(b.show?.tank?'Changes apply to the next show.':p.days?'Rehearsal leaves your zoo and animals untouched.':'Call the audience from the stadium when you’re ready.');
+    note.textContent=missing||(changed&&error)||why||(b.show?.tank?'Changes apply to the next show.':p.days==='monthly'?'Set the date in Guest events. A missed show keeps its slot next month.':p.days?'Rehearsal leaves your zoo and animals untouched.':'Call the audience from the stadium when you’re ready.');
     note.classList.toggle('ms-warn',!!missing||!!why||!!(changed&&error));
   }
   function artists(){

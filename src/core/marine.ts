@@ -15,7 +15,7 @@ export type Act = keyof typeof ACTS;
 export const ACT_IDS = Object.keys(ACTS) as Act[];
 export const MAX_ACTS = 6;
 export const LEAD_IN = 20, ENDING = 10;
-export const GAPS = [0, 8, 15, 30] as const; // days of rest after the show, 0 is by invitation only
+export const GAPS = [0, 8, 15, 30, 'monthly'] as const; // rest days, invitation only (0), or a fixed monthly date
 export interface MarineProgram {
   title: string;
   days: typeof GAPS[number];
@@ -29,7 +29,8 @@ export interface ShowRun {
   bill?: MarineProgram;  // fixed when doors open, even if the player edits the next show
   last?: number; ended?: number; sessions?: number;
   called?: boolean;
-  gap?: number;
+  gap?: MarineProgram['days'];
+  reserved?: number; // regular date held while an extra monthly show is called
 }
 export const maxCast = (stage: MarineProgram['stage']) => stage === 'pool' ? 3 : 6;
 export const debut = (): MarineProgram => ({title:'Tides of blue', days:8, stage:'pool', acts:['parade','wave','look','bow'], tank:0, cast:[]});

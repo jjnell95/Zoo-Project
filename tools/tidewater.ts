@@ -21,6 +21,10 @@ import { editOpening, playOpening, setOpeningRules } from '../src/sim/opening.ts
 import { inBusiness } from '../src/sim/shows.ts';
 import { frontOpen } from '../src/ui/parts.ts';
 import { composeMix } from '../src/ui/planting-layout.ts';
+import { visitorReport } from '../src/sim/guest-report.ts';
+import { servicePlan, reviewServices } from '../src/sim/service-plan.ts';
+import { nearestExhibit } from '../src/sim/feedings.ts';
+import { events, calendar } from '../src/sim/visitor-events.ts';
 import { parkSite } from './park-site.ts';
 import { band, loose } from './starter-kit.ts';
 
@@ -118,9 +122,21 @@ for(const {print,x,y,rot,name,ids} of beds){
 }
 const stadium=near('show_stadium',46,68,5,2);
 const tank=s.exhibits.find(e=>e.name==='Spinner sound')!;
-run({type:'marineProgram',building:stadium.id,program:{...debut(),title:'Spirals in the sound',tank:tank.id,
+run({type:'marineProgram',building:stadium.id,program:{...debut(),title:'Spirals in the sound',tank:tank.id,days:'monthly',
   acts:['parade','look','wave','twist','bow']}});
 assert.ok(inBusiness(sim,stadium));
+run({type:'guestLimit',limit:800});
+const dates=[{building:stadium.id,next:120}];
+for(const [x,y,next] of [[14,26,350],[46,22,430],[73,61,510]]){
+  const stage=near('encounter',x,y,9);
+  const exhibit=nearestExhibit(sim,stage);
+  assert.ok(exhibit);
+  site.hire('educator',site.outside(stage.def,stage.x,stage.y,stage.rot),[exhibit]);
+  run({type:'talkInterval',building:stage.id,days:30});
+  dates.push({building:stage.id,next});
+  console.log('Talk',sim.d.byId.exhibit(exhibit)!.name);
+}
+run({type:'eventDates',dates});
 for(const [x,y] of [[37,25],[58,26],[37,63],[58,65],[48,88]] as const){
   const stalls:BuildingId[]=['refill_station','bin','lamp','forest_table',x<48?'snack_kiosk':'lemonade'];
   for(const id of stalls)near(id,x,y);
@@ -145,11 +161,30 @@ garden((x,y)=>grove(x,y)||x>=39&&x<=56&&y>=67&&y<71||Math.abs(x-48)<5&&y>75&&y<8
 garden((x,y)=>[0,2].some(i=>Math.abs(pier(x,i)-y)<4.6)||Math.abs(x-37)<2.6||Math.abs(x-58)<2.6,
   ['fan_palm','tree_fern','banana','saw_palmetto','maidenhair','cycad','elephant_ear','bromeliad']);
 garden((_x,y)=>y>35&&y<53,['tree_fern','banana','monstera','papyrus','reeds','cattail','water_lily'],true);
+// Survey after planting so a new counter can only occupy clear ground.
+for(const [need,def,count] of [
+  ['bladder','family_room',3],['bladder','restroom',9],
+  ['hunger','rainforest_cafe',2],['hunger','orchard_cart',6],
+  ['thirst','drinking_fountain',6],['energy','bench',6]
+] as const){
+  const r=visitorReport(sim),sites=servicePlan(sim,r,need,def,{count});
+  if(!sites.length)continue;
+  const review=reviewServices(sim,r,need,def,sites);
+  assert.equal(review.props,0);
+  run(review.cmd);
+  console.log(def,sites.length,Math.round(100*review.covered/r.paths.length)+'%');
+}
 const openingView={x:48,y:65,span:22,rot:0 as Rot};
 setOpeningRules(sim,{...d,openingView});
 const store=openStore(),code=await store.pack(saveSim(playOpening(sim)));
 const live=loadSim(await store.unpack(code));
 assert.equal(saveSim(editOpening(live)),saveSim(sim));
+const bill=events(live);
+assert.ok(bill.every(p=>!p.issue));
+assert.equal(new Set(bill.map(q=>q.home?.id)).size,4);
+assert.equal(calendar(bill,0).conflicts,0);
+const report=visitorReport(live);
+for(const item of Object.values(report.service))assert.ok(item.covered/report.paths.length>.87,item.need);
 for(const b of s.buildings)assert.ok(frontOpen(live,b),b.def);
 for(const e of s.exhibits){
   const fit=Math.min(...live.d.animalsIn(e.id).map(a=>suitability(live,a).score));

@@ -98,6 +98,13 @@ export function showProblem(s:Sim,b:Building,p?:MarineProgram,live=false) {
   return '';
 }
 export const duration = (w: ShowRun) => w.bill ? runTime(w.bill) : LENGTH;
+/** Start-to-start cadence for a monthly program. Even six long acts
+ * leave more than eight days of rest. An extra performance may use up a
+ * regular date, but never shifts the calendar. */
+export function monthlySlot(start:number,end:number,reserved=start+TICKS_PER_MONTH) {
+  const rest=end+8*TICKS_PER_DAY;
+  return reserved+TICKS_PER_MONTH*Math.max(0,Math.ceil((rest-reserved)/TICKS_PER_MONTH));
+}
 export function nextShow(s:Sim,b:Building): number {
   const w=b.show;
   if (w?.tank || w?.called) return w.next;
@@ -106,6 +113,10 @@ export function nextShow(s:Sim,b:Building): number {
   if (!w&&b.eventDelay)return s.state.tick+b.eventDelay;
   if (w && w.gap===gap) return w.next;
   const now=s.state.tick;
+  if (gap==='monthly') {
+    if (w?.next && w.next>=now+GATHER) return w.next;
+    return w?.ended ? Math.max(now+GATHER,monthlySlot(w.last??w.ended,w.ended)) : now+GATHER+AGAIN;
+  }
   return w?.ended && gap ? Math.max(now+GATHER,w.ended+gap*TICKS_PER_DAY) : now+GATHER+AGAIN;
 }
 export function moveShow(b:Building,next:number) {
@@ -114,7 +125,9 @@ export function moveShow(b:Building,next:number) {
 }
 function emptyShow(next:number): ShowRun { return {next,until:0,tank:0,performers:[]}; }
 export function callShow(s:Sim,b:Building):void {
+  const regular=b.program?.days==='monthly'?nextShow(s,b):0;
   const w=b.show??=emptyShow(0);
+  if(regular)w.reserved=regular;
   w.called=true; w.next=s.state.tick+GATHER;
   openDoors(s,b,w,chooseStage(s,b,b.program)!);
 }
@@ -156,7 +169,7 @@ export function tickShows(s: Sim): void {
       if (!w.next || now<w.next-GATHER) continue;
       const tank=b.open && doorTile(s,b)>=0 ? chooseStage(s,b,b.program) : null;
       if (!tank || !casting(s,b,tank.id,b.program).length) {
-        w.next=now+GATHER+AGAIN;
+        w.next=b.program?.days==='monthly'?w.next+TICKS_PER_MONTH:now+GATHER+AGAIN;
         const a=tank && s.d.animalsIn(tank.id).find(o=>canStar(o)&&(!b.program?.cast.length||b.program.cast.includes(o.id)));
         if (a) sorry(s,b,a);
         continue;
@@ -197,8 +210,9 @@ function finish(s: Sim, b: Building, complete:boolean): void {
     w.sessions=(w.sessions??0)+1; w.last=w.next; w.ended=now;
   } else if (w.bill) s.say('info',w.bill.title+' was called off. Guests will keep their ticket money.',middle(b),{type:'building',id:b.id});
   w.performers=[]; w.until=0; w.tank=0;
-  w.next=!complete ? now+GATHER+AGAIN : b.program ? now+b.program.days*TICKS_PER_DAY : Math.max(now+GATHER+1,w.next+EVERY);
-  delete w.called; delete w.bill;
+  w.next=b.program?.days==='monthly' ? monthlySlot(w.next,now,w.reserved) :
+    !complete ? now+GATHER+AGAIN : b.program ? now+b.program.days*TICKS_PER_DAY : Math.max(now+GATHER+1,w.next+EVERY);
+  delete w.reserved; delete w.called; delete w.bill;
   pace(b,w);
   if (w.gap===0) w.next=0;
 }

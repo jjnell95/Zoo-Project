@@ -56,7 +56,7 @@ export const parks: Park[] = [
     species: 27,
     size: 96,
     highlights: ['spinner_dolphin','hawksbill'],
-    description: 'Rehearse a dolphin show on the boardwalk. Explore planted reefs, a fur seal beach and a flooded forest, then make a copy of a favourite habitat.',
+    description: 'Stage a monthly dolphin show and three feeding talks. Explore planted reefs, a fur seal beach and a flooded forest, then copy a favourite habitat.',
     start: [48, 65, 22],
     design: true,
   },

@@ -235,6 +235,7 @@ export function readState(text: string): Loaded {
     if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
     if(b.sticks!==undefined)must(b.def==='beaver_lodge'&&Number.isSafeInteger(b.sticks)&&b.sticks>=0,'invalid branch count');
     if(b.program!==undefined)must(b.def==='show_stadium'&&isProgram(b.program),'invalid marine show');
+    if(b.show?.reserved!==undefined)must(b.def==='show_stadium'&&b.show.called===true&&whole(1,1e12)(b.show.reserved),'invalid regular show date');
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }
   mendLooks(state.buildings); mendLines(state);

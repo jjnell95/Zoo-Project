@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EVENT_LEAD, MAX_DELAY } from '../src/core/events.ts';
-import { TICKS_PER_DAY, type Building } from '../src/core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH, type Building } from '../src/core/types.ts';
 import { debut, runTime } from '../src/core/marine.ts';
 import pond from '../src/content/millpond.zoo.txt';
 import { openStore } from '../src/saves.ts';
@@ -103,6 +103,7 @@ test('staffing a talk uses the real viewing route and keeps earlier assignments'
 test('portable drawings retain the chosen start and talk interval but leave session data behind',async()=>{
   const zoo=await millpond(),{s,b}=cove();
   for(const [sim,venue] of [[zoo,stations(zoo)[0]],[s,b]] as const){
+    if(venue===b)must(s,{type:'marineProgram',building:b.id,program:{...debut(),days:'monthly'}});
     must(sim,dates(venue.id,181));
     if(venue.def==='encounter')must(sim,{type:'talkInterval',building:venue.id,days:30});
     const area=takeArea(sim,{x:venue.x,y:venue.y,w:venue===b?5:2,h:venue===b?3:2});
@@ -115,7 +116,10 @@ test('portable drawings retain the chosen start and talk interval but leave sess
     const fresh=target.state.buildings.find(q=>q.def===venue.def)!;
     assert.equal(fresh.eventDelay,181);
     if(venue.def==='encounter')assert.deepEqual([fresh.feeding!.next,fresh.feeding!.days],[206,30]);
-    else assert.equal(nextShow(target,fresh),206);
+    else {
+      assert.equal(nextShow(target,fresh),206);
+      assert.equal(fresh.program!.days,'monthly');
+    }
   }
 });
 
@@ -139,4 +143,48 @@ test('a roaming guide walks from the rail to the advertised talk and stays with 
     s.step();
   }
   assert.equal(b.feeding!.sessions,1);
+});
+
+test('a monthly show holds its date through a closure, changing acts and a scenario restart',()=>{
+  const {s,b,e}=cove(),start=225,month=TICKS_PER_MONTH;
+  const p={...debut(),days:'monthly' as const,tank:e.id};
+  must(s,{type:'marineProgram',building:b.id,program:p});
+  must(s,dates(b.id,start));
+  const datesOf=(n:number)=>sessions(events(s)[0],s.state.tick,undefined,n*month);
+  assert.deepEqual(datesOf(3).map(q=>q.start),[start,start+month,start+month*2]);
+  b.open=false;
+  while(s.state.tick<start)s.step();
+  b.open=true;
+  assert.equal(nextShow(s,b),start+month);
+  while(s.state.tick<start+month-EVENT_LEAD)s.step();
+  assert.equal(b.show?.tank,e.id);
+  must(s,{type:'marineProgram',building:b.id,program:{...p,acts:['roll']}});
+  const [first,second]=datesOf(2);
+  assert.equal(first.end,first.start+runTime(p));
+  assert.equal(second.end,second.start+runTime(b.program!));
+  while(s.state.tick<first.end)s.step();
+  assert.equal(b.show?.sessions,1);
+  assert.equal(nextShow(s,b),second.start);
+  assert.ok(!s.preview(dates(b.id,first.end+8*TICKS_PER_DAY-1)).ok);
+  const reset=makePlan(s,{name:'Monthly specials',staff:true,animals:true});
+  assert.equal(events(reset)[0].interval,month);
+  assert.equal(events(reset)[0].next,start);
+});
+
+test('calling an extra performance preserves the regular monthly booking after reload',()=>{
+  for(const regular of [225,520]){
+    const {s,b}=cove();
+    const p={...debut(),days:'monthly' as const};
+    must(s,{type:'marineProgram',building:b.id,program:p});
+    must(s,dates(b.id,regular));
+    must(s,{type:'callShow',building:b.id});
+    const copy=loadSim(saveSim(s)),theatre=copy.d.byId.building(b.id)!;
+    const [one,another]=sessions(events(copy)[0],0,undefined,2*TICKS_PER_MONTH);
+    assert.equal(one.start,EVENT_LEAD);
+    assert.equal(another.start,regular===225?regular+TICKS_PER_MONTH:regular);
+    while(copy.state.tick<one.end)copy.step();
+    assert.equal(theatre.show!.sessions,1);
+    assert.equal(nextShow(copy,theatre),another.start);
+    assert.equal(theatre.show!.reserved,undefined);
+  }
 });
