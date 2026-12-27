@@ -20,7 +20,7 @@ import { SHORES_REPTILES,HERPS_ANIMALS } from '../content/ids.ts';
 import { BUILDINGS, PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
-import { approachMother, familyMeeting, greet, keepGreeting } from './animal-family.ts';
+import { approachMother, familyMeeting, greet, greets, keepGreeting } from './animal-family.ts';
 import { dig, diggingWeight, scratch } from './digging.ts';
 import { canPair, colonyPair } from './breeding.ts';
 import { dancers, dance, checkDisplay, joinDisplay } from './animal-display.ts';
@@ -157,8 +157,14 @@ function haunt(s: Sim, a: Animal, sp: SpeciesDef, r: Region): { x: number; y: nu
   return centre(s, list[Math.floor(hash2(Math.floor((s.state.tick + who * 211) / SEASONING), who, s.state.seed) * list.length)]);
 }
 /** Where its own kind is. The young keep to their mother instead. */
+function restingYoung(s:Sim,a:Animal,peers:readonly Animal[]){
+  if(a.sex!=='f'||!greets(a.species))return;
+  return peers.find(b=>b.dam===a.id&&(b.act==='sleep'||b.act==='eat'||b.plan==='feed'||b.plan==='shelter')&&!grown(s,b));
+}
 function herdCentre(s: Sim, a: Animal, sp: SpeciesDef, peers: readonly Animal[]): { x: number; y: number; n: number } {
   if (!grown(s, a)) { const dam = peers.find(b => b.id === a.dam); if (dam) return { x: dam.x, y: dam.y, n: 1 }; }
+  const baby=restingYoung(s,a,peers);
+  if(baby)return {x:baby.x,y:baby.y,n:1};
   let x = 0, y = 0, n = 0;
   if (sp.groupMin > 1) for (const b of peers) if (b !== a && b.species === a.species) { x += b.x; y += b.y; n++; }
   return n ? { x: x / n, y: y / n, n } : { x: a.x, y: a.y, n: 0 };
@@ -394,6 +400,12 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     if(approachMother(s,a,sp,peers))return;
     if(st.tick-(a.greetedAt??-1000)>520&&!grown(s,a)&&hash2(a.id,23,st.tick)<.42&&familyMeeting(s,a,peers))return;
   }
+  // When a calf has stopped to eat or sleep, the mother closes the
+  // gap too. Urgent needs and any player invitations take precedence.
+  if(a.energy>35&&!a.sick){
+    const child=restingYoung(s,a,peers);
+    if(child&&Math.hypot(child.x-a.x,child.y-a.y)>3.9&&follow(s,a,sp,child))return;
+  }
   const life = shoreLife(sp.id), h = HABITS[life?.idle ? 'diver' : sp.diet], young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, now = season(s), slow = SLOW.has(sp.id), sick = !!a.sick;
   const cold = now === 'winter' && !sp.coldHardy && st.climate !== 'tropical', hot = (now === 'summer' && !sp.heatHardy) || (st.climate === 'arid' && now === 'summer');
   const herd = herdCentre(s, a, sp, peers), astray = herd.n ? Math.max(0, Math.hypot(herd.x - a.x, herd.y - a.y) - 2 - Math.sqrt(herd.n) * (0.4 + lengthOf(bodyFor(s, a)) * 0.5)) : 0;
@@ -489,6 +501,16 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   function bed(list: Building[]): boolean {
     const b = list.length ? pick(st, list) : undefined, p = b && beside(s, a, sp, b);
     if (p && setOut(s, a, sp, 'shelter', p.x, p.y)) return true;
+    const group=greets(a.species)&&!b&&peers.find(b=>
+      (b.id===a.dam&&!grown(s,a)||b.dam===a.id&&!grown(s,b))&&b.exhibit===a.exhibit);
+    if(group){
+      // In open grassland a tired foal beds down near its mother. If
+      // she is already resting, share her shade where there is space.
+      const x=group.plan==='shelter'?group.tx:group.x,y=group.plan==='shelter'?group.ty:group.y;
+      const nearby=(t:number)=>Math.hypot(t%s.state.world.w+.5-x,Math.floor(t/s.state.world.w)+.5-y)<3.25;
+      const shade=r.shade.filter(nearby);
+      if(go('shelter',{list:shade.length?shade:r.dry.filter(nearby),shy:2}))return true;
+    }
     return go('shelter', { list: r.shade.length ? r.shade : r.dry, shy: 2 });
   }
   function approach(b: Animal, plan: 'social' | 'court'): boolean {
@@ -526,7 +548,12 @@ export function call(s: Sim, a: Animal, peers: readonly Animal[]): void {
 }
 /** Keep up with mother: make for a place just behind where she is going. */
 function follow(s: Sim, a: Animal, sp: SpeciesDef, dam: Animal): boolean {
-  const going = dam.plan && MOVING.has(dam.act), x0 = going ? dam.tx : dam.x, y0 = going ? dam.ty : dam.y, t = going ? Math.atan2(y0 - dam.y, x0 - dam.x) : dam.heading, o = bodyFor(s, dam), side = (a.id % 2 ? 1 : -1) * (o.half + bodyFor(s, a).half + 0.12), back = o.aft * 0.3, x = x0 - Math.cos(t) * back - Math.sin(t) * side, y = y0 - Math.sin(t) * back + Math.cos(t) * side;
+  // Follow her flank a stride ahead. Running straight for the end of a
+  // long journey can leave a foal waiting on the far side of the park.
+  const going=dam.plan&&MOVING.has(dam.act);
+  const dx=dam.tx-dam.x,dy=dam.ty-dam.y;
+  const lead=going?Math.min(1,(bodyFor(s,dam).fore+1.15)/Math.max(.1,Math.hypot(dx,dy))):0;
+  const x0=dam.x+dx*lead,y0=dam.y+dy*lead,t=going?Math.atan2(dy,dx):dam.heading,o=bodyFor(s,dam), side = (a.id % 2 ? 1 : -1) * (o.half + bodyFor(s, a).half + 0.12), back = o.aft * 0.3, x = x0 - Math.cos(t) * back - Math.sin(t) * side, y = y0 - Math.sin(t) * back + Math.cos(t) * side;
   const fair = s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit && standable(s, tileAt(s, x, y), maskFor(sp, false)); return setOut(s, a, sp, 'herd', fair ? x : x0, fair ? y : y0, Math.hypot(x0 - a.x, y0 - a.y) > 3 ? 'play' : 'walk');
 }
 /** The flat rock it is lying on or climbing, if any. */
@@ -717,7 +744,15 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   else if ((tick + a.id) % 8 === 0 && a.composure < HIDE_BELOW && a.plan !== 'hide' && a.plan !== 'pace' && a.plan !== 'retreat' && a.plan !== 'leave' && a.plan !== 'feed' && a.plan !== 'chase' && !(a.act === 'idle' && a.plan === null)) decide(s, a, sp, r, peers);
   else if (warned(s, a, sp.id, peers)) { /* back turned, quills up */ }
   // The young drop what they are doing when mother moves on.
-  else if ((tick + a.id) % 10 === 5 && !grown(s, a) && a.dam && a.plan!=='chorus' && (a.act === 'idle' || a.act === 'sit' || a.act === 'groom' || (a.act === 'eat' && a.plan !== 'feed'))) { const dam = peers.find(b => b.id === a.dam); if (dam && dam.plan && MOVING.has(dam.act) && dam.plan !== 'play' && Math.hypot(dam.x - a.x, dam.y - a.y) > bodyFor(s, dam).fore + 0.8) follow(s, a, sp, dam); }
+  else if ((tick + a.id) % 10 === 5 && !grown(s, a) && a.dam && !a.familyWith && a.plan!=='chorus' &&
+    (a.act==='idle'||a.act==='sit'||a.act==='groom'||a.act==='eat'&&a.plan!=='feed'||a.plan==='herd'||a.plan==='play'||a.plan==='roam')) {
+    const dam=peers.find(b=>b.id===a.dam);
+    if(dam){
+      const distance=Math.hypot(dam.x-a.x,dam.y-a.y);
+      const away=distance>bodyFor(s,dam).fore+.8;
+      if(away&&(distance>3.6||a.plan!=='play'&&dam.plan&&MOVING.has(dam.act)&&dam.plan!=='play'))follow(s,a,sp,dam);
+    }
+  }
   if ((a.plan === 'perch'||a.plan==='branch') && a.act === 'sit') {
     if(a.ledge){keepLedge(s,a,r,peers);return;}
     const c = cragOf(r, a); if (!c) { a.plan = null; settle(s, a, 'idle', 5, 20); return; }
