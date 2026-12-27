@@ -8,7 +8,7 @@ import { soilType } from '../content/terrain.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noiseAt } from './view-shade.ts';
-import { waterBlade, holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
+import { waterBlade, holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, PASSAGE_BED, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
 type Grass = [frequency: number, height: number, width: number, flower?: number];
@@ -246,6 +246,7 @@ function shingle(r:Relief,x:number,z:number,id:number,salt:boolean,out:Tris){
 const bottom = TERRAIN_IDS.map(t=>soilType(t)==='reef'?2:soilType(t)==='sand'?1:0);
 function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
   const tile=z*r.world.w+x, bed=r.beds?.[tile], salt=r.tank[tile]===SALT_TANK;
+  if(bed===PASSAGE_BED)return;
   shingle(r,x,z,id,salt,out);
   const rich = salt&&bottom[id]===2;
   if (!bed&&(!salt||!bottom[id])) return;

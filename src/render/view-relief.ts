@@ -25,6 +25,7 @@ export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, 
 
 export const TANK_FLOOR = 128; // high bit of the terrain id in the soil mesh
 export const FRESH_TANK = 1, SALT_TANK = 2;
+export const PASSAGE_BED = 64; // outside the six bits for living cover
 export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; beds?: Uint8Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
 const pond = (r: Relief, x: number, y: number): number => {
@@ -523,6 +524,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
     const bed=r.beds?.[tile];
+    if(bed===PASSAGE_BED)continue;
     if(bed&&r.tank[tile])understory(r,x,y,id,bed,r.tank[tile]===SALT_TANK,out);
     if (r.tank[tile] === SALT_TANK) rockPool(r,x,y,id,out);
     if (me.wet && !me.d.length && !r.tank[tile]) fringes(r,flow,x,y,out);

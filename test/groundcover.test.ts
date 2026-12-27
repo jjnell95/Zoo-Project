@@ -5,7 +5,7 @@ import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS, REGION_TERRAIN } from '../src/content/ids.ts';
 import { plantHeight } from '../src/render/view-objects.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
-import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, PASSAGE_BED, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
 function meadow(moat = false): Relief {
   const s = field(),
@@ -170,6 +170,14 @@ test('reef beds leave channels of open sand and respect fresh water and construc
   assert.equal(plants('reef', FRESH_TANK).length, 0);
   assert.equal(plants('meadow').length, 0);
   assert.deepEqual(plants('reef'), reef);
+  r.beds=new Uint8Array(r.tank.length).fill(PASSAGE_BED);
+  assert.equal(plants('reef').length,0);
+  assert.equal(tile(r).n,0);
+  r.beds[12*r.world.w+12]=63;
+  assert.ok(tile(r).n>0);
+  assert.equal(tile(r,12,13).n,0);
+  r.beds=undefined;
+  assert.deepEqual(plants('reef'),reef);
   r.built.fill(12);
   assert.equal(plants('reef').length, 0);
 });

@@ -1,3 +1,4 @@
+import { galleryTiles } from '../core/gallery.ts';
 import { PROPS } from '../content/props.ts';
 // The land: chunked soil and paths, and the cut sides of the little blocks shown in the interface. What the ground looks like is worked
 // out by one long shader, `PAINT`, which runs only when a square of view-sheet.ts is painted. What is drawn every frame is that paint under the light.
@@ -19,7 +20,7 @@ import { PAVING, PATH_MATH } from './view-paving.ts';
 import { SURFACES } from './surface-data.ts';
 import { GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, RIVER_GRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { PASSAGE_BED, TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, RIVER_GRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -753,6 +754,11 @@ export class Ground {
       else beds[tile]|=1<<((p.x-x>=.5?1:0)+(p.y-y>=.5?2:0));
       if(def.height>=.62)beds[tile]|=32;
       if(def.biomes.includes('reef')||p.def==='gracilaria')beds[tile]|=16;
+    }
+    // Keep both the low reef mesh and the individual blades out of a
+    // sealed passage. Its floor is still a tank for swimmers and water.
+    for(const e of sim.state.exhibits)if(e.gallery){
+      for(const t of galleryTiles(w.w,e.gallery))beds[t]=PASSAGE_BED;
     }
     if(r.beds){
       const changes:number[]=[];
