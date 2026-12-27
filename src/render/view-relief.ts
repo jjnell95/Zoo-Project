@@ -57,19 +57,35 @@ function pool(r: Relief, x: number, y: number, bed: boolean): number {
   return WATER_DROP + (original - WATER_DROP) * depth / POND_DEPTH;
 }
 
+/** A contact solver visits the same four corners many times in one
+ * pose. Reuse their exact heights until the next pose or terrain edit. */
+export class BedSamples {
+  private keys=new Int32Array(256).fill(-1);
+  private heights=new Float64Array(256);
+  clear(){this.keys.fill(-1);}
+  read(r:Relief,x:number,y:number){
+    const a=x*4,b=y*4,id=a+b*(r.world.w*4+1),at=(a&15)+(b&15)*16;
+    if(this.keys[at]!==id){
+      this.heights[at]=groundY(r.world,x,y)-sink(r,x,y);
+      this.keys[at]=id;
+    }
+    return this.heights[at];
+  }
+}
+
 /** Exact height of the triangle fan used by buildChunk on dry land. A
  * straight line from the centre to an edge never leaves its triangle.
  * At a pond, sample the bank mesh and optionally cap immersion for a swimmer. */
-export function soilY(w: World, px: number, py: number, r?: Relief, maxDepth = Infinity): number {
+export function soilY(w: World, px: number, py: number, r?: Relief, maxDepth = Infinity, bedSamples?: BedSamples): number {
   px = Math.max(0, Math.min(px, w.w - 1e-5));
   py = Math.max(0, Math.min(py, w.h - 1e-5));
   const x = Math.floor(px), y = Math.floor(py);
   if (r && nearWater(r, x, y)) {
     const u = Math.floor(px * 4) / 4, v = Math.floor(py * 4) / 4;
-    const a = groundY(w, u, v) - sink(r, u, v);
-    const b = groundY(w, u + .25, v) - sink(r, u + .25, v);
-    const c = groundY(w, u, v + .25) - sink(r, u, v + .25);
-    const d = groundY(w, u + .25, v + .25) - sink(r, u + .25, v + .25);
+    const a = bedSamples ? bedSamples.read(r, u, v) : groundY(w, u, v) - sink(r, u, v);
+    const b = bedSamples ? bedSamples.read(r, u + .25, v) : groundY(w, u + .25, v) - sink(r, u + .25, v);
+    const c = bedSamples ? bedSamples.read(r, u, v + .25) : groundY(w, u, v + .25) - sink(r, u, v + .25);
+    const d = bedSamples ? bedSamples.read(r, u + .25, v + .25) : groundY(w, u + .25, v + .25) - sink(r, u + .25, v + .25);
     const s = (px - u) * 4, t = (py - v) * 4;
     const bed = Math.abs(a - d) <= Math.abs(b - c)
       ? (s > t ? a + s * (b - a) + t * (d - b) : a + t * (c - a) + s * (d - c))

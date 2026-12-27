@@ -1,3 +1,4 @@
+import { pinniped } from '../sim/coastal.ts';
 import { branchTree } from '../sim/lodge.ts';
 import { isSwan } from '../core/waterfowl.ts';
 import { PROPS } from '../content/props.ts';
@@ -383,6 +384,11 @@ export class Stage {
           height=f.length*.93;length=f.length*1.51;
           spot.x+=Math.cos(heading)*f.length*.046;spot.y+=Math.sin(heading)*f.length*.046;
           rig.activity(watched.plan==='dive'?'plunge':'paddle',heading,1.24,length,height);
+        }else if((watched.plan==='haul'||watched.plan==='dip')&&pinniped(watched.species)){
+          const bearing=()=>Math.hypot(watched.ty-at.z,watched.tx-at.x)>.23?
+            Math.atan2(watched.ty-at.z,watched.tx-at.x):watched.heading;
+          length*=1.092;
+          rig.activity(watched.plan,bearing,1.31,length,height);
         }else if(watched.lure&&watched.lure.release>=0){
           const [dx,dy]=watched.lure.course,heading=Math.atan2(-dy,-dx);
           const p=watched.lure.caught<0?1:clamp(1-(sim.state.tick-watched.lure.caught)/8,0,1);

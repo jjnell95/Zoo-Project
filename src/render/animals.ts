@@ -1,3 +1,4 @@
+import { beachStride } from './animals-pinnipeds.ts';
 import { ambushAt } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase } from '../core/octopus.ts';
 import { ReefContact } from '../sim/reef-contact.ts';
@@ -221,6 +222,8 @@ interface Actor {
   outline?: Float32Array; // centres of the animated chest, neck, head and hips
   wake: number;
   wetFeet?: number;
+  drag?: number;
+  crown?: number; // height of the posed head above the belly on a beach
   mud?: number;
   damp: number;            // 0..1 how wet the fur is
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
@@ -395,11 +398,11 @@ export class AnimalRenderer {
       // As a bear rises, balance over its back feet instead of leaning
       // with the whole hillside. Keep the same pivot through the turn.
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
-      const tilt=c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
+      const tilt=k.beach?c.dry:c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!c.pondMeal && !L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
+      if (k.beach && c.dry>0 || !c.pondMeal && !L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
-        slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
+        slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = k.beach ? y : (a0 + a1) / 2;
       }
       if(upright){
         const hip=k.rig.hipH[0]*k.scale;
@@ -460,9 +463,18 @@ export class AnimalRenderer {
       if (k.rig.legs.length && !c.bath && !c.ledge && !c.pondMeal && !a.aloft && L.walk !== 'sprawl' && (c.act !== 'swim' || shore && shore.stroke < .96) && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, shore ? y-k.sink : y);
+      } else if(k.beach && half*dots>7){
+        c.footing??=new Footing(4);
+        c.footing.start(w,this.relief,root,k.heading,k.scale,k.floor);
       } else c.footing = undefined;
       const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
+      if(k.beach){
+        const head=k.rig.head,o=head*12;
+        // A swimming sea lion lies flat, then raises the whole neck.
+        const y=J.m[o+7]+k.rig.geo[head].boundingBox!.max.y;
+        k.crown=Math.max(k.rig.back,y)-k.rig.belly;
+      }
       if(c.current?.feed&&a.current&&this.currents&&dots>29){
         const r=k.rig,i=Math.max(0,r.head),at=r.parts[i].at;
         writeMatrix(this.sole.elements,0,J,i);
@@ -817,7 +829,12 @@ export class AnimalRenderer {
     const {cue:c,feet,rig:r}=k;
     if(c.shore && c.shore.wet>.05) k.wetFeet=1;
     else if(k.wetFeet)k.wetFeet=Math.max(0,k.wetFeet-c.dt*.282);
-    if(!feet || !c.footing || c.mv<.18 || c.p.limp>.86 || c.rides || k.y>.025 || k.room)return;
+    if(!c.footing || c.mv<.18 || c.p.limp>.86 || c.rides || k.y>.025 || k.room)return;
+    if(k.beach){
+      this.flipperPrints(k,w,c.footing);
+      return;
+    }
+    if(!feet)return;
     for(let i=0;i<r.legs.length;i++) {
       if(!c.footing.landed[i])continue;
       const leg=r.legs[i], x=feet[i*3],z=feet[i*3+2];
@@ -831,6 +848,44 @@ export class AnimalRenderer {
         }
       } else if(this.dots>65) {
         (this.tracks??=new Tracks(this.scene)).stamp(w,this.relief,k.a.species,r,x,z,k.heading,length,k.wetFeet??0);
+      }
+    }
+  }
+  /** A wet flipper leaves one fan-shaped print on touchdown. True seals
+   * and walruses can leave a broader, shorter-lived trail between them. */
+  private flipperPrints(k:Actor,w:World,f:Footing) {
+    const {cue:c,rig:r}=k,haul=r.plan.swimmer?.haul;
+    const wet=k.wetFeet??0;
+    if(!haul)return;
+    if(c.dry>.693 && haul!=='lion'&&haul!=='fur'){
+      const span=r.halfW*k.scale*.864;
+      k.drag=(k.drag??0)+c.speed*k.scale*c.dt;
+      if(k.drag>=span){
+        k.drag%=span;
+        const x=k.x-span*Math.cos(k.heading),z=k.z-span*Math.sin(k.heading);
+        if(!waterAt(w,x,z)) (this.tracks??=new Tracks(this.scene))
+          .stamp(w,this.relief,k.a.species,r,x,z,k.heading,span*1.42,wet,true);
+      }
+    }else k.drag=0;
+    const p=f.flippers;
+    if(!p)return;
+    for(let i=0;i<4;i++){
+      if(!f.landed[i])continue;
+      const o=i*6;
+      const x=root[0]*p[o]+root[1]*p[o+1]+root[2]*p[o+2]+root[3];
+      const z=root[8]*p[o]+root[9]*p[o+1]+root[10]*p[o+2]+root[11];
+      const dx=x-(root[0]*p[o+3]+root[1]*p[o+4]+root[2]*p[o+5]+root[3]);
+      const dz=z-(root[8]*p[o+3]+root[9]*p[o+4]+root[10]*p[o+5]+root[11]);
+      const span=Math.hypot(dx,dz),angle=Math.atan2(dz,dx);
+      if(span*this.dots<4)continue;
+      if(waterAt(w,x,z)||this.relief&&waterness(this.relief,x,z)>.55){
+        const y=groundY(w,x,z)-POND_SURFACE;
+        if(soilY(w,x,z,this.relief)<y-.004){
+          this.splashes.foot(x,y,z,span*.77,angle,c.speed*k.scale);
+        }
+      }else{
+        (this.tracks??=new Tracks(this.scene)).stamp(w,this.relief,k.a.species,r,x-.276*dx,z-.276*dz,
+          angle,span*.927,wet);
       }
     }
   }
@@ -1057,7 +1112,14 @@ export class AnimalRenderer {
       const travel = Math.max(arc, stroke);
       const v = travel / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, stroke / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
       c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) || act === 'show' ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
-      if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) * (c.power === undefined ? 1 : .58 + .42*c.power) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
+      if (S) {
+        // A flipper step takes a much shorter distance than a whole
+        // swimming stroke. Ease between them as the belly takes weight.
+        const dry=k.beach && S.haul?1-k.support.stroke:0;
+        const cadence=S.haul?lerp(1/S.stride,1/beachStride(S.haul),dry):1/S.stride;
+        const idle=S.idle*(1-c.mv)*(1-dry);
+        c.phase=(c.phase+Math.min(v*cadence/r.spec.len*(c.power===undefined?1:.58+.42*c.power)+idle,TOP_CADENCE)*dt)%64;
+      }
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(travel / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
@@ -1233,6 +1295,17 @@ export class AnimalRenderer {
     // A cat may just have turned to lie down. Aim the first portrait at
     // its resting side, even before the previous frame's turn has eased out.
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
+    if(r.plan.swimmer?.haul && !this.cast.has(a.id) && sim.d?.byId.exhibit(a.exhibit)?.tank===false){
+      const dry=actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
+      const lion=a.species==='sea_lion'||a.species==='fur_seal';
+      const crown=actor?.crown??r.spec.len*(lion&&!sleeping?.577:.39);
+      const h=lerp((b.max.y-b.min.y)*s,crown*s,dry);
+      const nose=half-(lion?.051:.012)*dry*r.spec.len*s;
+      const ground=actor?-sink:-r.belly*s;
+      const level=ground+lerp(.017*r.spec.len*s,h*.5+r.belly*s,dry);
+      return {wingspan:0,seated,sniff,heading,tucked:0,dx:Math.cos(heading)*nose,dz:Math.sin(heading)*nose,
+        rise:level,length:r.spec.len*s*1.072,height:h};
+    }
     if(penguin(a.species)&&a.act==='swim'){
       // A swimming penguin lies forward of its hips. Follow the middle
       // of the bird, and keep the surface in view throughout the leap.

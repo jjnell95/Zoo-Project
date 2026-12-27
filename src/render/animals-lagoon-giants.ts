@@ -125,27 +125,18 @@ const spinner_dolphin=offshore(false), risso=offshore(true);
 const fur_seal:RigSpec={
   continuous:true,size:.49,len:2.273,young:.39,female:.714,
   sitter:c=>{c.dry=1;},
-  plan:afloat({axis:'up',amp:.097,stride:1.7,idle:.233,limber:1.192,ride:-.036,leap:.04},{
+  plan:afloat({haul:'fur',axis:'up',amp:.097,stride:1.7,idle:.233,limber:1.192,ride:-.036,leap:.04},{
     look:1.23,
     pose(j,c){
       // Throw the foreflippers out, pull, fold to the side, then glide.
-      // On shore the hind flippers swivel forwards, supporting the hips.
       const a=c.phase*TAU,reach=Math.max(0,Math.cos(a-1.781)),lead=Math.sin(a-.402);
-      const d=c.dry,k=c.mv*(1-.81*c.p.still),turn=c.turn*.223*(1-d);
-      const sleeping=d*c.p.limp,lift=d*k*(1-Math.cos(2*a))*.5;
-      const swim=(-.28+(.783*reach-.379)*k+.109*(1-k)*Math.cos(c.t*2+c.seed*4))*(1-d);
-      const roll=swim-d*(.277-.023*k-.085*sleeping),sweep=(k*(.881*reach-.957)-(1-k)*.32)*(1-d);
-      const step=d*k*.527*lead,plant=d*k*(Math.cos(a)*.048-.046*Math.sin(a));
-      wing(j,'fin',roll-turn+plant,sweep+.32*d+step,.447*reach*k*(1-d)+.118*d,
-        roll+turn-plant,sweep+.32*d-step);
-      wing(j,'foot',.159*lead*(1-d)-turn-.417*d,.121*c.p.limp-1.52*d-step,.13*Math.sin(a-.47)*(1-d)-.147*d-.089*sleeping,
-        .159*lead*(1-d)+turn-.417*d,.121*c.p.limp-1.52*d+step);
-      j.rz[0]+=.212*d+.082*lift-.178*sleeping;
-      j.oy[0]+=.039*d+.034*lift-.036*sleeping;
-      j.rz[j.at('tail')]+=-.134*d-.111*lift+.221*sleeping;
-      j.ry[j.at('tail')]+=.19*d*k*lead;
-      j.rz[j.at('neck')]+=.094+.538*d+.349*c.air*(1-d)-.429*sleeping+.075*lead*k;
-      j.rz[j.at('head')]+=-.089-.593*d-.277*c.air*(1-d)+.162*c.p.jaw+.246*sleeping;
+      const k=c.mv*(1-.81*c.p.still),turn=c.turn*.223;
+      const roll=-.28+(.783*reach-.379)*k+.109*(1-k)*Math.cos(c.t*2+c.seed*4);
+      const sweep=k*(.881*reach-.957)-(1-k)*.32;
+      wing(j,'fin',roll-turn,sweep,.447*reach*k,roll+turn);
+      wing(j,'foot',.159*lead-turn,.121*c.p.limp,.13*Math.sin(a-.47),.159*lead+turn);
+      j.rz[j.at('neck')]+=.094+.349*c.air+.075*lead*k;
+      j.rz[j.at('head')]+=-.089-.277*c.air+.162*c.p.jaw;
       j.rz[j.at('jaw')]-=.165*c.p.jaw;
     },
   }),

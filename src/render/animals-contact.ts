@@ -3,12 +3,13 @@
 // ground moves under the rig, but stays still under the supporting foot.
 import type { World } from '../core/types.ts';
 import { angDiff, clamp } from '../core/grid.ts';
-import { soilY, type Relief } from './view-relief.ts';
+import { BedSamples, soilY, type Relief } from './view-relief.ts';
 
 export class Footing {
   readonly yaw: Float32Array;
   readonly planted: Float32Array;
   readonly landed: Uint8Array;
+  flippers?: Float32Array; // ankle and tip of a planted flipper, in model space
   private readonly marks: Float64Array;
   private root!: Float32Array;
   private world!: World;
@@ -17,6 +18,7 @@ export class Footing {
   private det = 1;
   private size = 0;
   private floor = 0;
+  private bed?: BedSamples;
   x = 0;
   z = 0;
   rise = 0;
@@ -32,6 +34,7 @@ export class Footing {
   // that matrix during this call to animate, before drawing the next actor.
   start(world: World, relief: Relief | undefined, m: Float32Array, heading: number, scale: number, floor: number): void {
     if (Math.abs(scale - this.size) > this.size * 0.1 || this.world !== world) this.marks.fill(NaN);
+    this.bed?.clear();
     this.heading = heading;
     this.size = scale;
     this.floor = floor;
@@ -46,6 +49,15 @@ export class Footing {
     const m=this.root;
     const y=soilY(this.world,m[0]*x+m[2]*z+m[3],m[8]*x+m[10]*z+m[11],this.relief);
     return (y-m[7]-m[4]*x-m[6]*z)/m[5];
+  }
+
+  /** Signed distance along the model's up axis. On a hill the y
+   * component shifts the point in x and z as well. */
+  gap(x:number,y:number,z:number) {
+    const m=this.root;
+    const ground=soilY(this.world,m[0]*x+m[1]*y+m[2]*z+m[3],m[8]*x+m[9]*y+m[10]*z+m[11],
+      this.relief,Infinity,this.bed??=new BedSamples());
+    return (m[4]*x+m[5]*y+m[6]*z+m[7]-ground)/m[5];
   }
 
   place(i: number, phase: number, duty: number, x: number, z: number, h: number, weight: number): void {

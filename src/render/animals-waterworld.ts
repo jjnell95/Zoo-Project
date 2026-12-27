@@ -63,7 +63,7 @@ const dugong: RigSpec = {
 const leopard_seal: RigSpec = {
   size:.87,len:3.06,young:.44,female:1.13,
   sitter:c=>{c.mv=1; c.phase=.33;c.p.roll=.52;},
-  plan:afloat({amp:.28,idle:.25,stride:.87,limber:1.05,ride:-.062,leap:.06},{
+  plan:afloat({haul:'leopard',amp:.28,idle:.25,stride:.87,limber:1.05,ride:-.062,leap:.06},{
     pose(j,c){
       const a=c.phase*tau;
       wing(j,'fin',-.21+.25*Math.sin(a),-.14+.46*Math.cos(a),-.205*Math.sin(a));

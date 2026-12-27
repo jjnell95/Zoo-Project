@@ -153,13 +153,20 @@ const beluga: RigSpec = {
 /* ---- California sea lion: rows with its forelegs, steers with its hind ones ---- */
 const sea_lion: RigSpec = {
   size: 0.5, len: 2.05, young: 0.4, female: 0.78,
-  plan: afloat({ axis: 'up', amp: 0.11, stride: 2, idle: 0.22, limber: 1.3, ride: -0.04, leap: 0.06 }, { look: 1.2,
+  plan: afloat({ haul:'lion', axis: 'up', amp: 0.11, stride: 2, idle: 0.22, limber: 1.3, ride: -0.04, leap: 0.06 }, { look: 1.2,
     pose: (j, c) => {
-      // One stroke: reach out, sweep down to the flank, and coast on it.
-      const u = c.phase % 1, open = u < 0.3 ? smooth(u / 0.3) : u < 0.56 ? 1 - smooth((u - 0.3) / 0.26) : 0, k = c.mv * (1 - c.p.still) * (1 - c.dry), scull = 0.14 * Math.sin(c.t * 1.7 + c.seed * 9) * (1 - k) * (1 - c.dry), d = c.dry, N = j.at('neck'), H = j.at('head'), T = j.at('tail'), turn = c.turn * 0.25 * (1 - d);
-      const up = k * (0.5 * open - 0.62) + (1 - k) * -0.25 + scull, fore = k * (0.55 * open - 0.95) - 0.35 * (1 - k); wing(j, 'fin', up * (1 - d) - 0.98 * d - turn, fore * (1 - d) - 0.1 * d, 0.5 * open * k + 0.25 * d, up * (1 - d) - 0.98 * d + turn);
-      wing(j, 'foot', 0.1 * Math.sin(c.t * 2 + c.seed * 9) * (1 - d) - turn, 0.35 * c.p.limp * (1 - d) - 1.25 * d, 0);
-      j.rz[N] += 0.12 * k * (1 - open) + 0.12 * (1 - k) + 0.32 * d + 0.4 * c.air * (1 - d); j.rz[H] += -0.34 * c.air * (1 - d) -0.72 * d + 0.12 * c.p.jaw * 6 * d; j.rz[0] += 0.5 * d; j.oy[0] += 0.2 * d; j.rz[T] += -0.1 * d - 0.06 * open * k; } }),
+      // One stroke: reach out, sweep down to the flank and coast.
+      const u=c.phase%1,k=c.mv*(1-c.p.still),turn=c.turn*.25;
+      const open=u<.3?smooth(u/.3):u<.56?1-smooth((u-.3)/.26):0;
+      const scull=.14*Math.sin(c.t*1.7+c.seed*9)*(1-k);
+      const up=k*(.5*open-.62)+(1-k)*-.25+scull;
+      const fore=k*(.55*open-.95)-.35*(1-k);
+      wing(j,'fin',up-turn,fore,.5*open*k,up+turn);
+      wing(j,'foot',.1*Math.sin(c.t*2+c.seed*9)-turn,.35*c.p.limp,0);
+      j.rz[j.at('neck')]+=.12*(1-k*open)+.4*c.air;
+      j.rz[j.at('head')]-=.34*c.air;
+      j.rz[j.at('tail')]-=.06*open*k;
+    } }),
   sitter: c => { c.dry = 1; },            // hauled out, chest up: the pose everyone knows
   build(b) {
     const bull = b.v.male && !b.v.young, A = bull ? '#4B3228' : b.v.male ? '#6B4B38' : '#A67C55', B = bull ? '#5F4132' : b.v.male ? '#7E5B45' : '#BC9067', D = bull ? '#362420' : b.v.male ? '#4E362A' : '#80583B', tag = bull ? 'bull' : b.v.male ? 'pup' : '', skin = shade(A, B, A, 40, 125), k = bull ? 1 : 0;
@@ -181,23 +188,19 @@ const sea_lion: RigSpec = {
 const TOFFEE = '#A07860', TOFFEE_D = '#735244', TOFFEE_L = '#C6A088', TUSK = '#F6EEDB';
 const walrus: RigSpec = {
   size: 0.8, len: 2.05, young: 0.36, female: 0.84, continuous:true,
-  plan: afloat({ axis: 'up', amp: 0.14, stride: 1.12, idle: 0.17, limber: 1.1, ride: -0.09, leap: 0.014 }, { skin: 'hide', look: 1,
+  plan: afloat({ haul:'walrus', axis: 'up', amp: 0.14, stride: 1.12, idle: 0.17, limber: 1.1, ride: -0.09, leap: 0.014 }, { skin: 'hide', look: 1,
     pose: (j, c) => {
-      const u = c.phase % 1, open = u < 0.35 ? smooth(u / 0.35) : u < 0.62 ? 1 - smooth((u - 0.35) / 0.27) : 0, k = c.mv * (1 - c.p.still) * (1 - c.dry), d = c.dry, N = j.at('neck'), H = j.at('head'), T = j.at('tail'), turn = c.turn * 0.25 * (1 - d), scull = 0.12 * Math.sin(c.t * 1.4 + c.seed * 9) * (1 - k) * (1 - d);
-      const up = k * (0.45 * open - 0.6) + (1 - k) * -0.28 + scull, fore = k * (0.5 * open - 0.85) - 0.3 * (1 - k);
-      const stride=d*c.mv,press=stride*Math.sin(u*TAU),lift=stride*Math.max(0,Math.cos(u*TAU));
-      const nap=c.act==='sleep'?d:0;
-      wing(j,'fin',up*(1-d)-.374*d-turn+.099*lift+.19*nap,fore*(1-d)-.15*d+.43*press,.38*open*k+.12*d+.16*lift,up*(1-d)-.374*d+turn+.099*lift+.19*nap);
-      j.rz[N]+=.069*press-.1*nap;
-      j.rz[0]+=.067*lift-.095*nap;
-      j.oy[0]+=.034*lift-.046*nap;
-      const air=c.air*(1-d), sweep=Math.sin(u*TAU-.6)*(1-d);
-      wing(j,'foot',.14*sweep-turn-.045*d,.2*c.p.limp*(1-d)+.34*d,.15*sweep);
-      j.rz[N]+=.079*(1-k)+.28*d+.32*air;
-      j.rz[H]+=-.17*air-.42*d;
-      j.rz[0]+=.24*d+.042*air;
-      j.oy[0]-=.003*d;
-      j.rz[T]+=.047*d+.109*nap-.048*lift;j.ry[T]+=.19*sweep*c.mv;
+      const u=c.phase%1,k=c.mv*(1-c.p.still),turn=c.turn*.25;
+      const open=u<.35?smooth(u/.35):u<.62?1-smooth((u-.35)/.27):0;
+      const scull=.12*Math.sin(c.t*1.4+c.seed*9)*(1-k);
+      const up=k*(.45*open-.6)+(1-k)*-.28+scull,fore=k*(.5*open-.85)-.3*(1-k);
+      wing(j,'fin',up-turn,fore,.38*open*k,up+turn);
+      const sweep=Math.sin(u*TAU-.6);
+      wing(j,'foot',.14*sweep-turn,.2*c.p.limp,.15*sweep);
+      j.rz[j.at('neck')]+=.079*(1-k)+.32*c.air;
+      j.rz[j.at('head')]-=.17*c.air;
+      j.rz[0]+=.042*c.air;
+      j.ry[j.at('tail')]+=.19*sweep*c.mv;
     } }),
   sitter: c => { c.dry = 1; },
   build(b) {

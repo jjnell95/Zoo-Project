@@ -1,3 +1,4 @@
+import { haulPose, onBeach, type Hauler } from './animals-pinnipeds.ts';
 import type { Ambush } from '../core/bottom-hunt.ts';
 import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
@@ -47,6 +48,7 @@ const GAITS: Record<Gait, { at: [number, number, number, number]; duty: number; 
 
 /** Life in a tank. The animal is drawn stretched out, along y=0, and has no legs to walk on. */
 export interface Swim {
+  haul?: Hauler;                             // gait and flipper placement on a natural bank
   axis: 'side' | 'up' | 'none';              // the plane its body waves in: fish sideways, whales up and down
   amp: number;                               // swing of each tail joint at cruising speed, radians
   stride: number;                            // body lengths covered by one stroke
@@ -1206,6 +1208,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  if(L.swimmer?.haul && c.dry>0)haulPose(J,c,L.swimmer.haul);
   if(c.carriedBySwan&&r.neck.length===2&&r.head>=0){
     const k=c.carriedBySwan,[base,upper]=r.neck;
     // A tiny passenger settles against the shoulders, the chin tucked
@@ -1376,7 +1379,8 @@ export function animate(r: Rig, c: Cue): Joints {
     }
   }
   compose(J, 1);
-  if (c.footing) levelFeet(J, c.footing);
+  if(L.swimmer?.haul && (c.dry>0||c.footing))onBeach(J,c,L.swimmer.haul,compose);
+  else if (c.footing) levelFeet(J, c.footing);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer && !c.pondMeal) {

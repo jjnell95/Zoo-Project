@@ -356,7 +356,7 @@ const manatee: RigSpec = {
 function seal(harbor: boolean): RigSpec {
   return {
     size: harbor ? 0.43 : 0.55, len: 2.03, young: harbor ? 0.5 : 0.45,
-    plan: afloat({ amp: 0.27, idle: 0.33, stride: 0.86, limber: 1.2, ride: -0.036, leap: 0.071 }, {
+    plan: afloat({ haul:'seal', amp: 0.27, idle: 0.33, stride: 0.86, limber: 1.2, ride: -0.036, leap: 0.071 }, {
       pose: (j, c) => { const u = Math.sin(c.phase * tau); wing(j, 'fin', -0.27 - 0.151 * u, -0.23 + 0.41 * u, 0.23 * u); wing(j, 'foot', 0, 0.18 * Math.sin(c.phase * tau + 1.4), 0.068); },
     }),
     sitter: c => { c.mv = 1; c.p.roll = 0.57; c.phase = 0.33; },
