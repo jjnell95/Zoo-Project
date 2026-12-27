@@ -358,7 +358,11 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
   const stride = !g.mask || a.lure || a.plan==='dive' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
   const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
-  const pace = clamp(want, was - 0.05, was + Math.max(0.006, g.speed * 0.14));
+  // Last tick's displacement also contains any shove from a neighbour
+  // and clearance from rocks. A gallop can't carry those impulses forward
+  // as extra speed, especially when turning back into the herd.
+  const coast=a.act==='run'?Math.min(was-.05,g.speed*stride):was-.05;
+  const pace = clamp(want, coast, was + Math.max(0.006, g.speed * 0.14));
   // At a bend take short side steps. Pointing straight down the first
   // leg instead would push the nose into a wall and stall at its foot.
   const side = corner ? 0.75 : 0;

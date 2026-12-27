@@ -1,6 +1,5 @@
 import { attend, cleaning } from './cleaning-station.ts';
-import { reefVisit, visitPlant } from './reef-life.ts';
-import { dietFor } from '../core/reef-life.ts';
+import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
 import { inStep, turnSchool, type Schools } from './school.ts';
 import { ALOFT, GAMES, boundAt } from '../core/breach.ts';
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
@@ -256,7 +255,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     const trip=cleaning(s,a);
     if(trip){trip();return;}
   }
-  if(dietFor(a)&&a.plan!=='forage'&&!a.sick&&chance(g,.38)){
+  if(a.plan!=='forage'&&!a.sick&&reefMenu(s,a)&&chance(g,.38)){
     const trip=reefVisit(s,a,peers);
     if(trip){trip();return;}
   }
