@@ -1,5 +1,5 @@
 import type { Animal } from '../core/types.ts';
-import type { Body } from '../core/bodies.ts';
+import { bodyLength, type Body } from '../core/bodies.ts';
 import { galleryStride, GALLERY_HEIGHT, GALLERY_RADIUS, type Gallery } from '../core/gallery.ts';
 import { clamp } from '../core/grid.ts';
 
@@ -37,11 +37,33 @@ export function glassRoof(w:number,g:Gallery,x:number,y:number,ramp=.081){
   return profile(distance(w,g,x,y,0,0,0,0),ramp);
 }
 
-type Place=Pick<Animal,'x'|'y'|'heading'>;
-export function galleryFloor(w:number,g:Gallery,p:Place,body:Body,lead=0){
+type Place=Pick<Animal,'x'|'y'|'heading'>&Partial<Pick<Animal,'species'>>;
+
+/** The downstroke sweeps a much wider arc than the shell. Allow for
+ * the wrist, the steering stroke and banking, all scaled for young.
+ * Begin lifting in the approach, before the first flipper arrives. */
+function strokeHeight(w:number,g:Gallery,p:Place,body:Body,lead=0){
+  const id=p.species;
+  if(id!=='hawksbill'&&id!=='sea_turtle'&&id!=='leatherback')return 0;
+  const length=bodyLength(id,body);
+  const d=distance(w,g,p.x,p.y,Math.cos(p.heading),Math.sin(p.heading),
+    length*.334+lead,length*.15);
+  const out=Math.max(0,d-.273*length);
+  const reach=GALLERY_RADIUS+.627*length;
+  if(out<reach*.862)return GALLERY_HEIGHT-GALLERY_RADIUS+Math.sqrt(reach*reach-out*out);
+  const last=GALLERY_HEIGHT-GALLERY_RADIUS+Math.sqrt(1-.862**2)*reach;
+  const f=clamp(1-(out-reach*.862)/(.538+.317*length+(lead?.228:0)),0,1);
+  return last*f*f*(3-2*f);
+}
+function bodyFloor(w:number,g:Gallery,p:Place,body:Body,lead=0){
   const dx=Math.cos(p.heading),dy=Math.sin(p.heading);
   const d=distance(w,g,p.x,p.y,dx,dy,body.fore*.86+lead,body.aft*.81);
   return profile(d-body.half*.82,lead>0?.557:.42);
+}
+
+export function galleryFloor(w:number,g:Gallery,p:Place,body:Body,lead=0){
+  // The cruise controller adds clearance of its own above this bed.
+  return Math.max(bodyFloor(w,g,p,body,lead),strokeHeight(w,g,p,body,lead)-.113);
 }
 
 /** The arms can grip the sides of a steep arch. Lift the mantle
@@ -59,9 +81,8 @@ export function mantleOver(w:number,g:Gallery,a:Animal){
 /** Enforce the floor even during a special activity. Side fins can
  * clear the glass when the body center is still over open sand. */
 export function clearGallery(w:number,g:Gallery,a:Animal,body:Body,place=false){
-  const z=galleryFloor(w,g,a,body);
-  if(!z)return;
-  const low=z*(1+clamp(body.half*1.16+.024,.039,.529));
+  const z=bodyFloor(w,g,a,body);
+  const low=Math.max(z*(1+clamp(body.half*1.16+.024,.039,.529)),strokeHeight(w,g,a,body));
   if(a.z<low){
     // Do not turn the displacement from a build into vertical velocity.
     a.pz=place?low:Math.max(a.pz,low-.096);

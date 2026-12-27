@@ -10,7 +10,9 @@ import { drape } from '../src/render/animals-snakes.ts';
 import { BRANCH_CLIMBERS, SNAKES } from '../src/core/wildlife.ts';
 import { soilY, WATER_DROP } from '../src/render/view-relief.ts';
 import { PondWakes } from '../src/render/view-wakes.ts';
-import { drawnSize } from '../src/core/bodies.ts';
+import { bodyOf, drawnSize } from '../src/core/bodies.ts';
+import { GALLERY_RADIUS } from '../src/core/gallery.ts';
+import { clearGallery, glassRoof } from '../src/sim/gallery-height.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { mealAt, Mouthfuls } from '../src/render/animals-meal.ts';
 import { Effects } from '../src/render/view-effects.ts';
@@ -1093,5 +1095,47 @@ test('pond feeders put their bills in water and clear the bed through both the d
       }
       assert.ok(immersed>=8,id+' '+terrain+' missed the food');
     }
+  }
+});
+
+test('sea turtle wrists bend through a full stroke and clear an arched passage on both sides',()=>{
+  const g={from:10*SIZE+5,to:10*SIZE+17,style:'lagoon' as const};
+  for(const species of ['hawksbill','sea_turtle','leatherback'] as const){
+    const r=rigOf(species,true,false),body=bodyOf(species,SPECIES[species].size);
+    const length=drawnLength(species),scale=1.06*length/r.spec.len;
+    let maxBend=0,low=Infinity,high=-Infinity;
+    for(let frame=0;frame<16;frame++){
+      const c=cue('swim',{phase:frame/16,mv:1,speed:1,turn:frame<8?1:-1});
+      settle(r,c);
+      const j=animate(r,c),m=j.m;
+      for(const index of r.duos.get('fin')!){
+        const source=r.geo[index],skin=source.clone();
+        assert.ok(source.userData.flexible);
+        bendPortrait(skin,j,r.bindings![index]);
+        const p=skin.attributes.position,rest=source.attributes.position,o=index*12;
+        const spots=[0,.4,.73,1.02,1.28].map(off=>{
+          const a=animal(1,species,9,10.5+off,{heading:frame%2?.47:0});
+          clearGallery(SIZE,g,a,body);
+          return a;
+        });
+        for(let i=0;i<p.count;i+=3){
+          const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+          const height=(m[o+4]*x+m[o+5]*y+m[o+6]*z+m[o+7])*scale;
+          low=Math.min(low,height);high=Math.max(high,height);
+          if(Math.abs(z)<r.spec.len*.3)continue;
+          maxBend=Math.max(maxBend,Math.abs(y-rest.getY(i))*scale);
+          if(height>0)continue;
+          const u=(m[o]*x+m[o+1]*y+m[o+2]*z+m[o+3])*scale;
+          const v=(m[o+8]*x+m[o+9]*y+m[o+10]*z+m[o+11])*scale;
+          for(const a of spots){
+            const y=a.y+u*Math.sin(a.heading)+v*Math.cos(a.heading);
+            if(Math.abs(y-10.5)>GALLERY_RADIUS)continue;
+            assert.ok(a.z+height>=glassRoof(SIZE,g,a.x,y),species+' struck the roof');
+          }
+        }
+        skin.dispose();
+      }
+    }
+    assert.ok(maxBend>.05*length&&low<-.24*length&&high>.22*length,species+' lacks a stroke');
   }
 });

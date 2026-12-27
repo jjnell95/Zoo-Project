@@ -115,6 +115,11 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();
+/** Scale of a live drawing, allowing for a calf or hatchling. */
+export function bodyLength(id:SpeciesId,b:Body){
+  const r=BODIES[id];
+  return r?b.fore/r[0]:b.fore+b.aft;
+}
 /** The grown body of a species, in tiles. */
 export function bodyOf(id: SpeciesId, size: number): Body {
   let b = cache.get(id); if (b && b.size === size) return b;

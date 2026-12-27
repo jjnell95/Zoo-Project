@@ -61,6 +61,7 @@ import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pic
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
+  touring=false;
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
   readonly galleries:Galleries;
@@ -462,7 +463,10 @@ export class Stage {
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : this.transit.follow());
-    rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    rig.update(dt);
+    const animalDots=this.touring?Math.max(640,rig.width/3):rig.width/rig.span;
+    const plantPixels=(this.touring?240:animalDots)*this.dense;
+    this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
@@ -470,7 +474,7 @@ export class Stage {
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
     // pixels per tile even when a whole reed bed is visible in the park.
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
-    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
+    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
     this.water.reflections.u.uRain.value = this.sky.rain;
     this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
@@ -480,7 +484,12 @@ export class Stage {
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     this.animals.roofSeen=this.houses.roofSeen;
     this.people.onStage??=id=>this.animals.away(id);
-    billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
+    billing(sim, this.animals.cast); this.animals.net = treetops(sim);
+    // The orthographic rig follows the lens only to stream the nearby
+    // scenery. Never apply the distant map's size boost under the glass.
+    this.animals.sync(drawn,alpha,this.time,dt,animalDots,this.cull);
+    this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
+    this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
@@ -641,6 +650,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       if(!stage)return;
       const w=stage.sim.state.world,base=groundY(w,x,y),tank=stage.sim.d.exhibitAt[Math.floor(y)*w.w+Math.floor(x)];
       const q=stage.sim.d.byId.exhibit(tank);
+      stage.touring=true;
       const eye=glass??=new THREE.PerspectiveCamera(71,1,.021,58);
       // A paused tour still delivers input frames. Let a still view sleep.
       const target=-Math.PI*.5-yaw;

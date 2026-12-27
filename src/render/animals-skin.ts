@@ -11,6 +11,7 @@ interface Link {
   index: number;
   undo: boolean;
   pad?:boolean;
+  wrist?:boolean;
 }
 export interface Binding {
   rest: Float32Array;
@@ -33,6 +34,19 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false, limbs = fals
     return { rest, links: [] };
   });
   if (!flexible) return bindings;
+  // A sea turtle's blade is a single smooth surface. Keep its root on
+  // the shell and feather the outer span around the wrist. Both sides
+  // of the blade and the individual scales share these same weights.
+  if(r.plan.swimmer?.flippers){
+    for(const n of r.duos.get('fin')??[]){
+      const b=bindings[n],z=r.parts[n].side,l=r.spec.len;
+      b.rest.set([0,0,0,PLANE+.46,0,0,-z/(.104*l)],4);
+      b.links.push({index:n,undo:true});
+      b.rest.set([.006*l,-.013*l,z*.179*l,PLANE,0,0,z/(.165*l)],16);
+      b.links.push({index:n,undo:false,wrist:true});
+    }
+    return bindings;
+  }
   // The blend runs from -1 to 1 across the plane, `shift` radii further
   // along (x, y). `undo` turns the near end of a child back onto its parent.
   const link = (index: number, child: number, undo: boolean, pivot: ArrayLike<number> | null, x: number, y: number, radius: number, shift = 0) => {
@@ -149,8 +163,10 @@ export function writeSkin(out: Float32Array, slot: number, j: Joints, binding: B
   const offset = slot * BEND_FLOATS;
   out.set(binding.rest, offset);
   for (let i = 0; i < binding.links.length; i++) {
-    const { index: n, undo, pad } = binding.links[i];
-    if(pad){
+    const { index: n, undo, pad, wrist } = binding.links[i];
+    if(wrist){
+      rotation.setFromEuler(angles.set(j.finBend*j.rig.parts[n].side,0,j.finTwist));
+    }else if(pad){
       if(j.pads<=.001){out[offset+7+i*12]=0;continue;}
       const angle=Math.atan2(j.m[12*n+4],j.m[12*n]);
       rotation.setFromEuler(angles.set(0,0,-j.pads*angle));

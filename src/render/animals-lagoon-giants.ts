@@ -1,3 +1,4 @@
+import { flipperScales, plastron } from './animals-plastron.ts';
 // Offshore, kelp forest and coral reef residents. Swimmers are drawn
 // stretched out with their snout toward +X and the waterline over +Y.
 import { afloat, level, wing, MARINE } from './animals-marine.ts';
@@ -218,7 +219,8 @@ const hawksbill:RigSpec={
       s.hull([[-.59,-.014,-.044,.051],[-.487,.082,-.075,.175,.327],
         [-.33,.16,-.115,.305,.34],[-.104,.208,-.138,.371,.31],
         [.135,.224,-.147,.394,.31],[.324,.187,-.119,.344,.34],[.462,.087,-.079,.237,.39],
-        [.486,.043,-.046,.114]],a=>a>101?light:amber,{seg:11});
+        [.486,.043,-.046,.114]],a=>a>101?(s.fine?'#CEAD6A':light):amber,{seg:11});
+      plastron(s,true);
       function shield(pts:V2[],x:number,z:number,i:number){
         s.stamp(pts,shell,{from:'top',eps:.007+.0009*i});
         if(s.fine){
@@ -272,6 +274,7 @@ const hawksbill:RigSpec={
       s.foil([[[.419,-.018,.189],[.188,-.02,.251],.039],[[.486,-.023,.387],[.234,-.026,.454],.034],
         [[.39,-.016,.631],[.215,-.023,.618],.027],[[.164,-.028,.856],[.064,-.034,.775],.018],
         [[-.093,-.042,.945],[-.108,-.048,.911],.005]],up,light,ivory);
+      flipperScales(s,true);
       for(const p of paving(-.117,.294,.495,.98,.063,.857))s.stamp(p,tar,{from:'top',eps:.004});
     },{chiral:true});
     b.pair('foot','torso',[-.322,-.038,.194],s=>s.foil([

@@ -22,7 +22,7 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>,body:Body,speed:number,food?:Prop,opening?:number):BedProfile{
+export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>&Partial<Pick<Animal,'species'>>,body:Body,speed:number,food?:Prop,opening?:number):BedProfile{
   const d=s.d,w=s.state.world;
   const x=a.x,y=a.y,c=Math.cos(a.heading),h=Math.sin(a.heading);
   const half=Math.min(.314,body.half);

@@ -49,6 +49,7 @@ const GAITS: Record<Gait, { at: [number, number, number, number]; duty: number; 
 
 /** Life in a tank. The animal is drawn stretched out, along y=0, and has no legs to walk on. */
 export interface Swim {
+  flippers?: boolean;                       // turtle front flippers flex around the wrist
   haul?: Hauler;                             // gait and flipper placement on a natural bank
   axis: 'side' | 'up' | 'none';              // the plane its body waves in: fish sideways, whales up and down
   amp: number;                               // swing of each tail joint at cruising speed, radians
@@ -235,6 +236,7 @@ export interface Cue {
 
 /** Joint state for one rig. Shared scratch: written and read once per animal per frame. */
 export class Joints {
+  finBend=0; finTwist=0;
   pads=0;
   arch=0;    // pitch between the shoulders and pelvis during a bound
   spine = 0; // yaw of the shoulders relative to the rump for a curled sleeper
@@ -249,7 +251,7 @@ export class Joints {
   }
   /** Part index by name, -1 when this animal has none. */
   at(name: string): number { return this.rig.byName.get(name) ?? -1; }
-  reset(): void { this.pads = 0; this.arch = 0; this.spine = 0; const n = this.rig.parts.length; this.all.fill(0, 0, n * 6); this.all.fill(1, n * 6); }
+  reset(): void { this.finBend=this.finTwist=0; this.pads = 0; this.arch = 0; this.spine = 0; const n = this.rig.parts.length; this.all.fill(0, 0, n * 6); this.all.fill(1, n * 6); }
   /** Keep the pose for later. */
   copy(out?: Float32Array): Float32Array { if (!out || out.length !== this.all.length) return this.all.slice(); out.set(this.all); return out; }
   /** Go a share k of the way back to a pose that was kept. Angles take the short way round. */

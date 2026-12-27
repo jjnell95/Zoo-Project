@@ -1,3 +1,4 @@
+import { flipperScales, leatherBelly, plastron } from './animals-plastron.ts';
 import { seaLionBody } from './animals-seals.ts';
 import { octopusBody, octopusPose } from './animals-octopus.ts';
 import { seaOtter } from './animals-sea-otter.ts';
@@ -283,15 +284,33 @@ const walrus: RigSpec = {
 const SCUTE = '#6E6A3A', SEAM = '#C2B06B', PLASTRON = '#EBD9A0';
 const sea_turtle: RigSpec = {
   size: 0.28, len: 1.42, young: 0.2,
-  plan: afloat({ axis: 'none', amp: 0, stride: 1.5, idle: 0.14, limber: 0.8, ride: -0.02, leap: 0 }, { look: 0.9,
-    pose: (j, c) => {
-      // A bird's wing beat, and the down stroke takes longer than the lift.
-      const q = c.phase % 1, B = (q < 0.6 ? q / 1.2 : 0.5 + (q - 0.6) / 0.8) * TAU, k = (0.25 + 0.75 * c.mv) * (1 - 0.8 * c.p.still) * (1 - c.dry), v = Math.cos(B), f = Math.sin(B), t = c.turn * 0.3, d = c.dry;
-      wing(j, 'fin', 0.62 * v * k + 0.08 - t - 0.05 * d, -0.42 * f * k - 0.3 * c.p.limp - 0.2 * d, 0.55 * f * k, 0.62 * v * k + 0.08 + t - 0.05 * d); wing(j, 'foot', 0.12 * v * k - t * 0.7, 0.1 * f * k, 0, 0.12 * v * k + t * 0.7); j.oy[0] -= 0.035 * v * k; j.rz[0] += 0.06 * f * k; j.rz[j.at('neck')] += 0.1 + 0.25 * c.air + 0.1 * d; } }),
+  plan: afloat({ axis: 'none', amp: 0, stride: 1.5, idle: 0.14, limber: 0.8, ride: -0.02, leap: 0, flippers:true }, { look: 0.9,
+    pose(j,c){
+      // Short power stroke, longer recovery, then an occasional glide.
+      // Match the phase wrap at 64 cycles even for a very long swim.
+      const beat=c.phase*TAU,phase=beat+.375*(1-Math.cos(beat));
+      const drive=Math.sin(phase),high=Math.cos(phase);
+      const wet=(1-c.dry)*(1-c.p.limp);
+      const turn=Math.max(-1,Math.min(1,c.turn))*wet;
+      const glide=(.5+.5*Math.cos(beat*.25+TAU*c.seed))**4*c.mv*(1-Math.abs(turn));
+      const power=(.215+.785*c.mv)*(1-.8*c.p.still)*(1-.72*glide)*wet;
+      const lift=.613*high*power+.078-.058*c.dry;
+      const back=.343*Math.cos(phase+.86)*power-.128-.314*glide-.301*c.p.limp-.117*c.dry;
+      wing(j,'fin',lift-.2*turn,back-.243*turn,.398*drive*power,lift+.2*turn,back+.243*turn);
+      j.finBend=-.344*drive*power;
+      j.finTwist=(.153*high-.168*drive)*power;
+      const brake=.084*high*power;
+      wing(j,'foot',brake-.226*turn,.064*drive*power-.233*turn,.042*drive*power,
+        brake+.226*turn,.064*drive*power+.233*turn);
+      j.oy[0]-=.017*j.rig.spec.len*high*power;
+      j.rz[0]+=.046*drive*power;
+      j.rz[j.at('neck')]+=.1+.24*c.air+.1*c.dry;
+    } }),
   sitter: c => { c.p.roll = 0.4; c.mv = 1; c.phase = 0.12; },
   build(b) {
     b.part('torso', null, [0, 0, 0], s => {
-      s.hull([[-0.57, 0.0, -0.05, 0.05, 0.3], [-0.42, 0.135, -0.105, 0.26, 0.3], [-0.12, 0.235, -0.14, 0.41, 0.3], [0.18, 0.24, -0.14, 0.42, 0.3], [0.4, 0.15, -0.11, 0.31, 0.35], [0.49, 0.08, -0.07, 0.17, 0.4]], a => a>106 ? PLASTRON : a>93 ? '#D8C481' : '#98864B', { seg: 14 });
+      s.hull([[-0.57, 0.0, -0.05, 0.05, 0.3], [-0.42, 0.135, -0.105, 0.26, 0.3], [-0.12, 0.235, -0.14, 0.41, 0.3], [0.18, 0.24, -0.14, 0.42, 0.3], [0.4, 0.15, -0.11, 0.31, 0.35], [0.49, 0.08, -0.07, 0.17, 0.4]], a => a>106 ? s.fine?'#D1BA79':PLASTRON : a>93 ? '#D8C481' : '#98864B', { seg: 14 });
+      plastron(s);
       const cut=(p:V2[])=>{
         const x=p.reduce((n,v)=>n+v[0],0)/p.length,z=p.reduce((n,v)=>n+v[1],0)/p.length;
         s.stamp(p,'#494B28',{from:'top',min:.08,eps:.004});
@@ -339,7 +358,7 @@ const sea_turtle: RigSpec = {
       [.66,-.024,-.057,.072],[.728,-.018,-.069,.09],[.803,-.007,-.059,.073],
       [.84,-.018,-.044,.054],[.851,-.022,-.034,.024]
     ],shade('#755542',PLASTRON,'#F4E7B4',56,102),{seg:9}));
-    b.pair('fin', 'torso', [0.3, -0.01, 0.3], s => { s.foil([[[0.41, -0.01, 0.26], [0.2, -0.02, 0.32], 0.045], [[0.45, -0.02, 0.56], [0.24, -0.03, 0.55], 0.03], [[0.27, -0.03, 0.86], [0.12, -0.035, 0.76], 0.018], [[-0.02, -0.045, 1.02], [-0.04, -0.045, 0.97], 0.004]], UP, SEAM, PLASTRON); for (const p of paving(-0.02, 0.38, 0.44, 0.98, 0.075, 0.8)) s.stamp(p, SCUTE, { from: 'top', eps: 0.006 }); }, { chiral: true });
+    b.pair('fin', 'torso', [0.3, -0.01, 0.3], s => { s.foil([[[0.41, -0.01, 0.26], [0.2, -0.02, 0.32], 0.045], [[0.45, -0.02, 0.56], [0.24, -0.03, 0.55], 0.03], [[0.27, -0.03, 0.86], [0.12, -0.035, 0.76], 0.018], [[-0.02, -0.045, 1.02], [-0.04, -0.045, 0.97], 0.004]], UP, SEAM, PLASTRON); flipperScales(s); for (const p of paving(-0.02, 0.38, 0.44, 0.98, 0.075, 0.8)) s.stamp(p, SCUTE, { from: 'top', eps: 0.006 }); }, { chiral: true });
     b.pair('foot', 'torso', [-0.38, -0.03, 0.2], s => s.foil([[[-0.3, -0.03, 0.26], [-0.44, -0.04, 0.12], 0.035], [[-0.52, -0.04, 0.4], [-0.62, -0.045, 0.26], 0.018], [[-0.7, -0.05, 0.44], [-0.72, -0.05, 0.38], 0.004]], UP, SCUTE, PLASTRON), { chiral: true });
     b.muzzle = [0.86, -0.02];
   },
@@ -539,7 +558,8 @@ const leatherback: RigSpec = {
   build(b) {
     const charcoal = '#324251', slate = '#5B6D7A', shell = '#273743', pearl = '#DEDDD1';
     b.part('torso', null, [0, 0, 0], s => {
-      s.hull([[-1.072, 0.02, -0.098, 0.063], [-0.804, 0.145, -0.133, 0.254], [-0.32, 0.304, -0.207, 0.526], [0.166, 0.365, -0.22, 0.61], [0.544, 0.276, -0.177, 0.514], [0.767, 0.131, -0.106, 0.311]], a => a > 99 ? pearl : shell, { seg: 12 });
+      s.hull([[-1.072, 0.02, -0.098, 0.063], [-0.804, 0.145, -0.133, 0.254], [-0.32, 0.304, -0.207, 0.526], [0.166, 0.365, -0.22, 0.61], [0.544, 0.276, -0.177, 0.514], [0.767, 0.131, -0.106, 0.311]], a => a > 99 ? s.fine?'#C2C5BB':pearl : shell, { seg: 12 });
+      leatherBelly(s);
       // Seven raised keels run the length of the flexible carapace.
       for (let i = -3; i <= 3; i++) {
         const z = Math.sin(i * 0.455), h = Math.cos(i * 0.455);
@@ -554,6 +574,10 @@ const leatherback: RigSpec = {
     });
     b.pair('fin', 'torso', [0.474, -0.101, 0.421], s => {
       s.foil([[[0.647, -0.062, 0.341], [0.287, -0.066, 0.388], 0.117], [[0.772, -0.103, 0.721], [0.336, -0.123, 0.783], 0.086], [[0.546, -0.131, 1.118], [0.237, -0.16, 1.105], 0.061], [[0.102, -0.18, 1.598], [0.037, -0.18, 1.568], 0.015]], UP, charcoal, pearl);
+      if(s.fine)for(let i=0;i<14;i++){
+        const z=.55+.069*i,x=.532-.577*(z-.553)**2+.12*Math.cos(i*2.42);
+        s.stamp(blot(x,z,.042,6,.145),i%3?slate:charcoal,{from:'bottom',eps:.0034,exact:true});
+      }
       for (let i = 0; i < 7; i++) s.stamp(blot(0.564 - 0.04 * i + 0.049 * Math.cos(i * 3), 0.652 + 0.112 * i, 0.036, 6, 0.19), pearl, { from: 'top' });
     }, { chiral: true });
     b.pair('foot', 'torso', [-0.544, -0.042, 0.313], s => s.foil([[[-0.332, -0.094, 0.257], [-0.761, -0.065, 0.218], 0.079], [[-0.719, -0.147, 0.509], [-1.128, -0.108, 0.41], 0.06], [[-1.04, -0.157, 0.615], [-1.181, -0.144, 0.546], 0.019]], UP, slate, pearl), { chiral: true });

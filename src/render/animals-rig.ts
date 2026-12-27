@@ -475,12 +475,13 @@ export class Shape {
     return this;
   }
   /** Cut a flat-colour marking out of paper and lay it on everything drawn so far. The outline is drawn in the side view
-   *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'front' as (z, y) on the face.
+   *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'bottom' on the belly, 'front' as (z, y) on the face.
    *  `exact` leaves shared edges of adjoining patches straight so they tile without a gap.
    *  `lift` stacks one marking on another. `min` skips faces turned further from view than this cosine: a round spot thrown
    *  onto a slanting back would smear, so spots go on flank and back separately. Pieces shift along the view axis only, so they meet without gaps over a ridge. */
-  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean; crumb?: number; exact?: boolean } = {}): this {
-    const from = o.from ?? 'side', A = from === 'side' ? 0 : from === 'top' ? 0 : 2, B = from === 'top' ? 2 : 1, C = from === 'side' ? 2 : from === 'top' ? 1 : 0;
+  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'bottom' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean; crumb?: number; exact?: boolean } = {}): this {
+    const from = o.from ?? 'side', vertical = from === 'top' || from === 'bottom';
+    const A = from === 'front' ? 2 : 0, B = vertical ? 2 : 1, C = from === 'side' ? 2 : vertical ? 1 : 0;
     const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine && !o.exact) poly = eased(poly);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -489,7 +490,7 @@ export class Shape {
       const a = [T[i], T[i + 1], T[i + 2]], b = [T[i + 3], T[i + 4], T[i + 5]], c = [T[i + 6], T[i + 7], T[i + 8]];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], len = Math.hypot(n[0], n[1], n[2]);
       const f = n[C] / len; if (Math.abs(f) < (o.min ?? 0.13)) continue;
-      const s = Math.sign(f); if (from !== 'side' && s < 0) continue; if (o.side && s !== o.side) continue;
+      const s = Math.sign(f); if (from !== 'side' && (from === 'bottom' ? s > 0 : s < 0)) continue; if (o.side && s !== o.side) continue;
       const area = (b[A] - a[A]) * (c[B] - a[B]) - (b[B] - a[B]) * (c[A] - a[A]); if (Math.abs(area) < 1e-9) continue;
       let p: V2[] = poly;
       for (const [e, g] of [[a, b], [b, c], [c, a]]) {
