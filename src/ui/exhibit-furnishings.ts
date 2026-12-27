@@ -1,3 +1,4 @@
+import { designSpecies } from '../sim/coastal.ts';
 import type { BuildingId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import type { Enclosure } from '../sim/habitat-print.ts';
@@ -13,7 +14,7 @@ import { btn } from './parts.ts';
 import { icon } from './icons.ts';
 
 export function furnishExhibit(app:App,p:Enclosure,layout:()=>Blueprint|undefined,update:()=>void,openCourse:()=>void) {
-  const residents=[p.species,...p.neighbors??[]].map(id=>SPECIES[id]);
+  const residents=designSpecies(p);
   const {shelters,toys}=furnishings(app.sim(),residents);
   const installed=()=>layout()?.stands.map(x=>x.def)??[];
   const active=()=>p.toys??installed().filter(id=>toys.includes(id));

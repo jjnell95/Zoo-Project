@@ -1,10 +1,24 @@
-import { blot, nosePad, shade, stripe } from './animals-rig.ts';
+import { blot, nosePad, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
 import { pawLeg } from './animals-limbs.ts';
 import type { RigSpec } from './animals-motion.ts';
 
-// The summer guard hairs here turn white in the short days (view-coat.ts).
-const snowshoe_hare: RigSpec = {
-  size: 0.162,
+function prongs(s:Shape,young:boolean,female:boolean){
+  const length=young?.245:female?.83:1,base='#71432E',amber='#B58554',ivory='#FCE3A8';
+  for(const side of [-1,1]){
+    const p=(x:number,y:number,z:number):V3=>[.318+x*length,.591+y*length,(.064+z*length)*side];
+    const beam=[p(0,0,0),p(.004,.073,.054),p(-.048,.16,.142),p(-.096,.267,.224),p(-.02,.338,.238)];
+    s.tube(beam,[.029,.025,.022,.017,.001],(_,i)=>[base,base,amber,amber,ivory][i],6);
+    if(young)continue;
+    s.tube([beam[1],p(.057,.142,.051),p(.108,.173,.037)],[.019,.012,.001],(_,i)=>i===2?ivory:amber);
+    s.tube([beam[2],p(.009,.213,.16),p(.105,.25,.137)],[.018,.013,.001],(_,i)=>i===2?ivory:amber);
+    s.tube([beam[3],p(-.106,.342,.208),p(-.12,.395,.177)],[.016,.011,.001],(_,i)=>i===2?ivory:amber);
+    s.jointed([p(0,.019,.012),p(.002,.043,.026)],[.035,.033],base,8);
+  }
+}
+
+// Only the snowshoe hare turns white in the short days (view-coat.ts).
+function hare(horned:boolean):RigSpec{return {
+  size: horned?.231:.162,
   len: 1.062,
   young: 0.373,
   female: 1.068,
@@ -23,11 +37,14 @@ const snowshoe_hare: RigSpec = {
     sentry: 0.237,
     rear: 0.682,
     pose(j, c) {
+      const song=horned&&c.observing!==undefined?Math.sin(Math.PI*c.observing):0;
+      if(song){j.rz[j.rig.head]+=.272*song;j.oy[j.rig.head]+=.017*Math.sin(c.t*23)*song;}
       const rest = c.p.still,
         time = c.t * 2.4 + c.seed * 9;
       for (const n of j.rig.ears) {
         const d = j.rig.parts[n].side;
-        j.rz[n] += 0.72 * c.mv - 0.24 * c.p.rear + 0.46 * rest;
+        j.rx[n]+=song*d*.146;
+        j.rz[n] += song*(-.28+.189*Math.sin(c.t*8+d)) + 0.72 * c.mv - 0.24 * c.p.rear + 0.46 * rest;
         j.ry[n] += d * (0.18 + 0.43 * Math.sin(time * 0.57 + d)) * (1 - c.mv) * (1 - rest);
       }
       j.oy[j.at('nose')] = 0.008 * Math.sin(time * 4.07) * (1 - rest);
@@ -35,9 +52,9 @@ const snowshoe_hare: RigSpec = {
   },
   build(b) {
     const young = b.v.young,
-      tag = young ? 'leveret' : '',
-      top = young ? '#915F49' : '#78533E',
-      fur = young ? '#D3A577' : '#B68357';
+      tag = young ? 'leveret' : horned&&!b.v.male?'doe':'',
+      top = young ? '#915F49' : horned?'#724533':'#78533E',
+      fur = young ? '#D3A577' : horned?'#D99447':'#B68357';
     const white = '#F3E2CD',
       tip = '#281D21',
       pale = '#D5B18B',
@@ -128,6 +145,7 @@ const snowshoe_hare: RigSpec = {
           ),
           white,
         );
+        if(horned)prongs(s,young,!b.v.male);
         if (s.fine)
           for (const d of [-1, 1])
             for (let i = 0; i < 4; i++) {
@@ -227,5 +245,6 @@ const snowshoe_hare: RigSpec = {
     });
     b.muzzle = [0.518, 0.43];
   },
-};
-export const HARES = { snowshoe_hare };
+};}
+export const jackalope=hare(true);
+export const HARES = { snowshoe_hare:hare(false) };

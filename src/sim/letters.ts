@@ -104,7 +104,7 @@ const viewable = (c: SimCore, sp: SpeciesDef) => fences(c, sp).some(d => d.view 
 function fenceFor(c: SimCore, sp: SpeciesDef) { const all = fences(c, sp).sort((a, b) => a.cost - b.cost), clear = all.filter(d => d.view >= 0.4); return clear.find(d => d.strength >= sp.force * 1.15) ?? clear.at(-1) ?? all.at(-1); }
 const cold = (c: SimCore) => c.state.climate !== 'tropical', hot = (c: SimCore) => c.state.climate === 'arid' || c.state.climate === 'tropical';
 /** Can be bought today, held by a fence that is for sale, and brought through the winter. */
-const keepable = (c: SimCore, id: SpeciesId) => { const sp = SPECIES[id]; return c.canBuy(id).ok && fenced(c, sp) && (sp.coldHardy || !cold(c) || c.unlocked(BUILDINGS.heated_house)); };
+const keepable = (c: SimCore, id: SpeciesId) => { const sp = SPECIES[id]; return sp.group!=='cryptid'&&c.canBuy(id).ok && fenced(c, sp) && (sp.coldHardy || !cold(c) || c.unlocked(BUILDINGS.heated_house)); };
 /** What the weather here would do to an animal, said before anybody agrees to take it. */
 function weather(c: SimCore, sp: SpeciesDef, him: string): string {
   if (sp.water === 'aquatic') return '';

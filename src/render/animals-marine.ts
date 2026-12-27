@@ -178,29 +178,97 @@ const sea_lion: RigSpec = {
 /* ---- walrus: a barrel of wrinkles behind two tusks and a mustache ---- */
 const TOFFEE = '#A07860', TOFFEE_D = '#735244', TOFFEE_L = '#C6A088', TUSK = '#F6EEDB';
 const walrus: RigSpec = {
-  size: 0.8, len: 2.05, young: 0.36, female: 0.84,
-  plan: afloat({ axis: 'up', amp: 0.12, stride: 1.5, idle: 0.18, limber: 1.1, ride: -0.05, leap: 0.03 }, { skin: 'hide', look: 1,
+  size: 0.8, len: 2.05, young: 0.36, female: 0.84, continuous:true,
+  plan: afloat({ axis: 'up', amp: 0.14, stride: 1.12, idle: 0.17, limber: 1.1, ride: -0.09, leap: 0.014 }, { skin: 'hide', look: 1,
     pose: (j, c) => {
       const u = c.phase % 1, open = u < 0.35 ? smooth(u / 0.35) : u < 0.62 ? 1 - smooth((u - 0.35) / 0.27) : 0, k = c.mv * (1 - c.p.still) * (1 - c.dry), d = c.dry, N = j.at('neck'), H = j.at('head'), T = j.at('tail'), turn = c.turn * 0.25 * (1 - d), scull = 0.12 * Math.sin(c.t * 1.4 + c.seed * 9) * (1 - k) * (1 - d);
-      const up = k * (0.45 * open - 0.6) + (1 - k) * -0.28 + scull, fore = k * (0.5 * open - 0.85) - 0.3 * (1 - k); wing(j, 'fin', up * (1 - d) - 0.95 * d - turn, fore * (1 - d) - 0.1 * d, 0.45 * open * k + 0.25 * d, up * (1 - d) - 0.95 * d + turn);
-      wing(j, 'foot', 0.1 * Math.sin(c.t * 1.8 + c.seed * 9) * (1 - d) - turn, 0.35 * c.p.limp * (1 - d) - 1.2 * d, 0); j.rz[N] += 0.1 * (1 - k) + 0.24 * d + 0.36 * c.air * (1 - d); j.rz[H] += -0.3 * c.air * (1 - d) - 0.5 * d; j.rz[0] += 0.38 * d; j.oy[0] += 0.2 * d; j.rz[T] += -0.1 * d; } }),
+      const up = k * (0.45 * open - 0.6) + (1 - k) * -0.28 + scull, fore = k * (0.5 * open - 0.85) - 0.3 * (1 - k);
+      const stride=d*c.mv,press=stride*Math.sin(u*TAU),lift=stride*Math.max(0,Math.cos(u*TAU));
+      const nap=c.act==='sleep'?d:0;
+      wing(j,'fin',up*(1-d)-.374*d-turn+.099*lift+.19*nap,fore*(1-d)-.15*d+.43*press,.38*open*k+.12*d+.16*lift,up*(1-d)-.374*d+turn+.099*lift+.19*nap);
+      j.rz[N]+=.069*press-.1*nap;
+      j.rz[0]+=.067*lift-.095*nap;
+      j.oy[0]+=.034*lift-.046*nap;
+      const air=c.air*(1-d), sweep=Math.sin(u*TAU-.6)*(1-d);
+      wing(j,'foot',.14*sweep-turn-.045*d,.2*c.p.limp*(1-d)+.34*d,.15*sweep);
+      j.rz[N]+=.079*(1-k)+.28*d+.32*air;
+      j.rz[H]+=-.17*air-.42*d;
+      j.rz[0]+=.24*d+.042*air;
+      j.oy[0]-=.003*d;
+      j.rz[T]+=.047*d+.109*nap-.048*lift;j.ry[T]+=.19*sweep*c.mv;
+    } }),
   sitter: c => { c.dry = 1; },
   build(b) {
-    const calf = b.v.young, A = calf ? '#7A5F55' : TOFFEE, D = calf ? '#5E4842' : TOFFEE_D, L = calf ? '#907469' : TOFFEE_L, tag = calf ? 'calf' : b.v.male ? 'bull' : 'cow', k = calf ? 0.06 : b.v.male ? 1 : 0.72, skin = shade(D, A, L, 34, 126);
-    b.part('torso', null, [0, 0, 0], s => { s.hull([[-0.52, 0.17, -0.16, 0.175], [-0.25, 0.26, -0.25, 0.265], [0.02, 0.3, -0.305, 0.31], [0.24, 0.29, -0.3, 0.3], [0.43, 0.235, -0.22, 0.23]], skin, { seg: 9 }); for (const [x, y, w] of [[-0.3, 0.02, 0.016], [-0.12, 0.04, 0.018], [0.06, 0.03, 0.018], [0.22, 0.04, 0.02], [0.34, 0.05, 0.02]]) s.stamp(stripe([[x - 0.03, y + 0.2], [x + 0.015, y], [x - 0.02, y - 0.2]], [0, w, 0]), D, { eps: 0.004 }); }, { tag });
-    b.part('neck', 'torso', [0.32, 0.0, 0], s => { s.limb([[0.24, 0.0, 0.27, 0.265], [0.48, 0.03, 0.225, 0.21], [0.66, 0.06, 0.165, 0.158]], skin, { seg: 9, caps: 'none' }); for (const x of [0.42, 0.52, 0.6]) s.stamp(stripe([[x, 0.24], [x + 0.02, 0.05], [x - 0.02, -0.14]], [0, 0.018, 0]), D, { eps: 0.004 }); }, { tag });
-    b.part('head', 'neck', [0.63, 0.06, 0], s => {
-      s.limb([[0.58, 0.07, 0.152, 0.148], [0.72, 0.09, 0.15, 0.142], [0.84, 0.06, 0.118, 0.118], [0.92, 0.035, 0.085, 0.09]], skin, { seg: 9, caps: 'end' });
-      for (const z of [1, -1]) {
-        s.limb([[0.86, 0.02, 0.07, 0.05], [0.935, 0.0, 0.084, 0.068], [0.985, -0.012, 0.05, 0.045]], L, { seg: 8, z: 0.052 * z });       // two cushions of whiskers
-        if (!calf) for (const [y, w] of [[0.02, 0.075], [-0.015, 0.1], [-0.05, 0.085]]) s.lock([0.965, y, (w - 0.02) * z], [0.985, y - 0.075, (w + 0.045) * z], 0.026, [1, 0, z * 0.4], '#F2E6CC');
-        s.tube([[0.93, -0.05, 0.055 * z], [0.95 + 0.01 * k, -0.05 - 0.16 * k, 0.066 * z], [0.925, -0.05 - 0.34 * k, 0.06 * z]], [0.026, 0.023, 0.006], TUSK, 5);
+    const calf=b.v.young,bull=b.v.male&&!calf;
+    const A=calf?'#7A5F55':TOFFEE,D=calf?'#5E4842':TOFFEE_D,L=calf?'#907469':TOFFEE_L;
+    const tag=calf?'calf':bull?'bull':'cow',k=calf?.05:bull?1:.74,skin=shade(D,A,L,34,126);
+    // A thick shoulder tapers to the hips. Soft folds follow the neck
+    // instead of painting a sequence of dark bands over the back.
+    b.part('torso',null,[0,0,0],s=>{
+      s.hull([[-.52,.17,-.16,.17],[-.32,.24,-.23,.24],[-.08,.294,-.287,.294],
+        [.12,.31,-.306,.327],[.273,.303,-.29,.31],[.407,.258,-.226,.24]],skin,{seg:10});
+      if(s.fine&&bull)for(const {at:p,out:n} of s.roots(13,56,r=>r.at[0]>.04&&r.at[1]>.048)){
+        s.stud(p,n,.017,.009,'#96705C',{sides:5});
       }
-      for (const z of [0.02, -0.02]) s.box(0.014, 0.016, 0.014, INK, [0.968, 0.068, z]); s.gaze(0.825, 0.125, 0.0175);
-    }, { tag });
-    b.part('tail', 'torso', [-0.46, 0, 0], s => s.hull([[-0.84, 0.055, -0.055, 0.09], [-0.66, 0.11, -0.105, 0.125], [-0.52, 0.169, -0.159, 0.174], [-0.4, 0.16, -0.15, 0.165]], skin, { seg: 9 }), { tag });
-    b.pair('foot', 'tail', [-0.8, 0, 0.055], s => s.foil([[[-0.76, 0, 0.12], [-0.76, 0, 0], 0.03], [[-0.95, 0, 0.175], [-0.96, 0, 0.015], 0.016], [[-1.08, 0, 0.19], [-1.05, 0, 0.06], 0.004]], UP, D), { chiral: true, tag });
-    b.pair('fin', 'torso', [0.2, -0.14, 0.2], s => s.foil([[[0.33, -0.13, 0.18], [0.06, -0.16, 0.19], 0.055], [[0.27, -0.17, 0.42], [0.04, -0.18, 0.37], 0.03], [[0.12, -0.2, 0.58], [-0.02, -0.2, 0.5], 0.007]], [0, 1, 0.2], [A, D], D), { chiral: true, tag });
+    },{tag});
+    b.part('neck','torso',[.32,0,0],s=>{
+      s.limb([[.26,.006,.28,.285],[.365,.023,.27,.277],[.41,.025,.245,.246],
+        [.44,.028,.248,.252],[.514,.042,.207,.205],[.54,.047,.212,.208],
+        [.611,.072,.175,.17],[.682,.083,.159,.153]],skin,{seg:9,caps:'none'});
+    },{tag});
+    b.part('head','neck',[.63,.06,0],s=>{
+      s.limb([[.575,.067,.156,.155],[.693,.098,.166,.164],[.778,.097,.145,.153],
+        [.844,.057,.122,.132],[.932,.033,.09,.115]],skin,{seg:10,caps:'end'});
+      s.gaze(.814,.137,.0195,INK,{iris:'#583623',lid:'#583A31',fold:'#916B57',tilt:-.17});
+      s.limb([[.844,-.051,.063,.089],[.924,-.066,.045,.084],[.972,-.057,.026,.062]],'#725146',{seg:7});
+      for(const side of [-1,1]){
+        // Two full vibrissal pads. The bristles fan downwards around
+        // both tusks in shorter rows near the mouth.
+        s.limb([[.826,.027,.085,.073],[.904,.015,.094,.091],[.982,.002,.082,.079],
+          [1.021,-.016,.052,.05]],calf?'#A8836F':'#CDAF93',{z:.059*side,seg:8});
+        if(!calf){
+          s.tube([[.925,-.03,.095*side],[.957,-.06-.105*k,.102*side],
+            [.957,-.058-.25*k,.111*side],[.923,-.049-.363*k,.117*side]],
+            [.037,.033,.024,.009],TUSK,7,2);
+        }
+        const rows=s.detail>1?3:1,n=calf?4:s.detail>1?11:6;
+        for(let row=0;row<rows;row++)for(let i=0;i<n;i++){
+          const t=(i+.22*row)/n,theta=t*1.7,y=.019-row*.021-.012*t;
+          const x=.938+.08*Math.cos(theta),z=.014+.11*Math.sin(theta);
+          const len=(calf?.052:.113)*(.86+.12*Math.cos(5*i+row)-row*.06);
+          const spread=.058*t,root=s.fine?.004:.007;
+          if(s.detail<=1){
+            s.tube([[x,y,z*side],[x+.037-.025*t,y-len,(z+spread)*side]],[.005,.001],'#F3DEBA',3);
+            continue;
+          }
+          s.tube([[x,y,z*side],[x+.035,y-len*.3,(z+spread*.46)*side],
+            [x+.042-.03*t,y-len,(z+spread)*side]],[root,root*.86,.0009],
+            i%3===0?'#C8A581':'#F3DEBA',3,1);
+        }
+        s.limb([[.908,.083,.039,.04],[.962,.095,.033,.035],[.995,.085,.023,.028]],D,{z:.027*side,seg:7});
+        s.limb([[.981,.095,.015,.011],[1.002,.087,.013,.008]],INK,{z:.028*side,seg:6});
+      }
+    },{tag});
+    b.part('tail','torso',[-.46,0,0],s=>s.hull([[-.834,.062,-.065,.095],[-.664,.125,-.119,.145],
+      [-.515,.175,-.162,.177],[-.371,.18,-.157,.182]],skin,{seg:8}),{tag});
+    b.pair('foot','tail',[-.791,0,.055],s=>{
+      s.foil([[[-.739,.01,.12],[-.747,0,.009],.042],[[-.891,.012,.189],[-.902,-.01,.021],.031],
+        [[-1.036,0,.231],[-1.027,-.023,.061],.018],[[-1.077,-.018,.218],[-1.057,-.031,.092],.006]],UP,D);
+      if(s.detail>1)for(let i=0;i<5;i++){
+        const z=.08+i*.034,x=-1.081+.028*Math.sin(i*.79);
+        s.tube([[-.91,.016,.032+i*.033],[-1.014,-.004,z],[x,-.018,z+.006]],
+          [.014,.018,.011],D,4,1);
+      }
+    },{chiral:true,tag});
+    b.pair('fin','torso',[.2,-.14,.2],s=>{
+      s.foil([[[.349,-.113,.17],[.068,-.159,.187],.066],[[.332,-.159,.343],[.04,-.172,.35],.054],
+        [[.23,-.175,.474],[.006,-.209,.463],.029],[[.124,-.209,.555],[.047,-.22,.54],.01]],UP,[A,D],D);
+      if(s.detail>1)for(let i=0;i<5;i++){
+        const x=.037+i*.047;
+        s.tube([[x*1.15,-.144,.403],[x,-.188,.482],[x-.026,-.207,.548-.027*Math.cos(i*1.42)]],
+          [.009,.021,.016],D,5,1);
+      }
+    },{chiral:true,tag});
     b.muzzle = [0.99, -0.03];
   },
 };

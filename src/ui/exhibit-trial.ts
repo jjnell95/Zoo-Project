@@ -21,6 +21,7 @@ const times:LightId[]=['day','golden','evening','misty'];
 export function watchExhibit(app:App,trial:ExhibitTrial,light:ModelLight,close:()=>void,pin:(tile:number)=>void){
   const {sim,center}=trial,{animals,exhibits,world}=sim.state;
   const room=exhibits[0];
+  let diver=false;
   let paused=false,rate:1|3=1,remainder=0,who=0,following=false,lighting:LightId=light;
   const animal=()=>animals[who];
   const span=()=>center.side*Math.max(1.12,.75*innerWidth/innerHeight);
@@ -47,6 +48,7 @@ export function watchExhibit(app:App,trial:ExhibitTrial,light:ModelLight,close:(
     if(!paused){
       remainder+=frameTicks(dt,rate);
       while(remainder>=1){trial.step();remainder--;}
+      if(diver&&sim.state.staff[0]?.state==='idle'&&!sim.state.staff[0]?.diveFor)look(false);
       caption();
     }
     if(showFor>0&&(showFor-=Math.min(dt,.25))<=0)hint.hidden=true;
@@ -68,7 +70,7 @@ export function watchExhibit(app:App,trial:ExhibitTrial,light:ModelLight,close:(
   speed.setAttribute('aria-label','Change test speed');
   const toggle=btn('Follow',()=>look(!following),{kind:'main'});
   function look(track:boolean){
-    following=track;
+    diver=false;following=track;
     view.follow(track?{type:'animal',id:animal().id}:null,track);
     fill(toggle,icon(track?'yard':'eye'),track?'Exhibit':'Follow');
     if(!track)view.focus(center.x,center.y,span());
@@ -82,7 +84,13 @@ export function watchExhibit(app:App,trial:ExhibitTrial,light:ModelLight,close:(
       const reason=key==='0'?trial.drink(a.id):trial.perform(a.id,key);
       if(reason){tip(reason);app.sfx('deny');return;}
       if(paused)pause.click();
-      if(!following)look(true);
+      if(key==='diver'){
+        diver=true;following=true;
+        view.follow({type:'staff',id:sim.state.staff[0].id},true);
+        fill(toggle,icon('yard'),'Exhibit');
+        tip('Following the marine biologist. Drag to orbit the diver.');return;
+      }
+      if(!following||diver)look(true);
       caption();
       if(key==='call'){hint.hidden=true;return;}
       tip(key==='0'?a.name+' is visiting the waterhole.':a.name+' · '+state.textContent,2.5);

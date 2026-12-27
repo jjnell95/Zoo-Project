@@ -73,3 +73,12 @@ test('a brush can cross exhibit boundaries or reach a planned exhibit before ado
   compare(s,{type:'removeBuilding',id:s.state.buildings.find(b=>b.def==='browse_rack')!.id});
   assert.deepEqual(compare(s,{type:'terrain',terrain:'savanna',tiles:[-1]}),[]);
 });
+
+test('a mountain preview accounts for both the new relief and the complete rock and meadow footprint',()=>{
+  const s=field();
+  yard(s,10,10,17,14,'rampart','lawn');
+  spawnAnimal(s,'bighorn','f',13,12);
+  const view=compare(s,{type:'sculpt',op:'mountain',tiles:box(s,17,14,4,1),
+    shape:{profile:'ridge',rise:9,finish:'alpine'}});
+  assert.ok(view.some(e=>e.rows.some(q=>q.species==='bighorn')));
+});

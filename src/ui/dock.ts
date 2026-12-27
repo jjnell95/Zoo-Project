@@ -1,3 +1,4 @@
+import { RIDGES, FINISHES } from '../sim/mountains.ts';
 // The left side: four big picture buttons, the small ones under them, and the catalog panel they open. With a tool in hand and no room
 // for the panel (a phone), or for a tool that came from somewhere else, a card at the foot of the picture says what it does.
 import { canDesign } from '../content/architecture.ts';
@@ -379,7 +380,17 @@ export class Dock {
         { v: 'plan', text: 'Plan first', title: 'Try several materials before you pay. Escape discards the plan.' }
       ], () => T.planning ? 'plan' : 'now', v => T.startPaint(v === 'plan')));
     }
-    if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })), shapes);
+    if(t.kind==='sculpt'&&t.op==='mountain'){
+      const m=o.mountain;
+      const finish=h('select',{'aria-label':'Mountain surface'},Object.entries(FINISHES).map(([value,label])=>h('option',{value},label)));
+      finish.value=m.finish;
+      finish.onchange=()=>T.setOpts({mountain:{...o.mountain,finish:finish.value as keyof typeof FINISHES}});
+      out.push(segmented(b,'Mountain shape',(Object.keys(RIDGES) as (keyof typeof RIDGES)[]).map(v=>({v,text:RIDGES[v]})),
+        ()=>o.mountain.profile,profile=>T.setOpts({mountain:{...o.mountain,profile}})),
+        segmented(b,'Peak height',[4,7,10,14].map(v=>({v,text:'+'+v,title:v+' levels above the plain'})),
+          ()=>o.mountain.rise,rise=>T.setOpts({mountain:{...o.mountain,rise}})),
+        h('label',{class:'land-picker'},'Surface',finish));
+    }else if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })), shapes);
     if (t.kind === 'path') out.push(segmented<typeof o.pathMode>(b, 'How to draw the path', [
       ...PATH_MODES.map(m => ({v:m.v,text:[icon(m.ic),m.name],title:m.title})),
       {v:'link',text:[icon('path'),'Connect'],title:'Tap to join the entrance network or drag between two places. Keeps existing paths and trees.'},

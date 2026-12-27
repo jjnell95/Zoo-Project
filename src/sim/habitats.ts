@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped } from './coastal.ts';
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
@@ -8,7 +9,7 @@ import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
 import { exhibitSoils } from './community.ts';
 import { LEAPERS } from '../core/ledge.ts';
-import { ROCK_BASKERS } from '../core/wildlife.ts';
+import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { canClump } from '../core/roots.ts';
@@ -94,6 +95,7 @@ export interface Arrangement {
 }
 /** Controls for designing a portable layout, independent of site elevations. */
 export interface Furnishings extends PlantChoice {
+  shore?:boolean; // a pinniped beach, with a saltwater pool inside a land fence
   groups?:GroupPlans;
   arrangement?:Arrangement;
   /** Undefined uses the species recommendation. Null shelter and no toys leave space to build by hand. */
@@ -135,7 +137,7 @@ export function sharedFences(s:Sim,sp:SpeciesDef,neighbors:readonly SpeciesDef[]
 }
 
 export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing): Habitat {
-  const sp = SPECIES[cmd.species], defaults=dimensions(sp, cmd.style, cmd.boxWidth);
+  const sp = homeSpecies(cmd.species,!drawing?.shore), defaults=dimensions(sp, cmd.style, cmd.boxWidth);
   const {width,depth}=drawing??defaults;
   const seed = SPECIES_IDS.indexOf(sp.id) * 1193 + cmd.variation, tank = sp.water === 'aquatic', box = cmd.style === 'box';
   const rnd = (n: number) => hash2(n, seed, 73), x0 = cmd.x - (width >> 1), y0 = cmd.y - (depth >> 1);
@@ -200,7 +202,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // approach behind it. A keeper's explicit tile choice still wins.
   const bank=new Set<number>();
   if(drawing&&!tank&&free.size<cells.length&&!CANOPY_BIRDS.has(sp.id)){
-    const water=new Set(cells.filter(c=>TERRAIN[c.soil].water==='fresh').map(c=>c.key));
+    const beach=pinniped(sp.id);
+    const water=new Set(cells.filter(c=>TERRAIN[c.soil].water===(beach?'salt':'fresh')).map(c=>c.key));
     const possible=cells.filter(c=>free.has(c.key)).map(c=>{
       const edges=[width,-width,...c.i>0?[-1]:[],...c.i<width-1?[1]:[]];
       if(!edges.some(d=>water.has(c.key+d)))return;
@@ -211,7 +214,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const count=Math.min(Math.max(2,...residents.map(q=>q.groupMin)),5,Math.floor(free.size/6));
     // Spread feeding moose along the shore so their heads and antlers
     // do not converge on one spot, even with a food tray by the pond.
-    if(sp.id==='moose'&&possible.length){
+    if(beach){
+      // Reserve the most open banks for the group to rest together.
+      for(const t of possible.slice(0,Math.max(count,Math.ceil(possible.length*.7))))bank.add(t.key);
+    }else if(sp.id==='moose'&&possible.length){
       const limit=Math.min(possible.length,Math.max(count,3));
       while(bank.size<limit){
         const spacing=(k:number)=>Math.min(3,...[...bank].map(b=>
@@ -391,9 +397,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
   const choices=plantingOptions(s,residents);
-  const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>LEAPERS.has(q.id))&&
-    !structures.some(b=>b.def==='rock_den');
+  const wantsBranch=drawing&&drawing.stone===undefined&&residents.some(q=>BRANCH_CLIMBERS.has(q.id));
+  const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>
+    ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!structures.some(b=>b.def==='rock_den'));
   const local = choices.filter(p=>chosenPlant(p,drawing)&&
+    (p.id!=='basking_branch'||drawing?.stone===p.id||wantsBranch)&&
     (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
   const fixed=new Set<number>();
   let handLeaf=0,handRock=0;
@@ -431,6 +439,29 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     }
     spots=spots.filter(t=>!fixed.has(t.key));
   }
+  // Floating rafts shelter ambush swimmers without taking up the bank.
+  // Leave a large clear lane between rafts and never replace hand work.
+  const leafGoal=mean(idealLeaf)*cells.length*(drawing?.foliage??1);
+  if((sp.id==='mata_mata'||sp.id==='spectacled_caiman')&&drawing?.undergrowth===undefined&&leafGoal>handLeaf){
+    const dry=new Set(cells.filter(t=>!TERRAIN[t.soil].water).map(t=>t.key));
+    const wet=cells.filter(t=>TERRAIN[t.soil].water==='fresh'&&!fixed.has(t.key));
+    const palette:PropId[]=['victoria_lily','water_hyacinth','water_poppy'];
+    const pads=palette.filter(id=>s.unlocked(PROPS[id]));
+    const raftSites=wet.filter(t=>[t.key-width,t.key+width,t.key+1,t.key-1]
+      .some(k=>dry.has(k)&&Math.abs(k%width-t.i)<=1)).sort((a,b)=>rnd(4112+a.key)-rnd(4112+b.key));
+    const count=pads.length?Math.min(raftSites.length,Math.floor(wet.length/5),5):0;
+    let left=Math.min(leafGoal-handLeaf,leafGoal*.37);
+    for(let i=0;i<count&&left>.09;i++){
+      const t=raftSites[i],n=i%2?2:3;
+      for(let j=0;j<n&&left>.09;j++){
+        const def=pads[(i+j)%pads.length],cost=leafOf(PROPS[def]);
+        plants.push({def,x:t.x+(j===1?.75:.25),y:t.y+(j===2?.75:.25),
+          rot:rnd(4191+t.key+j)*6.28,scale:j?.857:1.13});
+        handLeaf+=cost;left-=cost;
+      }
+      fixed.add(t.key);
+    }
+  }
   // Moose browse fresh shoots at the water's edge. Put one bogbean
   // within reach of each clear bank, counting it against the foliage
   // budget. Hand planting and explicit clear tiles take precedence.
@@ -453,11 +484,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   if(bank.size)spots=spots.filter(t=>!bank.has(t.key));
   const groups=drawing&&!tank&&!lane&&!roped.size?groves(cells,spots,width,depth,residents,rnd,drawing):undefined;
   if(groups)spots=groups.spots;
-  const rockGoal=mean(q=>q.rocks)*cells.length/10*(drawing?.rocks??1)-handRock;
+  const rockGoal=Math.max(wantsBranch&&(drawing.rocks??1)>=1?1:0,mean(q=>q.rocks)*cells.length/10*(drawing?.rocks??1))-handRock;
   // Reserve some sites for stone before spending the foliage allowance.
   // Hand planting, the chosen layers and the optional rock slider still win.
-  const reserve=groups&&rockGoal>0&&local.some(p=>p.kind==='rock')
-    ? Math.min(Math.ceil(rockGoal),Math.floor(spots.length/3)) : 0;
+  const reserve=!tank&&rockGoal>0&&local.some(p=>p.kind==='rock')
+    ? Math.min(groups?Math.ceil(rockGoal):1,Math.floor(spots.length/3)) : 0;
   function plant(rocks: boolean, goal: number) {
     const available = local.filter(p => rocks ? p.kind === 'rock' : !!leafOf(p));
     const options = shared ? sharedPlants(available,residents,drawing) : available;
@@ -472,7 +503,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const perches = !rocks && CANOPY_BIRDS.has(sp.id) ? options.filter(p=>BOUGHS[p.id]) : [];
     // Where the local biome supports them, reserve the first suitable
     // rock for basking and the first flexible stem for a seahorse.
-    const feature = rocks && wantsLedge && !handRock && goal>=1 ?
+    const feature = rocks && wantsBranch && !handRock && goal>=1 ? options.find(p=>p.id==='basking_branch') :
+      rocks && wantsLedge && !handRock && goal>=1 ?
       options.find(p=>p.id==='sandstone_slab')??options.find(p=>p.id==='sun_ledge') :
       rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
       !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :
@@ -513,7 +545,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       n++;
     }
   }
-  plant(false, mean(idealLeaf) * cells.length * (drawing?.foliage??1)-handLeaf);
+  plant(false,leafGoal-handLeaf);
   plant(true,rockGoal);
   // A knoll for climbing on flat sites. Every corner it lifts is surrounded by four
   // free, dry tiles. The rim, waterline and foundations keep their original heights.

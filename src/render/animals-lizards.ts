@@ -1,11 +1,13 @@
-// Six very different squamates. Coordinates are measured from the middle of
+import { gripBranch } from './animals-climbing.ts';
+// Squamates. Coordinates are measured from the middle of
 // the trunk. The tail accounts for more than half the length on an iguana.
 import { bands, blot, shade, stripe, type RigBuilder, type Shape, type Slice, type V3 } from './animals-rig.ts';
 import type { Cue, Joints, RigSpec } from './animals-motion.ts';
 
-type Kind = 'gila_monster' | 'frilled_lizard' | 'panther_chameleon' | 'green_iguana' | 'leopard_gecko' | 'blue_tongue';
+type Kind = 'jacksons_chameleon' | 'gila_monster' | 'frilled_lizard' | 'panther_chameleon' | 'green_iguana' | 'leopard_gecko' | 'blue_tongue';
 type Palette = [back: string, side: string, belly: string, mark: string, light: string];
 const SKIN: Record<Kind, Palette> = {
+  jacksons_chameleon:['#426431','#80AA54','#D6D775','#246449','#FCDB72'],
   gila_monster: ['#292120', '#342525', '#E58C57', '#F38350', '#FFB667'],
   frilled_lizard: ['#755239', '#B37F51', '#EAC585', '#523326', '#F1C572'],
   panther_chameleon: ['#3AB785', '#20A89B', '#C9D651', '#176293', '#FED63B'],
@@ -86,22 +88,36 @@ function display(j: Joints, c: Cue, kind: Kind) {
     j.sz[n] = j.sy[n] = 0.32 + 0.68 * show;
     j.sx[n] = 1.72 - 0.72 * show;
     j.rz[j.rig.jaw] = -0.57 * show;
-  } else if (kind === 'blue_tongue' || kind === 'panther_chameleon') {
+  } else if (kind === 'blue_tongue' || kind === 'panther_chameleon' || kind==='jacksons_chameleon') {
     const n = j.at('tongue'),
       blue = kind === 'blue_tongue';
-    const flick = blue ? show : Math.max(p.jaw, 0.45 * show) ** 3;
+    // The two eyes acquire the same target just before a quick strike.
+    const at=c.observing;
+    const stage=at===undefined?0:Math.sin(at*Math.PI);
+    const lock=Math.min(1,stage*3);
+    const shot=at===undefined?0:Math.max(0,1-Math.abs(at-.51)*18)**1.6;
+    const flick = blue ? show : at!==undefined?shot:Math.max(p.jaw, 0.45 * show) ** 3;
     j.sx[n] = 0.01 + flick * 0.99;
     j.rz[n] = -0.045 - flick * 0.064;
-    j.rz[j.rig.jaw] = -0.42 * show;
+    j.rz[j.rig.jaw] = at!==undefined?-.39*shot:-0.42 * show;
     if (!blue) {
       for (const side of ['L', 'R']) {
         const eye = j.at('turret' + side),
           f = side === 'L' ? 1 : -1;
-        j.ry[eye] = 0.54 * Math.sin(t * (1.44 + f * 0.48) + f * 2.1) * (1 - p.still);
-        j.rx[eye] = 0.46 * Math.cos(t * 1.32 + f * 2.92) * (1 - p.still);
+        j.ry[eye] = 0.54 * Math.sin(t * (1.44 + f * 0.48) + f * 2.1) * (1 - p.still)*(1-lock)-f*.914*lock;
+        j.rx[eye] = 0.46 * Math.cos(t * 1.32 + f * 2.92) * (1 - p.still)*(1-lock)+f*.117*lock;
       }
-      // The spiral hangs below the branch when asleep and tightens while climbing.
-      j.rz[j.at('tail')] = -0.1 - Math.sin(t * 1.26) * 0.08;
+      const bug=j.at('beetle');
+      const time=at??0;
+      // Follow a short arc in front of the muzzle. The tongue returns
+      // with the beetle before both disappear behind the jaws.
+      const caught=time>.51,dist=caught?shot:1;
+      const showBug=Math.max(.0001,Math.min(1,time*8,(.566-time)*45));
+      j.sx[bug]=j.sy[bug]=j.sz[bug]=showBug;
+      j.ox[bug]=.474*dist;
+      j.oy[bug]=caught?-.05*shot:.126*(1-shot)*Math.sin((.51-time)*9)-.05;
+      j.oz[bug]=caught?0:.157*(1-shot)*Math.sin((.51-time)*12);
+      j.ry[bug]=Math.sin(time*25)*.64;
     }
   } else if (kind === 'green_iguana') {
     const n = j.at('dewlap');
@@ -138,6 +154,16 @@ function crest(s: Shape, x: number, y: number, len: number, n: number, dy: numbe
 function markings(s: Shape, kind: Kind, pal: Palette, y: number, h: number, w: number, young: boolean) {
   const [back, , belly, mark, light] = pal,
     top = { from: 'top' as const };
+  if(kind==='jacksons_chameleon'){
+    s.stamp(stripe([[-.402,y-.054],[-.148,y-.045],[.135,y+.008],[.352,y+.026]],
+      [.004,.019,.017,.004]),'#D1D786',{eps:.002});
+    for(let i=0;i<5;i++){
+      const x=-.287+i*.139;
+      s.stamp(blot(x,y+.071+.038*Math.sin(i*4),.048,9,.22,.744,1.06),mark);
+      if(s.detail>1)s.stamp(blot(x+.032,y+.037,.017,7,.16,.91,.94),light,{lift:1.4});
+    }
+    return;
+  }
   if (kind === 'gila_monster' || (kind === 'leopard_gecko' && !young)) {
     const gila = kind === 'gila_monster';
     // Gila patches interlock, while the gecko's rosettes are isolated.
@@ -205,7 +231,7 @@ function markings(s: Shape, kind: Kind, pal: Palette, y: number, h: number, w: n
   }
 }
 function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w: number, nose: number, headY: number): RigSpec {
-  const ch = kind === 'panther_chameleon',
+  const ch = kind === 'panther_chameleon' || kind==='jacksons_chameleon',
     iguana = kind === 'green_iguana',
     frilled = kind === 'frilled_lizard';
   const skink = kind === 'blue_tongue',
@@ -235,6 +261,7 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
       swimPitch: 0.095,
       stride: ch ? 0.77 : 1.23,
       pose: (j, c) => display(j, c, kind),
+      stroke(j,c){if(c.branch)gripBranch(j,c);},
     },
     sitter(c) {
       c.p.fan = frilled || skink || iguana ? 1 : 0;
@@ -245,6 +272,7 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
         male = b.v.male && !young,
         tag = young ? 'young' : male ? 'male' : 'female';
       const pal: Palette =
+        kind==='jacksons_chameleon'&&!male?['#60723A','#9F9D4E','#E2D990','#4A5B2E','#F5C671']:
         ch && !male
           ? young
             ? ['#809855', '#BCD36B', '#C9D580', '#537C49', '#F4E29C']
@@ -274,6 +302,23 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
             { seg: 10 },
           );
           markings(s, kind, pal, y, h, w, young);
+          // A tightly wound, vertical spiral at rest. Draw with the body
+          // to leave a joint for an independently moving target.
+          if(ch){
+            const rings: V3[] = [
+              [-0.319, y, 0],
+              [-0.505, y - 0.009, 0],
+            ];
+            const radii = [0.096, 0.081];
+            for (let k = 0; k <= 22; k++) {
+              const a = 1.21 - k * 0.344,
+                d = 0.224 - 0.0076 * k;
+              rings.push([-0.615 - d * Math.cos(a), 0.257 + d * Math.sin(a), 0]);
+              radii.push(0.061 - 0.00227 * k);
+            }
+            s.jointed(rings, radii, side, 6);
+            for (let k = 3; k <= 21; k += 3) s.tube([rings[k], rings[k + 1]], [radii[k] * 1.08, radii[k + 1] * 1.08], mark, 7);
+          }
           if (ch || iguana) crest(s, -0.35, y + h * 0.88, 0.72, 13, 0.002, ch ? 0.023 : male ? 0.113 : 0.052, iguana ? light : belly);
         },
         { tag },
@@ -379,6 +424,17 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
             s.stamp(blot(0.504, hy - 0.016, 0.041, 10, 0.02), '#C0CF9F', { lift: 1.23 });
             crest(s, 0.463, hy + 0.083, 0.085, 3, 0.06, 0.063, light);
           }
+          if (male&&kind==='jacksons_chameleon'){
+            // One rostral horn and two above the eyes. Rounded ochre
+            // bases turn to ivory along the taper.
+            for(const side of [-1,0,1]){
+              const x0=side?.618:.679,y0=hy+(side?.105:.045);
+              s.limb([[x0,y0,.036,.035],[x0+.047,y0+.028,.034,.031],
+                [x0+.144,y0+.083,.021,.018],[x0+.24,y0+.112,.003,.002]],
+                bands('#938047','#D0AF5F','#E3CC86','#F9E1AD'),
+                {seg:6,z:[side*.046,side*.055,side*.078,side*.093],maxBends:1});
+            }
+          }
           if (!ch) s.gaze(eye, hy + hh * 0.36, er * 1.23, light).gaze(eye + 0.002, hy + hh * 0.36, er * 0.79, ink);
           s.stamp(blot(nose - 0.034, hy + hh * 0.244, 0.009, 5, 0.05, 1.32, 0.81), ink);
         },
@@ -416,6 +472,13 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
             { seg: 6 },
           );
         });
+      if(ch)b.part('beetle','head',[nose-.046,hy-.031,0],s=>{
+        const x=nose-.046,y=hy-.031;
+        s.limb([[x-.034,y,.008],[x-.011,y,.025,.022],[x+.013,y,.021,.017],[x+.025,y,.011]],
+          bands('#2D1D1A','#573A33','#231C18','#251D18'),{seg:6,maxBends:1});
+        for(const side of [-1,1])s.lock([x,y+.014,side*.009],[x-.064,y+.044,side*.041],.022,
+          [0,.89,side*.4],'#EDE3B8','#DBCC94',true);
+      });
       if (ch)
         b.pair(
           'turret',
@@ -465,30 +528,7 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
           tag,
         );
       }
-      if (ch) {
-        // A prehensile tail coils in a tight vertical spiral, tip inside.
-        b.part(
-          'tail',
-          'torso',
-          [-0.368, y, 0],
-          (s) => {
-            const rings: V3[] = [
-              [-0.319, y, 0],
-              [-0.505, y - 0.009, 0],
-            ];
-            const radii = [0.096, 0.081];
-            for (let k = 0; k <= 22; k++) {
-              const a = 1.21 - k * 0.344,
-                d = 0.224 - 0.0076 * k;
-              rings.push([-0.615 - d * Math.cos(a), 0.257 + d * Math.sin(a), 0]);
-              radii.push(0.061 - 0.00227 * k);
-            }
-            s.jointed(rings, radii, side, 6);
-            for (let k = 3; k <= 21; k += 3) s.tube([rings[k], rings[k + 1]], [radii[k] * 1.08, radii[k + 1] * 1.08], mark, 7);
-          },
-          { tag },
-        );
-      } else {
+      if (!ch) {
         const total = gecko || gila || skink ? 2 : 3;
         for (let i = 0; i < total; i++) {
           const at = (t: number) => -0.376 - tail * t;
@@ -522,6 +562,7 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
   };
 }
 export const LIZARDS: Record<Kind, RigSpec> = {
+  jacksons_chameleon:lizard('jacksons_chameleon',.161,.465,.346,.225,.154,.749,.432),
   gila_monster: lizard('gila_monster', 0.16, 0.587, 0.174, 0.172, 0.177, 0.786, 0.194),
   frilled_lizard: lizard('frilled_lizard', 0.206, 1.371, 0.312, 0.165, 0.128, 0.773, 0.443),
   panther_chameleon: lizard('panther_chameleon', 0.15, 0.465, 0.353, 0.251, 0.153, 0.745, 0.45),

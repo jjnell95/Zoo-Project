@@ -1,3 +1,6 @@
+import { diveIssue, diveRoute } from './diving.ts';
+import { gateTiles } from './staff-nav.ts';
+import { tickStaff } from './staff.ts';
 import type { Sim } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -51,6 +54,8 @@ export function tryExhibit(park:Sim, print:Blueprint) {
   const step=()=>{
     s.state.tick++;
     moveAnimals(s);
+    const p=s.state.staff[0];
+    if(p&&(p.diveFor||p.task.type==='dive'))tickStaff(s);
   };
   // Show why access to the food matters. Animals choose their routes and
   // finish a dive, flight or other activity on their own.
@@ -92,12 +97,24 @@ export function tryExhibit(park:Sim, print:Blueprint) {
     if(reason)return {reason};
     return {tile:e.foodAt%size-x+(Math.floor(e.foodAt/size)-y)*print.w};
   };
+  const diving=e.tank&&!diveIssue(s,e)&&!!diveRoute(s,e,0,false);
   const activities=(id:number)=>{
     const a=s.d.byId.animal(id);
-    return a?activitiesFor(s,a):[];
+    const choices=a?activitiesFor(s,a):[];
+    if(diving)choices.push({key:'diver',label:'Invite a diver'});
+    return choices;
   };
   const perform=(id:number,key:string)=>{
     const a=s.d.byId.animal(id);
+    if(a&&diving&&key==='diver'){
+      if(!s.state.staff.length){
+        const t=gateTiles(s,e).out;
+        const hire=s.apply({type:'hire',role:'aquarist',x:t%size+.5,y:Math.floor(t/size)+.5});
+        if(!hire.ok)return hire.reason??'Clear a place by the service ladder.';
+      }
+      const check=s.apply({type:'dive',exhibit:e.id});
+      return check.ok?'':check.reason??'The biologist is busy.';
+    }
     return a?tryActivity(s,a,key):'Choose an animal first.';
   };
   return {sim:s,center,step,feed,pool,drink,mealSite,activities,perform};

@@ -3,6 +3,10 @@
 import type { LightId, SpeciesId } from '../src/core/types.ts';
 import { SANDBOX } from '../src/content/index.ts';
 import { createSim } from '../src/sim/sim.ts';
+import { arrangeReef } from '../src/sim/arrange-exhibit.ts';
+import type { Seascape } from '../src/sim/reef.ts';
+import { naturePlan } from '../src/sim/nature-plans.ts';
+import { featuredRegion, type NatureSpecies } from '../src/content/regions.ts';
 import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
 import { readPrintCode } from '../src/sim/blueprint-code.ts';
 import { tryExhibit, type ExhibitTrial } from '../src/sim/exhibit-trial.ts';
@@ -29,10 +33,16 @@ function to(tick:number) {
   if(tick<clock)throw Error('Reopen the habitat to rewind.');
   while(clock<tick){trial.step();clock++;}
 }
-export function open({species,action,start,close,light,orbit=[0,0,1],width,height,code,animal=0}:{
-  species:SpeciesId;action:string;start:number;close:boolean;light:LightId;orbit:number[];width:number;height:number;code?:string;animal?:number;
+export function open({species,action,start,close,light,orbit=[0,0,1],width,height,code,scape,animal=0,nature=false}:{
+  species:SpeciesId;action:string;start:number;close:boolean;light:LightId;orbit:number[];width:number;height:number;code?:string;scape?:Seascape;animal?:number;nature?:boolean;
 }){
-  const print=code?readPrintCode(code):habitatPrint(park,newEnclosure(park,species))!.print;
+  const p=nature&&featuredRegion(species)?naturePlan(park,species as NatureSpecies):newEnclosure(park,species);
+  let print=code?readPrintCode(code):habitatPrint(park,p)!.print;
+  if(scape&&!code){
+    const result=arrangeReef(park,p,habitatPrint(park,p)!,scape);
+    if(typeof result==='string')throw Error(result);
+    print=result.layout.print;
+  }
   if(typeof print==='string')throw Error(print);
   const result=tryExhibit(park,print);
   if(typeof result==='string')throw Error(result);
@@ -48,7 +58,7 @@ export function open({species,action,start,close,light,orbit=[0,0,1],width,heigh
   const {x,y,side}=trial.center;
   view.setSim(trial.sim,{x,y,span:side*.96});
   view.light(light,true);
-  if(close)view.follow({type:'animal',id:a.id},true);
+  if(close)view.follow(action==='diver'?{type:'staff',id:trial.sim.state.staff[0].id}:{type:'animal',id:a.id},true);
   // Let the renderer finish the close mesh and settle the lens on the animal.
   for(let i=0;i<11;i++){
     if(i===3&&close){

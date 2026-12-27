@@ -2,7 +2,7 @@
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { fishingAt } from '../core/fishing.ts';
-import { BEARS } from '../core/wildlife.ts';
+import { BEARS,FIELD_ACTIONS } from '../core/wildlife.ts';
 import { bathAt } from '../core/elephants.ts';
 import { ledgeWord } from '../core/ledge.ts';
 import { diveAt } from '../core/dive.ts';
@@ -34,7 +34,19 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
+  if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
+  if(a.plan==='observe')return FIELD_ACTIONS[a.species]?.[1];
+  if(a.act==='swim'&&a.species==='mata_mata')return 'Hunting below the surface';
+  if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';
+  if(a.act==='fly'&&a.flight){
+    const t=(s.state.tick-a.flight.start)/(a.actUntil-a.flight.start);
+    if(a.flight.hover&&t>.29&&t<.71)return 'Hovering over the grass';
+    if(a.flight.circle&&t>.21&&t<.79)return 'Soaring in a thermal';
+  }
+  if(a.plan==='fish'&&a.act==='swim')return a.species==='brown_pelican'?'Plunge fishing':'Fishing together';
+  if(a.plan==='branch')return a.act!=='sit'?'Approaching a branch':a.species==='emerald_boa'?'Coiled on a branch':'Basking on a branch';
   if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
+  if(a.plan==='haul')return a.act==='sit'?'Resting on shore':a.act==='sleep'?'Asleep on shore':'Hauling out onto the beach';
   if(a.plan==='launch')return 'Heading to the pool';
   if(a.plan==='dive'){
     const d=diveAt(a,s.state.tick);
@@ -69,11 +81,20 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(!hunt)return 'Heading to the shallows';
     if(hunt.t>93)return 'Swallowing a fish';
     if(hunt.held>.12)return 'Caught a fish';
+    if(hunt.reach>.1&&(a.species==='raccoon'||a.species==='crab_raccoon'))return 'Feeling for food in the shallows';
     if(hunt.reach>.1)return 'Scooping with a paw';
     if(a.species==='painted_stork'&&hunt.down>.63)return 'Sweeping the shallows';
     return 'Watching for fish';
   }
-  if(a.plan==='dig')return a.act==='enrich'?'Digging in the soil':'Looking for soft soil';
+  if(a.plan==='dig'){
+    if(a.act!=='enrich')return 'Looking for soft soil';
+    if(a.species==='kiwi')return 'Probing for worms';
+    if(a.species==='mole_rat')return 'Digging for tubers';
+    if(a.species==='echidna'||a.species==='ground_pangolin'||a.species==='pangolin')return 'Digging for ants';
+    return 'Digging in the soil';
+  }
+  if(a.act==='roar'&&(a.species==='crested_porcupine'||a.species==='cape_porcupine'))return 'Rattling quills';
+  if(a.act==='roar'&&a.species==='brush_tailed_porcupine')return 'Rattling the tail';
   if(a.act==='court'&&a.sex==='m'&&(a.species==='wild_turkey'||a.species==='peafowl'))return 'Fanning his tail';
   if(a.act==='roar'&&a.species==='elk')return a.sex==='m'?'Bugling':'Calling to the herd';
   if(a.act==='roar'&&a.species==='wild_turkey')return a.sex==='m'?'Gobbling':'Clucking';

@@ -15,7 +15,13 @@ const clock = (tick: number, period: number, lead = 0) => { const q = tick / per
 
 /** Ticks from one scoop of a pelican's bill to the next. */
 const SCOOP = 52;
+function drive(a: Pick<Animal,'plan'>,tick:number,out:Dip) {
+  if (a.plan === 'fish' || Math.floor(tick / SCOOP) % 2 === 0) out.beat = clock(tick, SCOOP);
+}
 const DIVERS: Partial<Record<SpeciesId, (a: Pick<Animal, 'id' | 'plan'>, tick: number, out: Dip) => void>> = {
+  mata_mata:(_a,tick,out)=>{out.under=.62*between(clock(tick,113),.062,.68,.157);},
+  saltwater_crocodile:(_a,tick,out)=>{out.under=.88*between(clock(tick,139),.15,.57,.09);},
+  spectacled_caiman:(a,tick,out)=>{out.under=.8*between(clock(tick,110,a.id*.49),.23,.71,.089);},
   // Down for the better part of ten seconds, then up to chew what is in its cheeks. No two of them together.
   platypus: (a, tick, out) => { out.under = between(clock(tick, 128, (a.id % 7) * 0.37), 0.1, 0.8); },
   // The line dives by turns, so there is always a head up. Idling, the whole family stands up at once to see who is coming.
@@ -24,7 +30,14 @@ const DIVERS: Partial<Record<SpeciesId, (a: Pick<Animal, 'id' | 'plan'>, tick: n
     else { const q = clock(tick - (a.id % 4) * 3, 120); if (!a.plan) out.up = between(q, 0.05, 0.56); out.under = 0.9 * between(q, 0.66, 0.9); }
   },
   // Every bill goes in at the same moment. Between two drives they only sit on the water every other time.
-  pelican: (a, tick, out) => { if (a.plan === 'fish' || Math.floor(tick / SCOOP) % 2 === 0) out.beat = clock(tick, SCOOP); },
+  pelican:drive, australian_pelican:drive,
+  // Each brown pelican breaks off on its own plunge and comes up to drain the pouch.
+  brown_pelican:(a,tick,out)=>{
+    if(a.plan!=='fish')return;
+    out.beat=clock(tick,70,a.id*.382);
+    out.up=between((out.beat+.24)%1,.02,.36,.124);
+    out.under=between(out.beat,.089,.35,.097)*.77;
+  },
 };
 const calm: Dip = { under: 0, up: 0, beat: -1 }, now: Dip = { ...calm };
 /** One shared answer, to be read at once. Children keep their heads up. */

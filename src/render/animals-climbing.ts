@@ -60,19 +60,40 @@ const turn = (a: V3, b: V3, c: V3, p: V3, q: V3, r: V3): number[] => { const m: 
 const back = (m: number[], n: number[]): number[] => { const o: number[] = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o.push(m[i] * n[j] + m[3 + i] * n[3 + j] + m[6 + i] * n[6 + j]); return o; };
 /** Bend a limb so that its grip comes to a point, both given in the frame of the body as it was drawn. `pole` is where the elbow or knee
  *  points. `along` is the way the thing it holds runs, for turning the fingers over it. */
-export function reach(J: Joints, l: Limb, x: number, y: number, z: number, pole: V3, along: V3 | null = null, most = 0.998): void {
+export function reach(J: Joints, l: Limb, x: number, y: number, z: number, pole: V3, along: V3 | null = null, most = 0.998): number[] {
   const P = J.rig.parts, hip = P[l.upper].at, t: V3 = [x - hip[0], y - hip[1], z - hip[2]], far = Math.sqrt(dot(t, t)) || 1e-6, n: V3 = [t[0] / far, t[1] / far, t[2] / far];
   const D = clamp(far - l.tip, Math.abs(l.a - l.b) + 0.05 * l.a, (l.a + l.b) * most), e = unit(off(pole, n)), k = clamp((l.a * l.a + D * D - l.b * l.b) / (2 * l.a * D), -1, 1), q = Math.sqrt(1 - k * k);
   const u1: V3 = [n[0] * k + e[0] * q, n[1] * k + e[1] * q, n[2] * k + e[2] * q], v1 = unit([n[0] * D - u1[0] * l.a, n[1] * D - u1[1] * l.a, n[2] * D - u1[2] * l.a]), h = unit(cross(n, e));
   const U = turn(l.u, l.e, l.h, u1, cross(h, u1), h), V = turn(l.v, l.f, l.g, v1, cross(h, v1), h);
   angles(J, l.upper, U); angles(J, l.lower, back(U, V));
   if (l.foot >= 0 && along) { const w = v1, c = unit(off(along, w)), flip = dot(c, h) < 0 ? -1 : 1, g: V3 = [c[0] * flip, c[1] * flip, c[2] * flip]; angles(J, l.foot, back(V, turn(l.v, l.f, l.g, w, cross(g, w), g))); }
+  return V;
+}
+
+/** Aim the palm independently of the forearm. The wrist stays at
+ * the end of the solved limb even when the hand curls back over it. */
+export function cupHand(j:Joints,l:Limb,forearm:number[],fingers:V3,toward:V3,across:V3){
+  const a=unit(fingers),b=unit(off([1,0,0],a));
+  const u=unit(toward),v=unit(off(across,u));
+  angles(j,l.foot,back(forearm,turn(a,b,cross(a,b),u,v,cross(u,v))));
 }
 /** The same for a point in the space the whole animal stands in, once the body has been set. */
 function hold(J: Joints, l: Limb, p: V3, pole: V3, along: V3 | null = null, most?: number): void {
   const m = J.m, at = J.rig.parts[0].at, q: V3 = [p[0] - m[3], p[1] - m[7], p[2] - m[11]], into = (v: V3): V3 => [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]], r = into(q);
   reach(J, l, r[0] + at[0], r[1] + at[1], r[2] + at[2], into(pole), along && into(along), most);
 }
+/** Bring the toes to opposite faces of a round branch, letting a
+ * small climber on a thick log stand nearer the crown of the bark. */
+export function gripBranch(j:Joints,c:Cue){
+  const r=c.branchRadius!,u=c.branch!;
+  for(const l of limbsOf(j.rig)){
+    const sole=j.rig.legs.find(q=>q.upper===l.upper)!.sole;
+    const a=Math.min(.923,.86*Math.abs(sole[2])/r);
+    const p:V3=[sole[0],u*(r*(Math.cos(a)-1)-.006),mix(sole[2],l.side*r*Math.sin(a),u)];
+    hold(j,l,p,[l.front?-.79:.79,.13,l.side*.91]);
+  }
+}
+
 /** Where a point of the body is now, given where it was drawn. */
 function whereIs(J: Joints, p: V3): V3 { const m = J.m, at = J.rig.parts[0].at, x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2]; return [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]]; }
 /** Turn the body and move it so that a point of it, given where it was drawn, comes to rest at another. */

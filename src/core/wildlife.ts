@@ -1,3 +1,8 @@
+import { AQUARIA_ANIMALS } from '../content/ids.ts';
+import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
+import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
+import { HERPS_ANIMALS } from '../content/ids.ts';
+import { LEGENDS_ANIMALS } from '../content/ids.ts';
 import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
@@ -6,11 +11,28 @@ import type { SpeciesDef } from './types.ts';
 /** Shared display duration, in simulation ticks. */
 export const DUET_TICKS=102;
 export const SCENT_TICKS=83;
+export const WATCH_TICKS=76;
+export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
+  jackalope:['Sing to the hills','Singing to the hills'],
+  sasquatch:['Drum on chest','Drumming on chest'],
+  yeti:['Call across the pass','Calling across the pass'],
+  panther_chameleon:['Catch an insect','Lining up an insect'],
+  jacksons_chameleon:['Catch an insect','Lining up an insect'],
+  thorny_devil:['Pick up ants','Picking up ants'],
+  tuatara:['Hunt a beetle','Hunting a beetle'],
+  box_turtle:['Close the shell','Tucked into its shell'],
+  gaboon_viper:['Coil in ambush','Waiting in ambush'],
+  emerald_boa:['Coil and rest','Resting in a coil'],
+};
 export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
 
-export const SNAKES = new Set<SpeciesId>(['king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
+export const SNAKES = new Set<SpeciesId>(['emerald_boa','gaboon_viper','king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
+/** A fork-supported crossbar has room for one small climber. */
+export const BRANCH_CLIMBERS = new Set<SpeciesId>(['emerald_boa','jacksons_chameleon','panther_chameleon','green_iguana']);
+export const BRANCH_TICKS = 214;
 /** Small reptiles that can climb onto the flat top of a slab to bask. */
 export const ROCK_BASKERS = new Set<SpeciesId>([
+  'gaboon_viper','tuatara','thorny_devil','jacksons_chameleon','box_turtle',
   'rattlesnake',
   'gila_monster',
   'frilled_lizard',
@@ -21,7 +43,7 @@ export const ROCK_BASKERS = new Set<SpeciesId>([
 ]);
 export const LAND_REPTILES = new Set<SpeciesId>([
   'sulcata',
-  ...SHORES_REPTILES,
+  ...SHORES_REPTILES,...HERPS_ANIMALS,
   'crocodile',
   'komodo_dragon',
   'giant_tortoise',
@@ -30,7 +52,7 @@ export const LAND_REPTILES = new Set<SpeciesId>([
   'marine_iguana',
 ]);
 export const LAND_BIRDS = new Set<SpeciesId>([
-  'roadrunner','great_grey_owl',
+  'roadrunner','great_grey_owl','kiwi','australian_pelican','brown_pelican',
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
   'guineafowl',
   ...CANOPY_BIRDS,
@@ -72,7 +94,7 @@ export const BONY_FISH = new Set<SpeciesId>([
   'clownfish',
   'blue_tang',
   'moray',
-  'seahorse',
+  'anglerfish', 'frogfish', 'seahorse',
   'leafy_seadragon',
   'mahi',
   'wrasse',
@@ -81,7 +103,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -90,7 +112,19 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='scottish_wildcat'?'Scottish wild cat highland tiger':
+  const names=id==='nessie'?'Nessie Loch Ness lake monster sea serpent legend':
+    id==='sasquatch'?'Bigfoot big foot legend':
+    id==='jackalope'?'horned rabbit jackrabbit antlered hare legend':
+    id==='yeti'?'abominable snowman legend':
+    id==='mole_rat'?'mole rat naked molerat burrow':
+    id==='echidna'?'enchinda echinda spiny anteater short beaked':
+    id==='crab_raccoon'?'raccoon racoon racoons crab eating':
+    id==='amur_leopard'?'amur lepoard far eastern leopard':
+    id==='ground_pangolin'?'Temmincks African ground pangolin':
+    id==='axolotl'?'salamander amphibian freshwater Mexican walking fish':
+    id==='anglerfish'?'angler fish black seadevil deep sea lantern lure':
+    id==='frogfish'?'angler fish painted frog fish coral camouflage':
+    id==='raccoon'?'racoon racoons raccoons':id==='scottish_wildcat'?'Scottish wild cat highland tiger':
     id==='crested_porcupine'?'African porcupine North African crested porcupine':
     id==='cape_porcupine'?'South African porcupine':'';
   const habitat=biome==='boreal'?'taiga tagia boreal':
@@ -102,6 +136,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
  * even though it swims, and the prehistoric collection has its own filters. */
 export function animalGroups({ id, group }: SpeciesDef): string[] {
   if (group === 'prehistoric') return [];
+  if(group==='cryptid')return ['Cryptids','New arrivals'];
   const tags =
     group === 'land'
       ? LAND_BIRDS.has(id)
@@ -109,7 +144,7 @@ export function animalGroups({ id, group }: SpeciesDef): string[] {
         : LAND_REPTILES.has(id)
           ? ['Reptiles']
           : ['Mammals']
-      : BONY_FISH.has(id)
+      : id==='axolotl'?['Amphibians','Freshwater']:BONY_FISH.has(id)
         ? ['Bony fish']
         : SHARKS_RAYS.has(id)
           ? ['Sharks and rays']

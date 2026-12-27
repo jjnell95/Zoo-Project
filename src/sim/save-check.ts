@@ -41,12 +41,13 @@ const VISIT = freshVisit({ state: { tick: 0 } } as Sim, { id: 1 } as GuestGroup,
 export interface Kind { most: number; need: Record<string, Check>; spare: Record<string, Check> }   // spare: dropped when wrong
 const place = { id: ID, x: COORD, y: COORD }, moving = { ...place, px: COORD, py: COORD, heading: num(-100, 100) };
 const guestNeed = of('hunger', 'thirst', 'bladder', 'energy');
+const ACTIVITY = of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'fish', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear', 'climb', 'swing');
 const comments = list(shape({ tick: TICK, guest: ID, animal: REF, exhibit: REF, name: text(2000), text: text(2000), tone: of(-1, 0, 1) }), 8);
 const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), feedingSpot:whole(0,1e6), stain: isPaint },
+  }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), feedingSpot:whole(0,1e6), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
@@ -55,7 +56,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
   animals: {
     most: 5000, need: {
       ...moving, species: text(60), name: text(2000), sex: of('m', 'f'), born: TICK, sire: REF, dam: REF, inbreeding: num(0, 1), bold: num(0, 1), habit: num(0, 1), exhibit: REF, z: num(-10, 10), pz: num(-10, 10),
-      act: of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'fish', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear', 'climb', 'swing'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
+      act: ACTIVITY, actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
     }, spare: { comments, adoptedYoung:of(true), breedWith: REF, colors: genes, mateColors: genes, damOfYoung: ID, flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), aloft: mendAloft, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), familyWith: ID, greetedAt: TICK, howledAt: TICK, displayWith: ID, invitedTo: ID, ledge:shape({stone:ID,cave:flag,x:COORD,y:COORD,top:num(0,3),along:num(-20,20),fromX:COORD,fromY:COORD,start:TICK,down:TICK}), lure:shape({course:isCourse,release:TICK,caught:TICK}), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
@@ -65,13 +66,14 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { comments, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
+    }, spare: { comments, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, bottle:maybe(num(0,32)), cooledUntil:maybe(TICK), sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {
-      ...moving, role: of('keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'), name: text(2000), wage: num(0, 1e5), hired: TICK, skill: num(0, 1), assigned: list(REF, 5000),
-      task: shape({ type: of('none', 'feed', 'clean', 'heal', 'repair', 'sweep', 'empty', 'talk', 'capture', 'filter', 'patrol'), id: REF, tile: TILE }), state: of('idle', 'walk', 'work'), until: TICK, path: list(whole(0, 1e6), 70000), done: num(0),
-    }, spare: { duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag) }) },
+      ...moving, role: of('keeper', 'aquarist', 'paleontologist', 'vet', 'groundskeeper', 'educator'), name: text(2000), wage: num(0, 1e5), hired: TICK, skill: num(0, 1), assigned: list(REF, 5000),
+      task: shape({ type: of('none', 'feed', 'clean', 'heal', 'repair', 'sweep', 'empty', 'talk', 'capture', 'filter', 'dive', 'prepare', 'observe', 'patrol'), id: REF, tile: TILE }), state: of('idle', 'walk', 'work'), until: TICK, path: list(whole(0, 1e6), 70000), done: num(0),
+    }, spare: { diveFor: ID, dive: shape({ since:TICK,outside:whole(0,1e6),tiles:list(whole(0,1e6),12),level:list(num(0,3),12),hold:whole(0,200),served:maybe(flag) }),
+      duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag) }) },
   },
   messages: { most: 2000, need: { id: ID, tick: TICK, tone: of('good', 'bad', 'info'), text: text(4000) }, spare: { need: guestNeed, at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) } },
 };
@@ -99,7 +101,7 @@ const POST = exactly({
 /* ------------------------------------------------------------------ the books */
 export const LEDGER = table(num(), 60);
 export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), rating: num(), animalHappiness: num(), guestHappiness: num(), composure: num(), income: num(), expense: num(), ledger: LEDGER, births: num(), deaths: num(), population: maybe(REF) }), 5000);
-export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK });
+export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, preparedBy: maybe(text(2000)) });
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   openingView: shape({x:num(0,128),y:num(0,128),span:num(3.2,70),rot:whole(0,3)}),

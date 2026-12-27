@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, field, must, yard } from './fixture-people.ts';
 import { PROP_IDS, PROPS, TERRAIN, TERRAIN_IDS, soilType } from '../src/content/index.ts';
-import { WILDS_TERRAIN, WILDS_PROPS, REGION_TERRAIN, REGION_PLANTS } from '../src/content/ids.ts';
+import { WILDS_TERRAIN, WILDS_PROPS, REGION_TERRAIN, REGION_PLANTS, TROPIC_PLANTS } from '../src/content/ids.ts';
+import { growsOn } from '../src/core/roots.ts';
 import { LANDSCAPES } from '../src/content/wilds.ts';
 import { saveSim, loadSim } from '../src/sim/sim.ts';
 import { terrainIndex, waterAt } from '../src/sim/world.ts';
@@ -125,7 +126,7 @@ test('Tidal plants root in salt ponds and marine tanks, with the same limits for
 });
 
 test('All additions appear in the landscape filters and shop search', () => {
-  for (const id of [...WILDS_PROPS,...REGION_PLANTS]) {
+  for (const id of [...WILDS_PROPS,...REGION_PLANTS,...TROPIC_PLANTS]) {
     assert.ok(PROP_IDS.includes(id));
     const it = itemOf('r:' + id)!;
     assert.ok(
@@ -138,4 +139,14 @@ test('All additions appear in the landscape filters and shop search', () => {
       LANDSCAPES.some((l) => matches(itemOf('t:' + id)!, l.group)),
       id,
     );
+});
+
+test('freshwater snowflakes float, sedge also grows on the bank and screw pines can extend into the sea',()=>{
+  for(const id of ['screw_pine','umbrella_palm','water_snowflake'] as const){
+    const p=PROPS[id];
+    assert.ok(growsOn(p,'fresh'));
+    assert.equal(growsOn(p,null),id!=='water_snowflake');
+    assert.equal(growsOn(p,'salt'),id==='screw_pine');
+    assert.ok(!growsOn(p,'fresh',true)&&!growsOn(p,'salt',true));
+  }
 });

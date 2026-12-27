@@ -1,3 +1,7 @@
+import { isMountain, mountainField } from './mountains.ts';
+import { prehistoricSite } from './paleontology.ts';
+import { diveRequest } from './diving.ts';
+import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
@@ -133,6 +137,25 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
 }
 
 function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan {
+  if(cmd.op==='mountain'){
+    if(!Array.isArray(cmd.tiles)||!isMountain(cmd.shape))return no('Choose a mountain height, profile and ground finish.');
+    const w=c.state.world;
+    const blocked=(t:number)=>!mine(c,t)||w.path[t]||c.d.buildingAt[t]||waterAt(w,t)||exhibitOn(c,t)?.tank;
+    const stroke=new Sieve(cmd.tiles,t=>blocked(t)?'Draw the crest on open, dry land.':null);
+    if(!stroke.good.length)return no(stroke.why||'Choose a spot for a peak.',stroke.bad);
+    // A range can cross empty ground or run inside a habitat. A stroke
+    // outside the fence must never remodel the animal's home by accident.
+    const yards=new Set(stroke.good.map(t=>c.d.exhibitAt[t]));
+    const pinned=(v:number)=>tilesAt(w,v).some(t=>blocked(t)||!yards.has(c.d.exhibitAt[t]));
+    const {moves,steps,soils}=mountainField(w,stroke.good,cmd.shape,c.state.seed,pinned);
+    if(!steps)return no('No room to rise. Choose a higher peak or move away from water, paths and buildings.',stroke.good);
+    let cost=steps*SCULPT;
+    for(const [t,id] of soils)if(w.terrain[t]!==terrainIndex(id))cost+=TERRAIN[id].cost;
+    return {ok:true,cost,...stroke.rest,earth:[...moves],soils,build:ed=>{
+      layEarth(c,ed,moves);
+      for(const [t,id] of soils)setByte(ed,w.terrain,t,terrainIndex(id));
+    }};
+  }
   if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level' && cmd.op !== 'smooth') return no('Raise it, lower it, level it or smooth it.');
   const w = c.state.world, held = new Map<number, string | null>();
   const holder = (v: number) => { let h = held.get(v); if (h === undefined) held.set(v, h = heldBy(c, v)); return h; };
@@ -346,7 +369,7 @@ function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: 
   const w = c.state.world, { label, regions } = scanRegions({ ...w, barrier: w.barrier.map((v, e) => (v || !edges.includes(e) ? v : code)) }), closing = new Set(edges);
   for (const a of c.state.animals) {
     const t = tileOf(w, a), r = t < 0 ? undefined : regions[label[t]], ex = c.d.byId.exhibit(a.exhibit);
-    if (r && ex && !ex.tank && SPECIES[a.species].water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
+    if (r && ex && !ex.tank && homeSpecies(a.species,false).water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
   }
   return null;
 }
@@ -664,7 +687,11 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
 function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit; x: number; y: number } | string {
   const w = c.state.world, t = real(x, y) ? tileOf(w, { x, y }) : -1, ex = t < 0 ? undefined : exhibitOn(c, t);
   if (!ex) return 'Put the animal inside an exhibit. A fence all the way around makes one.';
-  if (def.water === 'aquatic' && !ex.tank) return `${cap(spoken(def.id)[1])} live in water. Make a tank with aquarium glass all the way around.`;
+  if (!ex.tank && pinniped(def.id)) {
+    const issue=beachIssue(beachAccess(c,ex));
+    if(issue)return issue;
+  }
+  if (homeSpecies(def.id,ex.tank).water === 'aquatic' && !ex.tank) return `${cap(spoken(def.id)[1])} live in water. Make a tank with aquarium glass all the way around.`;
   if (def.water !== 'aquatic' && ex.tank) return `That is a tank. ${cap(spoken(def.id)[1])} need dry land.`;
   const fits = (i: number) => !wallsOn(c, i) && standable(c, i, maskFor(def, ex.tank));
   if (fits(t)) return { ex, x, y };
@@ -681,7 +708,7 @@ function caution(c: SimCore, def: SpeciesDef, ex: Exhibit, self = 0): string | u
     if (def.prey.includes(a.species)) return `Careful! ${cap(spoken(def.id)[1])} hunt ${spoken(other.id)[1]}.`;
     if (other.prey.includes(def.id)) return `Careful! ${cap(spoken(other.id)[1])} hunt ${spoken(def.id)[1]}.`;
   }
-  if (def.water === 'aquatic' && !c.state.buildings.some(b => b.open && BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
+  if (ex.tank && def.water === 'aquatic' && !c.state.buildings.some(b => b.open && BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
   return undefined;
 }
 /** Settle an animal into its exhibit, whatever the sibling module made of the position. */
@@ -742,7 +769,7 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
       return spots.map((p,k)=>{
         const part=g?member(g,k):undefined;
         const young=part?part.young:cmd.family&&k===n-1;
-        const sex=part?(part.male?'m':'f'):arrivalSex(k,n,cmd.sex,!!cmd.family);
+        const sex=part?(part.male?'m':'f'):arrivalSex(k,n,cmd.sex,!!cmd.family,cmd.species);
         const parent=g?dependents(g)>0:cmd.family&&k<2;
         const a=spawnAnimal(c,cmd.species,sex,p.x,p.y,young?
           {sire:sires[part?.sire??0]??0,dam:dams[part?.dam??0],ageYears:age}:
@@ -792,6 +819,16 @@ function planTransfer(c: SimCore, id: number): Plan {
 function planOffice(c: SimCore, cmd: Command): Plan {
   const s = c.state, act = (f: () => number[] | void, reason?: string): Plan => ({ ok: true, cost: 0, reason, act: f });
   switch (cmd.type) {
+    case 'dive': {
+      const e=c.d.byId.exhibit(cmd.exhibit);
+      if(!e)return no('Choose a tank.');
+      const who=diveRequest(c,e);
+      if(typeof who==='string')return no(who);
+      return act(()=>{
+        who.diveFor=e.id;
+        if(who.state==='idle')who.until=s.tick;
+      },who.name+' will dive in '+e.name+'.');
+    }
     case 'hire': {
       const t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
       if (!entry(WAGES, cmd.role)) return no('Nobody does that job here.');
@@ -806,16 +843,17 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const p = c.d.byId.staff(cmd.staff);
       if (!p) return no('They have already left.');
       const all = [...new Set(cmd.exhibits)].map(id => c.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
-      const fit = all.filter(e => (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : true)).map(e => e.id);
-      if (all.length && !fit.length) return no(p.role === 'keeper' ? 'Tanks need a marine specialist.' : 'Marine specialists only work in tanks.');
-      return act(() => { p.assigned = fit; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine specialist.' : 'Only the tanks were assigned.') : undefined);
+      const fit = all.filter(e => (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : p.role === 'paleontologist' ? prehistoricSite(c,e) : true)).map(e => e.id);
+      if (all.length && !fit.length && p.role==='paleontologist') return no('Choose a prehistoric exhibit for fieldwork.');
+      if (all.length && !fit.length) return no(p.role === 'keeper' ? 'Tanks need a marine biologist.' : 'Marine biologists only work in tanks.');
+      return act(() => { p.assigned = fit;if(p.diveFor&&fit.length&&!fit.includes(p.diveFor))delete p.diveFor; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine biologist.' : p.role==='paleontologist' ? 'Only prehistoric exhibits were assigned.' : 'Only the tanks were assigned.') : undefined);
     }
     case 'moveStaff': {
       const p = c.d.byId.staff(cmd.id), t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
       if (!p) return no('They have already left.');
       if (t < 0 || !mine(c, t)) return no(OUTSIDE);
       if (wallsOn(c, t)) return no(`${The(wallsOn(c, t)!)} is in the way.`);
-      return act(() => { p.x = p.px = cmd.x; p.y = p.py = cmd.y; p.path = []; p.state = 'idle'; p.until = s.tick; p.task = { type: 'none', id: 0, tile: -1 }; });
+      return act(() => { delete p.dive;delete p.diveFor;p.x = p.px = cmd.x; p.y = p.py = cmd.y; p.path = []; p.state = 'idle'; p.until = s.tick; p.task = { type: 'none', id: 0, tile: -1 }; });
     }
     case 'moveGuest': {
       const g = c.d.byId.group(cmd.id), t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
@@ -979,15 +1017,16 @@ const report = (p: Plan, created?: number[] | void): Outcome => {
   if (p.spots) o.spots = p.spots;
   if (p.planting) o.planting = p.planting;
   if (p.earth) o.earth = p.earth;
+  if (p.soils) o.soils = p.soils;
   return o;
 };
 /** The exhibits whose residents will have something to say about a command. */
-function affected(c: SimCore, cmd: Command): Set<number> {
+function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
   const w = c.state.world;
   switch (cmd.type) {
     case 'terrain': case 'bulldoze': return sites(c, cmd.tiles);
     // Moving a corner moves the ground of the tiles next door as well.
-    case 'sculpt': return sites(c, cmd.tiles.flatMap(t => [t, t - 1, t + 1, t - w.w, t + w.w]));
+    case 'sculpt': return sites(c,p.earth?.flatMap(([v])=>tilesAt(w,v))??cmd.tiles);
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
@@ -1011,7 +1050,7 @@ export function apply(c: SimCore, cmd: Command): Outcome {
     c.book(key, -p.cost, p.at?.x, p.at?.y);
     return report(p, made);
   }
-  const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), spot = spotOf(c, cmd), made = p.build(ed), was = c.state.money;
+  const before = c.free ? [] : ask(c, affected(c, cmd,p)), ed = begin(c), spot = spotOf(c, cmd), made = p.build(ed), was = c.state.money;
   settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);

@@ -1,3 +1,6 @@
+import { TANK_DEPTH } from '../core/types.ts';
+import { homeSpecies, pinniped } from './coastal.ts';
+import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
 import {SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
@@ -5,14 +8,14 @@ import {LEAPERS} from '../core/ledge.ts';
 import {canScaleCave,hasRoof,hasSlab,seekLedge} from './ledges.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
-import {BEARS,SCENT_TICKS} from '../core/wildlife.ts';
+import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
 import {bankHunter} from '../core/fishing.ts';
-import {CANOPY_BIRDS} from '../core/canopy.ts';
+import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
 import {takeWing} from './animal-flight.ts';
 import {toTreetops} from './animal-treetop.ts';
-import {bodyFor,call,calls,goFishing,growth,hungry,setOut,settle} from './animal-mind.ts';
+import {baskOn,bodyFor,call,calls,goFishing,growth,hungry,setOut,settle} from './animal-mind.ts';
 import {leaveAlone} from './enrichment.ts';
 import {drinkingEdge,drinkingPlaces,drinks} from './waterhole.ts';
 import {maskFor,region,standable,tileAt,wetAt} from './animal-nav.ts';
@@ -24,6 +27,7 @@ import {browse,larder,shareOf} from './animal-browse.ts';
 import {dig,diggingWeight} from './digging.ts';
 
 const voices:Partial<Record<SpeciesId,string>>={
+  javan_rhino:'Snort',sumatran_rhino:'Snort',amur_leopard:'Growl',crab_raccoon:'Chirp',raccoon:'Chirp',mole_rat:'Squeak',
   moose:'Bellow',scottish_wildcat:'Growl',canada_lynx:'Yowl',sand_cat:'Yowl',great_grey_owl:'Hoot',
   roadrunner:'Coo',binturong:'Huff',fallow_deer:'Groan',addax:'Snort',bairds_tapir:'Whistle',
   sable:'Squeak',european_badger:'Growl',
@@ -44,24 +48,43 @@ function dependent(s:Sim,a:Animal){
   if(dam?.exhibit===a.exhibit&&dam.species===a.species)return child;
 }
 
+function hosts(s:Sim,a:Animal){
+  return (s.d.byId.exhibit(a.exhibit)?.tiles??[]).flatMap(t=>s.d.propsAt.get(t)??[])
+    .filter(p=>p.def==='rose_anemone'||p.def==='anemone');
+}
+
 export function activitiesFor(s:Sim,a:Animal,withWater=false){
   const id=a.species,adult=grown(s,a),r=region(s,a.exhibit);
   const list:{key:string;label:string}[]=[];
-  if(!r||a.escaped||SPECIES[id].water==='aquatic')return list;
+  if(!r||a.escaped)return list;
+  const sp=homeSpecies(id,!!s.d.byId.exhibit(a.exhibit)?.tank);
+  if(sp.water==='aquatic'){
+    if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
+    if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
+    if(id==='axolotl'||id==='frogfish')list.push({key:'fins',label:id==='axolotl'?'Swim up':'Swim off the reef'});
+    if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
+    return list;
+  }
+  if(pinniped(id)&&r.shore.length)list.push({key:'haul',label:'Haul out'});
   const child=dependent(s,a);
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
   if(adult&&dancers(id)&&s.d.animalsIn(a.exhibit).some(b=>b.species===id&&b.sex!==a.sex&&grown(s,b)))
     list.push({key:'dance',label:id==='trumpeter_swan'?'Paired bows':'Pair dance'});
   if(adult&&a.sex==='m'&&fanTail(id))list.push({key:'fan',label:'Tail display'});
   if(canScaleCave(s,a)&&hasRoof(r))list.push({key:'cave',label:'Leap onto cave'});
-  if(LEAPERS.has(id)&&hasSlab(s,r))list.push({key:'slab',label:'Bask on rock'});
-  if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:'Go fishing'});
+  if(FIELD_ACTIONS[id])list.push({key:'observe',label:FIELD_ACTIONS[id]![0]});
+  if(BRANCH_CLIMBERS.has(id)&&r.limbs.length)list.push({key:'branch',label:id==='emerald_boa'?'Coil on branch':'Climb onto branch'});
+  if((LEAPERS.has(id)||ROCK_BASKERS.has(id))&&hasSlab(s,r))list.push({key:'slab',label:'Bask on rock'});
+  if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
-  if(diggingWeight(id))list.push({key:'dig',label:'Dig for food'});
+  if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
   if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});
-  if(SPECIES[id].water==='swim'&&r.wet.length)list.push({key:'dip',label:wade.has(id)?'Wade':'Go swimming'});
+  if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
+    id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':wade.has(id)?'Wade':'Go swimming'});
+  if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
+    list.push({key:'drive',label:id==='brown_pelican'?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
-    list.push({key:'flight',label:'Fly to a branch'});
+    list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
     list.push({key:'climb',label:'Climb into the canopy'});
   if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
@@ -80,7 +103,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
 /** The preview zoo can restart a short performance. In an open zoo
  * the whole group retains the right to finish its current activity. */
 export function tryActivity(s:Sim,a:Animal,key:string){
-  if(a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
+  if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.familyWith&&key==='family')return '';
   if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='dip'&&key==='dip')return '';
@@ -93,13 +116,32 @@ export function tryActivity(s:Sim,a:Animal,key:string){
 export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=>void){
   const a=s.d.byId.animal(id);
   if(!a||!a.exhibit||a.escaped||!activitiesFor(s,a,true).some(q=>q.key===key))return 'Choose an activity for this animal.';
+  const aquarium=!!s.d.byId.exhibit(a.exhibit)?.tank;
   if(!trial){
     const reason=leaveAlone(s,a,true);
     if(reason)return reason;
-  }else if(a.aloft||a.flight||a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
-    hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','drink','bank'].includes(a.plan??''))
+  }else if(a.aloft||a.flight||!aquarium&&a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
+    hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','branch','drink','bank'].includes(a.plan??''))
     return 'Let '+a.name+' finish first.';
 
+  if(aquarium){
+    const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='surface')return ()=>{
+      a.tx=a.x;a.ty=a.y;a.tz=TANK_DEPTH-.1;
+      a.plan='swim';a.act='sit';a.actUntil=s.state.tick+169;
+    };
+    if(key==='lure')return ()=>{
+      a.tx=a.x;a.ty=a.y;a.tz=a.species==='anglerfish'?.9:a.z;
+      a.plan=a.species==='anglerfish'?'swim':null;a.act='sit';a.actUntil=s.state.tick+146;
+    };
+    const w=s.state.world.w;
+    const choices=key==='host'?hosts(s,a):e.tiles.map(t=>({x:t%w+.5,y:Math.floor(t/w)+.5}));
+    const far=choices.reduce((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)<Math.hypot(q.x-a.x,q.y-a.y)?q:p);
+    return ()=>{
+      a.tx=far.x;a.ty=far.y;a.tz=.64;
+      a.plan='roam';a.act='swim';a.actUntil=s.state.tick+218;
+    };
+  }
   const residents=s.d.animalsIn(a.exhibit);
   // These three use the simulation RNG. Never roll durations or
   // responses to a call while quoting a command.
@@ -107,6 +149,10 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
     if(packCall(a.species)&&residents.some(b=>b.plan==='chorus'&&b.species===a.species))
       return 'Listen for the rest of the pack.';
     return ()=>{a.plan=null;call(s,a,trial?residents:residents.filter(b=>b===a||!leaveAlone(s,b,true)));};
+  }
+  if(key==='observe'){
+    if(wetAt(s,tileAt(s,a.x,a.y)))return 'Wait until '+a.name+' comes ashore.';
+    return ()=>{a.plan='observe';settle(s,a,'enrich',WATCH_TICKS,WATCH_TICKS);};
   }
   if(key==='scent'){
     if(wetAt(s,tileAt(s,a.x,a.y)))return 'Wait until '+a.name+' comes ashore.';
@@ -121,7 +167,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
   if(!subject)return 'Choose an animal in this exhibit.';
   const reason=route(s,subject,key,peers);
   if(reason)return reason;
-  const changed=peers.filter(b=>b===subject||b.id===subject.familyWith||b.id===subject.displayWith);
+  const changed=peers.filter((b,i)=>b===subject||(key==='drive'&&b.plan==='fish'&&(residents[i].plan!=='fish'||residents[i].tx!==b.tx||residents[i].ty!==b.ty))||b.id===subject.familyWith||b.id===subject.displayWith);
   if(!trial)for(const q of changed){
     const reason=leaveAlone(s,s.d.byId.animal(q.id)!,true);
     if(reason)return reason;
@@ -139,9 +185,16 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 }
 
 function route(s:Sim,a:Animal,key:string,peers:Animal[]){
-  const r=region(s,a.exhibit)!,sp=SPECIES[a.species];
+  const r=region(s,a.exhibit)!,sp=homeSpecies(a.species,false);
   switch(key){
+    case 'haul':return haulOut(s,a,sp,peers)?'':'Clear a dry, open edge beside the saltwater pool.';
+    case 'branch':
+      return r.limbs.some(c=>!wetAt(s,c.tile)&&!peers.some(b=>b!==a&&b.plan==='branch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)
+        &&baskOn(s,a,sp,c,'branch'))?'':'Leave a clear approach to a free climbing branch.';
     case 'slab':case 'cave':
+      if(key==='slab'&&ROCK_BASKERS.has(sp.id))
+        return r.crags.some(c=>!wetAt(s,c.tile)&&!peers.some(b=>b!==a&&b.plan==='perch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)
+          &&baskOn(s,a,sp,c))?'':'Leave a dry approach to a free sunning rock.';
       return seekLedge(s,a,r,peers,key)?'':'Leave space to land and wait for a free ledge.';
     case 'drink': {
       const sites=drinkingPlaces(s,a,sp,r,peers,bodyFor(s,a),(x,y)=>-Math.hypot(x-a.x,y-a.y));
@@ -164,6 +217,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[]){
       if(mates.every(b=>waitingFor(s,b)))return mates[0].name+' · '+waitingFor(s,mates[0]);
       return dance(s,a,peers)?'':'Give the pair time to settle and leave open space to meet.';
     }
+    case 'drive':return fishTogether(s,a,sp,r,peers,true)?'':'Leave a clear stretch of water and wait for a second swimmer.';
     case 'flight':
       if(a.energy<=32)return 'Let '+a.name+' rest before flying.';
       return takeWing(s,a,r,peers,bodyFor(s,a),(a.id+s.state.tick)%r.boughs.length)?'':

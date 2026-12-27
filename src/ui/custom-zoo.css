@@ -544,13 +544,15 @@
 .zd-biomes > div:first-child button { background:none; border:1px solid transparent; font:700 .9rem var(--text); color:#23573d; padding:.12rem .44rem; text-decoration:underline; text-underline-offset:.14em; border-radius:.26rem; }
 .zd-biomes > div:first-child button[aria-pressed=true] { color:#fffbe5; background:#235b46; text-decoration:none; }
 .zd-biomes > div:first-child button:hover { border-color:#235b46; }
-.zd-biomes .zd-brushes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.31rem; margin-top:.24rem; }
+.zd-biomes .zd-brushes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.31rem; margin-top:.24rem; }
 .zd-biomes .zd-brushes button { display:flex; flex-direction:column; gap:.05rem; padding:.14rem 0 .25rem; font-size:clamp(.78rem,1.32vw,.95rem); line-height:1.12; min-width:0; }
 .zd-biomes .zd-brushes button[aria-pressed=true] { background:linear-gradient(#b5d8d2,#f4f3dc 61%,#29644d 62%,#154632); }
 .zd-biomes .portrait { height:2.32rem; width:2.9rem; filter:drop-shadow(0 1px 1px #5f421938); }
 .zd-biomes button[data-region=taiga] { background:linear-gradient(#c9e1dd,#f1f5dc); }
 .zd-biomes button[data-region=rainforest] { background:linear-gradient(#aaceb8,#eef1c7); }
 .zd-biomes button[data-region=deciduous] { background:linear-gradient(#cfdb9a,#fbf5ce); }
+.zd-biomes button[data-region=redwoods] { background:linear-gradient(#7cb19b,#f2f0ce); }
+.zd-biomes button[data-region=sierra] { background:linear-gradient(#accbdc,#fff3d3); }
 .zd-biomes button[data-region=desert] { background:linear-gradient(#f7cb8d,#fbefc8); }
 @container mm (max-width:45rem) {
   .zd-biomes .zd-brushes { grid-template-columns:repeat(2,minmax(0,1fr)); }

@@ -69,6 +69,11 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   commerson: ['whistle', 1.1],
   sand_tiger: ['bubble', .71],
   wobbegong: ['bubble', .64],
+  axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
+  javan_rhino:['snort',0.92], sumatran_rhino:['snort',1.12], amur_leopard:['growl',1.02], crab_raccoon:['squeak',1.17], ground_pangolin:['snort',1.98,0.6], echidna:['snort',2.2,0.57], mole_rat:['squeak',2.03,0.64],
+  american_kestrel:['falcon',1.74,0.77], kestrel:['falcon',1.51,0.74], california_condor:['wheeze',0.85,0.78], andean_condor:['wheeze',0.74,0.87], brown_pelican:['grunt',1.14,0.61], australian_pelican:['grunt',0.72,0.68], kiwi:['whistle',1.18,0.7],
+  tuatara:['hiss',1.22,0.42], thorny_devil:['hiss',1.55,0.34], jacksons_chameleon:['hiss',1.47,0.44], emerald_boa:['hiss',1.04,0.55], gaboon_viper:['hiss',0.81,0.78], box_turtle:['hiss',1.65,0.3], mata_mata:['hiss',0.93,0.42], spectacled_caiman:['grunt',1.28,0.62], saltwater_crocodile:['grunt',0.49,0.93],
+  jackalope:['whistle',0.86,0.74], sasquatch:['howl',0.69,0.78], yeti:['howl',0.63,0.87], nessie:['hum',0.75,0.91],
   moray: ['bubble', 1.09],
   seahorse: ['bubble', 2.13, .6],
   cuttlefish: ['bubble', 1.3],
@@ -209,7 +214,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
 };
 
 /** Those that never make a sound of their own. Touched, one only stirs the water, and from afar nobody hears it. */
-export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['leafy_seadragon']);
+export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['leafy_seadragon','axolotl','anglerfish','frogfish']);
 /** Which call of a long song this is. Other animals call once each time they open their mouths. A pair of siamangs goes on, by turns, for as long as they sing. */
 export const verse = (a: { id: number; species: SpeciesId; actUntil: number }, now: number): number => a.species === 'siamang' ? a.actUntil + Math.floor((now + (a.id % 2) * 1.35) / 2.7) / 1e7 : a.actUntil;
 

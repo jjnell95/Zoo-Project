@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
 import type { Sim, Animal, Building, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
 import { SPECIES, TERRAIN, soilType, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
@@ -105,6 +106,11 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'group', frilled_lizard: 'group', panther_chameleon: 'group', green_iguana: 'group',
   leopard_gecko: 'group', blue_tongue: 'group', radiated_tortoise: 'group', snapping_turtle: 'group',
   blue_whale: 'pod', commerson: 'pod', sand_tiger: 'group', wobbegong: 'group',
+  axolotl:'group', anglerfish:'pair', frogfish:'pair',
+  javan_rhino:'crash', sumatran_rhino:'crash', amur_leopard:'pair', crab_raccoon:'family', ground_pangolin:'pair', echidna:'group', mole_rat:'colony',
+  american_kestrel:'pair', kestrel:'pair', california_condor:'flock', andean_condor:'flock', brown_pelican:'squadron', australian_pelican:'squadron', kiwi:'pair',
+  tuatara:'pair', thorny_devil:'group', jacksons_chameleon:'pair', emerald_boa:'pair', gaboon_viper:'pair', box_turtle:'group', mata_mata:'group', spectacled_caiman:'bask', saltwater_crocodile:'bask',
+  jackalope:'colony', sasquatch:'family', yeti:'family', nessie:'pod',
   moray: 'group', seahorse: 'group', cuttlefish: 'group', spider_crab: 'group',
   mahi: 'school', wrasse: 'group', moorish_idol: 'school', triggerfish: 'pair',
   prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',
@@ -132,7 +138,8 @@ export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
 /** Arctic swimmers also take the plants of the cold coast. */
-export const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
+const abyssal=new Set<PropId>(['black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
+export const suits = (def: PropDef, sp: SpeciesDef) => sp.id==='anglerfish'?abyssal.has(def.id):def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
 const fits = (p: PropDef, tank: boolean, sp: SpeciesDef) => {
   if (tank) return tankPlant(p,sp.salinity ?? 'salt');
@@ -337,10 +344,21 @@ function water(c: Case): Judged {
     // Say what is missing, not everything a tank could ever want: a filter first, and then whoever looks after the water.
     return { score, advice: () => {
       const staff = helpFor(c.s, 'filter', ex.id), cloudy = 'The water is getting cloudy.';
-      if (!hasFilter(c.s, ex)) return `${cloudy} Build a water filter within ${FILTER_REACH} tiles${staff.state === 'none' ? ' and hire a marine specialist' : ''}.`;
+      if (!hasFilter(c.s, ex)) return `${cloudy} Build a water filter within ${FILTER_REACH} tiles${staff.state === 'none' ? ' and hire a marine biologist' : ''}.`;
       const say = helpSays(c.s, 'filter', ex.id, 'them', staff);
       return say ? `${cloudy} ${say}` : '';
     } };
+  }
+  if (!ex.tank && pinniped(sp.id)) {
+    const access=beachAccess(c.s,ex),problem=beachIssue(access);
+    if(problem)return {score:0,advice:problem};
+    const group=[c.own,...c.others.filter(o=>pinniped(o.species))].reduce((n,q)=>n+q.adults+q.young,0);
+    const beach=Math.max(2,group*2),pool=Math.max(3,Math.round((sp.terrain.salt??.58)*f.tiles));
+    const room=access.dry/beach,water=access.salt/(pool*NEARLY);
+    const score=100*Math.min(room,water,1)*(.5+ex.waterQuality/200);
+    const advice=room<Math.min(1,water)?'Widen the dry beach so everyone can rest together. Leave '+beach+' clear tiles beside the pool.':
+      water<1?'Enlarge the saltwater pool to about '+pool+' tiles. Keep a dry bank for resting.':'Keep the pool clean and the beach open.';
+    return {score,advice};
   }
   if (sp.water === 'drink') {
     if (fresh > 0 || ex.tank) return { score: 100, advice: '' };
@@ -436,7 +454,7 @@ function ropes(c: Case): Judged {
 }
 function enrichment(c: Case): Judged {
   if (isTreetop(c.sp.id)) return ropes(c);
-  const { s, f, sp } = c, all = likedToys(sp.id), full = Math.min(ENOUGH_TOYS, all.length);
+  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank'), full = Math.min(ENOUGH_TOYS, all.length);
   if (!full) return null;
   const blocked = f.springs && all.includes('hot_spring') && !f.springs.some(access => canBathe(access, sp.id));
   // The player can change the starting point without moving the reel.
@@ -477,7 +495,7 @@ export function gains(fit: Suitability): number[] {
   }, now = score(-1);
   return fit.parts.map((_, i) => score(i) - now);
 }
-const caseFor = (s: Sim, ex: Exhibit, id: SpeciesId, by: Map<SpeciesId, Company>, own: Company, f = facts(s, ex)): Case => ({ s, ex, f, sp: SPECIES[id], own, others: [...by.values()].filter(c => c.species !== id) });
+const caseFor = (s: Sim, ex: Exhibit, id: SpeciesId, by: Map<SpeciesId, Company>, own: Company, f = facts(s, ex)): Case => ({ s, ex, f, sp: homeSpecies(id,ex.tank), own, others: [...by.values()].filter(c => c.species !== id) });
 
 /** How well its exhibit suits this animal. An animal on the loose has no exhibit and scores 0. `fine` is the score at which a part has nothing more to say. */
 export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {

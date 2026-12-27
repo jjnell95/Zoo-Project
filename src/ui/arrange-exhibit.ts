@@ -1,9 +1,11 @@
+import { reefPalette, type ReefPatch, type Seascape } from '../sim/reef.ts';
+import { designSpecies } from '../sim/coastal.ts';
 import type { BuildingId, PropId, Rot } from '../core/types.ts';
 import { canClump, growsOn, PLANT_SIZES } from '../core/roots.ts';
 import { isLedgeStone, LEAPERS } from '../core/ledge.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
-import { arrange, movable, type ArrangeTool, type Layout } from '../sim/arrange-exhibit.ts';
+import { arrange, arrangeReef, movable, type ArrangeTool, type Layout } from '../sim/arrange-exhibit.ts';
 import type { Arrangement } from '../sim/habitats.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
 import { plantMenu } from '../sim/exhibit-plants.ts';
@@ -18,32 +20,35 @@ import { icon } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
 import { plural } from './text.ts';
 
-export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,showAnimals:boolean,done:(a?:Arrangement)=>void){
+export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,showAnimals:boolean,done:(a?:Arrangement)=>void,openReef=false){
   const sim=app.sim(),p={...source};
   const start=habitatPrint(sim,p);
   if(!start)return h('div',null,'Choose an enclosure shape first.',btn('Back',()=>done()));
   let layout:Layout=start;
-  const leaves=plantMenu(sim,[p.species,...p.neighbors??[]].map(id=>SPECIES[id]),start.print.soil);
-  const groups=['Move','Plants','Rocks','Clear'] as const;
+  const leaves=plantMenu(sim,designSpecies(p),start.print.soil);
+  const beds=reefPalette(sim,p,layout), fresh=start.print.rooms[0].salinity==='fresh';
+  const patch:ReefPatch={kind:beds[0]?.key??'clear',wide:false};
+  const groups=['Move','Plants','Rocks',...(beds.length?['Reef' as const]:[]),'Clear'] as const;
   type Mode=typeof groups[number];
   const greens=[...leaves.canopy,...leaves.undergrowth];
   const tank=!!start.print.rooms[0].salinity;
   // Put pond specialists within reach, without duplicating plants that
   // suit either surface. A dry habitat or a tank needs no extra headings.
   const ponds=tank?[]:greens.filter(id=>!growsOn(PROPS[id],null));
+  const shore=(id:PropId)=>PROPS[id].needs==='any'||PROPS[id].needs==='bank';
   const sections=ponds.length?[
     {name:'Pond plants',mark:'wave',ids:ponds},
-    {name:'Land or pond',mark:'leaf',ids:greens.filter(id=>PROPS[id].needs==='any')},
-    {name:'Dry ground',mark:'tree',ids:greens.filter(id=>PROPS[id].needs!=='any'&&growsOn(PROPS[id],null))},
+    {name:'Land or pond',mark:'leaf',ids:greens.filter(shore)},
+    {name:'Dry ground',mark:'tree',ids:greens.filter(id=>!shore(id)&&growsOn(PROPS[id],null))},
   ] as const:[];
   let fixtures=movable(layout),selected=fixtures[0];
-  let mode:Mode=fixtures.length?'Move':greens.length?'Plants':leaves.stone.length?'Rocks':'Clear';
+  let mode:Mode=openReef&&beds.length?'Reef':fixtures.length?'Move':greens.length?'Plants':leaves.stone.length?'Rocks':'Clear';
   const past:Arrangement[]=[],future:Arrangement[]=[];
   const positions=():Arrangement=>p.arrangement??{furnishings:[],plants:[]};
   const plant:Record<string,PropId>={Plants:ponds[0]??greens[0],Rocks:leaves.stone[0]};
   let scale:number=PLANT_SIZES.medium,clump=false;
   const grouping=()=>mode==='Plants'&&canClump(PROPS[plant.Plants]);
-  const tool=():ArrangeTool=>mode==='Move'&&selected?{move:selected}:{
+  const tool=():ArrangeTool=>mode==='Move'&&selected?{move:selected}:mode==='Reef'?{plant:null,reef:patch}:{
     plant:mode==='Clear'?null:plant[mode]??null,scale,clump:clump&&grouping(),
   };
   const verb=app.touch()?'Tap':'Click';
@@ -74,7 +79,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     (light,large)=>app.game.view.design(turnPrint(layout.print,turn,flip),large?960:800,undefined,showAnimals,light,
       projection=>map.set({layout,projection,turn,flip})));
   table.el.classList.add('ha-table');image.after(map.canvas);
-  const modes=groups.map(key=>btn(key,()=>{if(mode!==key)shelf.scrollTop=0;mode=key;showTools();}));
+  const modes=groups.map(key=>btn(key==='Reef'&&fresh?'Beds':key,()=>{if(mode!==key)shelf.scrollTop=0;mode=key;showTools();}));
   const undo=iconBtn('undo','Undo placement',()=>history(past,future));
   const redo=iconBtn('redo','Redo placement',()=>history(future,past));
   const reset=btn('Automatic layout',()=>{
@@ -85,6 +90,15 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     if(!from.length)return;
     to.push(positions());p.arrangement=from.pop();
     layout=habitatPrint(sim,p)!;refresh();
+  }
+  function commit(result:ReturnType<typeof arrange>,message:string){
+    if(typeof result==='string'){
+      note.classList.add('warn');note.textContent=result;app.sfx('deny');return;
+    }
+    past.push(positions());if(past.length>80)past.shift();
+    future.length=0;
+    p.arrangement=result.arrangement;layout=result.layout;
+    app.sfx('click');refresh();note.textContent=message;
   }
   function apply(tile:number){
     const action=tool();
@@ -105,19 +119,12 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
           action.rot=(live.rot+(flip?step:2*Math.PI-step))%(Math.PI*2);
           turning=true;
         }
-      }else if(isLedgeStone(action.plant))action.rot=0;
+      }else if(isLedgeStone(action.plant)||action.plant==='basking_branch')action.rot=0;
     }
-    const result=arrange(sim,p,layout,action,tile);
-    if(typeof result==='string'){
-      note.classList.add('warn');note.textContent=result;app.sfx('deny');return;
-    }
-    past.push(positions());if(past.length>80)past.shift();
-    future.length=0;
-    p.arrangement=result.arrangement;layout=result.layout;
-    app.sfx('click');refresh();
-    note.textContent='move' in action?BUILDINGS[action.move.id].name+' moved.':
+    commit(arrange(sim,p,layout,action,tile),'move' in action?BUILDINGS[action.move.id].name+' moved.':
+      action.reef?action.reef.kind==='clear'?'Channel cleared.':beds.find(b=>b.key===patch.kind)?.name+' planted. Use Plants to edit each tile.':
       action.plant?PROPS[action.plant].name+(action.clump?' × 3':'')+(turning?' turned.':changing?' updated.':' placed.')+
-        ' '+verb+' the same tile to turn it.':'Tile cleared of plants and rocks.';
+        ' '+verb+' the same tile to turn it.':'Tile cleared of plants and rocks.');
   }
   const cell=(id:BuildingId|PropId,title:string,selected:boolean,pick:()=>void)=>
     h('button',{class:'sample-tile',title,'aria-label':title,'aria-pressed':String(selected),onclick:pick},
@@ -126,7 +133,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   function showTools(){
     modes.forEach((b,i)=>{
       b.setAttribute('aria-pressed',String(groups[i]===mode));
-      b.disabled=[!fixtures.length,!greens.length,!leaves.stone.length,false][i];
+      b.disabled=groups[i]==='Move'?!fixtures.length:groups[i]==='Plants'?!greens.length:groups[i]==='Rocks'&&!leaves.stone.length;
     });
     note.classList.remove('warn');
     const y=shelf.scrollTop;
@@ -142,6 +149,28 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
         return cell(f.id,label,f===selected,()=>{selected=f;showTools();});
       }));
       note.textContent=selected?BUILDINGS[selected.id].blurb:'Add a shelter or toys under Enrichment first.';
+    }else if(mode==='Reef'){
+      description.textContent='Shape the whole tank or '+verb.toLowerCase()+' a tile to plant a patch. Each step can be undone.';
+      const scene=(key:Seascape,label:string,hint:string)=>btn(label,()=>{
+        commit(arrangeReef(sim,p,layout,key),label+' planted. '+hint);
+      },{title:'Replace all planting. '+hint});
+      const option=(label:string,pressed:boolean,select:()=>void)=>{
+        const b=btn(label,()=>{select();showTools();});
+        b.setAttribute('aria-pressed',String(pressed));return b;
+      };
+      fill(shelf,h('h4',{class:'ha-section'},icon('wave'),'Replace all planting'),
+        h('div',{class:'ha-bed-row'},
+          scene('channel','Channel','Two banks frame a winding swim lane.'),
+          scene('lagoon','Lagoon','A ring around open water.'),
+          scene('islets','Islands','Three outcrops with gaps for swimming.')),
+        h('h4',{class:'ha-section'},icon('leaf'),'Paint a patch'),
+        h('div',{class:'ha-bed-row'},
+          option('Small',!patch.wide,()=>patch.wide=false),
+          option('Large',patch.wide,()=>patch.wide=true),
+          option('Clear lane',patch.kind==='clear',()=>patch.kind='clear')),
+        beds.map(b=>cell(b.icon,b.name,b.key===patch.kind,()=>{patch.kind=b.key;showTools();})));
+      note.textContent=patch.kind==='clear'?'Keep this area open for swimming.':
+        (beds.find(b=>b.key===patch.kind)?.name??'Planting')+' · '+(patch.wide?'5':'3')+' tiles wide. Shelters and toys stay in place.';
     }else if(mode==='Clear'){
       description.textContent=verb+' a tile to remove its plants or rocks. It stays clear when you shuffle the landscape.';
       fill(shelf);
@@ -157,10 +186,11 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
         ]:[]));
       }else fill(shelf,choices.map(card));
       const id=plant[mode];
-      note.textContent=isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. '+verb+' again to turn it.':
+      note.textContent=id==='basking_branch'?'Leave a clear approach for a tree boa, iguana or chameleon. '+verb+' again to turn it.':
+        isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. '+verb+' again to turn it.':
         isLedgeStone(id)&&ROCK_BASKERS.has(p.species)?'A warm perch for basking. '+verb+' again to turn it.':
-        PROPS[id].name+' · '+(tank?'Tank':PROPS[id].needs==='any'?'Land or pond':
-          PROPS[id].needs==='tidal'?'Saltwater pond':PROPS[id].needs==='water'?'Pond':'Dry ground')+'. '+verb+' again to turn.';
+        PROPS[id].name+' · '+(tank?'Tank':shore(id)?(PROPS[id].salinity==='fresh'?'Land or freshwater pond':'Land or pond'):
+          PROPS[id].needs==='tidal'?'Saltwater pond':PROPS[id].needs==='water'?(PROPS[id].salinity==='fresh'?'Freshwater pond':'Pond'):'Dry ground')+'. '+verb+' again to turn.';
     }
     shelf.scrollTop=y;map.draw();
   }
@@ -170,7 +200,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     if(mode==='Move'&&!selected)mode=greens.length?'Plants':leaves.stone.length?'Rocks':'Clear';
     const a=positions(),n=a.furnishings.length+a.plants.length;
     count.textContent=n?plural(n,'custom spot'):'Automatic layout';
-    summary.textContent='Other tiles fill in automatically.';
+    summary.textContent=tank&&a.plants.length>=layout.area-fixtures.reduce((n,b)=>n+b.tiles.length,0)?'Planting and open lanes saved in the layout.':'Other tiles fill in automatically.';
     undo.disabled=!past.length;redo.disabled=!future.length;reset.disabled=!n;
     fill(animalInfo,[...plannedCare(sim,layout.print)].map(([id,fit])=>h('span',{title:SPECIES[id].name+' suitability'},
       app.portrait('species',id),markOf(fit.score))));

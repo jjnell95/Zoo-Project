@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // A list in a plan is a suggestion. Residents always enter through buyAnimal,
 // so costs, unlocks, group limits and undo work the same as individual adoptions.
 import type { GroupPlans, Command, Exhibit, Sim, SpeciesDef, SpeciesId, TerrainId } from '../core/types.ts';
@@ -72,7 +73,7 @@ export function exhibitSoils(residents:readonly SpeciesDef[],area:number,water?:
 /** Start in different parts of the enclosure. The ordinary adoption
  * preview chooses the actual open tiles for a whole social group. */
 export function plannedArrival(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.family&&canAdoptFamily(id),composition=ex.groups?.[id]) {
-  const sp=SPECIES[id],herd=sim.d.animalsIn(ex.id);
+  const sp=homeSpecies(id,ex.tank),herd=sim.d.animalsIn(ex.id);
   const count=herd.filter(a=>a.species===id).length;
   const other=herd.find(a=>a.species!==id&&!compatible(a.species,id));
   const w=sim.state.world.w,number=composition?groupSize(composition):plannedNumber(id),unlocked=sim.canBuy(id);

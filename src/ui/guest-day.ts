@@ -16,6 +16,9 @@ const NEEDED: Record<string, Record<string, string>> = {
   energy: { none: 'Found nowhere to sit', line: 'Wanted to sit, but every seat was taken', price: 'Could not pay for a seat', far: 'The nearest seat was too far away', '': 'Did not get to sit down' },
 };
 const GOT: Partial<Record<BuildingId, string>> = {
+  refill_station:'Refilled a bottle', orchard_cart:'Picked up fresh fruit', trail_lodge:'Stopped at the trailhead',
+  coral_nursery:'Learned how a reef grows', fossil_gallery:'Saw the fossil collection', quiet_garden:'Rested by the lily pool',
+  forest_table:'Stopped for a picnic', mist_arch:'Cooled off in the mist',
   balloon_cart: 'Got a balloon', umbrella_cart: 'Got an umbrella', safari_hats: 'Got a safari hat', sponsor: 'Helped sponsor an animal', photo_booth: 'Took a photo together', face_paint: 'Got a face painted',
   playground: 'Had fun playing', splash_pad: 'Had fun splashing', info_booth: 'Asked for directions',
 };
@@ -30,11 +33,11 @@ export function dayLine([did, , , of, n, why]: Moment): string {
     case 'show': return 'Watched a show' + often;
     case 'ride': return (GOT[of as BuildingId] ?? 'Went on a ride') + often;
     case 'visit': return (GOT[of as BuildingId] ?? 'Went in for a look') + often;
-    case 'food': return 'Got something to eat' + often;
-    case 'drink': return 'Got something to drink' + often;
+    case 'food': return (GOT[of as BuildingId] ?? 'Got something to eat') + often;
+    case 'drink': return (GOT[of as BuildingId] ?? 'Got something to drink') + often;
     case 'gift': return (GOT[of as BuildingId] ?? 'Got a souvenir') + often;
-    case 'table': return 'Sat down at a table' + often;
-    case 'bench': return 'Sat down for a rest' + often;
+    case 'table': return (GOT[of as BuildingId] ?? 'Sat down at a table') + often;
+    case 'bench': return (GOT[of as BuildingId] ?? 'Sat down for a rest') + often;
     case 'badge': return 'Earned the explorer badge';
     case 'passport': return 'Filled the whole zoo passport';
     case 'line': return 'The line was too long' + often;

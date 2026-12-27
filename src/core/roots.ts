@@ -6,7 +6,7 @@ import { WATER_DROP, type PropDef } from './types.ts';
 export function pondBase(p: PropDef, scale: number): number | undefined {
   if (p.needs === 'water') return -WATER_DROP + .004;
   if (p.needs === 'tidal' || p.id === 'reeds' || p.id === 'papyrus' || p.id === 'cattail' ||
-      p.id === 'soft_rush' || p.id === 'sea_stars' || p.id === 'urchin_pool' || p.id === 'mussel_bed')
+      p.id === 'soft_rush' || p.id==='umbrella_palm'||p.id==='screw_pine'||p.id === 'sea_stars' || p.id === 'urchin_pool' || p.id === 'mussel_bed')
     return -WATER_DROP - p.height * scale * .23;
   return undefined;
 }
@@ -31,9 +31,11 @@ export function growsOn(plant: PropDef, water: Water, tank = false): boolean {
     case 'tidal':
       return water === 'salt';
     case 'tank':
-      return tank;
+      return tank && (plant.salinity??'salt')===water;
+    case 'bank':
+      return !tank&&(!water||!plant.salinity||plant.salinity===water);
     case 'water':
-      return !!water && !tank;
+      return !!water && !tank&&(!plant.salinity||plant.salinity===water);
     default:
       return !tank && !water;
   }
@@ -42,8 +44,10 @@ export function growsOn(plant: PropDef, water: Water, tank = false): boolean {
 /** Explain the same substrate check in the brush, the arrangement preview and a stamp. */
 export function plantingError(plant: PropDef, water: Water, tank = false, dry = 'dry land'): string {
   if (growsOn(plant, water, tank)) return '';
-  const need = plant.needs === 'tank' ? 'only lives in a tank' :
+  const need = plant.needs === 'tank' && tank ? (plant.salinity==='fresh'?'needs a freshwater tank':'needs a saltwater tank') :
+    plant.needs === 'tank' ? 'only lives in a tank' :
     plant.needs === 'tidal' ? 'needs a saltwater pond or tank' :
-    plant.needs === 'water' ? 'needs a pond' : 'needs ' + dry;
+    plant.needs === 'bank' ? (plant.salinity==='fresh'?'needs land or a freshwater pond':'needs land or a pond') :
+    plant.needs === 'water' ? (plant.salinity==='fresh'?'needs a freshwater pond':'needs a pond') : 'needs ' + dry;
   return plant.name + ' ' + need + '.';
 }

@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 import type { Exhibit, Sim } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { tileOf } from './derive.ts';
@@ -45,7 +46,7 @@ export function feedingSite(s:Sim,e:Exhibit,t:number){
     return seen;
   };
   for(const a of s.d.animalsIn(e.id)){
-    const sp=SPECIES[a.species],from=tileOf(s.state.world,a),mask=maskFor(sp,false);
+    const sp=homeSpecies(a.species,e.tank),from=tileOf(s.state.world,a),mask=maskFor(sp,false);
     if(a.escaped||sp.water==='aquatic'||!standable(s,from,mask))continue;
     if(!standable(s,t,mask)||!reachable(mask).has(from))
       return failure(a.name+' cannot reach this spot without crossing obstacles. Leave a clear route.');

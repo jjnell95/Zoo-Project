@@ -1,3 +1,4 @@
+import { pinniped } from '../sim/coastal.ts';
 // The big pages in the middle: the zoo status (rating, money, graphs, awards, advertising, loan), research, and the facts about one animal.
 import { h, Binds, cameFrom, isPhone, segmented, fill, type Child } from './dom.ts';
 import { fossilSearch } from './fossils.ts';
@@ -117,10 +118,10 @@ export class Books {
     b.attr(el, 'class', () => `node n-${st()} ${this.node === n.id ? 'n-hit' : ''}`); return el;
   }
   private digs(b: Binds) {
-    const { app } = this, sim = app.sim(), S = () => sim.state, lab = () => S().buildings.some(x => x.def === 'paleo_lab');
+    const { app } = this, sim = app.sim(), S = () => sim.state, lab = () => S().buildings.some(x => x.def === 'paleo_lab' && x.open);
     const asked = new Set(sim.scenario.goals.flatMap(g => g.species ?? []));
     const wanted = (d: (typeof DIGS)[number]) => Number([...asked].some(id => d.yields[id]));
-    const labStatus = b.swap(h('div'), () => `${lab()}${sim.unlocked({ research: 'fieldwork' })}`, () => lab() ? null : h('div', { class: 'callout' }, icon('bone'), h('p', null, sim.unlocked({ research: 'fieldwork' }) ? `Build a ${inline(BUILDINGS.paleo_lab.name)} first. That is where the fossils go.` : `Research ${researchName('fieldwork')} first, then you can send people to dig for fossils.`), sim.unlocked({ research: 'fieldwork' }) ? btn('Build it', () => { this.open(null); app.dock('buildings', 'u:paleo_lab'); }, { kind: 'main' }) : btn('Research it', () => this.open('research', 'fieldwork'), { kind: 'main' })));
+    const labStatus = b.swap(h('div'), () => `${lab()}${sim.unlocked({ research: 'fieldwork' })}`, () => lab() ? null : h('div', { class: 'callout' }, icon('bone'), h('p', null, sim.unlocked({ research: 'fieldwork' }) ? `Build and open a ${inline(BUILDINGS.paleo_lab.name)} first. That is where the fossils go.` : `Research ${researchName('fieldwork')} first, then you can send people to dig for fossils.`), sim.unlocked({ research: 'fieldwork' }) ? btn('Build it', () => { this.open(null); app.dock('buildings', 'u:paleo_lab'); }, { kind: 'main' }) : btn('Research it', () => this.open('research', 'fieldwork'), { kind: 'main' })));
     const search = h('input', { type: 'search', value: this.fossilQuery, 'aria-label': 'Search fossils', placeholder: 'Find a species, site or period' });
     const count = h('span', { role: 'status' });
     const clear = btn('Clear', () => { search.value = ''; update(); search.focus(); });
@@ -137,7 +138,7 @@ export class Books {
       const chips = (Object.entries(d.yields) as [SpeciesId, number][]).map(([id, n]) =>
         h('button', { class: 'chip', title: `${speciesName(id)}, about ${n}% each time`, 'aria-label': `${speciesName(id)}, about ${n}%`,
           onclick: () => this.open('species', id) }, app.portrait('species', id), h('em', null, `${n}%`)));
-      const actions = b.swap(h('div', { class: 'dig-f' }), () => `${!!out()}|${open()}|${lab()}|${afford(sim, d.cost)}|${sim.preview({ type: 'expedition', site: d.id }).ok}`, bb => { if (out()) return [bb.text(h('b'), () => { const x = out(); return x ? `Back in ${plural(Math.max(1, Math.ceil((x.endsAt - S().tick) / TICKS_PER_DAY)), 'day')}` : 'Back'; })]; const p = sim.preview({ type: 'expedition', site: d.id }), go = btn('Send a team', () => { app.run({ type: 'expedition', site: d.id }, 'good'); b.update(); }, { kind: 'main' }); if (!p.ok) go.setAttribute('aria-disabled', 'true'); const cost = h('b', null, `${money(d.cost)}, ${months(d.months)}`); return !open() ? [cost, btn('Research', () => this.open('research', d.research)), h('small', null, `First: ${researchName(d.research!)}`)] : [cost, go, h('small', null, p.ok ? '' : p.reason ?? '')]; });
+      const actions = b.swap(h('div', { class: 'dig-f' }), () => `${!!out()}|${open()}|${lab()}|${afford(sim, d.cost)}|${sim.preview({ type: 'expedition', site: d.id }).ok}`, bb => { if (out()) return [bb.text(h('b'), () => { const x = out(); return x ? `Back in ${plural(Math.max(1, Math.ceil((x.endsAt - S().tick) / TICKS_PER_DAY)), 'day')}${x.preparedBy?' · +25% from '+x.preparedBy:''}` : 'Back'; })]; const p = sim.preview({ type: 'expedition', site: d.id }), go = btn('Send a team', () => { app.run({ type: 'expedition', site: d.id }, 'good'); b.update(); }, { kind: 'main' }); if (!p.ok) go.setAttribute('aria-disabled', 'true'); const cost = h('b', null, `${money(d.cost)}, ${months(d.months)}`); return !open() ? [cost, btn('Research', () => this.open('research', d.research)), h('small', null, `First: ${researchName(d.research!)}`)] : [cost, go, h('small', null, p.ok ? '' : p.reason ?? '')]; });
       const el = h('article', { class: 'dig' },
         h('div', null, h('h3', null, d.name), h('p', { class: 'dim' }, `${d.place}. ${d.age}.`),
           h('p', { class: 'dig-note' }, d.note), h('div', { class: 'chips' }, chips)), actions);
@@ -156,7 +157,9 @@ export class Books {
     }
     search.addEventListener('input', update);
     update();
-    return [labStatus, h('div', { class: 'dig-search' }, search, clear, count), found, where];
+    const fieldwork=b.show(h('div',{class:'callout'},icon('bone'),h('p',null,'A paleontologist can prepare samples at the lab to recover 25% more fossil material per dig.'),
+      btn('Hire scientist',()=>{this.open(null);app.dock('staff','h:paleontologist');})),()=>lab()&&!S().staff.some(p=>p.role==='paleontologist'));
+    return [labStatus, fieldwork, h('div', { class: 'dig-search' }, search, clear, count), found, where];
   }
 
   /* ---------------------------------------------------------------- animal facts */
@@ -166,10 +169,10 @@ export class Books {
     const line = (l: string, v: string) => h('div', { class: 'kv' }, h('span', null, l), h('b', null, v));
     return h('div', { class: 'fx' }, h('div', { class: 'fx-hero' }, landscape(s.biome), app.portrait('species', s.id, 'huge'), iconBtn('left', 'The one before', () => step(-1), 'sm fx-l'), iconBtn('right', 'The next one', () => step(1), 'sm fx-r')),
       h('div', { class: 'fx-name' }, h('div', null, h('h2', null, s.name), h('p', { class: 'latin' }, s.latin)), h('span', { class: `status s-${s.status}` }, STATUS[s.status])),
-      h('p', { class: 'fx-fact' }, h('b', null, 'Did you know? '), s.fact),
-      h('div', { class: 'cols' }, h('div', null, section('In the wild', line('Home', BIOME[s.biome]), line('Lives in', s.range), line('Eats', DIET[s.diet]), line('Family', groupWords(s))), section('Guests', h('div', { class: 'meters' }, meter(b, 'Popularity', () => s.popularity, { word: () => s.popularity >= 80 ? 'Superstar' : s.popularity >= 55 ? 'Big favorite' : s.popularity >= 30 ? 'Well liked' : 'Not so famous' })))),
+      h('p', { class: 'fx-fact' }, h('b', null, s.group==='cryptid'?'The legend. ':'Did you know? '), s.fact),
+      h('div', { class: 'cols' }, h('div', null, section(s.group==='cryptid'?'In the stories':'In the wild', line('Home', BIOME[s.biome]), line(s.group==='cryptid'?'Told in':'Lives in', s.range), line('Eats', DIET[s.diet]), line('Family', groupWords(s))), section('Guests', h('div', { class: 'meters' }, meter(b, 'Popularity', () => s.popularity, { word: () => s.popularity >= 80 ? 'Superstar' : s.popularity >= 55 ? 'Big favorite' : s.popularity >= 30 ? 'Well liked' : 'Not so famous' })))),
         h('div', null, section('In your zoo', h('div', { class: 'chips' }, fav.map(f => h('button', { class: 'chip', title: f.name, 'aria-label': f.name, onclick: () => app.dock(f.cat, f.key) }, 'icon' in f.pic ? icon(f.pic.icon) : app.portrait(f.pic.kind, f.pic.id)))),
-          line('Space', `${plural(s.space, 'tile')}${s.spaceEach ? `, ${s.spaceEach} more each` : ''}`), line('Plants', amount(s.foliage, ['Hardly any', 'A few', 'Plenty', 'Lots'])), s.water === 'aquatic' ? line('Water', `${s.salinity === 'fresh' ? 'Freshwater' : 'Saltwater'} tank`) : s.water === 'swim' ? line('Water', 'A pool to swim in') : s.water === 'drink' ? line('Water', 'A little to drink') : null, line('Shelter', s.shelter.length ? cap(join(s.shelter.map(shelterWord), 'or')) : 'Does not need one'), s.mixes.length ? line('Good neighbors', cap(join(s.mixes.slice(0, 4).map(m => spoken(m)[1])))) : null, line('Food', `${money(s.foodCost)} a month each`)))),
+          line('Space', `${plural(s.space, 'tile')}${s.spaceEach ? `, ${s.spaceEach} more each` : ''}`), line('Plants', amount(s.foliage, ['Hardly any', 'A few', 'Plenty', 'Lots'])), pinniped(s.id)?line('Water','Saltwater pool and beach, or a deep tank'):s.water === 'aquatic' ? line('Water', `${s.salinity === 'fresh' ? 'Freshwater' : 'Saltwater'} tank`) : s.water === 'swim' ? line('Water', 'A pool to swim in') : s.water === 'drink' ? line('Water', 'A little to drink') : null, line('Shelter', s.shelter.length ? cap(join(s.shelter.map(shelterWord), 'or')) : 'Does not need one'), s.mixes.length ? line('Good neighbors', cap(join(s.mixes.slice(0, 4).map(m => spoken(m)[1])))) : null, line('Food', `${money(s.foodCost)} a month each`)))),
       h('div', { class: 'callout' }, icon('info'), h('p', null, h('b', null, 'Zookeeper tip. '), s.designNote)),
       b.swap(h('div', { class: 'fx-go' }), () => `${can().ok}|${can().reason}|${sim.state.animals.filter(a => a.species === s.id).length}`, () => { const c = can(), n = sim.state.animals.filter(a => a.species === s.id).length; return [h('span', null, n ? `You have ${n}.` : 'You have none yet.'), c.ok ? btn(`Adopt for ${money(s.cost)}`, () => app.dock(catOf(s), 'a:' + s.id), { kind: 'main', icon: 'paw' }) : [h('span', { class: 'locked-t' }, icon('lock'), c.reason ?? 'Not available yet.'), s.research && !sim.unlocked(s) ? btn('Research', () => this.open('research', s.research), { icon: 'flask' }) : dig ? btn('Fossil digs', () => this.open('research', 'digs:' + s.id), { icon: 'bone' }) : null]]; }));
   }

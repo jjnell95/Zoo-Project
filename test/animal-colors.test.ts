@@ -16,7 +16,9 @@ test('each available color can be adopted, illustrated at any age and saved, at 
   for(const species of SPECIES_IDS){
     const choices=colorsFor(species);
     if(!choices.length)continue;
-    const s=field(),e=yard(s,10,10,16,16,'rampart','savanna');
+    const tank=SPECIES[species].water==='aquatic',s=field();
+    const e=yard(s,10,10,16,16,tank?'tank_glass':'rampart',tank?'sand':'savanna');
+    if(tank)e.salinity=SPECIES[species].salinity!;
     assert.ok(choices.length<=4);
     assert.ok(Math.abs(1-choices.reduce((n,c)=>n+c.weight,0))<.00001);
     const base={type:'buyAnimal',species,sex:'m',x:12,y:14} as const;

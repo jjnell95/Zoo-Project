@@ -7,7 +7,7 @@ export type HillTool='raise'|'lower'|'smooth'|'flatten';
  * at zero. Distance to the nearest pinned corner bounds a peak. Two
  * sweeps give the exact city-block distance from every lowered corner.
  * Reversing the direction spreads a supported ridge out to its toes. */
-function grade({w,h,tiles:v}:Drawing,up=false){
+export function grade({w,h,tiles:v}:Drawing,up=false){
   const n=w*h;
   const fit=up?(k:number,j:number)=>{if(v[k]+MAX_STEP<v[j])v[k]=v[j]-MAX_STEP;}:
     (k:number,j:number)=>{if(v[k]>v[j]+MAX_STEP)v[k]=v[j]+MAX_STEP;};

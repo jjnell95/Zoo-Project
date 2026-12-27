@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped } from '../sim/coastal.ts';
 import type { AnimalGroup, SpeciesId, Suitability } from '../core/types.ts';
 import { colorsFor, colorIndex } from '../core/animal-colors.ts';
 import { sitter } from './animal-study.ts';
@@ -21,11 +22,11 @@ export const markOf=(v:number)=>h('b',{class:'hp-mark hp-'+tone(v)},icon('paw'),
 const names=(id:SpeciesId,n=plannedNumber(id))=>n+' '+speciesName(id,n);
 
 export function groupPlan(app:App,p:Enclosure,change:(neighbors:SpeciesId[])=>void,refresh:()=>void,edit:()=>void){
-  const s=app.sim(),sp=SPECIES[p.species];
+  const s=app.sim(),sp=homeSpecies(p.species,!p.shore);
   const planned=s.state.design?.wishlist??[];
   const others=p.neighbors??[],members=[p.species,...others];
   const matches=sp.mixes.filter(id=>members.every(one=>compatible(one,id))&&s.canBuy(id).ok&&
-    sharedFences(s,sp,[...others,id].map(v=>SPECIES[v])).length)
+    (!p.shore||pinniped(id))&&sharedFences(s,sp,[...others,id].map(v=>homeSpecies(v,!p.shore))).length)
     .sort((a,b)=>Number(planned.includes(b))-Number(planned.includes(a))||
       Number(SPECIES[b].biome===sp.biome)-Number(SPECIES[a].biome===sp.biome)||SPECIES[a].name.localeCompare(SPECIES[b].name));
   const chosen=others.map(id=>{
@@ -80,7 +81,7 @@ export function groupPlan(app:App,p:Enclosure,change:(neighbors:SpeciesId[])=>vo
 
 /** Compare each species using the same weighted checks as the live exhibit.
  * No projected running-cost or guest information goes into these ratings. */
-export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>){
+export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>,tank:boolean){
   const body=h('div',{class:'hp-care'});
   const ids=[...fits.keys()].sort((a,b)=>fits.get(a)!.score-fits.get(b)!.score);
   const switches=ids.map(id=>h('button',{title:SPECIES[id].name,onclick:()=>show(id)},
@@ -94,7 +95,7 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>){
       const bar=h('span',{class:'hp-gauge'},h('i',{class:'hp-'+tone(p.score),style:'width:'+Math.round(p.score)+'%'}));
       return h('div',{class:'hp-score',title:p.advice},h('span',null,p.label),bar,h('b',null,Math.round(p.score)+'%'));
     });
-    const soils=Object.entries(SPECIES[id].terrain).map(([key,qty])=>{
+    const soils=Object.entries(homeSpecies(id,tank).terrain).map(([key,qty])=>{
       const ground=TERRAIN[key as keyof typeof TERRAIN];
       return h('span',null,app.portrait('terrain',key),ground.name+' '+Math.round(qty*100)+'%');
     });

@@ -76,6 +76,8 @@ const natural: Record<TerrainId, [number, number, number, number]> = {
   feather_moss:[5,2.97,.32,.28], bilberry_heath:[2,2.65,.42,.32],
   rain_litter:[4,2.29,.54,.33], laterite:[10,3.2,.34,.27],
   oak_litter:[4,2.57,.56,.37], bluebell_wood:[2,2.73,.36,.24],
+  redwood_duff:[5,3.14,.553,.38], sorrel_bed:[2,2.82,.36,.284],
+  granite:[11,2.46,.42,.408], alpine_meadow:[2,2.77,.38,.317],
   wind_sand:[6,2.33,.21,.28], desert_pavement:[11,3.87,.55,.36],
 };
 const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');

@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // Is this exhibit ready for animals? A short list anybody can read: the fence, the ground and plants, water, shelter, room, how those who live there get along, somebody to feed them, and a path for guests.
 // Nothing new is measured here. Every row asks the same question the advice, the alarms and the staff ask, so that the list and the sentences under it never disagree.
 import type { Sim, SpeciesId, StaffRole, SuitabilityPart } from '../core/types.ts';
@@ -29,7 +30,7 @@ const list = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} and $
 export const VIEW_SAYS = { none: 'Guests have nowhere to stand. Build a path right next to the fence.', cut: 'The path next to this exhibit does not reach the front gate. Join it to the main path.', ok: 'Guests can walk up and look in.', shut: 'The lookout here is closed, and it has the only view. Open it so guests can see in.',
   plants: 'Guests can walk up, but plants block the view. Clear some of them.', building: 'Guests can walk up, but a building blocks the view. Move it, or build a path on another side.', fence: 'Guests can walk up, but the fence blocks the view. Use one they can see through.' } as const;
 
-/** Who feeds and cleans here: zookeepers, or marine specialists for a tank. `mine` are those who come to this exhibit, `named` those of them it was given to, `hired` everybody with the job wherever they work. */
+/** Who feeds and cleans here: zookeepers, or marine biologists for a tank. `mine` are those who come to this exhibit, `named` those of them it was given to, `hired` everybody with the job wherever they work. */
 export function carersOf(s: Sim, exhibit: number): { role: StaffRole; hired: number; mine: Sim['state']['staff']; named: Sim['state']['staff'] } {
   const e = s.d.byId.exhibit(exhibit), role: StaffRole = e?.tank ? 'aquarist' : 'keeper', all = s.state.staff.filter(p => p.role === role), mine = all.filter(p => serves(p, exhibit));
   return { role, hired: all.length, mine, named: mine.filter(p => p.assigned.length > 0) };
@@ -59,7 +60,7 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
 
   if (species.length) {
     // The wrong kind of home comes before any fence: water animals in a tank, the others on land.
-    const wet = species.find(id => SPECIES[id].water === 'aquatic' && !e.tank), dry = species.find(id => SPECIES[id].water !== 'aquatic' && e.tank), out = e.tank ? undefined : species.map(id => holds(s, exhibit, id)).find(h => !h.ok);
+    const wet = species.find(id => homeSpecies(id,e.tank).water === 'aquatic' && !e.tank), dry = species.find(id => SPECIES[id].water !== 'aquatic' && e.tank), out = e.tank ? undefined : species.map(id => holds(s, exhibit, id)).find(h => !h.ok);
     const text = wet ? `${upper(spoken(wet)[1])} live in water. Make a tank with aquarium glass all the way around.` : dry ? `This is a tank. ${upper(spoken(dry)[1])} need dry land.` : out ? upper(out.reason) : '';
     rows.push(text ? { key: 'fence', label: e.tank ? 'Glass' : 'Fence', done: false, text, ask: wet ? 'make a tank' : dry ? 'build a fence on land' : 'build a stronger fence', tip: { key: 'fence', text, gain: 1 } }
       : { key: 'fence', label: e.tank ? 'Glass' : 'Fence', done: true, text: e.tank ? 'There is glass all the way around.' : `It holds ${who}.` });

@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // What the zookeeper has to say about an animal or an exhibit: a few plain sentences, the one that would help most first.
 import type { Animal, Exhibit, Sim, SpeciesId, StaffRole, SuitabilityPart } from '../core/types.ts';
 import { PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
@@ -64,7 +65,7 @@ function treat(s: Sim, by: Map<SpeciesId, Animal[]>): Tip[] {
   return [];
 }
 function about(s: Sim, ex: Exhibit, species: SpeciesId, herd: Animal[], alone: boolean): Tip[] {
-  const lead = herd[0], sp = SPECIES[species], fit = suitability(s, lead, FINE), up = gains(fit), out: Tip[] = [], [one, many] = spoken(species);
+  const lead = herd[0], sp = homeSpecies(species,ex.tank), fit = suitability(s, lead, FINE), up = gains(fit), out: Tip[] = [], [one, many] = spoken(species);
   const who = alone ? lead.name : `The ${herd.length > 1 ? many : one}`, are = !alone && herd.length > 1 ? 'are' : 'is';
   // Cloudy water in a tank is cured by a filter or by somebody to look after it, never by new ground.
   const wet = (): Pick<Tip, 'cure' | 'role'> => { if (!hasFilter(s, ex)) return { cure: 'filter' }; const h = helpFor(s, 'filter', ex.id); return h.state === 'none' ? { cure: 'hire', role: h.role } : h.state === 'unassigned' ? { cure: 'assign', role: h.role } : {}; };
@@ -92,7 +93,7 @@ function empty(s: Sim, ex: Exhibit): Tip[] {
     }
     return tips.sort((a,b)=>b.gain-a.gain).filter((t,i,l)=>l.findIndex(q=>q.text===t.text)===i).slice(0,MOST);
   }
-  const fits = SPECIES_IDS.filter(id => s.canBuy(id).ok && (SPECIES[id].water === 'aquatic') === ex.tank).map(id => ({ id, fit: forecast(s, ex.id, id) })).filter(x => x.fit.parts.every(p => (p.key !== 'terrain' || p.score >= 60) && (p.key !== 'space' || p.score >= 70)));
+  const fits = SPECIES_IDS.filter(id => SPECIES[id].group!=='cryptid'&&s.canBuy(id).ok && (homeSpecies(id,ex.tank).water === 'aquatic') === ex.tank).map(id => ({ id, fit: forecast(s, ex.id, id) })).filter(x => x.fit.parts.every(p => (p.key !== 'terrain' || p.score >= 60) && (p.key !== 'space' || p.score >= 70)));
   // Only those the fence would keep in. A good home that the animal walks out of is no home.
   const safe = fits.sort((p, q) => q.fit.score - p.fit.score).filter(x => holds(s, ex.id, x.id).ok).slice(0, 3).map(x => x.id), best = safe.map(id => spoken(id)[1]), out: Tip[] = [{ key: 'empty', gain: 2, text: `This ${ex.tank ? 'tank' : 'exhibit'} is empty. Adopt an animal and put it in here.` }];
   if (best.length) out.push({ key: 'terrain', gain: 1, fits: safe, text: `It would make a good home for ${best.length > 1 ? `${best.slice(0, -1).join(', ')} or ${best[best.length - 1]}` : best[0]}.` });

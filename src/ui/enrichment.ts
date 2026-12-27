@@ -1,3 +1,4 @@
+import { homeSpecies } from '../sim/coastal.ts';
 // The same invitation from either end: choose an item in an animal's
 // panel, or choose a resident at the enrichment item itself.
 import type { Animal, Building } from '../core/types.ts';
@@ -52,7 +53,7 @@ function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnima
 }
 
 export function animalPlay(app:App,b:Binds,A:()=>Animal) {
-  const s=app.sim(),sp=SPECIES[A().species];
+  const s=app.sim(),sp=homeSpecies(A().species,!!s.d.byId.exhibit(A().exhibit)?.tank);
   if(sp.water==='aquatic')return null;
   return b.swap(h('div',{class:'play-with'}),()=>activityVersion(s,A()),bb=>{
     const a=A();
@@ -73,7 +74,7 @@ export function itemPlay(app:App,b:Binds,B:()=>Building) {
   if(!canInvite(B().def))return null;
   const residents=()=>{
     const id=s.d.exhibitAt[B().y*s.state.world.w+B().x];
-    return id?s.d.animalsIn(id).filter(a=>enjoys(a,B())):[];
+    return id&&!s.d.byId.exhibit(id)?.tank?s.d.animalsIn(id).filter(a=>enjoys(a,B())):[];
   };
   const course=B().def==='lure_reel'?h('div',{class:'lc-action'},
     btn('Set chase course',()=>app.editCourse(B().id),{icon:'ball'}),

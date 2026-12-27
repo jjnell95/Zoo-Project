@@ -4,7 +4,7 @@ import {SPECIES,PROPS} from '../content/index.ts';
 import {bodyFor,setOut} from './animal-mind.ts';
 import {fits,maskFor,region,standable,straight,tileAt,walkTo,wetAt,type Body} from './animal-nav.ts';
 
-export const free=(a:Animal)=>!a.displayWith&&!a.familyWith&&!a.invitedTo&&!['feed','drink','bank','chorus','leave','toy','bolt','chase','shelter','perch','family','hide','retreat'].includes(a.plan??'')&&
+export const free=(a:Animal)=>!a.displayWith&&!a.familyWith&&!a.invitedTo&&!['feed','drink','bank','chorus','leave','toy','bolt','chase','shelter','perch','branch','family','hide','retreat'].includes(a.plan??'')&&
   !['hide','sleep','eat','enrich','drink','roar','roll','show'].includes(a.act);
 
 /** Choose an open place to meet, with room to turn. Swans can bow

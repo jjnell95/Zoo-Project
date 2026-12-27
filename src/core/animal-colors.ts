@@ -5,7 +5,7 @@ import { hash2 } from './rng.ts';
  * has its own small set. Order within a set is stable in saved families. */
 export const PIGMENTS=[
   'natural','ivory','melanistic','silver','coal','pale','blond','cinnamon',
-  'chocolate','fawn','charcoal','darkSpots','honey','whiteBird','amber','slate',
+  'chocolate','fawn','charcoal','darkSpots','honey','whiteBird','amber','slate','lacustrine','goldenGill','redSponge',
 ] as const;
 export interface Colorway {
   name:string;
@@ -20,6 +20,8 @@ const color=(name:string,pigment:Colorway['pigment'],swatch:string,weight:number
 // A simplified inheritance model for play. Weights control variety on
 // adoption and are not estimates of frequencies in wild populations.
 const families: Partial<Record<SpeciesId,Colorway[]>>={
+  axolotl:[base('Leucistic','#f4b4ac',.51),color('Wild type','lacustrine','#645849',.38,true),color('Golden','goldenGill','#efa34e',.11)],
+  frogfish:[base('Ochre','#e38428',.63),color('Sponge red','redSponge','#b64639',.37)],
   red_fox:[base('Red','#d35d29',.75),color('Silver','silver','#64616a',.25)],
   gray_wolf:[base('Timber gray','#9e9082',.66),color('Black','coal','#383335',.09,true),color('Pale','pale','#eee2cf',.25)],
   jaguar:[base('Golden','#d99c48',.93),color('Black','melanistic','#2d2527',.07,true)],

@@ -5,6 +5,9 @@ import type { SpeciesId } from '../content/ids.ts';
 /** Body length in tiles as drawn, for a species of the given true size. Animals are drawn larger than life, small ones most of all, and the order of size is kept. */
 export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
+// Preserve the size difference while keeping the little male visible.
+export const SEADEVIL_MALE=.36;
+
 /** Fraction of body length ahead and behind the centre used to follow a slope. */
 export const STANCE_SAMPLE = .36;
 
@@ -78,6 +81,15 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   panther_chameleon: [0.75, 0.54, 0.11], green_iguana: [0.29, 0.71, 0.07], leopard_gecko: [0.41, 0.59, 0.08],
   blue_tongue: [0.55, 0.54, 0.11], radiated_tortoise: [0.57, 0.43, 0.27], snapping_turtle: [0.48, 0.54, 0.19],
   blue_whale: [0.5, 0.5, 0.07], commerson: [0.5, 0.51, 0.1], sand_tiger: [0.5, 0.5, 0.07],
+  axolotl:[.32,.68,.15], anglerfish:[.47,.55,.21], frogfish:[0.51,0.55,0.22],
+  javan_rhino:[.622,.438,.169], sumatran_rhino:[.606,.438,.169], amur_leopard:[.636,.865,.115],
+  crab_raccoon:[.582,.832,.157], ground_pangolin:[.474,.617,.118], echidna:[.621,.498,.231], mole_rat:[.56,.721,.118],
+  american_kestrel:[.35,.67,.175], kestrel:[.35,.67,.175], california_condor:[.475,.57,.18], andean_condor:[.475,.57,.18],
+  brown_pelican:[.56,.46,.15], australian_pelican:[.56,.46,.15], kiwi:[.63,.35,.21],
+  tuatara:[.38,.62,.11], thorny_devil:[.44,.60,.12], jacksons_chameleon:[.75,.54,.11],
+  emerald_boa:[0.56,0.5,0.18], gaboon_viper:[0.56,0.5,0.18], box_turtle:[.58,.43,.28],
+  mata_mata:[.59,.43,.23], spectacled_caiman:[.44,.57,.09], saltwater_crocodile:[.48,.53,.09],
+  jackalope:[.5,.52,.2], sasquatch:[.38,.27,.34], yeti:[.38,.27,.34], nessie:[.52,.5,.12],
   wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1], leafy_seadragon: [0.47, 0.56, 0.06],
   cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
   wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],

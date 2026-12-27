@@ -187,12 +187,12 @@ function digs(s: Sim): void {
     const site = DIGS.find(d => d.id === e.site), found: Partial<Record<SpeciesId, number>> = {}, words: string[] = [];
     if (!site) continue;
     for (const [id, average] of Object.entries(site.yields) as [SpeciesId, number][]) {
-      const was = st.fossils[id] ?? 0, now = Math.min(100, was + Math.round(average * (0.65 + 0.7 * rand(st))));
+      const was = st.fossils[id] ?? 0, now = Math.min(100, was + Math.round(average * (e.preparedBy ? 1.25 : 1) * (0.65 + 0.7 * rand(st))));
       if (now === was) continue;
       found[id] = now - was; st.fossils[id] = now;
       words.push(now >= 100 ? `${oneOf(SPECIES[id])} is complete` : `${oneOf(SPECIES[id])} is ${now}% complete`);
     }
-    s.say(words.length ? 'good' : 'info', words.length ? `The dig team is back from ${site.name}! The ${list(words)}.` : `The dig team is back from ${site.name}, but found nothing new.`);
+    s.say(words.length ? 'good' : 'info', words.length ? `The dig team is back from ${site.name}! The ${list(words)}.${e.preparedBy ? ` ${e.preparedBy} helped recover 25% more material.` : ''}` : `The dig team is back from ${site.name}, but found nothing new.`);
     s.emit('expedition', { site: site.id, found });
   }
 }

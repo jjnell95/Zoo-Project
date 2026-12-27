@@ -6,7 +6,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
 /* ------------------------------------------------------------------ time and space
  * Tile (x,y): integers, x east 0..w-1, y south 0..h-1. Tile centre is (x+.5, y+.5). One tile is about 4 m.
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
- * Ground height lives on vertices, integer levels 0..8, LEVEL_H world units each.
+ * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
@@ -65,7 +65,8 @@ export interface PropDef extends Unlockable {
   height: number;        // world units, for rendering and sightlines. Over 1.0 blocks sight partly
   appeal: number;        // guest scenery value
   flexible?: boolean;    // marine plants that bend around swimmers
-  needs?: 'land' | 'water' | 'tank' | 'any' | 'tidal'; // default land. Tidal plants grow in salt ponds and marine tanks.
+  salinity?: 'fresh' | 'salt'; // submerged aquarium plants default to marine water
+  needs?: 'land' | 'bank' | 'water' | 'tank' | 'any' | 'tidal'; // default land. Tidal plants grow in salt ponds and marine tanks.
   relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }
 
@@ -92,10 +93,10 @@ export interface BuildingDef extends Unlockable {
 }
 
 export type Diet = 'grazer' | 'browser' | 'omnivore' | 'carnivore' | 'piscivore' | 'insectivore' | 'filter';
-export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE';  // IUCN categories. Fossil taxa are 'EX'
+export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE' | 'MYTH';  // MYTH is reserved for the game's fictional collection.
 export interface SpeciesDef extends Unlockable {
   id: SpeciesId; name: string; plural: string; latin: string;
-  group: 'land' | 'marine' | 'prehistoric';
+  group: 'land' | 'marine' | 'prehistoric' | 'cryptid';
   cat?: true;                           // of the cat family, big or small, living or extinct: what Big Cat Country keeps
   biome: Biome; range: string;          // plain-English native range
   status: Status; diet: Diet;
@@ -217,6 +218,7 @@ export interface AnimalGroup {females:number;males:number;youngFemales:number;yo
 export type GroupPlans=Partial<Record<SpeciesId,AnimalGroup>>;
 
 export interface Exhibit {
+  fieldNote?: { tick:number; author:string; animal:number; species:SpeciesId; name:string; act:AnimalAct };
   comments?: GuestComment[];
   id: number; name: string; tiles: number[];       // tile indices
   gate: number;                                    // edge id of the service gate, -1 if none
@@ -256,7 +258,7 @@ export interface Animal {
   x: number; y: number; z: number;                 // z = height above ground (swimming depth offset in tanks: 0 floor .. TANK_DEPTH surface)
   px: number; py: number; pz: number;              // last tick, for interpolation
   heading: number;
-  flight?: { x: number; y: number; z: number; start: number; tree: number }; // takeoff, tick and destination tree (zero for ground)
+  flight?: { x: number; y: number; z: number; start: number; tree: number; circle?:number; hover?:true }; // takeoff, tick and destination tree (zero for ground)
   act: AnimalAct; actUntil: number;                // tick
   tx: number; ty: number; tz: number;              // current movement target
   hunger: number; energy: number; composure: number; social: number; stimulation: number; health: number; // 0..100, 100 is good
@@ -266,7 +268,7 @@ export interface Animal {
   sick: string | null; pregnant: number;           // tick due, 0 = not
   sireOfYoung: number;
   mateColors?: import('./animal-colors.ts').ColorGenes; // inherited even if the mate leaves before delivery
-  damOfYoung?: number;                            // the female when a seahorse carries eggs in his pouch
+  damOfYoung?: number;                            // the mother when the father broods the eggs
   escaped: boolean; sedated: number;               // tick until
   welfareLog: number[];                            // last 24 monthly happiness averages
 }
@@ -300,12 +302,12 @@ export interface GuestGroup {
   arrived: number;
 }
 
-export type StaffRole = 'keeper' | 'aquarist' | 'vet' | 'groundskeeper' | 'educator';
+export type StaffRole = 'keeper' | 'aquarist' | 'paleontologist' | 'vet' | 'groundskeeper' | 'educator';
 export interface Staff {
   id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
   x: number; y: number; px: number; py: number; heading: number;
   assigned: number[];                              // exhibit ids, empty = roams where needed
-  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'patrol'; id: number; tile: number };
+  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'dive' | 'prepare' | 'observe' | 'patrol'; id: number; tile: number };
   state: 'idle' | 'walk' | 'work'; until: number; path: number[];
   done: number;                                    // tasks completed this month
 }
@@ -328,7 +330,7 @@ export interface Letter {
   at?: { x: number; y: number }; ref?: Ref; data?: Record<string, number | string>;
 }
 
-export interface Expedition { id: number; site: string; endsAt: number }
+export interface Expedition { id: number; site: string; endsAt: number; preparedBy?: string }
 
 export interface OpeningView { x:number; y:number; span:number; rot:number }
 export interface GameState {
@@ -375,12 +377,19 @@ export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: num
 export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
 /** Pick up a part of the zoo and set it down elsewhere, in one go. */
 export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
+export interface MountainSpec {
+  rise: number; // peak above the normal starting level
+  profile: 'ridge' | 'rolling' | 'mesa';
+  finish: 'alpine' | 'granite' | 'canyon' | 'keep';
+}
+
 export type Command =
   | HabitatCommand
   | PlaceCommand
   | StampCommand
   | ShiftCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
+  | { type: 'sculpt'; tiles: number[]; op: 'mountain'; shape: MountainSpec }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null; borderOnly?: boolean }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
@@ -405,6 +414,7 @@ export type Command =
   | { type: 'animalActivity'; id: number; key: string }
   | { type: 'invite'; id: number; building: number }
   | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
+  | { type: 'dive'; exhibit: number }
   | { type: 'hire'; role: StaffRole; x: number; y: number }
   | { type: 'fire'; id: number }
   | { type: 'assign'; staff: number; exhibits: number[] }
@@ -426,7 +436,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed

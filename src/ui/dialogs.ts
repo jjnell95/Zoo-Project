@@ -277,7 +277,7 @@ export class Dialogs {
       step('species', 'lemur', 'Build by a station', 'Use the paw beside a stop to design a habitat. Give it a viewing path. Choose Find sites to compare walks and prices, then build and adopt the animals.'),
       step('building', 'gift_shop', 'Save a starting park', 'In Custom and Freeform games, Options → Make a scenario copies your current layout, with your choice of animals and staff. Find the new plan under Custom zoo → My designs.'),
       step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
-      step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine specialist.'),
+      step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine biologist.'),
       step('building', 'gazebo', 'Use blueprints', 'Press Copy and drag a box around any part of your zoo to build it again. Under Blueprints there are examples to start from.'),
       step('building', 'carousel', 'Pick your colors', 'Open Colors under Buildings. Dress the whole zoo at once, or paint a single building or fence.'),
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),

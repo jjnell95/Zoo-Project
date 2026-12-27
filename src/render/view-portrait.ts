@@ -36,7 +36,7 @@ import { paintedColors } from './models-paint.ts';
 type Kind = Parameters<View['portrait']>[0];
 /** A guest may come with who it is, as guest:kind:look:party, and then has its own face and clothes. */
 const sitter = (id: string): [StaffRole | 'guest', GuestMember?, number?] => { const [role, kind, look, party] = id.split(':'); return kind ? ['guest', { kind: kind as GuestMember['kind'], look: Number(look) || 0 }, Number(party) || 0] : [role as StaffRole | 'guest']; };
-const ROLES = ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'];
+const ROLES = ['keeper', 'aquarist', 'paleontologist', 'vet', 'groundskeeper', 'educator', 'guest'];
 export const KNOWN: Record<Kind, readonly string[]> = { species: SPECIES_IDS, prop: PROP_IDS, building: BUILDING_IDS, barrier: BARRIER_IDS, staff: ROLES, path: PATH_IDS, terrain: TERRAIN_IDS };
 // Where the camera stands. Animals are seen nearly side on, everything else from the front corner.
 const EYE: Record<Kind, [number, number, number]> = { species: [0.42, 0.3, 0.86], prop: [0.5, 0.42, 0.8], building: [0.62, 0.56, 0.86], barrier: [0.42, 0.42, 0.86], staff: [0.42, 0.24, 0.86], path: [-0.7, 0.72, 0.7], terrain: [-0.7, 0.72, 0.7] };
@@ -204,7 +204,7 @@ export class Studio {
     else if (kind === 'barrier' && id !== 'moat') { for (const x of [-0.5, 0.5]) { const s = barrierShape(id as BarrierId, false,x>0?2:0); this.put(s.body, this.mat, clear, x); this.put(s.glass, this.pane, clear, x); } }
     else if (kind === 'species' || kind === 'staff') {
       const [who,sex,young,color]=id.split(':');
-      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(who as SpeciesId,sex==='f'?'f':'m',young==='young',true,Number(color)||0) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
+      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(who as SpeciesId,sex==='f'||(!sex&&who==='anglerfish')?'f':'m',young==='young',true,Number(color)||0) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
       o.traverse(c => { if (c instanceof THREE.Mesh) { c.receiveShadow = c.castShadow = true; const g = c.geometry as THREE.BufferGeometry; clear.push(() => g.dispose()); } }); this.holder.add(o);
     } else this.swatch(kind, id, clear);
   }

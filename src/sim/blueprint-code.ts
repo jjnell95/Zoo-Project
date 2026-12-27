@@ -4,6 +4,7 @@
 import { PRINT_SIDE, type Blueprint, type PrintRoom, type PrintStand } from '../core/blueprint.ts';
 import type { BarrierId, Building, BuildingId, Coat, EdgingId, PaintId, PathId, PropId, Rot, SpeciesId, TerrainId } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, EDGINGS, PATHS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
+import { MAX_LEVEL } from './world.ts';
 import { edgeCount } from '../core/grid.ts';
 import { isFacade, ROOFS, WALLS, SHADES, TOPS, SIGN_LIMIT } from '../content/architecture.ts';
 import { PAINTS } from '../content/paints.ts';
@@ -139,7 +140,7 @@ export function readPrintCode(text: unknown): Blueprint | string {
     const soil = names<TerrainId>(TERRAIN, 255), path = names<PathId>(PATHS, 255), fence = names<BarrierId>(BARRIERS, 255), plant = names<PropId>(PROPS, 2000), stand = names<BuildingId>(BUILDINGS, 1000), species = names<SpeciesId>(SPECIES, 400);
     if (strange) return 'That blueprint uses something this version of the game does not have.';
     const from = <T>(l: T[]) => (v: number): T | null => (v ? l[v - 1] : null), tiles = i.runs(w * h, soil.length).map(from(soil)), paths = i.runs(w * h, path.length).map(from(path));
-    const rails = i.runs(edgeCount(w, h), fence.length).flatMap((v, e): [number, BarrierId][] => (v ? [[e, fence[v - 1]]] : [])), rise = i.num(1) ? i.runs((w + 1) * (h + 1), 8) : undefined; let at = 0;
+    const rails = i.runs(edgeCount(w, h), fence.length).flatMap((v, e): [number, BarrierId][] => (v ? [[e, fence[v - 1]]] : [])), rise = i.num(1) ? i.runs((w + 1) * (h + 1), MAX_LEVEL) : undefined; let at = 0;
     const pick = <T>(l: T[], k: number) => { if (k >= l.length) throw 0; return l[k]; };
     const plants = Array.from({ length: i.num(4 * w * h) }, () => {
       at += i.num(4 * w * h); const def = pick(plant, i.num()), pose = i.num(), x = (at % (2 * w)) / 2, y = Math.floor(at / (2 * w)) / 2, whole = PROPS[def].size === 2;

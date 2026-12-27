@@ -33,7 +33,7 @@ test('a habitat the game builds is ready but for somebody to feed the animals an
     const r = readiness(s, e.id, id)!;
     assert.deepEqual(r.rows.filter(x => !x.done).map(x => x.key), ['carer', 'viewing'], `${style} ${id}: ${r.rows.filter(x => !x.done).map(x => x.text).join(' ')}`);
     assert.deepEqual([r.planned, r.ready, r.left, r.tank], [true, false, 2, SPECIES[id].water === 'aquatic']);
-    assert.match(stillToDo(r), /^hire a (zookeeper|marine specialist) and build a path for guests$/);
+    assert.match(stillToDo(r), /^hire a (zookeeper|marine biologist) and build a path for guests$/);
     for (const x of r.rows) { assert.match(x.text, /^[A-Z].*[.!]$/, x.text); assert.ok(x.text.length < 110, x.text); assert.equal(!x.done, !!x.tip && !!x.ask, x.key); }
   }
   assert.ok(built > 60, `only ${built} habitats were built`);
@@ -66,7 +66,7 @@ test('every row turns on the same fact the alarms, the advice and the staff go b
   // A tank: the filter is the water row, and its cure is the filter building.
   const tank = yard(-20, 'tank_glass'); assert.ok(tank.tank); const wet = () => row(s, tank.id, 'water')!;
   assert.equal(hasFilter(s, tank), false); assert.match(wet().text, /^Build a water filter within \d+ tiles\.$/); assert.deepEqual([adviceOf(wet().tip!, true).cat, adviceOf(wet().tip!, true).item], ['buildings', 'u:filtration_plant']); assert.ok(itemOf('u:filtration_plant'));
-  assert.match(row(s, tank.id, 'fence', 'zebra')!.text, /^This is a tank\. Zebras need dry land\.$/); assert.equal(row(s, tank.id, 'carer')!.label, 'Marine specialist');
+  assert.match(row(s, tank.id, 'fence', 'zebra')!.text, /^This is a tank\. Zebras need dry land\.$/); assert.equal(row(s, tank.id, 'carer')!.label, 'Marine biologist');
   assert.ok([[-20, -14], [-20, -3], [-14, -9], [-17, -16]].some(([dx, dy]) => s.apply({ type: 'building', def: 'filtration_plant', x: x + dx, y: y + dy, rot: 0 }).ok), 'room for a filter'); assert.equal(wet().done, true); assert.equal(hasFilter(s, tank), api.filtered(s, tank)); assert.equal(wet().done, hasFilter(s, tank));
 });
 

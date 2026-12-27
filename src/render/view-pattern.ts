@@ -66,13 +66,15 @@ export const plates = patternTexture.uniforms;
 export type Transfer = [x: number, y: number, dx: number, dy: number, depth: number, mane: boolean, plate: number];
 // Translucent creases let each species' own skin tone show through.
 function sheetFor(id: SpeciesId) {
-  if (id === 'black_rhino' || id === 'indian_rhino') return 'white_rhino';
+  if(id==='amur_leopard')return 'leopard';
+  if (id === 'black_rhino' || id === 'indian_rhino'||id==='javan_rhino'||id==='sumatran_rhino') return 'white_rhino';
   if (id === 'asian_elephant') return 'elephant';
   return id;
 }
 export const patterned = (id?: SpeciesId) => !!id && Object.hasOwn(PATTERNS, sheetFor(id));
 
 export function transferFor(id: SpeciesId, name: string, at: number[]): Transfer | undefined {
+  const northern=id==='amur_leopard';
   id = sheetFor(id);
   if (!(id in PATTERNS) || (id === 'giraffe' && name.includes('Lower'))) return;
   if(id==='lion'&&name==='neck')return;
@@ -81,10 +83,11 @@ export function transferFor(id: SpeciesId, name: string, at: number[]): Transfer
   const parts = id === 'guineafowl' ? /^(torso|wing)/ : /^(torso|neck|frontUpper|hindUpper|frontLower|hindLower)/;
   if (!parts.test(name)) return;
   const depth = name === 'torso' ? ({black_panther:.155,hyena:.126,brown_bear:.154,black_bear:.118,polar_bear:.162,gray_wolf:.096,chital:.187,fallow_deer:.162,scottish_wildcat:.061,sand_cat:.049, fishing_cat:.086, giraffe:.34, jaguar:.16, leopard:.155, snow_leopard:.147, clouded_leopard:.095, cheetah:.104, ocelot:.11, serval:.08} as Partial<Record<SpeciesId, number>>)[id] ?? 0 : 0;
+  if(northern)return project(id,at,false,depth,[-.728,0,.966,1.07]);
   return project(id,at,id==='giraffe'&&name.startsWith('neck'),depth);
 }
-function project(id:SpeciesId,at:number[],mane:boolean,depth:number):Transfer {
-  const i = ids.indexOf(id), [x,y,end,high] = PATTERNS[id as keyof typeof PATTERNS];
+function project(id:SpeciesId,at:number[],mane:boolean,depth:number,extent?:number[]):Transfer {
+  const i = ids.indexOf(id), [x,y,end,high] = extent??PATTERNS[id as keyof typeof PATTERNS];
   const dx = 1 / (end-x) / PATTERN_COLS, dy = 1 / (high-y) / rows;
   return [(i % PATTERN_COLS) / PATTERN_COLS + (at[0]-x)*dx, Math.floor(i/PATTERN_COLS) / rows + (at[1]-y)*dy, dx, dy, depth, mane, i];
 }

@@ -102,7 +102,8 @@ export function createAudio(): AudioApi {
       if ((scan += dt) > 0.12) {
         scan=0;
         for(const a of sim.state.animals){
-          if(a.act!=='roar'||MUTE.has(a.species))continue;
+          const singing=a.plan==='observe'&&a.act==='enrich'&&(a.species==='jackalope'||a.species==='yeti');
+          if((a.act!=='roar'&&!singing)||MUTE.has(a.species))continue;
           const pack=a.plan==='chorus';
           if(dist(a)>(pack?Math.max(8,focus.zoom*.62):focus.zoom*.62))continue;
           const part=verse(a,now);

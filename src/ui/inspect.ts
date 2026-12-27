@@ -1,3 +1,6 @@
+import { prehistoricSite, published } from '../sim/paleontology.ts';
+import { divingAt, diveIssue } from '../sim/diving.ts';
+import { homeSpecies } from '../sim/coastal.ts';
 // The panel on the right: whatever the player last clicked, in tabs.
 import { canDesign } from '../content/architecture.ts';
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
@@ -13,7 +16,7 @@ import { meanOf } from './hud.ts';
 import { RATIONS, rationFor } from '../content/rations.ts';
 import { plannedNumber } from '../sim/adoption.ts';
 import { habitWord } from '../sim/animal-habits.ts';
-import { ROLE, dayDate, doing, cap, cash, groupState, guestCount, inline, join, lower, money, num, plural, price, roleWord, skillWord, taskWord } from './text.ts';
+import { ROLE, dayDate, actWord, doing, cap, cash, groupState, guestCount, inline, join, lower, money, num, plural, price, roleWord, skillWord, taskWord } from './text.ts';
 import { familyPanel } from './animal-family.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
 import { feedingPanel } from './talks.ts';
@@ -105,9 +108,9 @@ export class Inspector {
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => habitWord(sim, A()) ?? doing(A())), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         coatOfAnimal(a) ? row(bb, a.species==='peafowl'?'Plumage':'Coat',()=>coatOfAnimal(A())?.name??'') : null,
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
-        SPECIES[a.species].water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
+        homeSpecies(a.species,!!home()?.tank).water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
-        bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
+        bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return a.species==='kiwi'?'Incubating a clutch':a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
     const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)))];
     const family = (bb: Binds) => familyPanel(app,bb,A);
     const send = async () => { const v = api.transferValue(sim, A()), n = A().name; if (await app.ask({ title: `Send ${n} to another zoo?`, body: `Another zoo will take good care of ${a.sex === 'm' ? 'him' : 'her'} and pays you ${money(v.fee)}. ${n} will not come back.`, yes: `Send ${n}`, no: 'Keep' }) && sim.d.byId.animal(id)) app.run({ type: 'transferAnimal', id }, 'good'); };
@@ -138,7 +141,26 @@ export class Inspector {
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
-        btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'})),
+        btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
+        e.tank&&bb.swap(h('div',{class:'dive-action'}),()=>{
+          const diver=sim.state.staff.find(p=>divingAt(p,id));
+          return diver?String(diver.id)+Boolean(diver.dive):diveIssue(sim,E())||
+            (sim.state.staff.some(p=>p.role==='aquarist')?'available':'hire');
+        },()=>{
+          const diver=sim.state.staff.find(p=>divingAt(p,id)),issue=diveIssue(sim,E());
+          if(diver)return btn(diver.dive?'Watch diver':'Find biologist',()=>{const ref={type:'staff',id:diver.id} as const;app.show(ref);app.follow(ref);},{icon:'crosshair',kind:'main'});
+          if(issue)return h('small',null,issue);
+          if(!sim.state.staff.some(p=>p.role==='aquarist'))return btn('Hire biologist',()=>app.dock('staff','h:aquarist'),{icon:'wave'});
+          return btn('Send diver',()=>app.run({type:'dive',exhibit:id}),{icon:'wave',title:'Check the water and clean the tank on a dive.'});
+        })),
+      bb.show(h('div',{class:'note'},
+        h('b',null,'Field notes'),bb.text(h('p'),()=>{
+          const note=E().fieldNote,who=sim.state.staff.find(p=>p.task.type==='observe'&&p.task.id===id);
+          if(note)return dayDate(sim.state,note.tick)+' · '+note.author+'\n'+note.name+' ('+speciesName(note.species)+') · '+actWord(note.act,note.species)+'. '+(published(sim,E())?'Guests learn more from this observation.':'Previous observation.');
+          if(who)return who.name+(who.state==='walk'?' is on the way.':' is studying the animals.');
+          return living().length?'A paleontologist needs a path with a clear view to observe the animals.':'Paleontologists can study this exhibit once the animals arrive.';
+        }),bb.show(btn('Hire paleontologist',()=>app.dock('staff','h:paleontologist'),{icon:'bone'}),()=>!sim.state.staff.some(p=>p.role==='paleontologist'))),
+        ()=>prehistoricSite(sim,E())),
       section('Who lives here', bb.list(h('div', { class: 'res' }), people, p => p.species, (g, b2) => { const mean = () => meanOf(g().animals, x => x.happiness); return h('details', { class: 'res-sp' }, h('summary', null, app.portrait('species', g().species), h('span', { class: 'res-n' }, b2.text(h('b'), () => `${g().animals.length} ${spoken(g().species)[g().animals.length === 1 ? 0 : 1]}`), gauge(b2, mean)), b2.swap(h('span', { class: 'row-m' }), () => String(faceFor(mean())), () => face(faceFor(mean())))),
         b2.list(h('div', { class: 'res-list' }), () => g().animals, x => x.id, (an, b3) => refLink(app, () => ({ type: 'animal', id: an().id }), [icon(an().sex === 'm' ? 'male' : 'female'), b3.text(h('span'), () => an().name), b3.text(h('em'), () => an().sick ? 'Sick' : an().escaped ? 'Out!' : api.isAdult(sim, an()) ? '' : 'Baby'), gauge(b3, () => an().happiness)]))); }, 'Nobody lives here yet. Adopt some animals!')),
       h('div', { class: 'two-months' }, h('span'), h('small', null, 'This month'), h('small', null, 'Last month'), h('span', null, 'Donations'), bb.text(h('b', { class: 'plus' }), () => cash(E().donations)), bb.text(h('b', { class: 'plus' }), () => cash(E().donationsLast)), E().spent != null && [h('span', null, 'Upkeep'), bb.text(h('b'), () => cash(Math.abs(E().spent ?? 0))), bb.text(h('b'), () => cash(Math.abs(E().spentLast ?? 0)))], h('span', null, 'Guests'), bb.text(h('b'), () => num(E().viewers)), bb.text(h('b'), () => num(E().viewersLast))),
@@ -171,7 +193,7 @@ export class Inspector {
     const suits = () => { const d = sim.d.versions, k = [d.terrain, d.props, d.barriers, d.buildings, d.exhibits, sim.state.research.done.length].join(); if (k !== fitsAt) { fitsAt = k; fits = adviceIn(sim, id).filter(a => a.key !== 'empty'); } return fits; };
     const key = () => {
       const t = app.tools.tool, empty = !sim.d.animalsIn(id).length;
-      if (empty && !planOf(sim, id) && t?.kind === 'animal' && (SPECIES[t.id].water === 'aquatic') === tank) planFor(sim, id, t.id);
+      if (empty && !planOf(sim, id) && t?.kind === 'animal' && (homeSpecies(t.id,tank).water === 'aquatic') === tank) planFor(sim, id, t.id);
       const r = readyFor(sim, id); return r ? `${r.species.join()} ${r.planned} ${r.rows.map(x => x.text).join('|')} ${r.species.length ? '' : suits().map(a => a.text).join('|')}` : '';
     };
     return b.swap(h('section', { class: 'sec ready' }), key, () => {
@@ -285,7 +307,7 @@ export class Inspector {
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
-        row(bb, 'Carrying', () => join([G().carry !== 'none' ? CARRY[G().carry] : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
+        row(bb, 'Carrying', () => join([G().carry !== 'none' ? CARRY[G().carry] : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
     return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes },
@@ -295,11 +317,11 @@ export class Inspector {
   /* ---------------------------------------------------------------- staff */
   private staff(id: number): HTMLElement[] | null {
     const { app, b } = this, sim = app.sim(), P = () => sim.d.byId.staff(id)!, p = P(); if (!p) return null; const me: Ref = { type: 'staff', id }, picks = p.role !== 'groundskeeper', role = ROLE[p.role];
-    const where = () => { const t = P().task, ex = t.id && (t.type === 'feed' || t.type === 'clean' || t.type === 'talk' || t.type === 'filter') ? sim.d.byId.exhibit(t.id) : null, an = t.type === 'heal' || t.type === 'capture' ? sim.d.byId.animal(t.id) : null; return ex ? ` at ${ex.name}` : an ? `: ${an.name}` : ''; };
-    const mine = () => sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : true);
-    const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${taskWord(P().task.type)}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
+    const where = () => { const t = P().task, ex = t.id && (t.type === 'feed' || t.type === 'clean' || t.type === 'talk' || t.type === 'filter'||t.type==='dive'||t.type==='observe') ? sim.d.byId.exhibit(t.id) : null, an = t.type === 'heal' || t.type === 'capture' ? sim.d.byId.animal(t.id) : null; return ex ? ` at ${ex.name}` : an ? `: ${an.name}` : ''; };
+    const mine = () => sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
+    const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P().task.type)}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
       picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) : null];
-    const route = (bb: Binds) => [bb.text(h('p', { class: 'note' }), () => P().assigned.length ? 'Works only at the exhibits you checked.' : 'Check the exhibits they should look after.'), bb.list(h('div', { class: 'ticks' }), mine, e => e.id, (e, b2) => tick(b2, () => e().name, () => { const n = sim.d.animalsIn(e().id).length; return n ? plural(n, 'animal') : 'Empty'; }, () => P().assigned.includes(e().id), on => { app.run({ type: 'assign', staff: id, exhibits: on ? [...P().assigned, e().id] : P().assigned.filter(x => x !== e().id) }, 'click'); b.update(); }), p.role === 'aquarist' ? 'There are no tanks yet.' : 'There are no exhibits yet.')];
+    const route = (bb: Binds) => [bb.text(h('p', { class: 'note' }), () => p.role==='paleontologist' ? 'Choose prehistoric exhibits for observation. Leave all unchecked to cover the whole park. Lab work continues during digs.' : P().assigned.length ? 'Works only at the exhibits you checked.' : 'Check the exhibits they should look after.'), bb.list(h('div', { class: 'ticks' }), mine, e => e.id, (e, b2) => tick(b2, () => e().name, () => { const n = sim.d.animalsIn(e().id).length; return n ? plural(n, 'animal') : 'Empty'; }, () => P().assigned.includes(e().id), on => { app.run({ type: 'assign', staff: id, exhibits: on ? [...P().assigned, e().id] : P().assigned.filter(x => x !== e().id) }, 'click'); b.update(); }), p.role === 'aquarist' ? 'There are no tanks yet.' : 'There are no exhibits yet.')];
     const fire = async () => { if (await app.ask({ title: `Let ${P().name} go?`, body: `${role.name}, ${lower(skillWord(P().skill))}. Somebody new has to learn the job from the start.`, yes: 'Let them go', no: 'Keep', danger: true })) app.run({ type: 'fire', id }, 'close'); };
     return [this.head(app.portrait('staff', p.role), () => P().name, () => role.name, name => app.run({ type: 'rename', ref: me, name })), ...this.tabbed('Staff', [{ id: 'now', name: 'Job', make: now }, ...(picks ? [{ id: 'route', name: 'Exhibits', make: route }] : [])]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('out', 'Let go', 'They stop working here', () => void fire()))];
   }

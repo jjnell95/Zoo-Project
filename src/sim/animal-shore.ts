@@ -1,3 +1,4 @@
+import { beachAccess } from './coastal.ts';
 // Where the land meets the water: who fishes together, and what comes ashore afterwards. A long reach of open water makes room for a long line,
 // and an open bank brings the catch and the wet wings to where guests can see them.
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -15,13 +16,18 @@ interface ShoreLife {
   ashore?: 'catch' | 'dry';             // what it comes out for: to eat what it caught, or to dry its wings
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
+  walrus:{swim:7,idle:true}, harbor_seal:{swim:9,idle:true}, ribbon_seal:{swim:8,idle:true},
+  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true},
   painted_stork: { swim: 3.72 },
+  saltwater_crocodile:{swim:6.7}, spectacled_caiman:{swim:5.55}, mata_mata:{swim:8.71,idle:true},
   fishing_cat: { swim: 2.88 },
   trumpeter_swan: { swim: 8 },
   sandhill_crane: { swim: 2.9 },
   crowned_crane: { swim: 2.3 },
   platypus: { swim: 7, idle: true },
   river_otter: { swim: 2.6, party: { most: 8, often: 4.6, bow: 0.16 }, ashore: 'catch' },
+  brown_pelican:{swim:4,party:{most:3,often:3.8,bow:.12},ashore:'dry'},
+  australian_pelican:{swim:2.7,party:{most:7,often:4.5,bow:.35},ashore:'dry'},
   pelican: { swim: 2, party: { most: 8, often: 4.2, bow: 0.34 }, ashore: 'dry' },
 };
 export const shoreLife = (id: SpeciesId): ShoreLife | undefined => SHORE_LIFE[id];
@@ -36,7 +42,7 @@ const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s
 
 /** Gather whoever is free into a line across the water and drive the fish to the far side. The two ends swim ahead, so that it closes like a horseshoe.
  *  False when nobody will come, or the pool has no reach long enough. */
-export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): boolean {
+export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], invited=false): boolean {
   const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party) return false;
   // Three tiles of water to each, or they would swim over one another.
   const most = Math.min(party.most, Math.floor(r.wet.length / 3)), far = (b: Animal) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -49,8 +55,10 @@ export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers
     return { x: c.x + Math.cos(turn) * on - Math.sin(turn) * k * gap, y: c.y + Math.sin(turn) * on + Math.cos(turn) * k * gap };
   };
   let best: { x: number; y: number } | undefined, along = 0, top = -Infinity;
-  for (let n = 0; n < 10; n++) {
-    const c = centre(s, pick(s.state, r.wet)), d = Math.hypot(c.x - x0, c.y - y0), turn = Math.atan2(c.y - y0, c.x - x0); let v = rand(s.state) * 0.5 + Math.min(5, d) * 0.24;
+  // A player invitation is also run for the preview. Keep that search
+  // deterministic and avoid advancing the zoo's random clock.
+  for (let n = 0; n < (invited?r.wet.length:10); n++) {
+    const c = centre(s, invited?r.wet[n]:pick(s.state, r.wet)), d = Math.hypot(c.x - x0, c.y - y0), turn = Math.atan2(c.y - y0, c.x - x0); let v = (invited?0:rand(s.state) * 0.5) + Math.min(5, d) * 0.24;
     if (d < 1.2) continue;
     for (let i = 0; i < crew.length; i++) { const p = slot(c, turn, i); if (!afloat(s, a, p.x, p.y)) v -= 1.6 / crew.length; }
     if (v > top) { top = v; best = c; along = turn; }
@@ -76,4 +84,26 @@ export function goAshore(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: re
     if (v > top) { top = v; best = t; }
   }
   const c = centre(s, best); return setOut(s, a, sp, plan, c.x, c.y);
+}
+
+/** A seal can come to rest beside a neighbor. Reserve bank space as soon
+ * as it starts the approach. Never treat two outcrops separated by glass
+ * as a single beach. Previewing an invitation must not consume random rolls. */
+export function haulOut(s:Sim,a:Animal,sp:SpeciesDef,peers:readonly Animal[]){
+  const ex=s.d.byId.exhibit(a.exhibit);
+  if(!ex||ex.tank)return false;
+  const at=tileAt(s,a.x,a.y),long=bodyFor(s,a).fore*2;
+  const sites=beachAccess(s,ex).banks.map(t=>{
+    const c=centre(s,t);
+    let cost=Math.hypot(c.x-a.x,c.y-a.y)*.45+(t===at?0:.15)+s.d.cover[t]*.6;
+    for(const b of peers)if(b!==a){
+      const coming=b.plan==='haul'&&(b.act==='walk'||b.act==='swim');
+      const d=Math.hypot((coming?b.tx:b.x)-c.x,(coming?b.ty:b.y)-c.y);
+      if(d<Math.max(.66,.48*long+bodyFor(s,b).fore))cost+=8;
+      else if(b.plan==='haul'&&b.species===a.species)cost-=Math.max(0,3-d)*.42;
+    }
+    return {...c,cost};
+  });
+  sites.sort((p,q)=>p.cost-q.cost);
+  return sites.some(({x,y})=>setOut(s,a,sp,'haul',x,y));
 }

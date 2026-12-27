@@ -6,6 +6,8 @@ export interface Crown { low: number; high: number; wide: number; top: number }
 type Row = [low: number, high: number, wide: number, top: number];
 /** Trees: from where to where the leaves go on one of ordinary size, and how far out from the trunk they stand low down and high up. A tree that is not here has none worth eating. */
 const CROWNS: Partial<Record<PropId, Row>> = {
+  coast_redwood:[2.03,5.46,.448,.23],sequoia:[2.21,4.33,.47,.38],vine_maple:[.53,1.21,.38,.288],
+  whitebark_pine:[.676,1.56,.409,.268],incense_cedar:[.389,2.31,.32,.24],
   acacia: [1, 1.38, 0.44, 0.41], baobab: [1.27, 1.82, 0.47, 0.42], kapok: [1.63, 2.49, 0.44, 0.38], banana: [0.4, 0.96, 0.33, 0.25], tree_fern: [0.42, 0.92, 0.37, 0.24], bamboo: [0.25, 1.38, 0.26, 0.31],
   oak: [0.87, 1.82, 0.49, 0.31], maple: [0.64, 1.56, 0.44, 0.26], birch: [0.53, 1.53, 0.28, 0.2], spruce: [0.12, 1.63, 0.24, 0.09], larch: [0.28, 1.7, 0.25, 0.08], date_palm: [1.35, 1.9, 0.47, 0.29],
   eucalyptus: [1, 1.92, 0.48, 0.34], willow: [0.3, 1.47, 0.53, 0.35], monkey_puzzle: [0.5, 2.4, 0.48, 0.22], ginkgo: [0.57, 1.63, 0.32, 0.14], cherry: [0.76, 1.39, 0.5, 0.32], jacaranda: [1, 1.76, 0.49, 0.3],
@@ -42,9 +44,11 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   brachiosaurus: [2.74, 2.32, 2.32, 2.02, 0.89], megatherium: [1.14, 0.97, 0.98, 0.88, 0.67], tapir: [0.48, 0.68, 0.74, 0.8, 0.77], styracosaurus: [0.43, 0.87, 0.95, 0.98, 0.98], pachycephalosaurus: [0.88, 0.67, 0.79, 0.77, 0.58],
   kentrosaurus: [0.41, 0.7, 0.74, 0.75, 0.73], amargasaurus: [1.1, 1.21, 1.24, 1.18, 1.03], asian_elephant: [1.22, 1.24, 1.4, 1.38, 1.09], red_deer: [0.83, 0.72, 0.78, 0.74, 0.61], kudu: [0.88, 0.76, 0.83, 0.78, 0.65],
   bongo: [0.85, 0.73, 0.8, 0.75, 0.63], koala: [0.36, 0.37, 0.4, 0.38, 0.34], iguanodon: [0.82, 1.16, 1.2, 1.18, 1.1], protoceratops: [0.25, 0.51, 0.56, 0.58, 0.58], therizinosaurus: [1.79, 1.23, 1.43, 1.39, 0.89],
+  javan_rhino:[.43,.992,1.046,1.098,1.077],sumatran_rhino:[.37,.872,.909,.971,.957],mole_rat:[.087,.308,.315,.31,.314],
   black_rhino: [0.46, 1.05, 1.12, 1.16, 1.13], caribou: [0.87, 0.72, 0.78, 0.73, 0.59], markhor: [0.72, 0.6, 0.65, 0.61, 0.49], pygmy_hippo: [0.44, 0.63, 0.68, 0.69, 0.67], macaw: [0.31, 0.24, 0.28, 0.23, 0.27],
   corythosaurus: [0.77, 1.04, 1.08, 1.05, 0.98], edmontonia: [0.41, 0.81, 0.87, 0.89, 0.88], centrosaurus: [0.45, 0.92, 1, 1.04, 1.04], plateosaurus: [1.12, 1.03, 1.1, 1.04, 0.8], argentinosaurus: [1.49, 1.71, 1.75, 1.64, 1.41],
   hyacinth: [0.31, 0.24, 0.28, 0.27, 0.28], cockatoo: [0.36, 0.26, 0.3, 0.3, 0.28], lorikeet: [0.29, 0.18, 0.23, 0.23, 0.2], dromedary: [1.22, 1.12, 1.15, 1.03, 0.73], mountain_goat: [0.78, 0.57, 0.65, 0.62, 0.48],
+  jackalope:[.39,.368,.393,.373,.326],
   snowshoe_hare: [0.32, 0.3, 0.32, 0.31, 0.27], green_iguana: [0.17, 0.3, 0.3, 0.3, 0.28], apatosaurus: [0.99, 1.45, 1.47, 1.44, 1.33], shunosaurus: [0.85, 1.12, 1.16, 1.14, 1.06], lambeosaurus: [0.8, 1.07, 1.11, 1.11, 1.04],
   psittacosaurus: [0.36, 0.45, 0.51, 0.53, 0.52],
   // These sit down to it and pull the leaves to them by hand.
@@ -57,6 +61,8 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
+  javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
 /** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */
 export const upright = (id: SpeciesId, y: number, g: number): boolean => id === 'gerenuk' && y > 0.94 * g;

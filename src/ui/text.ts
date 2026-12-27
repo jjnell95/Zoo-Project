@@ -56,14 +56,15 @@ export const boldWord = (n: number) => n >= 0.75 ? 'Fearless' : n >= 0.55 ? 'Bol
 export const skillWord = (n: number) => n >= 0.85 ? 'Expert' : n >= 0.6 ? 'Experienced' : n >= 0.3 ? 'Good at it' : n >= 0.1 ? 'Learning' : 'Brand new';
 export const inbreedingWord = (f: number) => f <= 0 ? 'The parents are not related' : f < 0.06 ? 'The parents are distant relatives' : f < 0.2 ? 'The parents are close relatives' : 'The parents are brother and sister, or as close as that';
 
-export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little is known', NE: 'Not yet studied' };
+export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little is known', NE: 'Not yet studied', MYTH:'Folklore' };
 export const DIET: Record<Diet, string> = { grazer: 'Grass', browser: 'Leaves', omnivore: 'A bit of everything', carnivore: 'Meat', piscivore: 'Fish', insectivore: 'Insects', filter: 'Tiny shrimp and plankton' };
 export const BIOME: Record<Biome, string> = { savanna: 'Savanna', rainforest: 'Rainforest', temperate: 'Forest', prairie: 'Grassland', boreal: 'Northern forest', alpine: 'Mountains', desert: 'Desert', wetland: 'Wetland', polar: 'Polar', coast: 'Coast', reef: 'Coral reef', mesozoic: 'Prehistoric', garden: 'Garden' };
 export const TRACK: Record<Track, string> = { husbandry: 'Animals', design: 'Exhibits', hospitality: 'Guests', marine: 'Ocean', deeptime: 'Dinosaurs' };
 export const NEED_FILTER = { hunger: 'hungry', thirst: 'thirsty', energy: 'tired', bladder: 'restroom' } as const;
 export const ROLE: Record<StaffRole, { name: string; blurb: string; does: string }> = {
   keeper: { name: 'Zookeeper', blurb: 'Feeds the animals and cleans their exhibits. Every zoo needs one.', does: 'Feeds animals, cleans exhibits' },
-  aquarist: { name: 'Marine specialist', blurb: 'A zookeeper for the tanks. Feeds ocean animals and keeps the water clear.', does: 'Feeds ocean animals, cleans the water' },
+  paleontologist: { name: 'Paleontologist', blurb: 'Prepares samples at the dinosaur lab for 25% more fossil material per dig. Between digs, watches prehistoric animals from the paths and writes field notes for guests.', does: 'Studies prehistoric animals and prepares fossils' },
+  aquarist: { name: 'Marine biologist', blurb: 'Feeds aquarium animals and dives to clean tanks. Choose Send diver at a tank for an underwater inspection.', does: 'Dives, feeds and maintains aquariums' },
   vet: { name: 'Veterinarian', blurb: 'Heals sick animals, and catches the ones that get out.', does: 'Heals sick animals, catches escapes' },
   groundskeeper: { name: 'Maintenance worker', blurb: 'Sweeps up trash, empties the cans and fixes fences.', does: 'Sweeps, empties trash, fixes fences' },
   educator: { name: 'Tour guide', blurb: 'Gives talks at busy exhibits. Guests learn more, smile more and donate more.', does: 'Gives talks at busy exhibits' },
@@ -95,6 +96,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (a === 'roar') return species === 'rattlesnake' ? 'Rattling' : species === 'king_cobra' ? 'Spreading its hood' : 'Hissing';
   }
   if (a === 'sit') {
+    if(species==='clownfish')return 'Sheltering by an anemone';
+    if(species==='anglerfish')return 'Fishing with a glowing lure';
+    if(species==='frogfish')return 'Wiggling a lure';
+    if(species==='axolotl')return 'Resting among the plants';
     if (species === 'seahorse') return 'Holding on to a plant';
     if (species === 'wobbegong') return 'Lying in ambush';
     if (species === 'moray') return 'Waiting on the reef';
@@ -106,7 +111,9 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'platypus') return 'Searching the bottom for food';
     if (species === 'leafy_seadragon') return 'Drifting like seaweed';
   }
-  if (species === 'pelican' && a === 'rear') return 'Drying its wings';
+  if(species==='axolotl'&&a==='walk')return 'Walking along the bottom';
+  if(species==='frogfish'&&a==='walk')return 'Walking on fins';
+  if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
@@ -139,6 +146,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
 }
 /** What an animal is up to, in a few words. */
 export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'sire'>): string {
+  if(a.plan==='haul')return a.act==='sleep'?'Asleep on shore':a.act==='sit'?'Resting on shore':'Hauling out';
   if(!a.aloft&&a.plan==='feed'&&SPECIES[a.species].water!=='aquatic'){
     if(a.act==='eat')return RATIONS[rationFor(a.species)][1];
     if(a.act==='walk'||a.act==='run')return 'Heading for food';
@@ -148,7 +156,7 @@ export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'si
   if (up.way === 'rope' && a.act !== 'swing') return a.act === 'eat' ? 'Eating in midair' : a.act === 'sleep' ? 'Asleep upside down' : a.act === 'groom' || a.act === 'roar' ? actWord(a.act, a.species) : a.species === 'golden_lion_tamarin' ? 'Sitting on a rope' : 'Hanging around';
   return a.act === 'idle' ? 'Looking around' : a.act === 'sit' ? 'Resting up high' : actWord(a.act, a.species);
 }
-const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
+const TASK: Record<Staff['task']['type'], string> = { dive:'Inspecting the tank', prepare:'Preparing fossils at the lab', observe:'Taking field notes', none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
 export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'Walking', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Looking around', flee: 'Running away', leave: 'Going home' };
 export const guestCount = (n: number) => n === 1 ? 'One guest' : `Group of ${['two', 'three', 'four', 'five'][n - 2] ?? n}`;

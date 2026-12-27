@@ -1,3 +1,4 @@
+import { raiseRange, SUMMIT } from '../sim/mountains.ts';
 import type { Rot } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { hillBrush, hillCorners, sculptHills, type HillTool } from '../sim/hill-shape.ts';
@@ -16,9 +17,10 @@ import { plural } from './text.ts';
 
 const tools=[
   ['raise','Raise','raise'],['lower','Lower','lower'],
-  ['smooth','Smooth','smooth'],['flatten','Flatten','flat']
+  ['smooth','Smooth','smooth'],['flatten','Flatten','flat'],
+  ['ridge','Peaks','mountain'],['mesa','Mesa','flat']
 ] as const;
-const colors=['#145c3110','#ceeb744d','#ffd34457','#ffac4b60','#ff863963','#f1633863','#f24b2768'];
+const colors=['#145c3110','#ceeb744d','#ffd34457','#ffac4b60','#ff863963','#f1633863','#f24b2768','#db5b4b78','#be536f78','#ab507378','#89437578','#754e9178','#8971a878','#b8b9cc90','#f8fbff99'];
 
 function heightMap({frame:f,print:p}:Layout):Drawing{
   const w=f.w+1,h=f.h+1;
@@ -39,7 +41,7 @@ export function habitatHills(app:App,p:Enclosure,turn:Rot,flip:boolean,animals:b
   const auto=habitatPrint(s,{...p,hills:true,elevations:undefined})!;
   let edit:Edit={d:heightMap(first),automatic:p.hills&&!p.elevations};
   const past:Edit[]=[],future:Edit[]=[];
-  let radius=0,tool:HillTool='raise';
+  let radius=0,tool:HillTool|'ridge'|'mesa'='raise';
   const count=h('b'),hint=h('span'),badges=h('div',{class:'hp-brush-ratings'});
   const note=h('div',{class:'pz-hint',role:'status'});
   const local=(t:number)=>t%layout.print.w-f.x+(Math.floor(t/layout.print.w)-f.y)*f.w;
@@ -58,10 +60,13 @@ export function habitatHills(app:App,p:Enclosure,turn:Rot,flip:boolean,animals:b
     },
     grade(stroke){
       const corners=hillCorners(f.w,patch(stroke));
-      const next=sculptHills(edit.d,ceiling,tool,corners);
+      const next=tool==='ridge'||tool==='mesa'?
+        raiseRange(edit.d,corners,0,{...SUMMIT,profile:tool,rise:Math.min(7+radius*3,
+          Math.max(2,...[...corners].map(k=>ceiling.tiles[k])))},p.variation,k=>ceiling.tiles[k]):
+        sculptHills(edit.d,ceiling,tool,corners);
       if(next.tiles.every((v,k)=>edit.d.tiles[k]===v)){
         note.textContent=[...corners].every(i=>!ceiling.tiles[i])?'This spot stays level. Choose open ground inside the fence.':
-          tool==='raise'?'At the height limit here. Try farther from the edge.':'No change here. Try another slope.';
+          tool==='raise'||tool==='ridge'||tool==='mesa'?'At the height limit here. Try farther from the edge.':'No change here. Try another slope.';
         return;
       }
       change({d:next,automatic:false});

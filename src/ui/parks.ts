@@ -2,6 +2,10 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import bay from '../content/redwood-bay.zoo.txt';
+import bayPhoto from './art/redwood-bay.webp';
+import glen from '../content/glen.zoo.txt';
+import glenPhoto from './art/glen.webp';
 import wildwood from '../content/wildwood.zoo.txt';
 import wildwoodPhoto from './art/wildwood.webp';
 import willow from '../content/willow.zoo.txt';
@@ -50,6 +54,18 @@ export const parks: Park[] = [
     highlights: ['moose', 'scottish_wildcat'],
     description: 'Follow the river from the moose pond to Scottish wildcats and African crested porcupines. Four biomes share the same valley.',
     start: [44.5, 55, 20],
+    design: true,
+  },
+  {
+    name: 'Redwood Bay',
+    code: bay,
+    photo: bayPhoto,
+    animals: 68,
+    species: 30,
+    size: 96,
+    highlights: ['walrus', 'amur_leopard'],
+    description: 'Walk from a walrus beach and a coral reef to two rhino glades and a ridge above the redwoods.',
+    start: [47, 70, 22],
     design: true,
   },
   {
@@ -117,5 +133,17 @@ export const parks: Park[] = [
     highlights: ['triceratops', 'giraffe'],
     description: 'Follow the big cats through the forest, watch a dolphin show and meet the giants of the fossil trail.',
     start: [62, 113, 25],
+  },
+  {
+    name: 'The Hidden Glen',
+    code: glen,
+    photo: glenPhoto,
+    animals: 8,
+    species: 4,
+    size: 40,
+    highlights: ['jackalope', 'nessie'],
+    description: 'Explore a valley of folklore. Find the jackalope and Sasquatch, meet a yeti and watch for Nessie at the surface.',
+    start: [21, 17, 27],
+    design: true,
   },
 ];

@@ -29,7 +29,7 @@ export const LANDSCAPES: Landscape[] = [
     pond: 'swamp',
     waterline: 0.48,
     mix: ['water_tupelo', 'bald_cypress', 'royal_fern', 'buttonbush', 'skunk_cabbage', 'duckweed'],
-    also: ['saw_palmetto', 'hollow_log', 'mangrove', 'horsetail', 'cinnamon_fern', 'pitcher', 'water_lily'],
+    also: ['saw_palmetto', 'hollow_log', 'mangrove', 'horsetail', 'cinnamon_fern', 'pitcher', 'water_lily', 'sundew'],
     density: 'natural',
     layout: 'margin',
   },
@@ -132,6 +132,14 @@ export const LANDSCAPES: Landscape[] = [
     other: ['saltpan'],
     density: 'light',
     layout: 'open',
+  },
+  {
+    name:'Orchid backwater',group:'Orchid garden',
+    hint:'Plant orchid trees above a still pool with white water snowflakes, red anthuriums and arching sedges.',
+    banks:['jungle','rain_litter','moss'],pond:'fresh',waterline:.348,
+    mix:['orchid_tree','monstera','jade_vine','anthurium','umbrella_palm','water_snowflake'],
+    also:['staghorn_fern','screw_pine','basking_branch','tree_fern','birds_nest_fern'],
+    density:'lush',layout:'layered',
   },
   ...REGION_IDS.map(id=>REGIONS[id].landscape),
 ];

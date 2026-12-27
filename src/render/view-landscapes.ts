@@ -116,6 +116,25 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     float spread = smoothstep(.43,.64,.38*mid.r+.32*lo.g+.3*s.r);
     vec3 blue = mix(vec3(.112,.109,.387),vec3(.293,.264,.575),s.b);
     g = mix(g,blue*(.55+s.r),.48*spread*(season.y+.24*season.z));
+  } else if (id == ${TERRAIN_IDS.indexOf('redwood_duff')}) {
+    // Damp rust-coloured needles collect in hollows. Drier strips of
+    // bark pick out the edge where the moss gives way to bare soil.
+    float damp = smoothstep(.33,.69,.67*lo.z+.33*mid.g);
+    float bark = smoothstep(.56,.705,.62*s.r+.38*mid.b);
+    g *= mix(vec3(1.05,.87,.83),vec3(.709,.829,.681),damp) * (.98+.31*bark);
+  } else if (id == ${TERRAIN_IDS.indexOf('sorrel_bed')}) {
+    float light = smoothstep(.376,.641,lo.x*.45+mid.y*.4+s.b*.15);
+    g *= mix(vec3(.624,.802,.756),vec3(1.269,1.146,.844),light);
+  } else if (id == ${TERRAIN_IDS.indexOf('granite')}) {
+    // A broad joint runs through pale feldspar and darker biotite grains.
+    vec3 blocks=plates(mat2(.751,.656,-.656,.751)*p*vec2(.574,1.091)+lo.ba*.279+mid.rg*.093);
+    float seam=1.-smoothstep(.009,.062+footprint*.32,blocks.y);
+    float mineral=(smoothstep(.73,.841,s.g)-.913*(1.-smoothstep(.106,.29,s.g)))*(1.-smoothstep(.008,.043,footprint));
+    g *= mix(vec3(.816,.862,.931),vec3(1.17,1.083,1.064),blocks.z)*(.966+.325*mineral-.177*seam);
+    g = mix(g,g*vec3(.76,.973,.62),.63*smoothstep(.586,.719,patchiness));
+  } else if (id == ${TERRAIN_IDS.indexOf('alpine_meadow')}) {
+    float exposed=smoothstep(.419,.702,.66*lo.r+.25*mid.a+.09*s.r);
+    g *= mix(vec3(.723,.909,.798),vec3(1.239,1.031,.896),exposed);
   } else if (id == ${TERRAIN_IDS.indexOf('wind_sand')}) {
     // Continuous wind ripples with a short slip face. Fade their
     // harmonics before the ridges become smaller than a screen pixel.

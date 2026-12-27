@@ -50,7 +50,7 @@ export function heard(s: Sim, g: GuestGroup, v: Visit, exhibit: number, species 
 const DOES: Partial<Record<BuildingDef['role'], Did>> = { food: 'food', drink: 'drink', shop: 'gift', ride: 'ride', show: 'show', house: 'visit', teach: 'visit' };
 /** A visit to a building that went as it should, once it is over. */
 export function used(s: Sim, g: GuestGroup, v: Visit, b: Building, def: BuildingDef): void {
-  const did = def.role === 'rest' ? def.dining === 'table' ? 'table' : 'bench' : DOES[def.role];
+  const did = b.def==='trail_lodge'?'visit':def.role === 'rest' ? def.dining === 'table' ? 'table' : 'bench' : DOES[def.role];
   if (did) note(s, g, v, did, b.id, b.def);
 }
 

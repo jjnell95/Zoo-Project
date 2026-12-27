@@ -6,6 +6,7 @@ export const WORKSHOP = [
   'entrance', 'gift_shop', 'snack_kiosk', 'soda_fountain', 'cafeteria', 'restroom', 'info_booth',
   'education_pavilion', 'rainforest_cafe', 'pizza_stand', 'lemonade', 'coffee', 'photo_booth', 'face_paint',
   'family_room', 'fossil_store', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats', 'sponsor',
+  'orchard_cart', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
   'washrooms', 'nursery', 'keeper_station', 'vet_hospital', 'research_lab',
 ] as const satisfies readonly BuildingId[];
 const types = new Set<BuildingId>(WORKSHOP);

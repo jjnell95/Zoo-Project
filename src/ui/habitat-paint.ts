@@ -1,3 +1,4 @@
+import { designSpecies } from '../sim/coastal.ts';
 import type { TerrainId } from '../core/types.ts';
 import { SPECIES, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { soundPrint } from '../sim/blueprint.ts';
@@ -25,7 +26,7 @@ export function paintHabitat(app:App,p:Enclosure,animals:boolean,done:(painting?
     if(k)ground[t]=TERRAIN_IDS.indexOf(k)+1;
     else d.tiles[t]=0;
   }
-  const residents=[p.species,...p.neighbors??[]].map(id=>SPECIES[id]);
+  const residents=designSpecies(p);
   const tank=residents[0].water==='aquatic';
   const recommended=sharedTerrain(residents,area);
   const count=h('b'),hint=h('span'),info=h('div',{class:'hp-brush-stats'});

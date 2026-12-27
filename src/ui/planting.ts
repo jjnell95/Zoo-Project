@@ -38,6 +38,9 @@ export const GARDENS: GardenMix[] = [
     width: 5,
   },
   { name: 'Macaw grove', ids: ['kapok', 'mango', 'banyan', 'bromeliad', 'heliconia', 'philodendron'], density: 'light', width: 7, layout: 'grove' },
+  { name: 'Reef islands', ids: ['coral_knoll','coral_bridge','pillar_coral','sea_plume','lettuce_coral','feather_star'], density: 'natural', width: 5 },
+  { name: 'Anemone garden', ids: ['rose_anemone','button_polyps','sea_lace','turtle_grass','blue_sponge'], density: 'lush', width: 3 },
+  { name: 'Freshwater garden', ids: ['vallisneria','waterweed','hornwort','willow_moss'], density: 'lush', width: 3 },
   { name: 'Kelp garden', ids: ['kelp', 'ribbon_kelp', 'sea_lettuce', 'seagrass', 'dulse'], density: 'lush', width: 5 },
   ...LANDSCAPES.map(landscapeMix),
 ];

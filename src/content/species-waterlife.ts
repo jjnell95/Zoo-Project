@@ -23,7 +23,7 @@ export const WATERLIFE: Record<WaterlifeId, SpeciesDef> = {
     size: 0.4, space: 24, spaceEach: 3, groupMin: 5, groupMax: 16,
     terrain: { fresh: 0.5, sand: 0.2, mud: 0.17, lawn: 0.13 }, foliage: 0.12, rocks: 0.14, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 3.4, force: 11, jump: 0.7, climbs: false, danger: 0,
-    prey: [], mixes: ['flamingo', 'crowned_crane'], foodCost: 24, speed: 0.45,
+    prey: [], mixes: ['flamingo', 'crowned_crane','australian_pelican'], foodCost: 24, speed: 0.45,
   },
   leafy_seadragon: {
     id: 'leafy_seadragon', name: 'Leafy seadragon', plural: 'Leafy seadragons', latin: 'Phycodurus eques', group: 'marine',

@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { SANDBOX, SPECIES } from '../src/content/index.ts';
 import { blankPlot } from '../src/content/creative.ts';
 import { patch } from '../src/content/grounds-kit.ts';
-import { CANOPY_BIRDS } from '../src/core/canopy.ts';
+import { FOREST_FLYERS } from '../src/core/canopy.ts';
 import { hash2 } from '../src/core/rng.ts';
 import type { BuildingId, PropId, Rot, SetupKit, SpeciesId, TerrainId } from '../src/core/types.ts';
 import { openStore } from '../src/saves.ts';
@@ -192,7 +192,7 @@ for (const e of zoo.state.exhibits) {
 const original = saveSim(zoo),
   restored = loadSim(original);
 const { animals, exhibits, world, buildings } = restored.state;
-assert.deepEqual(new Set(animals.map((a) => a.species)), CANOPY_BIRDS);
+assert.deepEqual(new Set(animals.map((a) => a.species)), FOREST_FLYERS);
 assert.equal(exhibits.length, plots.length);
 world.path.forEach((p, t) => {
   if (p) assert.ok(connected(restored, t), String(t));

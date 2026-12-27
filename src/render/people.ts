@@ -1,3 +1,5 @@
+import { Divers } from './people-diver.ts';
+import { divePose } from '../sim/diving.ts';
 // Guests and staff. One mesh per body part for the whole crowd, posed by hand each frame: a walk that keeps pace with the ground,
 // something to do with the hands, and a seat for anyone who has earned one. From further off, and for shadows, everybody is a
 // single small figure instead (people-figure.ts).
@@ -42,6 +44,7 @@ function weatherAt(sim: Sim, tick: number): Weather {
 
 /** Guests and staff, instanced. */
 export class PeopleRenderer {
+  private divers?:Divers;
   private sight?: PortraitSight;
   private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
@@ -61,6 +64,7 @@ export class PeopleRenderer {
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) if (!g.journey || g.journey.car < 0) this.party(sim, g, alpha, time, dt);
+    this.divers?.begin();
     for (const s of sim.state.staff) this.worker(sim, s, alpha, time, dt);
     for (const [id, p] of this.parties) if (p.stamp !== this.stamp) { this.leave(p); this.parties.delete(id); }
     for (const [id, c] of this.crew) if (c.stamp !== this.stamp) this.crew.delete(id);
@@ -229,6 +233,11 @@ export class PeopleRenderer {
     P.look = Math.sin(time * 0.5 + b.phase * 3 + k) * 0.32 * calm; P.lean += Math.sin(time * 0.8 + k) * 0.015 * calm;
     if (i === p.mount) { if (p.pram) { reach(P.L, 1, 0.42, -0.04, 0, true); reach(P.R, 1, 0.42, -0.04, 0, true); P.lean += 0.05; } else { reach(P.L, 1, 0.95, -0.05, 0.25, true); reach(P.R, 1, 0.95, -0.05, -0.25, true); } return null; }
     const free = !b.extra.some(e => e.joint === JOINT.handR);
+    if(free&&i===0&&g.visit?.bottle&&g.state!=='view'){
+      const sip=calm*Math.max(0,Math.sin(time*1.6+b.key));
+      reach(P.R,1,.42+1.25*sip,0,.08+.38*sip,true);P.tipR=-1.28*sip;P.nod=-.16*sip;
+      return TOOL.bottle;
+    }
     if (calm < 0.5) { if (child && g.thoughtTone > 0 && hash2(k, Math.floor(time / 2), 35) < 0.3) { P.drop -= Math.abs(Math.sin(time * 9)) * 0.03; if (free) reach(P.R, 1, 2.3, 0.4, 0, false); } return null; }      // a skip and a hop on a good day
     // Turns of four and a half seconds, eased in and out: point it out, take the picture, wave, cheer, jump up and down.
     const t = time / 4.5 + hash2(k, 29), turn = Math.floor(t), f = t - turn, w = smooth(clamp(Math.min(f, 1 - f) * 7, 0, 1)) * calm, roll = hash2(k, turn, 30), glad = g.thoughtTone > 0;
@@ -260,6 +269,16 @@ export class PeopleRenderer {
     if (!c) this.crew.set(s.id, c = { stamp: 0, weather, body: this.newBody(s.id * 8 + 7, staffOutfit(s.role, s.id, weather)) });
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
     c.stamp = this.stamp;
+    if(s.dive&&s.dive.tiles.length){
+      const b=c.body,d=divePose(sim.state.world,s.dive,sim.state.tick-1+alpha);
+      b.heading=b.fresh?s.heading:b.heading+angDiff(b.heading,s.heading)*near(11,dt);
+      b.x=d.x;b.z=d.y;b.y=groundY(sim.state.world,b.x,b.z)+d.depth-.23;b.fresh=false;
+      if(this.cull&&!this.cull.sees(b.x,b.y,b.z,1))return;
+      if(this.blocksPhoto(b,b.y))return;
+      (this.divers??=new Divers(this.scene)).show(sim,s,b.heading,alpha);
+      this.mark(b.x,b.y,b.z,.5,-s.id);
+      return;
+    }
     const u = s.px + (s.x - s.px) * alpha, f = s.py + (s.y - s.py) * alpha;
     const [x, z] = flowOn(sim.state.world)?.fences?.at(u, f) ?? [u, f];
     const b = c.body, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
@@ -274,6 +293,16 @@ export class PeopleRenderer {
   private labour(s: Staff, time: number): Piece {
     const job = s.state === 'work' ? s.task.type : 'none', beat = Math.sin(time * 5 + s.id), stoopDown = (w: number) => { P.drop = 0.08 * w; P.legL = P.legR = 1.1 * w; P.kneeL = P.kneeR = 1.9 * w; P.legR -= 0.5 * w; P.lean = 0.42 * w; P.skirt = 0.35 * w; };
     const sweep = () => { P.lean = 0.2; P.twist = beat * 0.18; reach(P.R, 1, 0.35, 0, 0.35, true); reach(P.L, 1, 0.75, 0, -0.75, true); P.tipR = 0.5 + beat * 0.16; P.itemSpin = beat * 0.3; return TOOL.broom; };
+    if(s.role==='paleontologist'){
+      if(job==='prepare'||job==='observe'){
+        const write=job==='prepare'||Math.sin(time*1.7+s.id)>.09;
+        P.lean=write?.22:.035;P.look=write?.05:.21*Math.sin(time*1.9+s.id);
+        reach(P.R,1,.89,0,.04,true);
+        if(write)reach(P.L,1,.96+.09*beat,0,-.69+beat*.12,true);
+        P.tipR=.14;
+      }else reach(P.R,1,.52,0,.16,true);
+      return TOOL.notes;
+    }
     if (job === 'sweep' || job === 'clean') return sweep();
     let tool = s.role === 'groundskeeper' ? TOOL.broom : s.role === 'vet' ? TOOL.case : s.role === 'educator' ? TOOL.flag : s.role === 'aquarist' ? TOOL.pail : TOOL.bucket;
     if (job === 'feed') { P.lean = 0.24; reach(P.R, 1, 1.15 + beat * 0.12, 0, 0.1, false); reach(P.L, 1, 0.9, 0, -0.4, true); P.tipR = -0.95 + beat * 0.2; }
@@ -314,7 +343,7 @@ export class PeopleRenderer {
   }
   /** One person standing on y=0 facing roughly +x, tools in hand, as a plain mesh with its colours baked in. */
   portraitModel(role: StaffRole | 'guest', who: GuestMember = { kind: 'adult', look: 41 }, party = 3): THREE.Object3D {
-    const guest = role === 'guest', o = guest ? guestOutfit(who, party, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm');
+    const guest = role === 'guest', o = guest ? guestOutfit(who, party, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, paleontologist: 17, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm');
     rest(); P.look = 0.12; P.legL = 0.08; P.legR = -0.06; let tool: Piece | null = null;
     if (guest) reach(P.R, 1, 0.5, 0.1, 0, false);
     else tool = this.labour({ role, id: 1, state: 'idle', task: { type: 'none', id: 0, tile: -1 } } as unknown as Staff, 0);
@@ -333,5 +362,5 @@ export class PeopleRenderer {
     const mesh = new THREE.Mesh(g, this.paper ??= modelMaterial()), group = new THREE.Group(); mesh.castShadow = true; group.add(mesh); return group;
   }
   private paper: THREE.Material | null = null;
-  dispose(): void { this.crowd?.dispose(); this.crowd = null; this.figures?.dispose(); this.figures = null; this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
+  dispose(): void { this.divers?.dispose();this.divers=undefined;this.crowd?.dispose(); this.crowd = null; this.figures?.dispose(); this.figures = null; this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
 }

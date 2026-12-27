@@ -1,3 +1,8 @@
+import { AQUARIA_LIFE } from './species-aquaria.ts';
+import { UNDERSTORY_LIFE } from './species-understory.ts';
+import { SKY_BIRDS_LIFE } from './species-sky-birds.ts';
+import { HERPS_LIFE } from './species-herps.ts';
+import { LEGENDS_LIFE } from './species-legends.ts';
 import { FOSSIL_COAST } from './species-coast.ts';
 import { LANDSCAPE_LIFE } from './species-habitats.ts';
 import { SOUTH_ASIA } from './species-asia.ts';
@@ -495,7 +500,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   walrus: {
     id: 'walrus', name: 'Walrus', plural: 'Walruses', latin: 'Odobenus rosmarus', group: 'marine', biome: 'polar', range: 'Arctic coasts', status: 'VU', diet: 'carnivore',
     fact: 'A walrus uses its tusks like ice picks to pull itself out of the water.',
-    designNote: 'Likes a big, cold saltwater tank with a sandy floor to dig through. Keep three or more together.',
+    designNote: 'Choose a saltwater beach with open resting space, or a large cold tank with a sandy bottom. Keep at least three together.',
     cost: 1900, release: 38, popularity: 85, babyAppeal: 2.2, lifespan: 28, maturity: 4, gestation: 5, litter: [1, 1], breed: 0.06, research: 'kelp_forest',
     size: 0.8, space: 38, spaceEach: 12, groupMin: 3, groupMax: 10, terrain: { sand: 0.85, reef: 0.15 }, foliage: 0.05, rocks: 0.8, relief: 1,
     shelter: [], coldHardy: true, heatHardy: false, water: 'aquatic', salinity: 'salt', flight: 3, force: 58, jump: 1, climbs: false, danger: 1,
@@ -861,7 +866,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   humpback: {
     id: 'humpback', name: 'Humpback whale', plural: 'Humpback whales', latin: 'Megaptera novaeangliae', group: 'marine', biome: 'coast', range: 'Oceans worldwide, from polar feeding grounds to warm breeding grounds', status: 'LC', diet: 'filter',
     fact: 'Some humpback whales make a ring of bubbles to gather fish into a tight ball before they feed.',
-    designNote: 'Build your largest ocean habitat with clear water, a filter and a marine specialist nearby.',
+    designNote: 'Build your largest ocean habitat with clear water, a filter and a marine biologist nearby.',
     cost: 8800, release: 85, popularity: 99, babyAppeal: 1.9, lifespan: 40, maturity: 4, gestation: 7, litter: [1, 1], breed: 0.05, research: 'open_ocean',
     size: 3.35, space: 90, spaceEach: 39, groupMin: 1, groupMax: 5, terrain: { sand: 0.76, reef: 0.24 }, foliage: 0.09, rocks: 0.3, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.5, force: 78, jump: 0, climbs: false, danger: 0,
@@ -1794,6 +1799,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...NORTH_AMERICA,
   ...SOUTH_ASIA,
   ...LANDSCAPE_LIFE,
+  ...LEGENDS_LIFE,
+  ...HERPS_LIFE,
+  ...SKY_BIRDS_LIFE,
+  ...UNDERSTORY_LIFE,
+  ...AQUARIA_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the

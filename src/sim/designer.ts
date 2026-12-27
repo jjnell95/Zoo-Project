@@ -1,10 +1,11 @@
+import { mountainField, SUMMIT } from './mountains.ts';
 // Custom maps use a single generator in the survey map, new game and
 // replay. Painting woods, soil or a path overrides only those tiles.
 import type { NewGame } from '../core/game.ts';
 import type { PropId, ScenarioDef, TerrainId } from '../core/types.ts';
 import { idx, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { BASE_LEVEL, makeLand, noise, corners, relax, terrainIndex, waterAt, type FreshLand } from './world.ts';
+import { BASE_LEVEL, tilesAt, makeLand, noise, corners, relax, terrainIndex, waterAt, type FreshLand } from './world.ts';
 import { money } from '../core/money.ts';
 import { customGoal, starterLines, seedFrom, isGate, validGround, readDesign, type ZooDesign } from '../content/zoo-design.ts';
 import { STYLES } from '../content/architecture.ts';
@@ -126,6 +127,10 @@ function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:n
   const [base,second,third]=REGIONS[id].landscape.banks;
   const exposed=patch+.04*height;
   switch(id){
+    case 'redwoods':
+      return shore<.036||patch>.619?second:shade<.422?third:base;
+    case 'sierra':
+      return exposed>.673?second:shade>.557?third:base;
     case 'taiga':
       return height>4.25?'moraine':shade>.65?third:exposed>.58?second:base;
     case 'rainforest':
@@ -158,7 +163,7 @@ function desertEdge(d:ZooDesign,tile:number,patch:number){
 function plantDistrict(land:FreshLand,id:RegionId,x:number,y:number,seed:number,shade:number,woods:boolean){
   const {canopy,ground}=REGIONS[id], tile=y*land.world.w+x;
   const roll=(k:number)=>hash2(x,y,seed+k);
-  const trees=woods||roll(911)<(id==='desert'?.18:.53)+(shade-.5)*.72;
+  const trees=woods||roll(911)<(id==='desert'?.18:id==='redwoods'?.62:id==='sierra'?.43:.53)+(shade-.5)*.72;
   const cohort=(bed:PropId[],k:number)=>{
     const variety=noise(x/3.8,y/3.8,seed+k);
     return bed[Math.floor(clamp(.5+1.31*(variety-.5)+.48*(roll(k+1)-.5),0,.999)*bed.length)];
@@ -203,7 +208,7 @@ export function customLand(d:ZooDesign):FreshLand {
       else if(height>4.24) t=d.climate==='continental'?'snow':'scree';
       else if(broad>.71 && patch>.29) t=plain[2];
     }
-    if(mark==='forest'||mark==='land'||mark==='rise') t=plain[0];
+    if(mark==='forest'||mark==='land'||mark==='rise'||mark==='summit'||mark==='mesa'||mark==='foothills') t=plain[0];
     if(region&&t!=='salt'&&t!=='fresh'&&t!=='meltwater'&&mark!=='land'){
       t=region==='desert'&&desertEdge(d,i,patch)
         ?patch+group>.98?'desert_pavement':'straw'
@@ -221,7 +226,7 @@ export function customLand(d:ZooDesign):FreshLand {
       }
     }
     const chance=build?(d.trees/100)*(.022+.34*smooth((group-.312)*2.8))*away:.21+d.trees*.002;
-    const abundance=region==='rainforest'?1.7:region==='desert'?.76:region?1.38:1;
+    const abundance=region==='rainforest'||region==='redwoods'?1.7:region==='desert'?.76:region?1.38:1;
     const foliage=mark==='forest'?(.52+rough*.28):mark?0:chance*abundance;
     if(!w.path[i] && !water && y<n-2 && hash2(x,y,seed+923)<foliage){
       if(region){plantDistrict(fresh,region,x,y,seed,group,mark==='forest');continue;}
@@ -248,6 +253,41 @@ export function customLand(d:ZooDesign):FreshLand {
     }
   }
   relax(w);
+  // Contour a complete stroke at once. Keep the player's clearings,
+  // shorelines and surveyed paths intact even at a mountain's foot.
+  const marks=Object.keys(d.marks).map(Number);
+  for(const style of ['foothills','mesa','summit'] as const){
+    const stroke=marks.filter(t=>d.marks[t]===style);
+    if(!stroke.length)continue;
+    const spec={...SUMMIT};
+    if(style==='foothills'){spec.profile='rolling';spec.rise=5;spec.finish='granite';}
+    if(style==='mesa'){spec.profile='mesa';spec.rise=9;spec.finish='canyon';}
+    if(style==='summit')spec.rise=14;
+    const mountain=mountainField(w,stroke,spec,seed,v=>tilesAt(w,v).some(t=>
+      !validGround(n,t)||!!w.path[t]||!!waterAt(w,t)||d.marks[t]==='land'||d.marks[t]==='sand'));
+    w.heights.set(mountain.heights);
+    const exposed=new Set<number>();
+    for(const [t,id] of mountain.soils){
+      w.terrain[t]=terrainIndex(id);
+      if(id!=='needlebed'&&id!=='alpine_meadow'&&id!=='lichen_rock'&&d.marks[t]!=='forest')exposed.add(t);
+    }
+    // Above the tree line: scattered granite outcrops and cushions
+    // anchored between the stones. Deliberately painted woods stay.
+    fresh.plants=fresh.plants.filter(p=>!exposed.has(p.tile));
+    if(d.trees>0&&style!=='mesa')for(const [tile,id] of mountain.soils){
+      if(!exposed.has(tile)||id==='snow'||id==='glacier')continue;
+      const x=tile%n,y=(tile/n)|0;
+      // Rockfalls lie in small fans below a cliff. The flowers sit
+      // only on gentler ledges, always below the permanent snow.
+      const fan=noise(x/3.2,y/3.2,seed+955);
+      if(fan<.442||hash2(x,y,seed+936)>.0041*d.trees*(fan-.297))continue;
+      const z=corners(w,tile).map(v=>w.heights[v]);
+      const shelf=Math.max(...z)-Math.min(...z)<2;
+      if(fan>.65&&!shelf&&hash2(x,y,seed+937)<.524)fresh.plants.push({def:'granite_stack',tile});
+      else fresh.plants.push({def:shelf&&hash2(x,y,seed+938)<.67?'moss_campion':'granite_boulder',
+        tile,quarter:Math.floor(hash2(x,y,seed+939)*4)});
+    }
+  }
   if(d.banks)plantBanks(fresh,d,seed);
   return fresh;
 }
@@ -285,9 +325,9 @@ export function customGame(d:ZooDesign,planning=false):NewGame {
     allResearch:planning||copy.research,...(planning?{planning:true}:{})};
 }
 
-/** Sketch four continuous districts over the current landform. The
+/** Sketch six continuous districts over the current landform. The
  * result uses the same brush marks as Draw, so it stays editable and
- * the user can replace the base biome without disturbing the other three. */
+ * the user can replace the base biome without disturbing the other five. */
 export function mixBiomes(d:ZooDesign) {
   const n=d.size,seed=seedFrom(d.seed);
   const patches:Record<number,RegionId>={};
@@ -296,9 +336,9 @@ export function mixBiomes(d:ZooDesign) {
     const tile=y*n+x;
     if(!validGround(n,tile)||isGate(n,tile))continue;
     const u=(x+.5)/n,v=(y+.5)/n;
-    const west=u<.5+.032*wave(1.47*v)+.11*(noise(9*u,6*v,seed+301)-.5);
-    const north=v<(west?.436:.54)+.039*wave(1.92*u)+.095*(noise(6*u,8*v,seed+302)-.5);
-    const id=west?(north?'rainforest':'deciduous'):(north?'desert':'taiga');
+    const across=(u-2/n)/(1-4/n)+.022*wave(1.47*v)+.075*(noise(9*u,6*v,seed+301)-.5);
+    const north=v<.5+.031*wave(1.92*u)+.08*(noise(6*u,8*v,seed+302)-.5);
+    const id=across<1/3?(north?'rainforest':'deciduous'):across<2/3?(north?'sierra':'redwoods'):(north?'desert':'taiga');
     if(id!==d.region)patches[tile]=id;
   }
   d.patches=patches;

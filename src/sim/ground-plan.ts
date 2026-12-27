@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 import { growsOn } from '../core/roots.ts';
 import type { Exhibit, Sim, SpeciesId, TerrainId, World } from '../core/types.ts';
 import { PROPS, SPECIES, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
@@ -8,7 +9,7 @@ export interface PaintTarget { exhibit: number; species: SpeciesId }
 /** Whole tile targets, including unwanted soils. Largest remainders share out the
  * last tiles so the quantities always add up to the actual size of the exhibit. */
 export function groundGoals(w: World, e: Exhibit, species: SpeciesId, residents: readonly SpeciesId[] = []): GroundGoal[] {
-  return mixGoals(w,e,SPECIES[species].terrain,[species,...residents]);
+  return mixGoals(w,e,homeSpecies(species,e.tank).terrain,[species,...residents]);
 }
 export function mixGoals(w:World,e:Exhibit,ideal:Partial<Record<TerrainId,number>>,residents:readonly SpeciesId[]):GroundGoal[] {
   const rows = new Map<TerrainId, GroundGoal>();
@@ -23,7 +24,7 @@ export function mixGoals(w:World,e:Exhibit,ideal:Partial<Record<TerrainId,number
   // A dry-land animal's personal mix must leave other residents their drinking
   // and swimming water. Borrow whole tiles from its largest land patches.
   if (!e.tank) for (const id of new Set(residents)) {
-    const sp = SPECIES[id];
+    const sp = homeSpecies(id,e.tank);
     if (sp.water !== 'drink' && sp.water !== 'swim') continue;
     const water = sp.water === 'drink' ? 'fresh' : sp.salinity ?? 'fresh';
     const share = sp.terrain[water] ?? 0;

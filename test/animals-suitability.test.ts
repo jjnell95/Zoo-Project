@@ -6,7 +6,7 @@ import { BUILDINGS, PROP_IDS, PROPS, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '.
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { zookeeperSays } from '../src/sim/advice.ts';
 import { hireStaff } from '../src/sim/staff.ts';
-import { forecast, idealLeaf, leafOf, likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
+import { forecast, idealLeaf, leafOf, likedToys, shelterUnits, suitability, suits } from '../src/sim/suitability.ts';
 
 /** Build what the card asks for: right size, right ground, right planting, somewhere to sleep, three things to do. */
 function ideal(id: SpeciesId, b = new Bench(60, 60)) {
@@ -16,9 +16,10 @@ function ideal(id: SpeciesId, b = new Bench(60, 60)) {
   for (const [t, share] of Object.entries(sp.terrain) as [TerrainId, number][]) { const k = Math.round(share * ex.tiles.length); b.paint(ex.tiles.slice(at, at + k), t); at += k; }
   if (at < ex.tiles.length) b.paint(ex.tiles.slice(at), (Object.entries(sp.terrain) as [TerrainId, number][]).sort((p, q) => q[1] - p[1])[0][0]);
   const place = (i: number) => { const t = ex.tiles[(i * 7 + 3) % ex.tiles.length]; return [t % 60 + 0.5, Math.floor(t / 60) + 0.5] as const; };
-  const biome = sp.biome === 'polar' && tank ? 'coast' : sp.biome;
-  const plants = PROP_IDS.filter(p => PROPS[p].kind !== 'rock' && PROPS[p].kind !== 'garden' && PROPS[p].biomes.includes(biome) && (PROPS[p].needs === 'tank') === tank && PROPS[p].needs !== 'water').sort((p, q) => PROPS[q].cover - PROPS[p].cover);
-  const rock = PROP_IDS.find(p => PROPS[p].kind === 'rock' && PROPS[p].biomes.includes(biome)) ?? 'boulder';
+  const habitat=(p:PropId)=>suits(PROPS[p],sp)&&
+    (PROPS[p].needs!=='tank'||(PROPS[p].salinity??'salt')===sp.salinity);
+  const plants = PROP_IDS.filter(p => PROPS[p].kind !== 'rock' && PROPS[p].kind !== 'garden' && habitat(p) && (PROPS[p].needs === 'tank') === tank && PROPS[p].needs !== 'water').sort((p, q) => PROPS[q].cover - PROPS[p].cover);
+  const rock = PROP_IDS.find(p => PROPS[p].kind === 'rock' && habitat(p)) ?? 'boulder';
   let i = 0;
   if (plants.length) for (let c = 0; c < idealLeaf(sp) * ex.tiles.length - 0.1; i++) { const p: PropId = plants[i % Math.min(2, plants.length)]; b.prop(p, ...place(i)); c += leafOf(PROPS[p]); }
   for (let r = 0; r < Math.round(sp.rocks * ex.tiles.length / 10); r += PROPS[rock].size) b.prop(rock, ...place(i++));
@@ -83,12 +84,12 @@ test('a tank wants the right water', () => {
 test('water advice names only what is missing, and a clean pool is not called dirty', () => {
   const { b, ex, a } = ideal('dolphin'), say = (fine = 88) => suitability(b, a, fine).parts.find(p => p.key === 'water')!.advice, staff = (role: StaffRole, assigned: number[] = []) => { const p = hireStaff(b, role, 3, 3); p.assigned = assigned; return p; };
   // Nothing there: both. Then one at a time, and never the one that is already in place.
-  ex.waterQuality = 82; assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine specialist.');
+  ex.waterQuality = 82; assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine biologist.');
   const m = staff('aquarist'); assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles.');
   b.building('filtration_plant', 3, 12); b.rebuild(); assert.equal(say(), '', 'a filter and a specialist, and water too clear for the specialist to bother with');
   ex.waterQuality = 60; assert.equal(say(), `The water is getting cloudy. ${m.name} will clear the water soon.`);
-  m.assigned = [9999]; assert.equal(say(), `The water is getting cloudy. No marine specialist looks after ${ex.name}. Assign one to it.`);
-  b.state.staff.length = 0; staff('keeper'); assert.equal(say(), 'The water is getting cloudy. Hire a marine specialist.'); assert.equal(say(50), '');
+  m.assigned = [9999]; assert.equal(say(), `The water is getting cloudy. No marine biologist looks after ${ex.name}. Assign one to it.`);
+  b.state.staff.length = 0; staff('keeper'); assert.equal(say(), 'The water is getting cloudy. Hire a marine biologist.'); assert.equal(say(50), '');
   // A hippo with two thirds of the pool it wants, in a spotless exhibit: it wants more water. The dirt is blamed when the dirt costs more.
   const h = ideal('hippo'), pool = () => suitability(h.b, h.a, 88).parts.find(p => p.key === 'water')!, wet = h.ex.tiles.filter(t => h.b.state.world.terrain[t] === TERRAIN_IDS.indexOf('fresh'));
   assert.equal(pool().score, 100); h.b.paint(wet.slice(0, Math.ceil(wet.length / 3)), 'savanna'); h.b.rebuild();

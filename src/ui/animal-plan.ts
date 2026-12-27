@@ -12,7 +12,7 @@ import { btn, iconBtn, speciesName } from './parts.ts';
 import { BIOME, plural } from './text.ts';
 
 const first:SpeciesId[]=['giraffe','lion','amur_tiger','elephant','zebra','giant_panda','penguin','white_rhino','red_panda'];
-const groups=['All','Land','Marine','Prehistoric','New','Planned'] as const;
+const groups=['All','Land','Marine','Prehistoric','Cryptids','New','Planned'] as const;
 const sizes=9;
 
 /** The park can carry a list of intended species, but it never spends
@@ -60,7 +60,7 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
   function show(){
     const id=look.species,s=SPECIES[id],n=starterGroup(s),list=wanted(),i=list.indexOf(id);
     boardTitle.textContent=s.name;
-    facts.textContent=BIOME[s.biome]+' · '+n+' '+speciesName(id,n)+' · '+plural(starterArea([id]),'tile');
+    facts.textContent=(s.group==='cryptid'?'Folklore · ':'')+BIOME[s.biome]+' · '+n+' '+speciesName(id,n)+' · '+plural(starterArea([id]),'tile');
     table.board.alt=s.name+', '+look.stage;
     ages.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===(look.stage==='adult'?0:look.stage==='young'?1:2))));
     toggle.classList.toggle('btn-main',i<0);
@@ -76,7 +76,7 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
   function render(){
     const list=wanted(),words=normalize(query.value).split(' ');
     const hits=(group==='Planned'?list.map(id=>({id,...animalTerms(id)})):index)
-      .filter(k=>(group==='All'||group==='Planned'||(group==='New'?k.fresh:k.group===group.toLowerCase()))&&words.every(w=>k.terms.includes(w)));
+      .filter(k=>(group==='All'||group==='Planned'||(group==='New'?k.fresh:k.group===(group==='Cryptids'?'cryptid':group.toLowerCase())))&&words.every(w=>k.terms.includes(w)));
     if(suggested.length&&group==='All'){
       const rank=new Map(suggested.map((id,i)=>[id,i]));
       hits.sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
@@ -98,7 +98,7 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
           for(const el of grid.querySelectorAll('button'))el.setAttribute('aria-pressed',String(b===el));
         }},
         h('span',{class:'sample-sketch'},app.portrait('species',id)),
-        h('span',{class:'sample-name'},s.name),h('small',null,BIOME[s.biome]),
+        h('span',{class:'sample-name'},s.name),h('small',null,s.group==='cryptid'?'Folklore':BIOME[s.biome]),
         rank>=0&&h('b',{class:'sample-check',title:'Number '+(rank+1)+' in plan'},rank+1));
       return b;
     }));

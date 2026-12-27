@@ -67,6 +67,8 @@ function build(b:RigBuilder,o:Cat){
         [.445*L+(x-.445*L)*.513,.481*H+.482*y,n*1.049,n*.917,n*1.07],
         [x-.209*size,y-.038*size,n*.874,n*.788,n*.933],[x-.067*size,y,n*.679,n*.663]],
         hues,{seg:7,maxBends:1});
+      if(id==='amur_leopard')pelt(s,{n:47,close:138,far:9,seed:844,both:true,
+        color:chin,keep:(x,y)=>y<.87,flow:()=>[-1,-.76,.113],long:.106,wide:.071,lift:.261,hang:.247});
       if(id==='amur_tiger')pelt(s,{n:48,far:9,close:132,color:fur,seed:43,both:true,flow:()=>[-1,-.631,.069],long:.108,wide:.063,hang:.149,lift:.319});
       if(snow||runner&&cub)pelt(s,{n:44,close:137,far:9,keep:(u,v)=>snow?v<y:v>y-.098,
         long:.123,wide:.073,both:true,seed:74,own:!snow,color:snow?chin:'#BAC0CC',tip:snow?undefined:'#E7E9F0',
@@ -188,6 +190,21 @@ function spotted(black:boolean):RigSpec{
   };
 }
 
+/** Long limbs, broad paws, full winter throat and pale tail rings. */
+export const amurLeopard:RigSpec={
+  size:.418,len:1.51,young:.369,female:.851,
+  plan:{...CAT,foldHock:true,flexRun:.65,tailRest:.218,walkNeck:-.13,stride:1.46},
+  build(b){
+    const fur=b.v.young?'#E3BB7F':'#E3BF86',chin='#FFF6E6',dark='#241D1B';
+    build(b,{id:'amur_leopard',length:1.117,height:.777,chest:.398,width:.174,tuck:.067,
+      throat:.157,head:[.724,.879,.441],arm:.051,paw:.069,fur,crown:'#C49059',chin,foot:'#F7E2BF',dark,
+      iris:'#9D933D',leather:'#81483C',
+      tail:[[-.526,.663,.057],[-.612,.561,.052],[-.697,.432,.047],[-.762,.317,.045],
+        [-.859,.201,.045],[-.954,.152,.048],[-1.042,.128,.047],[-1.109,.13,.046],
+        [-1.181,.154,.043],[-1.241,.201,.039],[-1.29,.241,.026]],
+      pattern:bands(fur,dark,fur,dark,fur,dark,chin,dark,chin,dark)});
+  },
+};
 export const leopard=spotted(false);
 export const black_panther=spotted(true);
 

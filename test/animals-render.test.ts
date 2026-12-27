@@ -6,7 +6,8 @@ import { KNACKS, ROPE_R, freeAt, ropeAt, sagOf, seatAt, DROP } from '../src/core
 import { newGrip } from '../src/render/animals-climbing.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
 import { LEAPERS, ledgeAt, onTopAt } from '../src/core/ledge.ts';
-import { SNAKES } from '../src/core/wildlife.ts';
+import { drape } from '../src/render/animals-snakes.ts';
+import { BRANCH_CLIMBERS, SNAKES } from '../src/core/wildlife.ts';
 import { soilY, WATER_DROP } from '../src/render/view-relief.ts';
 import { PondWakes } from '../src/render/view-wakes.ts';
 import { drawnSize } from '../src/core/bodies.ts';
@@ -83,7 +84,7 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     }
   }
 });
-test('all four snakes keep a continuous spine over a ridge while a raised hood stays clear', () => {
+test('all snakes keep a continuous spine over a ridge while a raised hood stays clear', () => {
   for (const id of SNAKES) {
     const a = animal(1, id, 12, 12, { act: 'eat', heading: .75 });
     const sim = zoo([a]), w = sim.state.world, r = renderer(), rig = rigOf(id, true, false);
@@ -466,6 +467,21 @@ test('shores animals carry their distinctive movements into each individual pose
   };
   const ch = pose('panther_chameleon', 'idle', { t: 0.2 });
   assert.ok(Math.abs(ch.ry[ch.at('turretL')] - ch.ry[ch.at('turretR')]) > 0.24, 'the eyes can look in different directions');
+  for (const id of ['panther_chameleon','jacksons_chameleon'] as const){
+    const still=pose(id,'enrich',{observing:.19});
+    assert.ok(still.sx[still.at('tongue')]<.1&&still.sx[still.at('beetle')]>.9);
+    const hit=pose(id,'enrich',{observing:.51});
+    assert.ok(hit.sx[hit.at('tongue')]>.93);
+    assert.ok(hit.ry[hit.at('turretL')]<-.86&&hit.ry[hit.at('turretR')]>.86);
+    const after=pose(id,'enrich',{observing:.8});
+    assert.ok(after.sx[after.at('tongue')]<.1&&after.sx[after.at('beetle')]<.01);
+  }
+  const shell=pose('box_turtle','enrich',{observing:.37});
+  assert.ok(shell.ox[shell.at('neck')]<-.34&&shell.rz[shell.at('hinge')]>.51);
+  for(const id of ['gaboon_viper','emerald_boa'] as const){
+    const j=pose(id,'enrich',{observing:.5});
+    assert.ok(j.m[12*j.rig.head+3]<4,id+' curled up');
+  }
   const ruff = pose('frilled_lizard', 'sleep'),
     folded = ruff.sz[ruff.at('ruff')];
   const open = pose('frilled_lizard', 'roar', { t: 1 });
@@ -986,5 +1002,35 @@ test('a binturong braces on the boards before walking the rope one paw at a time
     }
     assert.ok(transfer, 'front paws grip before the final push off');
     assert.equal(raised.size, 4);
+  }
+});
+
+test('the climbing branch supports the toes and the loops of a resting tree boa at every scale',()=>{
+  for(const id of BRANCH_CLIMBERS)for(const scale of [.85,1,1.15]){
+    const r=rigOf(id,true,false),unit=drawnLength(id)/r.spec.len,radius=.065*scale/unit;
+    const c=cue('sit',{branch:1,branchRadius:radius});
+    settle(r,c);
+    const j=animate(r,c),m=j.m;
+    if(id==='emerald_boa'){
+      drape(j,c);
+      const parts=[...r.tail,...r.neck];
+      for(const n of parts){
+        const a=n*12;
+        assert.ok(Math.abs(Math.hypot(m[a+7]+radius,m[a+11])-radius-.481)<.001);
+      }
+      assert.ok(parts.some(n=>m[n*12+7]<-radius*2));
+      for(const chain of [r.tail,r.neck])for(let i=1;i<chain.length;i++){
+        const d=Math.hypot(...[3,7,11].map(k=>m[chain[i]*12+k]-m[chain[i-1]*12+k]));
+        assert.ok(Math.abs(1-d)<.001);
+      }
+    }else{
+      assert.equal(r.legs.length,4);
+      for(const l of r.legs){
+        const at=r.parts[l.lower].at,o=l.lower*12;
+        const sole=(i:number)=>m[o+i]*(l.sole[0]-at[0])+m[o+i+1]*(l.sole[1]-at[1])+m[o+i+2]*(l.sole[2]-at[2])+m[o+i+3];
+        assert.ok(Math.abs(Math.hypot(sole(4)+radius,sole(8))-radius)*unit<.004,id);
+        assert.ok(sole(8)*l.side>0,id);
+      }
+    }
   }
 });

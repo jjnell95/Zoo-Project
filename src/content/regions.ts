@@ -4,8 +4,8 @@ import type { Biome, GameState, PropId, SpeciesId } from '../core/types.ts';
 import type { LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
-export const REGION_IDS=['taiga','rainforest','deciduous','desert'] as const;
-export type NatureSpecies=LandscapeAnimalId|'moose'|'crested_porcupine';
+export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra'] as const;
+export type NatureSpecies=LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -20,6 +20,34 @@ export interface Region {
 }
 
 export const REGIONS:Record<RegionId,Region>={
+  redwoods:{
+    label:'Redwoods',climate:'temperate',biome:'temperate',
+    animals:['raccoon','black_bear','elk'],
+    landscape:{
+      name:'Coast redwood forest',group:'Redwoods',
+      hint:'Plant tall redwoods above old logs, sword ferns and sorrel. Draw water through low ground to make a creek.',
+      banks:['redwood_duff','sorrel_bed','woodland'],pond:'fresh',waterline:.279,
+      mix:['coast_redwood','redwood','vine_maple','sword_fern','wood_sorrel','nurse_log'],
+      also:['redwood_snag','salmonberry','trillium','douglas_fir','sequoia','granite_boulder','maidenhair','monkeyflower'],
+      other:['moss','leaves'],density:'lush',layout:'layered',
+    },
+    canopy:['redwood','coast_redwood','coast_redwood','douglas_fir','vine_maple','redwood_snag'],
+    ground:['trillium','wood_sorrel','sword_fern','salmonberry','nurse_log'],
+  },
+  sierra:{
+    label:'Sierra',climate:'continental',biome:'alpine',
+    animals:['bighorn','cougar','california_condor'],
+    landscape:{
+      name:'High Sierra',group:'Sierra',
+      hint:'Break up pale granite with flower meadows, pine groves and cold pools. Plant giant sequoias in sheltered valleys.',
+      banks:['alpine_meadow','granite','redwood_duff'],pond:'meltwater',waterline:.265,
+      mix:['sequoia','whitebark_pine','manzanita','penstemon','bear_grass','granite_boulder'],
+      also:['incense_cedar','mountain_hemlock','granite_stack','lupine','monkeyflower','glacier_lily','bristlecone','erratic'],
+      other:['scree','snow','glacier','lichen_rock'],density:'light',layout:'open',
+    },
+    canopy:['whitebark_pine','sequoia','incense_cedar','whitebark_pine'],
+    ground:['granite_boulder','penstemon','bear_grass','manzanita','monkeyflower','granite_stack'],
+  },
   taiga:{
     label:'Taiga', climate:'continental', biome:'boreal',
     animals:['moose','canada_lynx','sable','great_grey_owl'],
@@ -85,7 +113,7 @@ export const regionAt=(d:{region?:RegionId;patches?:Record<number,RegionId>},til
 export const featuredRegion=(id:SpeciesId)=>REGION_IDS.find(k=>REGIONS[k].animals.some(a=>a===id));
 
 /** Lead with one species per painted biome, then the rest of each group. */
-export function regionalAnimals(d:{region?:RegionId;patches?:Record<number,RegionId>}):SpeciesId[]{
+export function regionalAnimals(d:{region?:RegionId;patches?:Record<number,RegionId>}):NatureSpecies[]{
   const ids=new Set<RegionId>(d.region?[d.region]:[]);
   for(const id of Object.values(d.patches??{}))ids.add(id);
   const groups=[...ids].map(id=>REGIONS[id].animals);

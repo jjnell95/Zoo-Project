@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // Enclosures: finding them, keeping their identity while the player redraws fences, gates, and daily wear.
 import type { Animal, BarrierDef, Exhibit, Sim, Staff, World } from '../core/types.ts';
 import { TICKS_PER_DAY, DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
@@ -177,7 +178,7 @@ export function automaticFood(c:Sim,e:Exhibit){
 }
 /** A rock on the usual place, or a shed across the way to it. The food goes where the residents can get at it, as near the gate as may be. */
 function setTable(c: SimCore, e: Exhibit): void {
-  const w = c.state.world, herd = c.d.animalsIn(e.id).filter(a => SPECIES[a.species].water !== 'aquatic'), reach = (a: Animal, t: number) => walkTo(c, tileOf(w, a), t, maskFor(SPECIES[a.species], false)) < Infinity;
+  const w = c.state.world, herd = c.d.animalsIn(e.id).filter(a => homeSpecies(a.species,e.tank).water !== 'aquatic'), reach = (a: Animal, t: number) => walkTo(c, tileOf(w, a), t, maskFor(SPECIES[a.species], false)) < Infinity;
   if (!herd.length || e.gate < 0 || (!taken(c, e.foodAt) && herd.some(a => standable(c, e.foodAt, maskFor(SPECIES[a.species], false)) && reach(a, e.foodAt)))) return;
   const m = edgeMid(w, e.gate);
   let best = -1, score = -Infinity;
@@ -380,7 +381,7 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
   if (e.waterQuality > 75) delete e.foul;
   if (!e.foul && e.waterQuality < 55) {
     e.foul = true;
-    c.say('bad', filtered ? `The water in ${e.name} is turning green. ${helpSays(c, 'filter', e.id) || 'It needs a marine specialist.'}` : `The water in ${e.name} is going bad. Build a water filter within ${FILTER_REACH} tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
+    c.say('bad', filtered ? `The water in ${e.name} is turning green. ${helpSays(c, 'filter', e.id) || 'It needs a marine biologist.'}` : `The water in ${e.name} is going bad. Build a water filter within ${FILTER_REACH} tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
   }
 }
 /** Can guests see in? 'none': there is no path beside it. 'cut': there is one, and nobody can walk to it from the front gate. */

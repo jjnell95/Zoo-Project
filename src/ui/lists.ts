@@ -21,7 +21,7 @@ type Filter<T> = { id: string; name: string; on: (x: T) => boolean };
 const ANIMALS: Filter<Animal>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'named', name: 'Named', on: a => !!a.named }, { id: 'unhappy', name: 'Unhappy', on: a => a.happiness < 50 }, { id: 'habitat', name: 'Poor habitat', on: a => a.suitability < 70 }, { id: 'angry', name: 'Angry', on: a => a.happiness < 30 }, { id: 'hungry', name: 'Hungry', on: a => a.hunger < HUNGRY }, { id: 'sick', name: 'Sick', on: a => !!a.sick }, { id: 'loose', name: 'Escaped', on: a => a.escaped }];
 const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => g.hunger < ACT_ON.hunger }, { id: 'thirsty', name: 'Thirsty', on: g => g.thirst < ACT_ON.thirst }, { id: 'restroom', name: 'Restroom', on: g => g.bladder < ACT_ON.bladder }, { id: 'tired', name: 'Tired', on: g => g.energy < ACT_ON.energy }, { id: 'angry', name: 'Angry', on: g => g.mood < 40 }];
 const EXHIBITS: Filter<Exhibit>[] = [{ id: 'stars', name: 'Stars', on: () => true }, { id: 'money', name: 'Donations', on: () => true }, { id: 'happy', name: 'Happiness', on: () => true }];
-const STAFF: Filter<Staff>[] = [{ id: 'all', name: 'All', on: () => true }, ...(['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'] as const).map(r => ({ id: r, name: ROLE[r].name, on: (p: Staff) => p.role === r })), { id: 'free', name: 'No exhibit yet', on: p => !p.assigned.length && p.role !== 'groundskeeper' }];
+const STAFF: Filter<Staff>[] = [{ id: 'all', name: 'All', on: () => true }, ...(['keeper', 'aquarist', 'paleontologist', 'vet', 'groundskeeper', 'educator'] as const).map(r => ({ id: r, name: ROLE[r].name, on: (p: Staff) => p.role === r })), { id: 'free', name: 'No exhibit yet', on: p => !p.assigned.length && p.role !== 'groundskeeper' }];
 const NAMES: Record<ListId, string> = { goals: 'Goals', messages: 'Messages', animals: 'Your animals', guests: 'Your guests', exhibits: 'Your exhibits', staff: 'Your staff' };
 const FILTERS: Partial<Record<ListId, { id: string; name: string }[]>> = { animals: ANIMALS, guests: GUESTS, exhibits: EXHIBITS, staff: STAFF };
 
@@ -82,8 +82,8 @@ export class Lists {
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
     const remedies: Record<string, string[]> = {
-      hungry: ['snack_kiosk', 'picnic_table', 'rainforest_cafe'], thirsty: ['lemonade', 'soda_fountain', 'drinking_fountain'],
-      restroom: ['restroom', 'family_room'], tired: ['bench', 'gazebo', 'picnic_table'],
+      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
+      restroom: ['restroom', 'family_room', 'trail_lodge'], tired: ['bench', 'quiet_garden', 'forest_table', 'gazebo', 'picnic_table'],
       angry: ['carousel', 'playground', 'butterfly_dome'],
     };
     const choices = (remedies[f.id] ?? []).map(id => itemOf('u:' + id)!).filter(it => !lockReason(app.sim(), it));

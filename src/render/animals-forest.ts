@@ -28,10 +28,11 @@ type Bird = {
   sitter?: (c: Cue) => void;
   glide?: number;
   tailPattern?: string;
+  terminalBand?:boolean;
   markings?: (b: RigBuilder) => Partial<Plumage>;
 };
 
-function coat(
+export function coat(
   mantle: string,
   breast: string,
   belly: string,
@@ -62,7 +63,7 @@ function foldedTail(b: RigBuilder, p: Plumage, bird: Bird, tag: string) {
           tip: V3 = [-q, y - 0.019 * w, 0.109 * f];
         s.lock(base, tip, 0.057, [-0.32, 1, f * 0.16], p.rump, p.rump, true);
         if (bird.tailPattern && s.fine) {
-          for (let n = 0; n < 2; n++) {
+          for (let n = bird.terminalBand?1:0; n < 2; n++) {
             const k = 0.4 + 0.32 * n;
             const stripeAt = (t: number): V3 => [
               base[0] * (1 - t) + tip[0] * t,
@@ -78,7 +79,7 @@ function foldedTail(b: RigBuilder, p: Plumage, bird: Bird, tag: string) {
   );
 }
 
-function flightBird(bird: Bird): RigSpec {
+export function flightBird(bird: Bird): RigSpec {
   return {
     size: bird.size,
     len: bird.length,
@@ -118,7 +119,7 @@ function flightBird(bird: Bird): RigSpec {
   };
 }
 
-function eye(s: Shape, x: number, y: number, r: number, color: string, pupil = 0.6) {
+export function eye(s: Shape, x: number, y: number, r: number, color: string, pupil = 0.6) {
   s.gaze(x, y, r, color).gaze(x + r * 0.04, y, r * pupil);
 }
 function parrot(kind: 'hyacinth' | 'cockatoo' | 'lorikeet'): RigSpec {

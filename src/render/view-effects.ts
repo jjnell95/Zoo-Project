@@ -1,3 +1,4 @@
+import { weather } from '../sim/weather.ts';
 // Small effects: dust when something is built, hearts, confetti, sleep marks, feed flying from a bucket, what the season
 // sheds from the trees and the sky, and the odd escaped balloon.
 // One instanced mesh per shape, a fixed number of pieces each, no allocation while running.
@@ -82,9 +83,19 @@ export class Effects {
       this.shed(sim, rig);
       for (const b of sim.state.buildings) {
         const type = b.def;
-        if (!b.open || (type !== 'rock_falls' && type !== 'splash_pad' && type !== 'whale_fountain') || !near(b.x, b.y)) continue;
+        if (!b.open || (type !== 'rock_falls' && type !== 'splash_pad' && type !== 'whale_fountain' && type!=='mist_arch') || !near(b.x, b.y)) continue;
         const [width, depth] = footprint(BUILDINGS[type], b.rot), ox = b.x + width / 2, oz = b.y + depth / 2, oy = groundY(w, ox, oz);
         const a = -b.rot * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
+        if(type==='mist_arch'){
+          if(weather(sim.state)==='hot')for(let i=0;i<14;i++){
+            const x=i%2?.32:-.32,z=rnd(-.03,.03),dx=-1.65*x,dz=rnd(-.49,.49);
+            this.emit('spray',ox+c*x+sn*z,oy+1.01,oz+c*z-sn*x,{
+              life:.374,delay:i/56,size:rnd(.011,.048),color:SPRAY[i%3],
+              vx:c*dx+sn*dz,vy:rnd(-.58,-.12),vz:c*dz-sn*dx,
+            });
+          }
+          continue;
+        }
         for (let i = 0; i < 8; i++) {
           const angle = rnd(0, 6.283), jet = type === 'whale_fountain', falls = type === 'rock_falls';
           const x = falls ? rnd(-0.53, 0.53) : jet ? 0.089 : rnd(-0.84, 0.84);

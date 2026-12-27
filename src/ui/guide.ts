@@ -134,7 +134,7 @@ export function directory(s: Sim) {
     if (highlights.length < 14 && !highlights.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < spacing)) highlights.push(p);
   };
   for (const p of ranked) if (p.score >= 145) offer(p);
-  for (const group of ['land', 'marine', 'prehistoric'] as const) {
+  for (const group of ['land', 'marine', 'prehistoric', 'cryptid'] as const) {
     for (const p of ranked)
       if (p.species && SPECIES[p.species].group === group) {
         const count = highlights.length;

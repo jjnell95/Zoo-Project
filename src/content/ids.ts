@@ -61,6 +61,16 @@ export const LANDSCAPE_ANIMALS = [
 ] as const;
 export type LandscapeAnimalId = typeof LANDSCAPE_ANIMALS[number];
 
+export const AQUARIA_ANIMALS = ['axolotl','anglerfish','frogfish'] as const;
+
+export const UNDERSTORY_ANIMALS = ['javan_rhino','sumatran_rhino','amur_leopard','crab_raccoon','ground_pangolin','echidna','mole_rat'] as const;
+
+export const SKY_BIRDS_ANIMALS = ['american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi'] as const;
+
+export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','emerald_boa','gaboon_viper','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile'] as const;
+
+export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -103,6 +113,11 @@ export const SPECIES_IDS = [
   ...NORTHERN_IDS,
   ...SOUTH_ASIA_IDS,
   ...LANDSCAPE_ANIMALS,
+  ...AQUARIA_ANIMALS,
+  ...UNDERSTORY_ANIMALS,
+  ...SKY_BIRDS_ANIMALS,
+  ...HERPS_ANIMALS,
+  ...LEGENDS_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -113,6 +128,7 @@ export const WILDS_TERRAIN = [
 export const REGION_TERRAIN = [
   'feather_moss','bilberry_heath','rain_litter','laterite',
   'oak_litter','bluebell_wood','wind_sand','desert_pavement',
+  'redwood_duff','sorrel_bed','granite','alpine_meadow',
 ] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
@@ -150,6 +166,22 @@ export const REGION_PLANTS = [
   'camel_thorn','welwitschia','desert_rose','dune_grass',
 ] as const;
 export type RegionPlant = typeof REGION_PLANTS[number];
+export const TROPIC_PLANTS=[
+  'basking_branch','staghorn_fern','monstera','anthurium','jade_vine',
+  'orchid_tree','screw_pine','umbrella_palm','water_snowflake','sundew',
+] as const;
+export const SIERRA_PLANTS = [
+  'coast_redwood','sequoia','redwood_snag','vine_maple',
+  'salmonberry','sword_fern','wood_sorrel','trillium','nurse_log',
+  'whitebark_pine','incense_cedar','manzanita','penstemon',
+  'bear_grass','monkeyflower','granite_stack','granite_boulder',
+] as const;
+export const AQUASCAPE_IDS = [
+  'elkhorn_coral','pillar_coral','lettuce_coral','sea_plume',
+  'button_polyps','rose_anemone','blue_sponge','feather_star',
+  'turtle_grass','coral_knoll','coral_bridge','sea_lace',
+  'vallisneria','waterweed','hornwort','willow_moss',
+] as const;
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -199,6 +231,9 @@ export const PROP_IDS = [
   ...WILDS_PROPS,
   'sun_ledge',
   ...REGION_PLANTS,
+  ...AQUASCAPE_IDS,
+  ...SIERRA_PLANTS,
+  ...TROPIC_PLANTS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -214,6 +249,9 @@ export const RELIC_IDS = [
 export type RelicId = typeof RELIC_IDS[number];
 export type PropId = typeof PROP_IDS[number] | RelicId;
 
+export const TRAIL_AMENITIES = [
+  'refill_station', 'mist_arch', 'orchard_cart', 'forest_table', 'quiet_garden', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
+] as const;
 export const BUILDING_IDS = [
   'entrance',
   // food, drink, comfort
@@ -244,6 +282,7 @@ export const BUILDING_IDS = [
   'climbing_pole', 'treetop_tower',
   // Foraging, browsing and scent enrichment
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
+  ...TRAIL_AMENITIES,
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

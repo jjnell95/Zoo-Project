@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bench } from './fixture-animals.ts';
 import { field, must, yard } from './fixture-people.ts';
-import { BOUGHS, CANOPY_BIRDS, GRIP } from '../src/core/canopy.ts';
+import { BOUGHS, CANOPY_BIRDS, FOREST_FLYERS, GRIP } from '../src/core/canopy.ts';
 import { groundY } from '../src/core/grid.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
 import { region } from '../src/sim/animal-nav.ts';
@@ -182,10 +182,10 @@ async function tour() {
 test('Adoption, the flight directory and saved names point to the right birds during a crossing', async () => {
   const s = await tour();
   const adoption = allItems().filter((i) => i.species && matches(i, 'flying birds'));
-  assert.equal(adoption.length, 14);
+  assert.equal(adoption.length, 18);
   assert.deepEqual(new Set(adoption.map((i) => i.species)), CANOPY_BIRDS);
   const airborne = s.state.animals.filter((a) => a.act === 'fly');
-  assert.deepEqual(new Set(airborne.map((a) => a.species)), CANOPY_BIRDS);
+  assert.deepEqual(new Set(airborne.map((a) => a.species)), FOREST_FLYERS);
   const book = directory(s),
     birds = searchStops(book, 'Flight', '');
   assert.equal(birds.length, 31);

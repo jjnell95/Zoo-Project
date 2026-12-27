@@ -1,6 +1,7 @@
 // Finding what is under the cursor. Plain arithmetic, no three.js, so it can be tested in node.
 import type { FenceLines } from './view-fences.ts';
-import type { World } from '../core/types.ts';
+import { MAX_LEVEL } from '../sim/world.ts';
+import { LEVEL_H, type World } from '../core/types.ts';
 import { groundY, hEdge, vEdge, inside } from '../core/grid.ts';
 
 export interface Beam { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }  // direction is unit length and points down
@@ -9,7 +10,7 @@ export interface Hit { x: number; y: number; up: number; t: number }
 /** Where a beam meets the ground. Marches down through the height range, then halves the last step. Off the map the land carries on flat from its rim. */
 export function hitGround(w: World, b: Beam): Hit | null {
   if (b.dy > -1e-6) return null;
-  const top = 4.05, start = Math.max(0, (top - b.oy) / b.dy), step = 0.09 / Math.max(0.2, Math.hypot(b.dx, b.dz)), over = (t: number) => b.oy + b.dy * t - groundY(w, b.ox + b.dx * t, b.oz + b.dz * t);
+  const top = MAX_LEVEL*LEVEL_H+.05, start = Math.max(0, (top - b.oy) / b.dy), step = 0.09 / Math.max(0.2, Math.hypot(b.dx, b.dz)), over = (t: number) => b.oy + b.dy * t - groundY(w, b.ox + b.dx * t, b.oz + b.dz * t);
   let a = start; const end = (-0.05 - b.oy) / b.dy;
   for (let t = start; ; t += step) {
     const last = t >= end, at = last ? end : t;

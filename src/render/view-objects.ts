@@ -257,7 +257,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const trunk = d.kind === 'tree';
   const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
-  const layer = ice ? 6 : id==='hollow_log' ? 16 : trunk ? (/pine|spruce|redwood|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
+  const layer = ice ? 6 : id==='hollow_log'||id==='nurse_log'||id==='basking_branch' ? 16 : trunk ? (/pine|spruce|redwood|sequoia|cedar|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
@@ -372,15 +372,15 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
   }
   // The ledge is level. Its skirt extends into the slope, keeping
   // the centre and height shared with the jump planner.
-  if(isLedgeStone(def)&&!r.tank[t])return groundY(w,x,z);
+  if((isLedgeStone(def)||def==='basking_branch')&&!r.tank[t])return groundY(w,x,z);
   const center = reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
   // A wide outcrop crosses a hillside. Bury the uphill face so the
   // downhill columns and loose stones keep contact with the surface.
   const rock = PROPS[def];
-  if (rock.kind !== 'rock' || rock.size !== 2 || r.tank[t]) return center;
+  if (rock.kind !== 'rock' || rock.size !== 2 && def!=='granite_boulder' || r.tank[t]) return center;
   let low = center;
   for (let i=0; i<8; i++) {
-    const a = i*Math.PI/4, radius = .52*scale;
+    const a = i*Math.PI/4, radius = (rock.size===2?.52:.248)*scale;
     low = Math.min(low,groundY(w,x+radius*Math.cos(a),z+radius*Math.sin(a))-.012);
   }
   return Math.max(center-rock.height*scale*.38,low);
@@ -389,7 +389,7 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
 export function besidePath(sim: Sim, def: PropId, x: number, y: number): [number, number] {
   const w = sim.state.world, d = PROPS[def], flow = flowOn(w);
   if (!flow || w.path[Math.floor(y) * w.w + Math.floor(x)]) return [x, y];
-  if(isLedgeStone(def))return [x,y];
+  if(isLedgeStone(def)||def==='basking_branch')return [x,y];
   if (flow.fences) [x, y] = flow.fences.at(x, y);
   const room = def === 'clipped_hedge' ? 0.26 : d.size === 1 ? d.kind === 'garden' ? 0.2 : 0.13 : d.kind === 'rock' ? 0.42 : 0.2;
   return flow.clear(x, y, -room);

@@ -19,6 +19,13 @@ const counter = (c: string): Areas => ({ main: [board(c)], accent: [C.gold], not
 const jade = '#16847D', forest = '#235842';
 
 export const AREAS: Record<Painted, Areas> = {
+  orchard_cart: { main:['#D66D38'], accent:['#FFE2A4'] },
+  trail_lodge: { main:[['#46604B','#384F40','#526E57']], accent:['#E2C286'] },
+  forest_table: { main:[['#995644','#8C483B','#AC6452']], accent:['#E2C286'] },
+  coral_nursery: { main:['#296A70'], accent:['#A2D4C9'] },
+  fossil_gallery: { main:['#476365'], accent:['#C78947'] },
+  refill_station: { main:['#296A70'], accent:['#A2D4C9'] },
+  mist_arch: { main:['#296A70'], accent:['#A2D4C9'] },
   entrance: { main: [[C.green, '#57B34E'], REDS, BLUES], accent: [C.yellow], not: (x, y) => Math.abs(x) < 1.05 && y < 0.3 },
   snack_kiosk: { main: [REDS], accent: [C.yellow], not: (_x, y) => y > 0.385 && y < 0.55 },
   soda_fountain: { main: ['#3C97DB'] },

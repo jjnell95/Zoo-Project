@@ -113,7 +113,7 @@ test('feeding, cleaning and catching are answered by the same rule, and asking c
   const s = threeYards(), [e, other] = s.state.exhibits; e.food = 0; e.dirt = 60;
   assert.equal(helpSays(s, 'feed', e.id), 'Hire a zookeeper to feed them.'); assert.equal(helpSays(s, 'clean', e.id), 'Hire a zookeeper.'); assert.equal(helpFor(s, 'feed', e.id).role, 'keeper');
   const k = hire(s, 'keeper'); must(s, { type: 'assign', staff: k.id, exhibits: [other.id] }); hire(s, 'vet'); hire(s, 'aquarist');
-  for (const need of ['feed', 'clean'] as const) { assert.equal(helpFor(s, need, e.id).state, 'unassigned', 'a vet and a marine specialist do not feed zebras'); assert.equal(helpSays(s, need, e.id), `No zookeeper looks after ${e.name}. Assign one to it.`); }
+  for (const need of ['feed', 'clean'] as const) { assert.equal(helpFor(s, need, e.id).state, 'unassigned', 'a vet and a marine biologist do not feed zebras'); assert.equal(helpSays(s, need, e.id), `No zookeeper looks after ${e.name}. Assign one to it.`); }
   must(s, { type: 'assign', staff: k.id, exhibits: [] }); const seen = new Set<string>(); let t = 0;
   while (t++ < 900 && !(e.food > 4 && e.dirt < 20)) { s.step(); for (const need of ['feed', 'clean'] as const) { const h = helpFor(s, need, e.id); seen.add(`${need} ${h.state}`); if (h.state === 'coming' || h.state === 'working') assert.deepEqual(k.task, { ...k.task, type: need, id: e.id }); } }
   for (const want of ['feed coming', 'feed working', 'clean coming', 'clean working', 'clean busy']) assert.ok(seen.has(want), `${want}: ${[...seen].join(', ')}`);

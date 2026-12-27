@@ -18,7 +18,7 @@ export interface StudyOptions {
   choose?:(color:number|undefined)=>void;
 }
 export const sitter=(id:SpeciesId,sex:'m'|'f',young:boolean,color?:number)=>
-  !color && sex==='m' && !young ? id : [id,sex,young?'young':'adult',color??0].join(':');
+  !color && sex==='m' && !young && id!=='anglerfish' ? id : [id,sex,young?'young':'adult',color??0].join(':');
 
 export function animalTable(app:App,look:AnimalStudy,center:HTMLElement=h('span',null,'Drag to turn')){
   const board=h('img',{draggable:false});
@@ -41,7 +41,7 @@ export function animalTable(app:App,look:AnimalStudy,center:HTMLElement=h('span'
 /** A view of the real rigs, including young and their mothers. Only the explicit color choice is returned to the adoption tool. */
 export function animalStudy(app:App,close:()=>void,id:SpeciesId,opts:StudyOptions={}){
   const sp=SPECIES[id],palette=colorsFor(id);
-  const look:AnimalStudy={species:id,sex:opts.sex??'m',stage:opts.family?'family':opts.young?'young':'adult',color:opts.color};
+  const look:AnimalStudy={species:id,sex:opts.sex??(id==='anglerfish'?'f':'m'),stage:opts.family?'family':opts.young?'young':'adult',color:opts.color};
   const table=animalTable(app,look),board=table.board;
   const title=h('b'),description=h('span'),choice=h('b'),footer=h('p');
   let view=opts.family?'family':opts.young?'young':look.sex;

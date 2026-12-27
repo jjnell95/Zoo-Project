@@ -1,3 +1,4 @@
+import { pinniped } from '../sim/coastal.ts';
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
 import type { Blueprint } from '../core/blueprint.ts';
 import { PRINT_TOOLS, libraryItems, printItemOf, printLock, starterItems } from './print-items.ts';
@@ -33,7 +34,7 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'plants', name: 'Foliage', hint: 'Animals like the trees and plants they know from home.' },
     { id: 'rocks', name: 'Rocks', hint: 'Many animals like a rock or two to climb on or hide behind.' },
     { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, deciduous woodland, rainforest, desert, taiga, swamp, tundra and more.' },
-    { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout. Paths can follow gentle slopes, but buildings need flat ground.' }] },
+    { id: 'height', name: 'Height', hint: 'Draw mountain ranges or shape hills and valleys. Paths can follow gentle slopes, but buildings need flat ground.' }] },
   { id: 'adopt', name: 'Adopt', title: 'Adopt animals', tabs: [
     { id: 'animals', name: 'Land', hint: 'Pick a species to adopt it or build a habitat for it.' },
     { id: 'ocean', name: 'Ocean', hint: 'Ocean animals live in tanks. Build one with aquarium glass all the way around.' },
@@ -74,7 +75,9 @@ export function buildingFacts(d: BuildingDef): string[] {
 export const groupWords = (s: SpeciesDef) => s.groupMax <= 1 ? 'Lives alone' : s.groupMin <= 1 ? `Alone or up to ${s.groupMax}` : `Groups of ${s.groupMin} to ${s.groupMax}`;
 export function speciesFacts(s: SpeciesDef): string[] {
   const f = [`${groupWords(s)}. Needs ${plural(s.space, 'tile')}${s.spaceEach ? `, and ${s.spaceEach} more for each friend` : ''}.`, `Food costs ${money(s.foodCost)} a month.`];
-  if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
+  if(s.group==='cryptid')f.unshift('A creature from folklore. Care and breeding are imagined.');
+  if(s.water==='aquatic')f.push(s.salinity==='fresh'?'Needs a freshwater tank.':'Needs a saltwater tank.');
+  if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if(pinniped(s.id))f.push('Choose a beach with a saltwater pool or a deep tank in Habitats.'); else if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
   if (CANOPY_BIRDS.has(s.id)) f.push('Choose Perches under Foliage. Leave a clear route between two branches.');
   if (isTreetop(s.id)) f.push('Lives on ropes. Put up two or more climbing poles, under Toys.');
   if (s.danger >= 2) f.push('Dangerous if it gets out.'); return f;
@@ -87,13 +90,17 @@ export function allItems(): Item[] {
   const out: Item[] = [];
   for (const id of BARRIER_IDS) { const d = BARRIERS[id]; out.push({ key: 'b:' + id, cat: 'barriers', name: d.name, price: d.cost, cost: `${money(d.cost)} a piece`, tool: { kind: 'barrier', id }, pic: { kind: 'barrier', id }, research: d.research, blurb: d.blurb, facts: [`${strengthWords(d.strength)}.`, `${cap(viewWords(d.view))}.`, d.climbable && d.height < 4 ? 'Good climbers can get over it.' : 'Nothing can climb it.', d.decay >= 1.5 ? 'Needs repairs often.' : d.decay <= 0.4 ? 'Hardly ever needs repairs.' : 'Needs repairs now and then.'] }); }
   for (const id of TERRAIN_IDS) { const d = TERRAIN[id]; out.push({ key: 't:' + id, cat: 'ground', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'terrain', id }, pic: { kind: 'terrain', id }, biomes: d.biomes, blurb: d.water ? `${d.water === 'salt' ? 'Salt' : 'Fresh'} water to swim and splash in.` : soilType(id) === id ? 'Paint it inside an exhibit.' : `Animals count it as ${TERRAIN[soilType(id)].name.toLowerCase()}.`, facts: ['Pick a brush size, or choose Fill exhibit to cover a whole exhibit with one click.'] }); }
+  out.push({key:'s:mountain',cat:'height',name:'Build mountains',price:0,cost:'By the slope',
+    tool:{kind:'sculpt',op:'mountain'},pic:{icon:'mountain'},
+    blurb:'Click for a peak or drag a ridge. Choose a height and finish, from snowcaps to red rock mesas.',
+    facts:['Peaks taper before paths, water and buildings.','Choose Keep soil to lift the existing terrain without painting it.']});
   const shape = (op: 'raise' | 'lower' | 'level' | 'smooth', name: string, blurb: string, ic: IconId) => out.push({ key: 's:' + op, cat: 'height', name, price: 0, cost: 'By the tile', tool: { kind: 'sculpt', op }, pic: { icon: ic }, blurb, facts: ['Paths can follow gentle slopes. Buildings need flat ground and can level only a small bump.'] });
   shape('raise', 'Raise land', 'Drag to build a hill, one step at a time.', 'raise'); shape('lower', 'Lower land', 'Drag to dig down, one step at a time.', 'lower'); shape('level', 'Flatten land', 'Drag to make everything as high as the spot where you start.', 'flat'); shape('smooth', 'Smooth land', 'Drag over a steep bank to make it gentler. Go over it again for more.', 'smooth');
   for (const id of [...PATH_IDS].sort((a, b) => PATHS[a].cost - PATHS[b].cost)) { const d = PATHS[id]; out.push({ key: 'p:' + id, cat: 'paths', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'path', id }, pic: { kind: 'path', id }, research: d.research, blurb: d.appeal >= 3 ? 'Guests love walking on it.' : d.appeal >= 1 ? 'Looks good and lasts.' : d.appeal < 0 ? 'Not pretty, but quick to walk on.' : 'Simple and cheap.', facts: ['Guests stop to look wherever a path runs beside an exhibit.'] }); }
   for (const id of PROP_IDS) {
     const d = PROPS[id], garden = d.kind === 'garden';
     out.push({ key: 'r:' + id, cat: garden ? 'scenery' : d.kind === 'rock' ? 'rocks' : 'plants', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'prop', id }, pic: { kind: 'prop', id }, research: d.research, biomes: d.biomes, blurb:id==='sun_ledge'?'A flat perch for cats, mountain goats and basking reptiles.':garden ? 'Guests stop to admire it.' : `From ${join(d.biomes.filter(b => b !== 'garden').map(b => inline(BIOME[b])))}.`,
-      facts: [id==='sun_ledge'?'Leave dry ground beside it for landing.':'', BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? 'Grows in a tank.' : d.needs === 'water' ? 'Place on pond water.' : d.needs === 'tidal' ? 'Plant in a saltwater pond or tank.' : d.needs === 'any' ? 'Use on land or in water.' : ''].filter(Boolean) });
+      facts: [id==='basking_branch'?'A living perch for emerald tree boas, chameleons and green iguanas. Leave room to climb aboard.':id==='sun_ledge'?'Leave dry ground beside it for landing.':'', BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? (d.salinity==='fresh'?'Freshwater tanks only.':'Saltwater tanks only.') : d.needs === 'water' ? (d.salinity==='fresh'?'Freshwater ponds only.':'Place on pond water.') : d.needs==='bank' ? (d.salinity==='fresh'?'Land or a freshwater pond.':'Land or a pond.') : d.needs === 'tidal' ? 'Plant in a saltwater pond or tank.' : d.needs === 'any' ? 'Use on land or in water.' : ''].filter(Boolean) });
   }
   for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
   for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
@@ -137,7 +144,7 @@ function neighborly(id: SpeciesId, who: readonly SpeciesId[]): -1 | 0 | 1 {
   return best;
 }
 /** Will this fence hold the animal? */
-export const fenceHolds = (id: keyof typeof BARRIERS, s: SpeciesDef) => { const d = BARRIERS[id]; return d.height >= s.jump && d.strength >= s.force && !(s.climbs && d.climbable && d.height < 4) && !!d.tank === (s.water === 'aquatic'); };
+export const fenceHolds = (id: keyof typeof BARRIERS, s: SpeciesDef) => { const d = BARRIERS[id]; return d.height >= s.jump && d.strength >= s.force && !(s.climbs && d.climbable && d.height < 4) && (pinniped(s.id)||!!d.tank === (s.water === 'aquatic')); };
 /** Does this ground, plant or building suit the species? Fences suit when they hold it. */
 export const suits = (sim: Sim, it: Item, s: SpeciesDef): boolean => it.tool.kind === 'barrier' ? fenceHolds(it.tool.id, s) : opinionOn(sim, it, [s.id]) > 0;
 
@@ -151,7 +158,7 @@ export function favorites(sim: Sim, s: SpeciesDef): Item[] {
 /** Animals to show beside a thing because they like it, or because the fence holds them. The ones in the zoo come first. */
 export function fans(sim: Sim, it: Item, most = 6): SpeciesId[] {
   const here = new Set(sim.state.animals.map(a => a.species));
-  const pool = it.tool.kind === 'barrier' ? FENCE_TESTERS : SPECIES_IDS.filter(id => SPECIES[id]);
+  const pool = it.tool.kind === 'barrier' ? FENCE_TESTERS : SPECIES_IDS.filter(id => SPECIES[id]&&(SPECIES[id].group!=='cryptid'||here.has(id)));
   return [...pool].filter(id => suits(sim, it, SPECIES[id])).map(id => ({ id, n: (here.has(id) ? 1000 : 0) + (it.tool.kind === 'barrier' ? FENCE_TESTERS.indexOf(id) * 20 + (sim.canBuy(id).ok ? 30 : 0) : SPECIES[id].popularity + (sim.canBuy(id).ok ? 200 : 0)) })).sort((a, b) => b.n - a.n).slice(0, most).map(x => x.id);
 }
 /** From meek to mighty, and shown the other way round: one glance at who stays in says how strong a fence is. */
@@ -185,7 +192,7 @@ export function departments(i: Item): string[] {
   if (tool.kind === 'prop') {
     const p = PROPS[tool.id];
     if (p.kind === 'garden') return ['Gardens'];
-    const type = p.kind === 'tree' ? 'Trees' : p.needs === 'tank' || p.needs === 'tidal' ? 'Reef plants' : p.needs === 'water' ? 'Pond plants' : p.kind === 'shrub' ? 'Shrubs' : 'Grasses and flowers';
+    const type = p.kind === 'tree' ? 'Trees' : p.needs === 'tank' || p.needs === 'tidal' ? 'Reef plants' : p.needs === 'water' || p.needs==='bank' ? 'Pond plants' : p.kind === 'shrub' ? 'Shrubs' : 'Grasses and flowers';
     return i.cat === 'plants' ? [type, ...(p.needs === 'tidal' ? ['Pond plants'] : []), ...(BOUGHS[tool.id] ? ['Perches'] : []), ...habitats] : habitats;
   }
   if (tool.kind === 'terrain') return TERRAIN[tool.id].water ? ['Water', ...habitats] : habitats;
