@@ -65,6 +65,7 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   pasture: t('pasture', 'Grazing lawn', 3, '#AACB67', '#669145', ['prairie', 'temperate', 'garden']),
   tall_grass: t('tall_grass', 'Tall oat grass', 4, '#D8BD67', '#817E3D', ['prairie', 'savanna']),
   wallow: t('wallow', 'Mud wallow', 5, '#9E7959', '#51372B', ['wetland', 'savanna']),
+  game_trail: t('game_trail', 'Animal trail', 2, '#C8A274', '#8F6B49', ['savanna', 'temperate', 'prairie']),
   flood_meadow:t('flood_meadow','Wet meadow',4,'#A9B961','#638248',['wetland','temperate','garden']),
   peat_bank:t('peat_bank','Peat bank',3,'#877456','#433829',['wetland','boreal']),
   alder_litter:t('alder_litter','Alder leaf litter',4,'#B2955F','#6A5C3B',['wetland','temperate']),
@@ -73,7 +74,6 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   oyster_sand:t('oyster_sand','Oyster shell sand',4,'#ECD7AB','#B09974',['coast','reef']),
   basalt_shore:t('basalt_shore','Basalt shore',5,'#7C8083','#3F4049',['coast','alpine']),
   eelgrass_bay:t('eelgrass_bay','Eelgrass bay',12,'#74C2AC','#236477',['coast','reef'],'salt'),
-  game_trail: t('game_trail', 'Animal trail', 2, '#C8A274', '#8F6B49', ['savanna', 'temperate', 'prairie']),
 };
 /** Water column in tiles below the common water line. Adjacent paints
  * change bed elevation, never the surface or the salinity of a neighbour. */

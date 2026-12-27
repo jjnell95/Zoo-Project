@@ -30,7 +30,7 @@ export const REGIONS:Record<RegionId,Region>={
       banks:['flood_meadow','peat_bank','alder_litter'],pond:'oxbow',waterline:.476,
       mix:['willow','sedge','arrowhead','iris','frogbit','golden_club'],
       also:['bald_cypress','water_tupelo','buckbean','soft_rush','water_hawthorn','scouring_rush','cattail','wild_rice'],
-      other:['marsh','hummocks','fresh_ford'],density:'lush',layout:'margin',
+      other:['marsh','hummocks','fresh_ford'],density:'natural',layout:'margin',
     },
     canopy:['water_tupelo','willow','bald_cypress','birch'],
     ground:['marsh_marigold','red_clover','sedge','cardinal_flower','iris','royal_fern'],
