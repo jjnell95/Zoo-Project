@@ -52,11 +52,11 @@ function patch(out: Float32Array, k: number, w: World, x: number, y: number, up:
 const mottle = (x: number, y: number) => 0.7 * noise(x / 2.6, y / 2.6, 17) + 0.3 * noise(x * 1.7, y * 1.7, 5);
 /** The color of the drawn ground at a corner, a side or the middle of a tile, `a` and `b` being 0, 1 or 2 half tiles into it. Neighbors run into each other,
  *  a pond has a pale shore, and the floor of a tank is seen through its water. Under a path, and where the blueprint says nothing, `other` is the color. */
-export function drawnGround(p: Blueprint, i: number, a: number, b: number, light: number, other: RGB, out: RGB = [0, 0, 0]): RGB {
+export function drawnGround(p: Blueprint, i: number, a: number, b: number, light: number, other: RGB, out: RGB = [0, 0, 0], tintDepth=.66): RGB {
   const x = i % p.w, y = Math.floor(i / p.w), xs = a === 0 ? [x - 1, x] : a === 2 ? [x, x + 1] : [x], ys = b === 0 ? [y - 1, y] : b === 2 ? [y, y + 1] : [y]; let n = 0, water = 0, r = 0, g = 0, l = 0;
   for (const j of ys) for (const k of xs) { if (k < 0 || j < 0 || k >= p.w || j >= p.h) continue; const id = p.path[j * p.w + k] ? null : p.soil[j * p.w + k]; if (!id) continue; const s = TERRAIN_IDS.indexOf(id), c = SOIL[s], d = DARK[s]; n++; if (TERRAIN[id].water) water++; r += c[0] + (d[0] - c[0]) * light; g += c[1] + (d[1] - c[1]) * light; l += c[2] + (d[2] - c[2]) * light; }
   if (!n) { out[0] = other[0]; out[1] = other[1]; out[2] = other[2]; return out; }
-  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? 0.66 : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
+  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? tintDepth : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
   for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (DEEP[q] - out[q]) * deep; } return out;
 }
 const tanks = new WeakMap<Blueprint, Uint8Array>();

@@ -43,6 +43,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   const pos: number[] = [], col: number[] = [], tri = (a: number[], b: number[], c: number[], k: [number, number, number], m = 1) => { pos.push(...a, ...b, ...c); for (let q = 0; q < 3; q++) col.push(k[0] * m, k[1] * m, k[2] * m); }, quad = (a: number[], b: number[], c: number[], d: number[], k: [number, number, number], m = 1) => { tri(a, b, c, k, m); tri(a, c, d, k, m); };
   // A rounded fence can also pass over the adjacent half tile. Let the
   // model rest on a grassy base without filling those tiles in the print.
+  const full=tanked(p);
   const plinth=p.rooms.length===1&&!!p.rooms[0].species;
   const moisture:number[]=[], roads:number[]=[];
   const terrain=plinth&&!p.rooms[0].salinity&&n<=1250?modelGround(p,sim,flow,pos,col,moisture):null;
@@ -52,6 +53,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     if (!cover[i]&&!plinth) continue; const x = i % p.w, y = Math.floor(i / p.w), up = !terrain&&wet(i) ? -WATER_DROP : 0, at = (a: number, b: number, d = up) => [a, world.heights[b * W + a] * LEVEL_H + d, b];
     // Under a path lies the ground beside it.
     const lawn = p.soil[i] && !p.path[i] ? null : rgb('#8FA06A'), [a, b] = lawn ? [lawn, lawn] : tone(p.soil[i]!), mix = hash2(x, y, 5) * 0.55, c = a.map((v, q) => v + (b[q] - v) * mix) as [number, number, number];
+    const surfaceStart=pos.length/3;
     if(terrain){
       while(roads.length<pos.length/3)roads.push(-1);
       terrain.top(i,c);
@@ -60,7 +62,16 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
       while(roads.length<pos.length/3)roads.push(-2-world.terrain[i]);
     }
     else for (let q = 0; q < 2; q++) for (let r = 0; r < 2; r++) {
-      const v = (a1: number, b1: number) => [x + a1 / 2, groundY(world, x + a1 / 2, y + b1 / 2) + up, y + b1 / 2]; for (const [a1, b1] of [[q, r], [q, r + 1], [q + 1, r + 1], [q, r], [q + 1, r + 1], [q + 1, r]]) { pos.push(...v(a1, b1)); col.push(...drawnGround(p, i, a1, b1, 0.6 * hash2(2 * x + a1, 2 * y + b1, 5), c)); }
+      const v = (a1: number, b1: number) => [x + a1 / 2, groundY(world, x + a1 / 2, y + b1 / 2) + up, y + b1 / 2]; for (const [a1, b1] of [[q, r], [q, r + 1], [q + 1, r + 1], [q, r], [q + 1, r + 1], [q + 1, r]]) { pos.push(...v(a1, b1)); col.push(...drawnGround(p, i, a1, b1, 0.6 * hash2(2 * x + a1, 2 * y + b1, 5), c,undefined,inks.soil ? .14 : .66)); }
+    }
+    if(!terrain&&full[i]&&inks.soil){
+      // Only floor triangles get the marine material. Edges and cut
+      // faces left from the previous tile keep their ordinary colours.
+      while(moisture.length<surfaceStart)moisture.push(-1);
+      while(roads.length<surfaceStart)roads.push(-1);
+      while(moisture.length<pos.length/3){
+        moisture.push(-2);roads.push(-2-world.terrain[i]);
+      }
     }
     // The cut sides, and the small steps down to water.
     for (const [dx, dy, ax, ay, bx, by] of [[0, -1, 1, 0, 0, 0], [1, 0, 1, 1, 1, 0], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]] as const) {
@@ -71,9 +82,9 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   }
   terrain?.finish();
   // Use the same water line as the built aquarium and placement ghost.
-  const full = tanked(p); if (full.some(Boolean)) {
+  if (full.some(Boolean)) {
     const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + TANK_DEPTH; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const [px, py] = flow?.fences?.at(x + a, y + b) ?? [x + a, y + b]; top.push(px, h, py); } });
-    const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#3FA9C2', transparent: true, opacity: 0.32, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
+    const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#3FA9C2', transparent: true, opacity: detail?.close ? .085 : .235, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
   }
   while(roads.length<pos.length/3)roads.push(-1);
   if (flow) for (let i = 0; i < n; i++) if (p.path[i]) pave(world, flow, i, 0, (a, b, c, ink, road=-1) => {
@@ -112,7 +123,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     put(propShape(q.def,variant,'summer'),inks.leaf,plantMatrix(mm,q.def,x,y,z,q.rot,q.scale));
     if(detail&&q===look){
       detail.center.set(x,y+big(q)*.5,z);
-      detail.half=Math.max(1.78,big(q)*.69);
+      detail.half=Math.max(1.34,big(q)*.66);
     }
     points.push(new THREE.Vector3(x,y+big(q),z));
   }

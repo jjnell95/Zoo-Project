@@ -18,7 +18,7 @@ import { shadowOnly } from './view-light.ts';
 import { flowPaths, lay } from './view-flow.ts';
 import { PAVING, PATH_MATH } from './view-paving.ts';
 import { SURFACES } from './surface-data.ts';
-import { GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
+import { GLSL_SEABED, GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
 import { PASSAGE_BED, TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, RIVER_GRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
@@ -152,6 +152,7 @@ uniform highp sampler2DArray uSoil;
 uniform float uGroundPixels;
 ${GLSL_SURFACE}
 ${GLSL_TERRAIN}
+${GLSL_SEABED}
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
 const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
@@ -507,21 +508,7 @@ else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.2), 0.12);      // land the zoo does not own is a little faded
 { vec2 off = max(max(-gp, gp - uSize), 0.0); g = mix(g, uField, 0.94 * smoothstep(10.0, 40.0, length(off))); }      // far off, everything goes into the haze
 if (inTank > .5) {
-  // Keep the player's sand, shell and stone hues through the water.
-  // A crest catches the light while its lee is dark. The ripples break
-  // into patches of coralline crust near a rough outcrop.
-  vec3 eddy=nz(gp*.42).rgb, grit=nzm(gp*6.27).rgb;
-  float bank=smoothstep(.24,.72,eddy.y*.57+eddy.z*.29+grit.x*.14);
-  float wave=30.*gp.x+15.*gp.y+eddy.x*12.+nz(gp*2.1).g*1.9;
-  float crest=sin(wave)+.41*sin(wave*2.-.56);
-  float lum=dot(g,vec3(.25,.64,.11));
-  float sand=smoothstep(.10,.53,lum);
-  float ledge=smoothstep(.41,.68,.3*grit.y+.7*eddy.z);
-  vec3 crust=mix(vec3(.105,.168,.098),vec3(.322,.139,.118),grit.z);
-  g=mix(g,crust,.26*ledge*(1.-sand*.71));
-  g*=mix(vec3(.688,.778,.85),vec3(1.163,1.116,1.),bank);
-  g*=1.+.157*crest*sand*(.57+.43*bank)+.185*(grit.z-.5);
-  g=mix(g*vec3(.927,1.,1.),vec3(.084,.243,.237)*(.568+lum),.186);
+  g=seabed(g,gp,nzm(gp*6.27).rgb);
 }
 float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
 if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);

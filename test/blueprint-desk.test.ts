@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { box, fence, hash, land, ok } from './core-util.ts';
 import { desk, withPage, type Fake } from './fixture-dom.ts';
-import { herd } from './fixture-people.ts';
+import { herd, field, yard } from './fixture-people.ts';
 import { SPECIES } from '../src/content/index.ts';
 import { idx } from '../src/core/grid.ts';
 import type { Blueprint } from '../src/core/blueprint.ts';
@@ -130,4 +130,32 @@ test('a close-up in a dense forest keeps a selected ground plant and follows it 
     clear.forEach(f=>f());
   }
   ink.dispose();
+});
+
+test('a model of adjoining land and sea marks only the tank bottom for reef textures',()=>{
+  const s=field(),wood=yard(s,17,10,7,7,'steel_mesh','woodland');
+  const e=yard(s,9,10,8,7,'reef_wall','sand');
+  assert.ok(e.tank&&!s.d.byId.exhibit(wood.id)!.tank);
+  const scene=takeArea(s,{x:8,y:9,w:17,h:9});
+  if(typeof scene==='string')return assert.fail(scene);
+  const model=new THREE.Group(),clear:(()=>void)[]=[],ink=new THREE.MeshLambertMaterial(),soil=ink.clone();
+  diorama(model,scene.print,{solid:ink,leaf:ink,lit:ink,pane:ink,depth:ink,soil},clear);
+  const bed=model.children.find(q=>q instanceof THREE.Mesh&&q.material===soil) as THREE.Mesh;
+  assert.ok(bed);
+  const {aBank,aRoad,position}=bed.geometry.attributes;
+  assert.equal(aRoad.count,position.count);assert.equal(aBank.count,position.count);
+  let water=0,land=0;
+  for(let i=0;i<position.count;i+=3){
+    const x:number=(position.getX(i)+position.getX(i+1)+position.getX(i+2))/3+scene.area.x;
+    const z:number=(position.getZ(i)+position.getZ(i+1)+position.getZ(i+2))/3+scene.area.y;
+    if(x>9&&x<17&&z>10&&z<17){
+      assert.equal(aBank.getX(i),-2);
+      assert.equal(aRoad.getX(i),-2-s.state.world.terrain[Math.floor(z)*s.state.world.w+Math.floor(x)]);
+      water++;
+    }else{
+      assert.notEqual(aBank.getX(i),-2);land++;
+    }
+  }
+  assert.ok(water&&land);
+  clear.forEach(f=>f());ink.dispose();soil.dispose();
 });

@@ -9,7 +9,7 @@ import { AnimalRenderer } from './animals.ts';
 import type { AnimalStudy, ModelProjection, ModelResident } from '../core/types.ts';
 import { studyModel } from './view-study.ts';
 import { PeopleRenderer } from './people.ts';
-import { Shade, GLSL_NOISE } from './view-shade.ts';
+import { Shade, GLSL_NOISE, GLSL_CAUSTIC } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -23,7 +23,7 @@ import { lift } from './models-guideway.ts';
 import type { ModelLight } from '../core/types.ts';
 import { LOOKS } from './view-mood.ts';
 import { Kit } from './kit.ts';
-import { GLSL_SURFACE, GLSL_TERRAIN, details } from './view-surface.ts';
+import { GLSL_SEABED, GLSL_SURFACE, GLSL_TERRAIN, details } from './view-surface.ts';
 import { TABLE_SOIL } from './view-exhibit-ground.ts';
 import { PAVING, PATH_MATH } from './view-paving.ts';
 import type { TransportKind, PaintId, StationRoof } from '../core/types.ts';
@@ -57,10 +57,11 @@ export class Studio {
     this.sun.position.set(-6, 8.5, 4.4); this.sun.shadow.camera.near = 0.5; this.sun.shadow.camera.far = 24;
     this.soil.onBeforeCompile=shader=>{
       shader.uniforms.uNoise=this.shade.u.uNoise;
+      shader.uniforms.uTime=this.shade.u.uTime;
       Object.assign(shader.uniforms, details);
       shader.vertexShader='attribute float aRoad; attribute float aBank; varying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoint=position.xz; vRoad=aRoad; vBank=aBank;');
-      shader.fragmentShader='#define IN_MODEL\nvarying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+GLSL_NOISE+GLSL_SURFACE+GLSL_TERRAIN+PATH_MATH+PAVING+
+      shader.fragmentShader='#define IN_MODEL\nvarying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+GLSL_NOISE+'uniform float uTime;\n'+GLSL_CAUSTIC+GLSL_SURFACE+GLSL_TERRAIN+GLSL_SEABED+PATH_MATH+PAVING+
         shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           float pixel=max(length(fwidth(vPoint))*.6,1e-4);
           if(vRoad>=0.) diffuseColor.rgb=paving(int(vRoad),vPoint,0.,pixel,diffuseColor.rgb);
