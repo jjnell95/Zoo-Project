@@ -362,7 +362,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | Command | Purpose |
 |---|---|
 | `npm run build` | Create the development files and self-contained game in `dist/` |
-| `SITE_URL=https://example.com/zoo npm run build -- site` | Build the smaller version for the web, with the picture and text that come with a link. The **Pages** workflow does this after each change to main once GitHub Pages is switched on. |
+| `SITE_URL=https://example.com/zoo npm run build -- site` | Build the smaller version for the web, with the picture and text that come with a link. The **Pages** workflow does this once the checks have passed on main. |
 | `npm run serve` | Serve `dist/` on port 5173 |
 | `npm run check` | Type-check the project |
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |

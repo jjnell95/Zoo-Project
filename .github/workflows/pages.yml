@@ -1,8 +1,10 @@
-# Puts the game on GitHub Pages whenever main changes. It waits until Pages is switched on:
-# Settings > Pages > Build and deployment > Source > GitHub Actions.
+# Puts the game on GitHub Pages once the checks have passed on main, so nobody is handed a broken one. Run it by hand to publish
+# main as it is. Pages has to be switched on: Settings > Pages > Build and deployment > Source > GitHub Actions.
 name: Pages
 on:
-  push:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 permissions:
@@ -14,7 +16,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.event.repository.has_pages
+    # A fork may call its branch main as well. Only a push to this repository counts.
+    if: >-
+      github.event.repository.has_pages && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -22,6 +27,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.workflow_run.head_sha || github.sha }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
