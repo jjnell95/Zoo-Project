@@ -8,17 +8,21 @@ import { tileEdges } from '../src/core/grid.ts';
 import { FORMS } from '../src/core/plant-forms.ts';
 import { INKS, TRAIL_MARKS } from '../src/core/trails.ts';
 import { STATION_ROOFS } from '../src/core/transport.ts';
-import type { AnimalGroup, Command, Sim } from '../src/core/types.ts';
+import type { AnimalGroup, Command, Sim, SpeciesId } from '../src/core/types.ts';
+import { plannedSpecies } from '../src/sim/adoption.ts';
+import { perimeterChoices } from '../src/sim/exhibit-fence.ts';
 import type { Dice } from './robust-util.ts';
 
 export const LATE = ['adoptPlans', 'animalActivity', 'breeding', 'callShow', 'dive', 'exhibitFence', 'feedingSpot', 'invite', 'lureCourse', 'marineProgram', 'planGroup', 'removeLine', 'renovate', 'transport', 'cleanPath', 'divideExhibit', 'eventDates', 'featureEvent', 'furnish', 'gallery', 'guestFacilities', 'guestLimit', 'pathPatrol', 'resizeExhibit', 'staffTalk', 'stylePlants', 'trail', 'turnCurrent', 'viewPlan'] as const;
 const FENCES = BARRIER_IDS.filter(b => /glass|wall|rock/.test(b));
+const CHASERS = BUILDINGS.lure_reel.likes as SpeciesId[];
 const ODD = [NaN, Infinity, -1, 0, 1e9, 0.5];
 
 export function lateCommand(s: Sim, r: Dice, activity: (id: number) => string[] = () => []): Command {
   const st = s.state, w = st.world, wrong = r.next() < 0.12, odd = () => r.of(ODD), type = r.of(LATE), n = w.path.length;
   const id = (l: readonly { id: number }[]) => (wrong && r.next() < 0.6 ? r.of([...ODD, 7]) : l.length ? r.of(l).id : 1);
   const role = (...roles: string[]) => id(st.buildings.filter(b => roles.includes(BUILDINGS[b.def].role) || roles.includes(b.def)));
+  const waits = (e: { id: number }) => !s.d.animalsIn(e.id).length;
   const lanes = [...w.path.keys()].filter(t => w.path[t]), lane = () => (wrong && r.next() < 0.4 ? odd() : r.next() < 0.1 || !lanes.length ? r.int(n) : r.of(lanes));
   const room = st.exhibits.length ? r.of(st.exhibits) : undefined, exhibit = wrong && r.next() < 0.5 ? odd() : room?.id ?? 1, tiles = room?.tiles ?? [r.int(n)], inside = () => r.of(tiles);
   const rot = () => (wrong && r.next() < 0.3 ? odd() : r.int(4)) as 0, group = (): AnimalGroup => ({ females: r.int(3), males: r.int(3), youngFemales: r.int(2), youngMales: wrong ? odd() : r.int(2) });
@@ -26,17 +30,21 @@ export function lateCommand(s: Sim, r: Dice, activity: (id: number) => string[] 
   /** One side of the exhibit, cut by a straight line. */
   const slice = () => { const across = r.next() < 0.5, at = inside(), k = (t: number) => (across ? t % w.w : Math.floor(t / w.w)); return tiles.filter(t => k(t) >= k(at)); };
   switch (type) {
-    case 'adoptPlans': return { type, exhibits: st.exhibits.filter(() => r.next() < 0.3).map(e => ({ id: e.id })) };
+    case 'adoptPlans': return { type, exhibits: st.exhibits.filter(e => (waits(e) ? r.next() < 0.6 : r.next() < 0.01)).map(e => ({ id: e.id })) };
     case 'animalActivity': { const a = id(st.animals), keys = activity(a); return { type, id: a, key: keys.length && !wrong ? r.of(keys) : r.of(['', 'swim', 'constructor']) }; }
     case 'breeding': { const a = r.of(st.animals), mates = st.animals.filter(b => b.species === a?.species && b !== a && b.sex !== a.sex); return { type, id: wrong ? odd() : a?.id ?? 1, partner: r.next() < 0.3 ? 'pause' : r.next() < 0.4 ? 'auto' : id(mates.length ? mates : st.animals) }; }
     case 'callShow': return { type, building: role('show') };
     case 'dive': return { type, exhibit: wrong ? odd() : id(st.exhibits.filter(e => e.tank)) };
-    case 'exhibitFence': { const edges = rim().filter(() => r.next() < 0.5); return { type, exhibit, edges, materials: edges.map(e => (r.next() < 0.8 ? BARRIER_IDS[w.barrier[r.next() < 0.5 ? e : rim()[0]] - 1] : r.of(FENCES))).slice(wrong ? 1 : 0) }; }
+    case 'exhibitFence': { const list = room ? perimeterChoices(s, room).sections.filter(q => q.allowed.length && r.next() < 0.5) : []; return { type, exhibit, edges: list.map(q => q.edge), materials: list.map(q => r.of(q.allowed)).slice(wrong ? 1 : 0) }; }
     case 'feedingSpot': return { type, exhibit, tile: r.next() < 0.2 ? null : wrong ? odd() : inside() };
     case 'invite': { const a = r.of(st.animals), near = st.buildings.filter(b => a && s.d.exhibitAt[b.y * w.w + b.x] === a.exhibit); return { type, id: wrong ? odd() : a?.id ?? 1, building: id(near.length ? near : st.buildings), ...(r.next() < 0.1 ? { activity: 'sticks' as const } : {}) }; }
-    case 'lureCourse': return { type, building: role('chase_lure', 'enrich'), course: r.next() < 0.2 ? null : [r.int(37) - 18, r.next() < 0.6 ? 0 : r.int(37) - 18] };
+    case 'lureCourse': if (!st.buildings.some(b => b.def === 'lure_reel')) { const t = inside(); return { type: 'building', def: 'lure_reel', x: t % w.w, y: Math.floor(t / w.w), rot: 0 }; } return { type, building: role('lure_reel'), course: r.next() < 0.2 ? null : [r.int(37) - 18, r.next() < 0.6 ? 0 : r.int(37) - 18] };
     case 'marineProgram': return { type, building: role('show'), program: r.next() < 0.1 ? null : { title: r.of(['', 'Tides', 'x'.repeat(200)]), days: r.of(GAPS), stage: r.of(['pool', 'tank'] as const), acts: Array.from({ length: 1 + r.int(7) }, () => r.of(ACT_IDS)), tank: r.next() < 0.5 ? 0 : id(st.exhibits.filter(e => e.tank)), cast: [] } };
-    case 'planGroup': return { type, exhibit, species: r.of(SPECIES_IDS), composition: group() };
+    case 'planGroup': {      // it takes an exhibit that waits for somebody, so build one now and then
+      const waiting = st.exhibits.filter(e => plannedSpecies(e).length && !s.d.animalsIn(e.id).length), e = waiting.length ? r.of(waiting) : undefined;
+      if (!e || r.next() < 0.25) return { type: 'habitat', species: r.next() < 0.3 ? r.of(CHASERS) : r.of(SPECIES_IDS), x: r.int(w.w), y: r.int(w.h), variation: r.int(40), style: r.of(['box', 'natural', 'reserve'] as const) };
+      return { type, exhibit: wrong ? odd() : e.id, species: r.of(plannedSpecies(e)), composition: group() };
+    }
     case 'removeLine': return { type, id: id(st.transport ?? []) };
     case 'renovate': return { type, building: id(st.buildings), coat: null, facade: r.next() < 0.2 ? null : { roof: r.of(['gable', 'thatch', 'pagoda']), walls: r.of(['boards', 'brick', 'logs']), shade: r.of(['bare', 'stripes']), top: r.of(['bare', 'flags']), flowers: r.next() < 0.5, lights: false, sign: r.of(['', 'Tea & <b>cake</b>']) } };
     case 'transport': { const old = st.transport?.length && r.next() < 0.6 ? r.of(st.transport) : undefined, stops = old ? old.stops.slice() : Array.from({ length: 2 + r.int(3) }, () => ({ tile: lane(), name: 'Stop' })); if (old && r.next() < 0.5) { if (r.next() < 0.5) stops.push({ tile: lane(), name: 'New' }); else stops.splice(r.int(stops.length), 1); }
