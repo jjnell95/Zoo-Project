@@ -53,6 +53,8 @@ export class Currents{
   }
   flush(w:World,sites:readonly Building[],tick:number,dots:number,cull:Pick<Culler,'sees'>|null){
     let n=0;
+    // The first frames of a zoo are drawn from a moment before tick zero.
+    tick=Math.max(0,tick);
     if(dots>29)for(const b of sites){
       if(!b.open||b.condition<=0||n>=CAP)continue;
       const x=b.x+.5,z=b.y+.5,y=groundY(w,x,z);

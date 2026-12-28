@@ -6,6 +6,7 @@ import { animalTiles } from './resize-exhibit.ts';
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { PROPS } from '../content/index.ts';
+import { edgeTiles } from '../core/grid.ts';
 import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, tileOf } from './derive.ts';
 import { placeFood, reconcile, scanRegions, settleGates } from './exhibits.ts';
 import { ask, ground, react, sites, spend } from './reactions.ts';
@@ -47,7 +48,11 @@ function put<T extends { id: number }>(ed: Edit, list: T[], items: T[]): void {
 export function takeProps(c: SimCore, ed: Edit, props: Iterable<Prop>): void { const ids = new Set([...props].map(p => p.id)); if (ids.size) ed.touched.propsOut.push(...take(ed, c.state.props, ids)); }
 export function putProps(c: SimCore, ed: Edit, props: Prop[]): void { put(ed, c.state.props, props); ed.touched.propsIn.push(...props); }
 export function takeBuildings(c: SimCore, ed: Edit, all: Iterable<Building>): void { const ids = new Set([...all].map(b => b.id)); if (ids.size) ed.touched.buildingsOut.push(...take(ed, c.state.buildings, ids)); }
-export function putBuilding(c: SimCore, ed: Edit, b: Building): void { put(ed, c.state.buildings, [b]); ed.touched.buildingsIn.push(b); }
+/** A building that only moved keeps its number, and with it its place in the list: loading sorts by number, and the order decides who is served first. */
+export function putBuilding(c: SimCore, ed: Edit, b: Building): void {
+  const list = c.state.buildings; put(ed, list, [b]); ed.touched.buildingsIn.push(b);
+  for (let i = list.length - 1; i > 0 && list[i - 1].id > b.id; i--) { list[i] = list[i - 1]; list[i - 1] = b; }
+}
 
 function syncProps(c: SimCore, t: Touched, out: Prop[], added: Prop[]): void {
   const w = c.state.world;
@@ -71,6 +76,9 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
     for (const id of changed) { const e = d.byId.exhibit(id); if (e?.tank) for (const i of e.tiles) for (const p of d.propsAt.get(i) ?? []) if ((PROPS[p.def].needs ?? 'land') === 'land') drowned.push(p); }
     if (drowned.length) { const from = t.propsOut.length; takeProps(c, ed, drowned); syncProps(c, t, t.propsOut.slice(from), []); }
   }
+  /** Where the work was, before everything planted anywhere joins in below. */
+  const near = known ? null : new Set(changed);
+  if (near) { for (const i of [...t.tiles, ...t.ground]) near.add(d.exhibitAt[i]); for (const e of t.edges) for (const i of edgeTiles(state.world, e)) if (i >= 0) near.add(d.exhibitAt[i]); }
   // Planting is worth more as scenery outside a fence than inside one, until the immersion research makes them equal.
   if (!d.immersion && changed.size) for (const i of d.propsAt.keys()) t.tiles.add(i);
   if (t.tiles.size) {
@@ -88,15 +96,18 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   if (built) v.buildings++;
   // A pond or a rock may have covered a chosen feeding spot, or been
   // removed again. Routing must read the new terrain/building versions.
-  if(built||t.ground.size||t.edges.size||t.paths.size||t.gates.size||t.propsIn.length||t.propsOut.length){
-    for(const e of state.exhibits)if(e.feedingSpot!==undefined){
+  // The answer also hangs on where the residents stand just now, so ask
+  // only where the work was. An exact undo has the old answer already.
+  if(near){
+    for(const e of state.exhibits)if(e.feedingSpot!==undefined&&near.has(e.id)){
       if(d.exhibitAt[e.feedingSpot]!==e.id)delete e.feedingSpot;
       const old=e.foodAt;placeFood(c,e);
       if(old!==e.foodAt)changed.add(e.id);
     }
   }
   if (changed.size) v.exhibits++;
-  if((t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
+  // An exact undo or redo has already put every party back where it was.
+  if(!known&&(t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
       (state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))vacateGlass(c,ed);
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });

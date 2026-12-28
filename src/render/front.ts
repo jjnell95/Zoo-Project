@@ -2,7 +2,7 @@
 // It is a little stage of its own, seen at eye level through a long lens, and it borrows the game's animals, plants, buildings and lights.
 // Everything is put up piece by piece, a few milliseconds a frame, while the painted cover stays visible.
 import * as THREE from 'three';
-import type { Animal, AnimalAct, BuildingId, PropId, Sim, SpeciesId } from '../core/types.ts';
+import type { Animal, AnimalAct, BuildingId, Derived, Exhibit, GameState, GuestGroup, PropId, Sim, SpeciesId, World } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
 import { hash2 } from '../core/rng.ts';
@@ -63,6 +63,17 @@ const GROUND = /* glsl */`
   float bend = ${EX.toFixed(1)} + 1.6 * sin((${EZ.toFixed(1)} - p.y) * 0.21) + 0.1 * (m - 0.5), way = 1.0 - smoothstep(0.86, 1.02, abs(p.x - bend) + (a.b - 0.5) * 0.3);
   diffuseColor.rgb = mix(mix(lawn, dry, gold), sand, way); }`;
 
+/** A zoo with nobody in it yet and every list and lookup an animal may be drawn by. Room 9 is the pool. */
+export function stageZoo(world: World, guests: GuestGroup[]): Sim {
+  const none = () => undefined, tiles = world.w * world.h, pool = { id: 9, tank: true, tiles: [] as number[] } as unknown as Exhibit;
+  const state: Pick<GameState, 'tick' | 'world' | 'animals' | 'guests' | 'staff' | 'buildings' | 'exhibits' | 'props'> = { tick: 0, world, animals: [], guests, staff: [], buildings: [], exhibits: [], props: [] };
+  const d: Pick<Derived, 'exhibitAt' | 'buildingAt' | 'propsAt' | 'versions' | 'byId' | 'animalsIn'> = {
+    exhibitAt: new Int32Array(tiles), buildingAt: new Int32Array(tiles), propsAt: new Map(), versions: { terrain: 0, paths: 0, barriers: 0, props: 0, buildings: 0, exhibits: 0 },
+    byId: { exhibit: id => (id === pool.id ? pool : undefined), animal: id => state.animals.find(a => a.id === id), building: none, group: none, staff: none }, animalsIn: () => state.animals,
+  };
+  return { state, d } as Sim;
+}
+
 export function createFront(gl: THREE.WebGLRenderer, canvas: HTMLCanvasElement): FrontStage {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV.wide, 1.6, 0.5, 220), shade = new Shade(), stuff = new Stuff(shade), herd = new Herd(scene, shade), zoo = new AnimalRenderer(herd.pen,undefined,shade), sea = new AnimalRenderer(herd.pen), cull = new Culler(), pools: Pool[] = [];
   const textures: THREE.Texture[] = [], rest: (() => void)[] = [], sun = keyLight(scene, 2048, 2.4), ages = new Map<number, number>(), clouds: { o: THREE.Mesh; v: number }[] = [];
@@ -73,9 +84,9 @@ export function createFront(gl: THREE.WebGLRenderer, canvas: HTMLCanvasElement):
 
   /* ---- a zoo with nothing in it but what the renderer asks about ---- */
   const n = SIDE * SIDE, world = { w: SIDE, h: SIDE, heights: new Uint8Array((SIDE + 1) ** 2).fill(LAWN * 2), terrain: new Uint8Array(n), path: new Uint8Array(n), barrier: new Uint8Array(1), barrierCond: new Uint8Array(1), litter: new Uint8Array(n), owned: new Uint8Array(n) };
-  const guest = { x: EX, y: EZ - 1 }, sim = { state: { tick: 0, world, animals: [] as Animal[], guests: [guest], staff: [] }, d: { byId: { exhibit: (id: number) => (id === 9 ? { tank: true } : undefined) } } };
+  const guest = { x: EX, y: EZ - 1 } as GuestGroup, sim = stageZoo(world, [guest]);
   /** The pool is as deep as a tank, so whoever swims in it lives in a world whose floor is that much lower. */
-  const deep = { state: { ...sim.state, world: { ...world, heights: new Uint8Array((SIDE + 1) ** 2) }, animals: [] as Animal[], guests: [] }, d: sim.d };
+  const deep = stageZoo({ ...world, heights: new Uint8Array((SIDE + 1) ** 2) }, []);
   zoo.age = sea.age = (_s, a) => ages.get(a.id) ?? 99;
 
   const across = (x: number, d: number) => EX + x * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect * d;
@@ -147,7 +158,7 @@ export function createFront(gl: THREE.WebGLRenderer, canvas: HTMLCanvasElement):
       for (const c of clouds) { c.o.position.x += c.v * dt; if (c.o.position.x > EX + 95) c.o.position.x -= 190; }
       for (const b of beasts) { if (b.b.leap) leap(b); else if (b.until && time > b.until) { b.until = 0; b.a.act = b.b.act ?? 'idle'; } }
       let who: SpeciesId | null = null; if (posed && time > next) { next = time + 7 + 7 * hash2(ticks, 3); const b = beasts[Math.floor(hash2(ticks, 5) * beasts.length)]; if (!b.b.leap && !b.until) { call(b); who = b.b.s; } }
-      zoo.sync(sim as unknown as Sim, 1, time + 20, Math.max(dt, 1e-4), 400, null); sea.sync(deep as unknown as Sim, 1, time + 20, Math.max(dt, 1e-4), 400, null); herd.gather(0, 1);
+      zoo.sync(sim, 1, time + 20, Math.max(dt, 1e-4), 400, null); sea.sync(deep, 1, time + 20, Math.max(dt, 1e-4), 400, null); herd.gather(0, 1);
       if (lit === 0) { lit = 1; const turn = ++builds; void gl.compileAsync(scene, cam).catch(() => {}).then(() => { if (turn === builds) lit = 2; }); } if (lit < 2) return null;
       gl.render(scene, cam); posed = true; return who;
     },

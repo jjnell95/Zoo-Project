@@ -25,11 +25,13 @@ export async function readZooFile(file: Pick<Blob, 'size' | 'text'>): Promise<st
 export function openStore() {
   const memory = new Map<string, { meta: SaveMeta; text: string }>(); let idb: Promise<IDBDatabase | null> | null = null, cloud: { db: Db; base: string } | null = null;
   const open = () => idb ??= new Promise(res => { try { const r = indexedDB.open('modern-menagerie', 1); r.onupgradeneeded = () => r.result.createObjectStore('saves'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null); } catch { res(null); } });
-  async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> { const d = await open(); if (!d) throw new Error('no store'); return new Promise((ok, no) => { const r = f(d.transaction('saves', mode).objectStore('saves')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+  /** Done when it is written down, not when it is accepted: a browser that is out of room takes the request and then drops the transaction. */
+  async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> { const d = await open(); if (!d) throw new Error('no store'); return new Promise((ok, no) => { const t = d.transaction('saves', mode), r = f(t.objectStore('saves')); t.oncomplete = () => ok(r.result); t.onabort = () => no(t.error); r.onerror = () => no(r.error); }); }
+  /** What did not fit in the database is in memory, and is newer than what the database may still have in its place. */
   const local = {
-    async all() { try { return (await tx('readonly', s => s.getAll())) as { meta: SaveMeta; text: string }[]; } catch { return [...memory.values()]; } },
-    async get(k: string) { try { return (await tx('readonly', s => s.get(k))) as { meta: SaveMeta; text: string } | undefined; } catch { return memory.get(k); } },
-    async put(k: string, v: { meta: SaveMeta; text: string }) { try { await tx('readwrite', s => s.put(v, k)); return true; } catch { memory.set(k, v); return false; } },
+    async all() { let kept: { meta: SaveMeta; text: string }[] = []; try { kept = (await tx('readonly', s => s.getAll())) ?? []; } catch { /* only what is in memory */ } return [...kept.filter(v => !memory.has(v.meta.slot)), ...memory.values()]; },
+    async get(k: string) { const here = memory.get(k); if (here) return here; try { return (await tx('readonly', s => s.get(k))) as { meta: SaveMeta; text: string } | undefined; } catch { return undefined; } },
+    async put(k: string, v: { meta: SaveMeta; text: string }) { try { await tx('readwrite', s => s.put(v, k)); memory.delete(k); return true; } catch { memory.set(k, v); return false; } },
     async remove(k: string) { memory.delete(k); try { await tx('readwrite', s => s.delete(k)); } catch { /* nothing stored */ } },
   };
   async function squeeze(text: string, dir: 'pack' | 'unpack'): Promise<string> {

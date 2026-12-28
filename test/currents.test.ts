@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { swimAt, throughCurrent, type Current } from '../src/core/currents.ts';
-import { TANK_DEPTH, type SpeciesId } from '../src/core/types.ts';
+import { TANK_DEPTH, type Building, type SpeciesId } from '../src/core/types.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
 import { tileAt } from '../src/sim/animal-nav.ts';
 import { moveAnimals } from '../src/sim/animals.ts';
@@ -9,6 +9,9 @@ import { swimLine, swimPoint } from '../src/sim/currents.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
 import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
+import * as THREE from 'three';
+import { Currents } from '../src/render/view-currents.ts';
+import { land } from './core-util.ts';
 import { field, must } from './fixture-people.ts';
 
 function lagoon(id:SpeciesId='manta_ray',feature:Current='plankton_spring',variation=0){
@@ -127,5 +130,16 @@ test('large neighbours yield across the width and depth of an occupied line',()=
       }
       assert.ok(ticks>=120,id);
     }
+  }
+});
+
+test('a bloom has a place for every fleck in the frames before the first tick',()=>{
+  const scene=new THREE.Scene(),bloom=new Currents(scene),s=land();
+  const at={id:3,def:'plankton_spring',x:9,y:9,rot:0,open:true,condition:100} as Building;
+  for(const tick of [-1,-.4,0,.6]){
+    bloom.flush(s.state.world,[at],tick,160,null);
+    const points=scene.children[0] as THREE.Points,p=points.geometry.getAttribute('position');
+    assert.ok(points.geometry.drawRange.count>30);
+    for(let i=0;i<points.geometry.drawRange.count;i++)assert.ok(Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i)),`${tick} ${i}`);
   }
 });

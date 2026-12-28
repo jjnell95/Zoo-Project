@@ -13,7 +13,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
 import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
 import { field, build, herd, hire, yard } from './fixture-people.ts';
-import { ok } from './core-util.ts';
+import { fence, land, ok } from './core-util.ts';
 
 function furnish(e:Exhibit,def:BuildingId,x:number,y:number,rot:Rot=0,from?:number):Furnish{
   return {type:'furnish',exhibit:e.id,def,x,y,rot,from};
@@ -228,4 +228,17 @@ test('returning a lodge to its old site waits for the keeper and keeps repairs a
   assert.equal(restored.open,false);
   assert.ok(s.redo().ok);
   assert.equal(s.d.byId.building(b.id)!.sticks,7);
+});
+
+test('a moved item keeps its place in the list, so a reloaded zoo is the same zoo',()=>{
+  const s=land();
+  fence(s,10,10,12,10);const e=s.state.exhibits[0];
+  const first=ok(s,{type:'building',def:'toy_ball',x:12,y:12,rot:0}).created![0];
+  ok(s,{type:'building',def:'scent_post',x:18,y:16,rot:0});
+  const order=()=>s.state.buildings.map(b=>b.id),was=order(),before=saveSim(s);
+  ok(s,{type:'furnish',exhibit:e.id,from:first,def:'toy_ball',x:14,y:14,rot:0});
+  assert.equal(s.d.byId.building(first)!.x,14);
+  assert.deepEqual(order(),was);
+  assert.equal(saveSim(loadSim(saveSim(s))),saveSim(s));
+  assert.ok(s.undo().ok);assert.equal(saveSim(s),before);
 });
