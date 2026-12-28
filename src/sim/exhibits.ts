@@ -340,6 +340,8 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     for (const r of ruins) if (was.includes(r.exhibit.id)) r.crew.push({ id: s.id, was, left: s.assigned });
   }
   for (const r of back) recrew(c, r, reassign);
+  // A delayed undo reopens closed rooms. Food and takings already passed to the surviving room stay there.
+  if (ed) ed.closed = ruins.map(r => r.exhibit);
   remember(c, ruins);
   return changed;
 }

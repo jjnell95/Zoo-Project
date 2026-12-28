@@ -477,7 +477,7 @@ export class Stage {
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
     this.water.reflections.u.uRain.value = this.sky.rain;
-    this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt, running);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);

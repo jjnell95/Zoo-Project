@@ -626,8 +626,15 @@ export class Barriers {
     for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); }
   }
   refit(sim: Sim): void { for (const [e, f] of this.all) this.fit(sim, e, f); }
-  weather(sim: Sim, dt: number): void {
-    if ((this.clock += dt) < 0.8) return; this.clock = 0; const c = sim.state.world.barrierCond;
+  private wearVersion = -1;
+  private wearTick = -1;
+  weather(sim: Sim, dt: number, running = true): void {
+    // A paused view sleeps before the next periodic check. Refresh on edits
+    // and once after the final simulation tick, including a staff repair.
+    const version = sim.d.versions.barriers, tick = sim.state.tick;
+    if ((this.clock += dt) < 0.8 && version === this.wearVersion && (running || tick === this.wearTick)) return;
+    this.clock = 0; this.wearVersion = version; this.wearTick = tick;
+    const c = sim.state.world.barrierCond;
     let other: [number, Fence][] | null = null;
     for (const [e, f] of this.all) if (ruinOf(c[e]) !== f.ruin) (other ??= []).push([e, f]); else if (Math.round(c[e] / 10) !== Math.round(f.cond / 10)) this.fit(sim, e, f);
     // Boards come off, or somebody has put them back.
@@ -649,6 +656,7 @@ export class Houses {
   private readonly tiltTray = new THREE.Quaternion();
   private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number; sx:number; sz:number; left:number }>(); private clock = 1;
   private readonly heaps = new Map<Dropping, number>();
+  private sweepTick = -1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
     this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth, stationary: true });
@@ -774,7 +782,8 @@ export class Houses {
       if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
-    if ((this.clock += dt) < 0.6) return; this.clock = 0;
+    if ((this.clock += dt) < 0.6 && (running || this.sweepTick === sim.state.tick)) return;
+    this.clock = 0; this.sweepTick = sim.state.tick;
     this.feed(sim); this.muck(sim); this.sweep(sim);
   }
   private feed(sim: Sim): void {

@@ -12,7 +12,7 @@ import { placeFood, reconcile, scanRegions, settleGates } from './exhibits.ts';
 import { ask, ground, react, sites, spend } from './reactions.ts';
 import { setPlan } from './adoption.ts';
 import { clearFallen } from './ruins.ts';
-import { snapshot } from './redo.ts';
+import { restore as restoreObject, snapshot } from './redo.ts';
 import { UNDO_CAP, cents, dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 
 export function begin(c: SimCore): Edit {
@@ -119,7 +119,6 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
 export function commit(c: SimCore, ed: Edit): void {
   if (c.free) return;
   ed.revAfter = ++c.rev;
-  ed.closed = ed.exhibits.filter(e => !c.d.byId.exhibit(e.id));
   c.redos.length = 0;
   c.undos.push(ed);
   if (c.undos.length > UNDO_CAP) c.undos.shift();
@@ -185,7 +184,7 @@ export function undo(c: SimCore): Outcome {
       if (!now) return was;
       // Whom it is for was never part of the building work, so it stays as the player last said.
       const { intended, community, groups, family } = now;
-      Object.assign(now, was); setPlan(now, { intended, community, groups, family });
+      restoreObject(now, was); setPlan(now, { intended, community, groups, family });
       return now;
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);

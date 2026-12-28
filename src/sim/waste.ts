@@ -36,7 +36,9 @@ export function dayOfWaste(s: Sim): void {
   for (const e of st.exhibits) {
     if (e.tank) continue;
     const heaps = here.get(e.id) ?? [], due = Math.round(e.dirt / DIRT_EACH);
-    for (const p of heaps.slice(0, Math.max(0, heaps.length - due - SPREAD))) gone.add(p);
+    // Empty exhibits eventually wash clean. No keeper will be sent to collect these last heaps.
+    const limit = e.dirt > 0 ? due + SPREAD : 0;
+    for (const p of heaps.slice(0, Math.max(0, heaps.length - limit))) gone.add(p);
     if (heaps.length >= due) continue;
     const herd = s.d.animalsIn(e.id), from = Math.floor(hash2(st.tick, e.id, 53) * herd.length);
     for (let i = 0; i < herd.length; i++) {

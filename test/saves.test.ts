@@ -16,7 +16,7 @@ function database() {
       return r;
     };
     t.objectStore = () => ({
-      get: (k: string) => ask(() => kept.get(k)), getAll: () => ask(() => [...kept.values()]), delete: (k: string) => ask(() => void kept.delete(k)),
+      get: (k: string) => ask(() => structuredClone(kept.get(k))), getAll: () => ask(() => [...kept.values()]), delete: (k: string) => ask(() => void kept.delete(k)),
       put(v: unknown, k: string) { const had = kept.has(k), was = kept.get(k); return ask(() => { kept.set(k, structuredClone(v)); return k; }, () => { if (had) kept.set(k, was); else kept.delete(k); }); },
     });
     return t;
@@ -26,10 +26,27 @@ function database() {
 }
 const meta = (slot: string, when: number): SaveMeta => ({ slot, auto: false, zooName: slot, scenario: 'sandbox', label: '', when, where: 'browser' });
 
+function provide(t: test.TestContext, globals: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(globals)) {
+    const had = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => { if (had) Object.defineProperty(globalThis, key, had); else delete (globalThis as Record<string, unknown>)[key]; });
+  }
+}
+/** A tab can leave a recovery copy behind each time it is hidden, even if it stays open. */
+function browser(t: test.TestContext) {
+  const db = database(), storage = new Map<string, string>();
+  const localStorage = {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => void storage.set(k, v),
+    removeItem: (k: string) => void storage.delete(k),
+  };
+  provide(t, { indexedDB: db.indexedDB, localStorage });
+  return db;
+}
+
 test('a zoo the browser has no room for says so, and can still be opened until the page closes', async t => {
-  const db = database(), had = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
-  Object.defineProperty(globalThis, 'indexedDB', { value: db.indexedDB, configurable: true });
-  t.after(() => { if (had) Object.defineProperty(globalThis, 'indexedDB', had); else delete (globalThis as Record<string, unknown>).indexedDB; });
+  const db = browser(t);
   const store = openStore();
   assert.deepEqual(await store.put(meta('a', 1), 'first'), { ok: true });
   db.state.full = true;
@@ -45,4 +62,83 @@ test('a zoo the browser has no room for says so, and can still be opened until t
   assert.equal(await store.get('a'), 'third');
   await store.remove('b');
   assert.deepEqual((await store.list()).map(m => m.slot), ['a']);
+});
+
+test('deleting a zoo after switching tabs also removes its recovery copy', async t => {
+  const db = browser(t), store = openStore(), a = { ...meta('auto-a', 1), auto: true };
+  store.stash(a, 'hidden');
+  await store.put(a, 'hidden');
+  await store.remove(a.slot);
+  assert.equal(await openStore().get(a.slot), null);
+
+  // A failed write on reopening leaves a copy in memory as well as in localStorage.
+  db.state.full = true;
+  store.stash(a, 'no room');
+  const next = openStore();
+  assert.equal(await next.get(a.slot), 'no room');
+  await next.remove(a.slot);
+  assert.equal(await openStore().get(a.slot), null);
+});
+
+test('restoring an old zoo cannot discard a newer recovery copy from another tab', async t => {
+  browser(t);
+  const tab = openStore(), a = { ...meta('auto-a', 1), auto: true }, b = { ...meta('auto-b', 2), auto: true };
+  tab.stash(a, 'first');
+  const restoring = openStore();
+  tab.stash(b, 'second');
+  assert.equal(await restoring.get(a.slot), 'first');
+  await restoring.remove(a.slot);
+  assert.equal(await openStore().get(b.slot), 'second');
+});
+
+test('a new save or deletion during startup takes precedence over recovery', async t => {
+  browser(t);
+  const tab = openStore(), a = { ...meta('auto-a', 1), auto: true };
+  tab.stash(a, 'old');
+  const next = openStore();
+  await next.put({ ...a, when: 2 }, 'new');
+  assert.equal(await next.get(a.slot), 'new');
+  tab.stash({ ...a, when: 3 }, 'last');
+  const deleting = openStore();
+  await deleting.remove(a.slot);
+  assert.equal(await deleting.get(a.slot), null);
+});
+
+test('a delayed title photo can only decorate the save it was taken for', async t => {
+  browser(t);
+  const store = openStore(), a = { ...meta('auto-a', 1), auto: true };
+  await store.put(a, 'original');
+  await store.thumbnail(a, 'photo');
+  assert.equal((await store.list())[0].thumb, 'photo');
+  await store.put({ ...a, when: 2 }, 'resumed');
+  await store.thumbnail(a, 'old photo');
+  assert.equal((await store.list())[0].thumb, undefined);
+  assert.equal(await store.get(a.slot), 'resumed');
+  await store.remove(a.slot);
+  await store.thumbnail(a, 'too late');
+  assert.equal(await store.get(a.slot), null);
+});
+
+test('deleting a slot while its account upload is in flight leaves it deleted', async t => {
+  const docs = new Map<string, unknown>();
+  let started!: () => void, resume!: () => void;
+  const uploading = new Promise<void>(ok => { started = ok; }), delayed = new Promise<void>(ok => { resume = ok; });
+  const db = {
+    doc: (path: string) => ({
+      async get() { return { exists: docs.has(path), data: () => docs.get(path) }; },
+      async set(value: unknown) { started(); await delayed; docs.set(path, value); },
+      async delete() { docs.delete(path); },
+    }),
+  };
+  const services: Record<string, unknown> = { db, user: { id: async () => 'test' } };
+  provide(t, { indexedDB: undefined, claude: { use: async (name: string) => services[name] } });
+  const store = openStore();
+  await store.connect();
+  const saving = store.put(meta('slot-1', 1), 'first');
+  await uploading;
+  const deleting = store.remove('slot-1');
+  setImmediate(resume);
+  await Promise.all([saving, deleting]);
+  assert.equal(await store.get('slot-1'), null);
+  assert.equal(docs.size, 0);
 });

@@ -30,6 +30,7 @@ export function editTrail(c:SimCore,cmd:Extract<Command,{type:'trail'}>):Plan{
     list[was?index:list.length]=next;
   }
   return {ok:true,cost:0,build(ed){
+    if(was)ed.trailName=was.name;
     ed.log.push(()=>{
       // Undo restores the printed plan. Keep any live counts for this
       // edition, even when a month ended before the player undid it.

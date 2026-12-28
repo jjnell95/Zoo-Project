@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idx } from '../src/core/grid.ts';
+import { TICKS_PER_DAY } from '../src/core/types.ts';
 import { expandZoo, expansionSizes } from '../src/sim/expand.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { lies, wasteIn } from '../src/sim/waste.ts';
@@ -31,6 +32,17 @@ test('heaps fall where the animals are, and a keeper goes from one to the next u
   assert.ok(stops.size>=2,'worked in several places');
   assert.ok(mid>0&&mid<before,'each heap taken away is some of the dirt');
   assert.ok(e.dirt<8,`${e.dirt}`);
+});
+
+test('the last heap washes away when an empty exhibit becomes clean without a keeper', () => {
+  const s = field(), e = yard(s, 8, 8, 12, 12);
+  e.dirt = 14;
+  s.state.waste = [{ x: 12.5, y: 12.5, size: 1 }];
+  for (let i = 0; i < TICKS_PER_DAY; i++) s.step();
+  assert.equal(wasteIn(s, e.id).length, 1);
+  for (let i = 0; i < 10 * TICKS_PER_DAY; i++) s.step();
+  assert.equal(e.dirt, 0);
+  assert.equal(wasteIn(s, e.id).length, 0);
 });
 
 test('building over a heap, closing an exhibit and growing the zoo leave no heap where it cannot be',()=>{

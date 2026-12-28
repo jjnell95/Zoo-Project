@@ -391,6 +391,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `BENCH_ROUTE=1 BENCH_JSON=route-live1.json node tools/benchmark.mjs` | Run the fixed camera route in Suncrest and Atlas Gardens. Add `BENCH_GPU=1` to require a hardware renderer at high quality. |
 | `node tools/builder-check.mjs` | Design, build, export and replay a zoo. Test a transfer, the trip planner, staged grants, the gallery, a station plaza, a hand-drawn giraffe exhibit and site selection for lemurs. |
 | `node tools/smoke-check.mjs` | Open the moving title, tours, scenarios and every catalogue tab in the built game and fail on any error. Every pull request runs it with the tests. Set `SMOKE_ALL=1` to open every zoo. |
+| `node tools/save-check.mjs` | Test offline saving and reloading when previews fail or arrive late, and check Continue after deleting saves. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |

@@ -93,7 +93,16 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
   const heap = job.type === 'clean' && site ? nearestWaste(s, site, p) : undefined, goal = heap ? under(s, heap.x, heap.y) : job.tile;
   let tile = goal;
   const inTank = site?.tank && s.d.exhibitAt[tile] === site.id;
-  let way = inTank ? null : groundRoute(s, here, tile, true);
+  const approach = (ladder = false) => {
+    tile = goal;
+    const path = groundRoute(s, here, tile, true, ladder);
+    if (path || job.type !== 'repair') return path;
+    // A shop or shelter may block one side of a damaged fence. Try the opposite side.
+    const [a, b] = edgeTiles(s.state.world, job.id);
+    tile = goal === a ? b : a;
+    return groundRoute(s, here, tile, true, ladder);
+  };
+  let way = inTank ? null : approach();
   // No way in, or a tank: work from outside the fence.
   if (!way && site) {
     tile = gateTiles(s, site).out;
@@ -102,7 +111,7 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
   }
   delete d.ladder;
   // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
-  if (!way && !inTank) { tile = goal; way = groundRoute(s, here, tile, true, true); if (way) d.ladder = true; }
+  if (!way && !inTank) { way = approach(true); if (way) d.ladder = true; }
   if (!way) return false;
   p.task = { type: job.type, id: job.id, tile }; p.path = way; p.state = 'walk'; p.until = 0;
   const off = 0.3 * (hash2(p.id, tile) - 0.5);

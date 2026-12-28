@@ -9,7 +9,7 @@ import { settle } from './sim-edit.ts';
 import type { Edit, SimCore, Touched } from './sim-core.ts';
 
 /** Make an object what it was, in place: others may be holding on to it. */
-function restore<T extends object>(now: T, was: T): T { for (const k of Object.keys(now)) if (!(k in was)) delete (now as Record<string, unknown>)[k]; return Object.assign(now, was); }
+export function restore<T extends object>(now: T, was: T): T { for (const k of Object.keys(now)) if (!(k in was)) delete (now as Record<string, unknown>)[k]; return Object.assign(now, was); }
 
 /** Remember everything undo is about to touch, and hand back the way to put it there again. */
 export function snapshot(c: SimCore, ed: Edit): () => void {
@@ -50,34 +50,52 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     if (colors) s.colors = colors; else delete s.colors;
     if (ruins) s.ruins = ruins; else delete s.ruins;
     if (fallen) s.fallen = fallen; else delete s.fallen;
-    s.ledger = ledger; if (shed) s.post!.shed = shed;
+    s.ledger = ledger;
+    // Earlier fence and planting edits still hold the live inventory for their next undo.
+    if (shed) restore(s.post!.shed, shed);
     s.counters.escapes = escapes; s.nextId = nextId; s.money = money; c.rev = rev;
     const again: Touched = { ...t, tiles: new Set() }; settle(c, again, null, known);
   };
 }
 
-/** Where the building or exhibit stands that an order names by its number, if it names one. */
+/** Locate a named target before a construction order changes it. */
 export function spotOf(c: SimCore, cmd: Command): number | undefined {
-  if(cmd.type==='furnish'){
-    const b=cmd.from===undefined?undefined:c.d.byId.building(cmd.from);
-    return b?b.x+b.y*c.state.world.w:cmd.x+cmd.y*c.state.world.w;
+  if (cmd.type === 'furnish') {
+    const b = cmd.from === undefined ? undefined : c.d.byId.building(cmd.from);
+    return b ? b.x + b.y * c.state.world.w : cmd.x + cmd.y * c.state.world.w;
   }
-  if (cmd.type==='removeLine' || (cmd.type==='transport' && cmd.id!==undefined)) return c.state.transport?.find(l=>l.id===cmd.id)?.stops[0].tile;
-  if (cmd.type === 'removeBuilding' || cmd.type === 'featureEvent' || cmd.type === 'marineProgram' || cmd.type === 'turnCurrent' || cmd.type === 'lureCourse' || cmd.type === 'paint' || cmd.type === 'signWords' || cmd.type === 'renovate') { const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building); return b && b.y * c.state.world.w + b.x; }
-  return c.d.byId.exhibit(cmd.type==='stylePlants'||cmd.type === 'stain' || cmd.type === 'moveGate' || cmd.type==='exhibitFence' || cmd.type==='resizeExhibit'||cmd.type==='divideExhibit' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
+  if (cmd.type === 'removeLine' || (cmd.type === 'transport' && cmd.id !== undefined)) return c.state.transport?.find(l => l.id === cmd.id)?.stops[0].tile;
+  if (cmd.type === 'removeBuilding' || 'building' in cmd) {
+    const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building);
+    return b && b.y * c.state.world.w + b.x;
+  }
+  return undefined;
 }
+
 /** The same order for whatever stands there now. What was undone and built again has a new number, and its old one may be somebody else's. */
-function readdress(c: SimCore, { cmd, spot }: Edit): Command {
-  const o = cmd!; if (spot === undefined) return o; const building = c.d.buildingAt[spot], exhibit = c.d.exhibitAt[spot];
-  if(o.type==='removeLine' || (o.type==='transport' && o.id!==undefined)) {
-    const line=c.state.transport?.find(l=>l.stops[0].tile===spot);
-    return line?{...o,id:line.id}:o;
+function readdress(c: SimCore, { cmd, spot, exhibits, trailName }: Edit): Command {
+  const o = cmd!;
+  // The exhibit snapshots from before construction also identify every stop of a trail and a stadium's chosen tank.
+  const home = (id: number) => {
+    const room = exhibits.find(e => e.id === id);
+    return room ? c.d.exhibitAt[room.tiles[0]] : id;
+  };
+  if (o.type === 'trail') {
+    const id = trailName === undefined ? undefined : c.state.trails?.find(t => t.name === trailName)?.id ?? 0;
+    return { ...o, id, plan: o.plan && { ...o.plan, stops: o.plan.stops.map(home) } };
   }
-  if(o.type==='furnish')return {...o,exhibit,from:o.from===undefined?undefined:building};
+  if (o.type === 'shift' && o.from.exhibit !== undefined) return { ...o, from: { ...o.from, exhibit: home(o.from.exhibit) } };
+  if ('exhibit' in o && o.type !== 'furnish') return { ...o, exhibit: home(o.exhibit) };
+  if (spot === undefined) return o;
+  const building = c.d.buildingAt[spot];
+  if (o.type === 'removeLine' || (o.type === 'transport' && o.id !== undefined)) {
+    const line = c.state.transport?.find(l => l.stops[0].tile === spot);
+    return line ? { ...o, id: line.id } : o;
+  }
+  if (o.type === 'furnish') return { ...o, exhibit: c.d.exhibitAt[spot], from: o.from === undefined ? undefined : building };
   if (o.type === 'removeBuilding') return { ...o, id: building };
-  if (o.type === 'featureEvent' || o.type === 'marineProgram' || o.type === 'turnCurrent' || o.type === 'lureCourse' || o.type === 'paint' || o.type === 'signWords' || o.type === 'renovate') return { ...o, building };
-  if (o.type==='stylePlants'||o.type === 'stain' || o.type === 'moveGate' || o.type==='exhibitFence' || o.type==='resizeExhibit'||o.type==='divideExhibit') return { ...o, exhibit };
-  return o.type === 'shift' ? { ...o, from: { ...o.from, exhibit } } : o;
+  if (o.type === 'marineProgram' && o.program?.tank) return { ...o, building, program: { ...o.program, tank: home(o.program.tank) || -1 } };
+  return 'building' in o ? { ...o, building } : o;
 }
 
 export function redo(c: SimCore): Outcome {
