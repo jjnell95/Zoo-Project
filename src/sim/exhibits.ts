@@ -9,7 +9,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, PROPS, SPECIES } from '../content/ind
 import { edgeMid, edgeTiles, footprint, idx, tx, ty } from '../core/grid.ts';
 import { setPlan } from './adoption.ts';
 import { chance } from '../core/rng.ts';
-import { feedingSite } from './feeding-spot.ts';
+import { feedingSite, openForMeals, tankMealSite } from './feeding-spot.ts';
 import { centre, tileOf } from './derive.ts';
 import { dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 import { maskFor, standable, walkTo } from './animal-nav.ts';
@@ -165,6 +165,11 @@ export function placeFood(c: SimCore, e: Exhibit): void {
 }
 export function automaticFood(c:Sim,e:Exhibit){
   const w = c.state.world;
+  if (e.tank) {
+    const open = tankMealSite(c, e, middleOf(w, e));
+    if (open >= 0) return open;
+    // In a completely furnished tank keep the existing rim fallback.
+  }
   if (e.gate < 0) return e.tiles[0] ?? 0;
   const m = edgeMid(w, e.gate), inner = sides(w, e, e.gate, c.d.exhibitAt).inner, walks: { x: number; y: number }[] = [];
   const x0 = Math.floor(m.x), y0 = Math.floor(m.y), near = CARRY + QUIET;
@@ -394,6 +399,13 @@ export function tickExhibits(c: SimCore): number[] {
     e.stars = starsOf(c, e, l?.herd ?? []); if (l) keepPlan(e, l.herd);
     if (n) nameAfterResidents(c, e);
     if (n && !e.tank) setTable(c, e);
+    // Older automatic sites may share a tile with scenery. Recheck in
+    // play so opening and saving a park leaves its layout untouched.
+    if (n && e.tank && !openForMeals(c, e, e.foodAt)) {
+      const was = e.foodAt;
+      placeFood(c, e);
+      if (e.foodAt !== was) c.emit('exhibits', { ids: [e.id] });
+    }
     if (e.tank) tankWater(c, e, filters.some(f => inRange(w, f, e)), l?.size ?? 0, spread);
     else e.waterQuality += (100 - 0.6 * e.dirt - e.waterQuality) * 0.12;
   }

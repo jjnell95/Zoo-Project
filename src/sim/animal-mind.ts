@@ -343,8 +343,9 @@ export function haul(s: Sim, a: Animal): number {
   const ex = s.d.byId.exhibit(a.exhibit); if (!ex || a.hunger > 90 || !(ex.tank || isTreetop(a.species))) return 0;
   const c = centre(s, ex.foodAt); return Math.min(50, Math.hypot(c.x - a.x, c.y - a.y) / SPECIES[a.species].speed * 0.85);
 }
-export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || a.hunger < 20 + haul(s, a);
-export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY || a.hunger < 35 + haul(s, a) ||
+// The travel allowance is capped, so well-fed animals need no distance check.
+export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || (a.hunger < 70 && a.hunger < 20 + haul(s, a));
+export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY || (a.hunger < 85 && a.hunger < 35 + haul(s, a)) ||
   (!!a.offeredUntil && a.offeredUntil > s.state.tick && a.hunger < 84 && a.composure > 30 && !a.sick && !a.escaped);
 /** Is there anything to eat in its exhibit? */
 export const served = (s: Sim, a: Animal) => { const ex = s.d.byId.exhibit(a.exhibit); return !!ex && ex.food > 0.05 && s.d.exhibitAt[ex.foodAt] === a.exhibit; };

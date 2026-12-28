@@ -207,9 +207,9 @@ interface Company { species: SpeciesId; adults: number; young: number }
 interface Case { s: Sim; ex: Exhibit; f: Facts; sp: SpeciesDef; own: Company; others: Company[] }
 type Judged = { score: number; activities?:string[]; advice: string | (() => string) } | null; // null = the part does not apply to this species. Advice that has to look things up is only worked out when somebody wants it
 
-function company(s: Sim, ex: Exhibit): Map<SpeciesId, Company> {
+function company(s: Sim, ex: Exhibit, herd = s.d.animalsIn(ex.id)): Map<SpeciesId, Company> {
   const by = new Map<SpeciesId, Company>();
-  for (const a of s.d.animalsIn(ex.id)) {
+  for (const a of herd) {
     let c = by.get(a.species);
     if (!c) { c = { species: a.species, adults: 0, young: 0 }; by.set(a.species, c); }
     if (grown(s, a)) c.adults++; else c.young++;
@@ -237,8 +237,8 @@ const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.m
 
 /** Satisfy the most space-demanding group in the exhibit. The designer
  * reserves room for adults. A live assessment uses each animal's age. */
-export function exhibitRoom(s:Sim,ex:Exhibit){
-  const groups=[...completePlan(company(s,ex),ex).values()];
+export function exhibitRoom(s:Sim,ex:Exhibit,herd=s.d.animalsIn(ex.id)){
+  const groups=[...completePlan(company(s,ex,herd),ex).values()];
   function need(grow:boolean){
     let sum=0,largest=0;
     for(const c of groups){
@@ -510,11 +510,33 @@ function enrichment(c: Case): Judged {
 
 const NOTHING: Suitability = { score: 0, parts: [] };
 const FINE = 75;                        // a part at this or better needs no advice, unless somebody asks for it
-function judge(c: Case, fine = FINE): Suitability {
+type FixedParts = Partial<Record<SuitabilityPart['key'], Judged>>;
+/** While doing the daily rounds, reuse only the parts of an assessment
+ * determined by this layout. A change to the park replaces its Facts.
+ * Advice also depends on unlocks and on whether the animal has company. */
+interface LayoutReading { edits: number; learned: number; plural: boolean; parts: FixedParts }
+const readings = new WeakMap<Facts, Map<SpeciesDef, LayoutReading>>();
+export function dailySuitability(s: Sim, a: Animal, ex?: Exhibit): Suitability {
+  if (!ex) return NOTHING;
+  const by = company(s, ex);
+  const c = caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 });
+  let list = readings.get(c.f);
+  if (!list) readings.set(c.f, list = new Map());
+  let old = list.get(c.sp);
+  const learned = s.state.research.done.length, plural = several(c);
+  if (!old || old.edits !== s.edits || old.learned !== learned || old.plural !== plural) {
+    const parts: FixedParts = { terrain: ground(c), foliage: planting(c), rocks: rocks(c), relief: relief(c) };
+    // A chase lure can be rerouted while its reel stays put.
+    if (!c.f.reels) parts.enrichment = enrichment(c);
+    list.set(c.sp, old = { edits: s.edits, learned, plural, parts });
+  }
+  return judge(c, FINE, old.parts);
+}
+function judge(c: Case, fine = FINE, fixed?: FixedParts): Suitability {
   const parts: SuitabilityPart[] = [];
   let sum = 0, total = 0, habitat = 0, home = 0, hunted = false;
   for (const p of PARTS) {
-    const r = p.judge(c);
+    const cached = fixed?.[p.key], r = cached === undefined ? p.judge(c) : cached;
     if (!r) continue;
     const score = clamp(r.score, 0, 100), high = p.key === 'enrichment' && isTreetop(c.sp.id), weight = high ? ALOFT : p.weight;
     parts.push({ key: p.key, label: high ? 'Ropes' : p.label, score, weight, ...(r.activities?{activities:r.activities}:{}), advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
@@ -547,18 +569,18 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
 /** Explicit additions are relative to live residents. Without a number,
  * use the full plan in an empty exhibit, or the smallest natural group.
  * At the adoption cursor, reserve the other groups still due to arrive. */
-export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false, context:'live'|'arrivals'='live'): Suitability {
+export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false, context:'live'|'arrivals'='live', fine=FINE): Suitability {
   const ex = s.d.byId.exhibit(exhibit), sp = SPECIES[species];
   if (!ex || !sp) return NOTHING;
   const by = company(s, ex);
   if(count===undefined&&!by.size&&plannedSpecies(ex).includes(species)){
     const planned=completePlan(by,ex).get(species);
-    if(planned)return judge(caseFor(s,ex,species,by,planned));
+    if(planned)return judge(caseFor(s,ex,species,by,planned),fine);
   }
   const own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
   if(context==='arrivals'&&add>0&&ex.community?.includes(species))completePlan(by,ex);
   const young=typeof family==='number'?Math.min(add,family):Number(family&&add>1&&canAdoptFamily(species));
-  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }));
+  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }),fine);
 }
 /** All the proposed groups are present at once. No animals have to be
  * spawned, and a second group contributes its full social and space needs. */

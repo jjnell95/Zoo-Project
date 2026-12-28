@@ -10,8 +10,7 @@ import { icon } from './icons.ts';
 import { btn, speciesName } from './parts.ts';
 import { money, plural } from './text.ts';
 
-export function awaiting(s:Sim,e:Exhibit){
-  const live=s.d.animalsIn(e.id);
+export function awaiting(s:Sim,e:Exhibit,live=s.d.animalsIn(e.id)){
   return plannedSpecies(e).filter(id=>!live.some(a=>a.species===id));
 }
 

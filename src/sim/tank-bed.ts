@@ -7,6 +7,7 @@ import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import type { Body } from '../core/bodies.ts';
+import { perSim } from './animal-memory.ts';
 import type { Gait } from './animal-nav.ts';
 
 export function bedRadius(def:PropDef){
@@ -22,8 +23,21 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
+// Most probes cross a dozen empty tiles. Index the live plant lists once
+// per layout, keeping each tile in id order (the first equal turn wins).
+const beds = perSim(() => ({ version: -1, lists: [] as (Prop[] | undefined)[] }));
+function plantLists(s: Sim) {
+  const bed = beds(s), version = s.d.versions.props;
+  if (bed.version !== version) {
+    bed.version = version;
+    bed.lists = new Array(s.d.exhibitAt.length);
+    for (const [t, plants] of s.d.propsAt) bed.lists[t] = plants;
+  }
+  return bed.lists;
+}
+
 export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>&Partial<Pick<Animal,'species'>>,body:Body,speed:number,food?:Prop,opening?:number):BedProfile{
-  const d=s.d,w=s.state.world;
+  const d=s.d,w=s.state.world,props=plantLists(s),home=a.exhibit;
   const x=a.x,y=a.y,c=Math.cos(a.heading),h=Math.sin(a.heading);
   const half=Math.min(.314,body.half);
   const fore=Math.min(1.32,body.fore*.74),aft=Math.min(1.19,body.aft*.58);
@@ -57,9 +71,10 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
   }
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
     const t=j*w.w+i;
-    if(d.exhibitAt[t]!==a.exhibit)continue;
-    const list=d.propsAt.get(t);
-    if(list)for(const p of list){
+    if(d.exhibitAt[t]!==home)continue;
+    const list=props[t];
+    if(list)for(let k=0;k<list.length;k++){
+      const p=list[k];
       if(p===food)continue;
       const def=PROPS[p.def],r=bedRadius(def);
       if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);

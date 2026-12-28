@@ -6,6 +6,7 @@ import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
 import './guest-trails.css';
+import { careRounds } from './care-rounds.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
@@ -136,6 +137,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     transport(id) { keys.clear(); hud.closePop(); transport.open(id); },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
     plaza(station) { app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
+    manageCare(){
+      keys.clear();hud.closePop();app.sfx('open');
+      dialogs.show('Care rounds',close=>careRounds(app,close),{cls:'care-rounds'});
+    },
     manageGuests(page,need,exhibit){
       keys.clear();hud.closePop();app.sfx('open');
       dialogs.show('Guest management',close=>guestManager(app,close,page,need,exhibit),{cls:'guest-manager'});

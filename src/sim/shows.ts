@@ -7,7 +7,7 @@ import type { Animal, Building, Exhibit, Sim, SpeciesDef } from '../core/types.t
 import { TANK_DEPTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
-import { yearsOld } from './animal-memory.ts';
+import { APPETITE, yearsOld } from './animal-memory.ts';
 import { depthAt, showWaypoint } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
 import { centre } from './derive.ts';
@@ -25,6 +25,7 @@ export const LENGTH = 90;                           // ticks a show runs
 export const EVERY = 10 * TICKS_PER_DAY;
 const GATHER = EVENT_LEAD, LATE = 30, AGAIN = 2 * TICKS_PER_DAY;   // from the start of one to the next, doors open before it, latecomers let in, and before trying again
 const CAST = 6;
+const SHOW_COST = 3;                                // extra hunger spent on a performance
 
 const isStadium = (b: Building) => BUILDINGS[b.def].role === 'show';
 interface Bill { stamp: number; count: number; list: Building[] }
@@ -37,12 +38,15 @@ export function stadiums(s: Sim): Building[] {
 const middle = (b: Building) => { const [w, d] = footprint(BUILDINGS[b.def], b.rot); return { x: b.x + w / 2, y: b.y + d / 2 }; };
 /** The player can leave casting to the keepers or pick individual residents. */
 export const canStar = (a: Animal) => STARS.has(a.species);
-export function resting(s: Sim, a: Animal, venue?:Building): string {
+export function resting(s: Sim, a: Animal, venue?:Building, program=venue?.program): string {
   if (!canStar(a)) return 'Does not take part';
   if (a.escaped || a.sedated > s.state.tick) return 'In care';
   if (a.sick) return 'Sick';
   if (a.health <= 55) return 'Recovering';
-  if (a.hunger <= 30) return 'Hungry';
+  // Long programmes can run for nearly two weeks. Leave enough for the
+  // trip back to the feeding spot before the low-food warning at 14.
+  const days = Math.ceil((program ? runTime(program) : LENGTH) / TICKS_PER_DAY);
+  if (a.hunger <= Math.max(30, 14 + SHOW_COST + (days + 2) * APPETITE)) return 'Hungry';
   if (a.energy <= 42) return 'Tired';
   if (a.composure <= 40) return 'Needs quiet';
   if (a.happiness <= 50) return 'Not happy enough';
@@ -77,7 +81,7 @@ export function stageFor(s: Sim, b: Building): Exhibit | null {
 }
 /** A numbered cast is a promise. If someone cannot take part, leave that place open. */
 export function casting(s:Sim,b:Building,tank:number,p?:MarineProgram):Animal[] {
-  const ready=s.d.animalsIn(tank).filter(a=>!resting(s,a,b));
+  const ready=s.d.animalsIn(tank).filter(a=>!resting(s,a,b,p));
   if (p?.cast.length) return p.cast.flatMap(id=>ready.filter(a=>a.id===id));
   return ready.sort((a,b)=>b.energy-a.energy||a.id-b.id).slice(0,p?maxCast(p.stage):CAST);
 }
@@ -94,7 +98,7 @@ export function showProblem(s:Sim,b:Building,p?:MarineProgram,live=false) {
   if (!tank) return p?.tank?'Choose another tank within eight tiles.':'Build a tank within eight tiles and adopt show animals.';
   const options=s.d.animalsIn(tank.id).filter(a=>canStar(a)&&(!p?.cast.length||p.cast.includes(a.id)));
   if (!options.length) return p?.cast.length?'Choose performers who still live here.':'This tank needs show animals.';
-  if (!casting(s,b,tank.id,p).length) return 'Nobody is ready yet. '+options[0].name+' · '+resting(s,options[0],b)+'.';
+  if (!casting(s,b,tank.id,p).length) return 'Nobody is ready yet. '+options[0].name+' · '+resting(s,options[0],b,p)+'.';
   return '';
 }
 export const duration = (w: ShowRun) => w.bill ? runTime(w.bill) : LENGTH;
@@ -200,7 +204,7 @@ function finish(s: Sim, b: Building, complete:boolean): void {
   for (const id of w.performers) {
     const a=s.d.byId.animal(id);
     if (a && a.act==='show') {
-      a.act='swim'; a.plan=null; a.actUntil=now; a.hunger=Math.max(0,a.hunger-3);
+      a.act='swim'; a.plan=null; a.actUntil=now; a.hunger=Math.max(0,a.hunger-SHOW_COST);
       // Give a performer a break even when a second stadium is in range.
       if (w.bill) a.showRest=now+2*TICKS_PER_DAY;
     }

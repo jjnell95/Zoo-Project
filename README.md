@@ -51,6 +51,7 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with
 - **Bring guests underwater.** Select a tank and choose **Aquarium passage**. Connect both ends to paths or compatible passages through adjoining tanks. Use **Walk through** to see the view from inside.
 - **Stage a marine show.** Place a **Show stadium** within eight tiles of a tank with eligible animals. Select **Create show**, pick the cast and arrange up to six acts. **Rehearse** runs with the zoo clock stopped. Choose **Save show** and check the schedule against feeding talks.
 - **Watch the daily work.** Trays empty as the animals eat, and food floats in the tanks. Zookeepers wheel a barrow from heap to heap to clear droppings. A neglected fence loses boards and sags until a maintenance worker mends it, and a worn tank wall leaks. Select an exhibit to see what is left to clear or repair and who is on it.
+- **Plan care rounds.** Press **Shift + E** and choose **Care rounds** to find sick animals, empty feeding spots, dirty exhibits and groups that need more room. **Local assignments** suggests nearby zookeepers and marine biologists. Pick which changes to apply. **Undo last batch** works during the same session while those assignments are unchanged.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals.
 
 ## Build across eight biomes

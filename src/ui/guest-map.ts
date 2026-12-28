@@ -23,7 +23,7 @@ export const TINT={short:'#72f2ce',far:'#ffbf65',none:'#ff7664',proposal:'#edf79
 
 /** The focus starts on the developed part of the park. Plan and route
  * layers have one transform, including on the largest square maps. */
-export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
+export function guestMap(s:Sim,r:{paths:number[];service?:VisitorReport['service']},choose:(tile:number)=>void){
   const paper=districtMap(s);
   const w=s.state.world,col=(i:number)=>i%w.w+.5,row=(i:number)=>Math.floor(i/w.w)+.5;
   const canvas=h('canvas',{width:W,height:H,tabindex:0,role:'application',
@@ -68,16 +68,16 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
         g.strokeText(l,a,y);g.fillText(l,a,y);
       });
     }
-    const v=r.service[need];
+    const v=r.service?.[need];
     for(const i of r.paths){
-      const now=v.distance[i];
+      const now=v?.distance[i] ?? FAR;
       const better=walk&&walk[i]<=NEARBY&&now>NEARBY;
       g.fillStyle=layer?layer.color(i):better?TINT.proposal:now<=NEARBY?TINT.short:now===FAR?TINT.none:TINT.far;
       g.fillRect(Math.floor(px(i)-k/2),Math.floor(py(i)-k/2),Math.ceil(k+.1),Math.ceil(k+.1));
     }
     drawLines(s,g,(u,v)=>[left()+u*k,top()+v*k],clamp(k*.326,2.4,6));
     if(layer)layer.draw(g,px,py,k);
-    else{
+    else if(v){
       // Hungry or tired people remain visible even when far from a
       // doorway. A dark outline keeps the mark legible on pale paths.
       const people=new Map<number,number>();

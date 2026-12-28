@@ -18,14 +18,14 @@ import { clamp } from '../core/grid.ts';
 import { endangered } from '../core/wildlife.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { chance, gauss, pick, rand, randInt } from '../core/rng.ts';
-import { grown, kinship, prunePedigree, recordBirth, sayAbout, TICKS_PER_YEAR, yearsOld } from './animal-memory.ts';
+import { APPETITE, grown, kinship, prunePedigree, recordBirth, sayAbout, TICKS_PER_YEAR, yearsOld } from './animal-memory.ts';
 import { ailment, hatches, nameFor, spoken, withA } from './animal-names.ts';
 import { maskFor, region, standable, tileAt, wetAt } from './animal-nav.ts';
 import { behave, HIDE_BELOW, wander } from './animal-mind.ts';
 import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
 import { calmAdvice } from './exposure.ts';
-import { suitability } from './suitability.ts';
+import { dailySuitability, suitability } from './suitability.ts';
 import { lowest } from './advice.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
 
@@ -37,7 +37,6 @@ export function isAdult(s: Sim, a: Animal): boolean { return grown(s, a); }
 export function pairInbreeding(s: Sim, a: Animal, b: Animal): number { return kinship(s, a.id, b.id); }
 
 const TURNING_POINT = 50;               // health at which an untreated illness may start to lift
-const APPETITE = 1.7;                   // points of hunger a day
 /** What makes an animal happy. Its exhibit first, by a long way. */
 export const CARE = { home: 0.5, body: 0.18, calm: 0.12, toys: 0.1, clean: 0.1 } as const;
 const FRIGHT = 0.175;                   // more off for every point of calm below where it starts to hide
@@ -195,7 +194,7 @@ export function happinessTarget(a:Animal,dirt:number,stranded:boolean){
 }
 
 function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
-  const st = s.state, sp = SPECIES[a.species], ex = a.exhibit ? s.d.byId.exhibit(a.exhibit) : undefined, fit = suitability(s, a);
+  const st = s.state, sp = SPECIES[a.species], ex = a.exhibit ? s.d.byId.exhibit(a.exhibit) : undefined, fit = dailySuitability(s, a, ex);
   const part = (k: string) => fit.parts.find(p => p.key === k)?.score ?? 80;
   a.suitability += (fit.score - a.suitability) * 0.5;
   if (a.pregnant && st.tick >= a.pregnant) deliver(s, a);

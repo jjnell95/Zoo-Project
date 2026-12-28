@@ -5,6 +5,7 @@ import { tileOf } from './derive.ts';
 import { tileEdges } from '../core/grid.ts';
 import { groundOf, maskFor, standable } from './animal-nav.ts';
 import { gateTiles, groundRoute } from './staff-nav.ts';
+import { MAX_DIVE_LEG } from './diving.ts';
 import { waterAt } from './world.ts';
 
 /** Keep the dinner pile clear of everything, including plants a keeper
@@ -13,6 +14,29 @@ export function openForMeals(s:Sim,e:Exhibit,t:number){
   return Number.isInteger(t)&&t>=0&&s.d.exhibitAt[t]===e.id&&
     !s.d.buildingAt[t]&&!s.d.propsAt.get(t)?.length&&!s.state.world.path[t]&&
     (e.tank||!waterAt(s.state.world,t));
+}
+
+/** Leave room for a swimmer to turn at dinner. Prefer open water near
+ * the middle of the tank, within a biologist's swim from the ladder. */
+export function tankMealSite(s:Sim,e:Exhibit,center:{x:number;y:number}){
+  const width=s.state.world.w, entry=gateTiles(s,e).in;
+  let best=-1, score=Infinity;
+  for(const t of e.tiles){
+    if(!openForMeals(s,e,t))continue;
+    const x=t%width,y=Math.floor(t/width);
+    let cost=(x+.5-center.x)**2+(y+.5-center.y)**2;
+    if(entry>=0){
+      const steps=Math.abs(x-entry%width)+Math.abs(y-Math.floor(entry/width));
+      // A shorter round trip frees the biologist for the next visit.
+      cost+=steps*steps*.2+Math.max(0,steps-MAX_DIVE_LEG)*width*2;
+    }
+    if(cost>=score)continue;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(x+dx<0||x+dx>=width||!openForMeals(s,e,t+dx+dy*width))cost+=2;
+    }
+    if(cost<score){score=cost;best=t;}
+  }
+  return best;
 }
 
 export function feedingSite(s:Sim,e:Exhibit,t:number){

@@ -145,7 +145,7 @@ export function showEditor(app:App,id:number,close:()=>void){
     const missing=p.cast.filter(n=>!options.some(a=>a.id===n));
     fill(roster,missing.map(n=>btn('Remove unavailable performer',()=>{p.cast=p.cast.filter(id=>id!==n);artists();},{icon:'close'})),
       options.map(a=>{
-        const position=p.cast.indexOf(a.id), included=position>=0, rest=resting(s,a,b);
+        const position=p.cast.indexOf(a.id), included=position>=0, rest=resting(s,a,b,p);
         const r=h('button',{class:'ms-animal','aria-pressed':String(included),'aria-label':'Cast '+a.name,
           onclick:()=>{
             if(!included){p.tank=e!.id;tank.value=String(p.tank);p.cast.push(a.id);}
