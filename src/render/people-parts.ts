@@ -31,6 +31,13 @@ function keep(g: THREE.BufferGeometry, ok: (x: number, y: number, z: number) => 
 const hood = (quads: V3[][]) => quads.map(q => q.map(([x, y, z]): V3 => [x - 0.03, y + 0.135, z * 0.88]));
 const limb = (rings: [number, number][], seg = 5) => { const g = lathe([...rings].reverse(), seg, { phase: 0.3 }); return g; };
 
+function barrow(k: Kit, x: number, z: number): void {
+  k.add(new THREE.CylinderGeometry(0.032, 0.032, 0.018, 10).rotateX(Math.PI / 2), '#33363C', { p: [x + 0.085, 0.032, z] });
+  for (const s of [-1, 1]) { k.add(rod([x + 0.085, 0.034, z + s * 0.016], [x - 0.15, 0.125, z + s * 0.05], 0.0065, 5), B); k.add(rod([x - 0.045, 0.085, z + s * 0.04], [x - 0.055, 0, z + s * 0.045], 0.006, 4), B); }
+  k.add(lathe([[0.045, 0.062], [0.078, 0.13], [0.072, 0.13], [0.042, 0.072], [0, 0.072]], 4, { phase: Math.PI / 4 }), A, { p: [x + 0.01, 0, z], s: [1.12, 1, 0.92] });
+  k.add(lathe([[0.066, 0.122], [0.04, 0.15], [0, 0.158]], 7), C, { p: [x + 0.01, 0, z], s: [1.1, 1, 0.85] });
+}
+
 export const PARTS = {
   thigh: () => part(k => k.add(limb([[0.012, 0.024], [0.0305, 0], [0.027, -0.05], [0.0235, -0.096]], 6), A)),
   /** Shorts: a wide leg of cloth to above the knee, and skin from there. */
@@ -108,6 +115,10 @@ export const PARTS = {
   /** The tour guide's flag, high on a stick so that nobody gets lost. */
   flag: () => part(k => { k.add(rod([0, -0.03, 0], [0, 0.27, 0], 0.0048, 5), '#F4F1EA'); k.add(orb(0.0085, 5, 3), B, { p: [0, 0.264, 0] }); k.sheet([[[0.002, 0.262, -0.002], [0.045, 0.252, -0.05], [0.045, 0.17, -0.05], [0.002, 0.168, -0.002]], [[0.045, 0.252, -0.05], [0.09, 0.24, -0.085], [0.09, 0.182, -0.085], [0.045, 0.17, -0.05]]], A); for (const s of [1, -1]) decal(k, circle(0.02, 0, 0, 8), B, { p: [0.042 + s * 0.003, 0.212, -0.047 + s * 0.003], r: [0, s > 0 ? Math.PI * 0.25 : Math.PI * 1.25, 0] }); }),
   broom: () => part(k => { k.add(rod([0, -0.165, 0], [0, 0.17, 0], 0.0065, 5), A); k.box(0.024, 0.02, 0.105, C, { p: [0, -0.164, 0] }); k.add(lathe([[0.07, 0], [0.052, 0.042]], 4, { phase: Math.PI / 4 }), B, { p: [0, -0.212, 0], s: [0.32, 1, 1.08] }); }),
+  shovel: () => part(k => { k.add(rod([0, -0.15, 0], [0, 0.17, 0], 0.0065, 5), A); k.add(rod([0, 0.17, -0.02], [0, 0.17, 0.02], 0.0065, 5), C); k.box(0.012, 0.062, 0.056, B, { p: [0.004, -0.178, 0], r: [0, 0, 0.16] }); }),
+  hammer: () => part(k => { k.add(rod([0, -0.052, 0], [0, 0.026, 0], 0.0062, 5), A); k.box(0.052, 0.022, 0.022, B, { p: [0.004, -0.058, 0] }); }),
+  /** A barrow with a load on, rolled in front or left standing on one side while its owner digs. */
+  barrow: () => part(k => barrow(k, 0, 0)), barrowBy: () => part(k => barrow(k, -0.28, -0.24)),
   bucket: () => part(k => { k.add(lathe([[0.026, -0.085], [0.0385, -0.032]], 10), A); k.add(lathe([[0.0365, -0.04], [0.02, -0.027], [0, -0.024]], 9), B); k.add(lathe([[0.039, -0.036], [0.04, -0.031]], 10), C); k.add(pipe([[0, -0.034, -0.037], [0, -0.008, -0.021], [0, -0.004, 0], [0, -0.008, 0.021], [0, -0.034, 0.037]], Array(5).fill(0.003), 4), C); }),
 } satisfies Record<string, () => THREE.BufferGeometry>;
 export type PartId = keyof typeof PARTS;

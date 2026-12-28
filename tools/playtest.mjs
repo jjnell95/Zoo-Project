@@ -7,6 +7,13 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const game = readFileSync(process.argv[2] ?? 'dist/zoo-director.html');
 const file = 'http://127.0.0.1/play-zoo-director.html';
+/** Filters say how many they hold, and that grows with every new species. */
+const choose = async (filter, name) => {
+  await filter.waitFor();
+  const value = await filter.evaluate((el, name) => [...el.options].find((o) => o.text.replace(/ \(\d+\)$/, '') === name)?.value, name);
+  assert.notEqual(value, undefined, `No filter called ${name}`);
+  await filter.selectOption(value);
+};
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
@@ -244,11 +251,11 @@ async function checkBirds(page, click) {
   await page.waitForSelector('.bar');
   await click('Adopt');
   const filter = page.getByLabel('Filter catalog');
-  await filter.selectOption({ label: 'Flying birds (14)' });
+  await choose(filter, 'Flying birds');
   await page.locator('[data-coach="item-a:barn_owl"]').waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('j');
-  await filter.selectOption({ label: 'Perches (22)' });
+  await choose(filter, 'Perches');
   await page.locator('[data-coach="item-r:driftwood"]').waitFor();
   await page.locator('[data-coach="item-r:banyan"]').waitFor();
   await page.keyboard.press('Escape');
@@ -302,7 +309,7 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(), 9);
+  assert.ok((await page.locator('.tour-choice').count()) >= 11);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
@@ -318,7 +325,7 @@ async function checkShores(page, click) {
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Zoo tours');
   const tours = page.locator('.tour-choices');
-  assert.equal(await tours.locator('img').count(), 7);
+  assert.ok((await tours.locator('img').count()) >= 11);
   await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
   assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -335,19 +342,19 @@ async function checkShores(page, click) {
   await click('Adopt');
   const filter = page.getByLabel('Filter catalog');
   const verify = async (label, species) => {
-    await filter.selectOption({ label });
+    await choose(filter, label);
     await page.locator('[data-coach="item-a:' + species + '"]').waitFor();
   };
-  await verify('Mammals (120)', 'red_river_hog');
-  await verify('Reptiles (19)', 'radiated_tortoise');
-  await verify('Snakes (4)', 'king_cobra');
-  await verify('Wild Shores (24)', 'panther_chameleon');
+  await verify('Mammals', 'red_river_hog');
+  await verify('Reptiles', 'radiated_tortoise');
+  await verify('Snakes', 'king_cobra');
+  await verify('Wild Shores', 'panther_chameleon');
   await page.keyboard.press('Escape');
   await page.keyboard.press('u');
-  await verify('Marine mammals (18)', 'blue_whale');
-  await verify('Invertebrates (6)', 'cuttlefish');
-  await verify('Sharks and rays (14)', 'wobbegong');
-  await verify('Wild Shores (12)', 'seahorse');
+  await verify('Marine mammals', 'blue_whale');
+  await verify('Invertebrates', 'cuttlefish');
+  await verify('Sharks and rays', 'wobbegong');
+  await verify('Wild Shores', 'seahorse');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Shift+m');
   const search = page.getByLabel('Search the zoo');
@@ -424,7 +431,7 @@ async function checkCoast(page, click) {
   }), ['Fossil Coast', 68, 29]);
   await page.keyboard.press('i');
   const filter = page.getByLabel('Filter catalog');
-  await filter.selectOption({ label: 'Ancient seas (18)' });
+  await choose(filter, 'Ancient seas');
   await page.locator('[data-coach="item-a:archelon"]').waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('t');

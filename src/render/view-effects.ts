@@ -8,7 +8,8 @@ import { TANK_DEPTH, TICKS_PER_DAY } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { hash2 } from '../core/rng.ts';
 import { monthFloat, snowCover } from './view-shade.ts';
-import { footprint, groundY, lerp } from '../core/grid.ts';
+import { edgeInfo, edgeMid, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
+import { BARRIERS, BARRIER_IDS } from '../content/index.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { Kit, PAL } from './kit.ts';
@@ -26,6 +27,7 @@ const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(
 const paint = (...l: string[]) => l.map(c => new THREE.Color(c));
 /** What is in the bucket, by diet. */
 const GREENS = paint('#7FA34A', '#5E8C4A', '#D98A3A'), MEAT = paint('#A8443C', '#8C342F', '#C9776A'), FISH = paint('#A9C0C6', '#8AA6AE', '#D5DEDD');
+const MUCK = paint('#5E4727', '#7C6238'), CHIPS = paint('#D9A867', '#B98548'), SPARK = paint('#FFD35C', '#FFF3C4');
 const SPRAY = paint('#BFEFFD', '#F4FFFF', '#95D9EF');
 const FEED: Record<Diet, THREE.Color[]> = { grazer: GREENS, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
 const SHED = { autumn: paint('#C8662B', '#D99A35', '#A8432C', '#B9862F'), spring: paint('#F6EDE6', '#F0C9CF', '#F6EDE6'), winter: paint('#FFFFFF', '#F2F7FA', '#E6EEF4') };
@@ -79,6 +81,7 @@ export class Effects {
       let dx = (e.foodAt % w.w) + 0.5 - p.x, dz = ((e.foodAt / w.w) | 0) + 0.5 - p.y; if (Math.hypot(dx, dz) < 0.35) { dx = who.x - p.x; dz = who.y - p.y; } const d = Math.max(0.01, Math.hypot(dx, dz)), reach = Math.min(1, 0.95 / d); dx *= reach; dz *= reach; const from = groundY(w, p.x, p.y) + 0.3, dye = FEED[SPECIES[who.species]?.diet ?? 'grazer'], T = 0.52;
       for (let i = 0; i < 6; i++) { const x = p.x + dx * rnd(0.75, 1.15) + rnd(-0.16, 0.16), z = p.y + dz * rnd(0.75, 1.15) + rnd(-0.16, 0.16), t = Math.floor(z) * w.w + Math.floor(x), floor = groundY(w, x, z) + (e.tank ? TANK_DEPTH : 0) + 0.015; if (sim.d.exhibitAt[t] !== e.id) continue; this.emit('feed', p.x, from, p.y, { vx: (x - p.x) / T, vz: (z - p.y) / T, vy: (floor - from) / T + FALL * T / 2, floor, life: e.tank ? T : rnd(2, 3.4), size: rnd(0.045, 0.085), spin: rnd(-8, 8), turn: rnd(0, 6), delay: rnd(0, 0.22), color: dye[Math.floor(Math.random() * dye.length)] }); }
     }
+    if (!this.calm && rig.span < 34) this.toil(sim, near);
     if (!this.calm && !far) {
       this.shed(sim, rig);
       for (const b of sim.state.buildings) {
@@ -115,6 +118,22 @@ export class Effects {
     const from = kids.length && Math.random() < 0.6 ? kids[Math.floor(Math.random() * kids.length)] : null, cart = carts[Math.floor(Math.random() * carts.length)];
     const at = from ? { x: from.x, y: from.y } : cart ? { x: cart.x + 0.5, y: cart.y + 0.5 } : null; if (!at) return;
     this.emit('balloon', at.x, groundY(w, at.x, at.y) + (cart && !from ? BUILDINGS.balloon_cart.height * 0.8 : 0.45), at.y, { vy: 0.62, vx: 0.13, vz: 0.05, life: 14, size: 1, turn: rnd(0, 6), color: BALLOONS[Math.floor(Math.random() * BALLOONS.length)] });
+  }
+  private leaks: number[] = []; private looked = 0;
+  /** Muck off a shovel, chips and sparks from under a hammer, and water through a tank wall that ought to have seen one. */
+  private toil(sim: Sim, near: (x: number, y: number) => boolean): void {
+    const w = sim.state.world;
+    for (const p of sim.state.staff) {
+      if (p.state !== 'work' || p.dive || !near(p.x, p.y)) continue; const y = groundY(w, p.x, p.y), c = Math.cos(p.heading), s = Math.sin(p.heading);
+      if (p.task.type === 'clean' && p.role === 'keeper') for (let i = 0; i < 3; i++) this.emit('feed', p.x + c * 0.2, y + 0.12, p.y + s * 0.2, { vx: s * 0.35 - c * 0.3 + rnd(-0.1, 0.1), vz: -c * 0.35 - s * 0.3 + rnd(-0.1, 0.1), vy: rnd(1, 1.35), floor: y + 0.012, life: 0.75, size: rnd(0.03, 0.055), spin: rnd(-8, 8), delay: rnd(0, 0.2), color: MUCK[i % 2] });
+      if (p.task.type === 'repair') { const id = BARRIER_IDS[w.barrier[p.task.id] - 1], hot = /steel|chain|electric|iron|glass/.test(id ?? ''), at = edgeMid(w, p.task.id); for (let i = 0; i < 4; i++) this.emit(hot ? 'spray' : 'feed', at.x + rnd(-0.05, 0.05), y + 0.32, at.y + rnd(-0.05, 0.05), { vx: rnd(-0.6, 0.6), vz: rnd(-0.6, 0.6), vy: rnd(0.5, 1.2), floor: y + 0.01, life: rnd(0.3, 0.6), size: rnd(0.02, 0.04), spin: rnd(-9, 9), delay: rnd(0, 0.2), color: hot ? SPARK[i % 2] : CHIPS[i % 2] }); }
+    }
+    if (sim.state.tick - this.looked > 40 || sim.state.tick < this.looked) { this.looked = sim.state.tick; this.leaks.length = 0; for (let e = 0; e < w.barrier.length; e++) if (w.barrier[e] && w.barrierCond[e] < 45 && BARRIERS[BARRIER_IDS[w.barrier[e] - 1]]?.tank) this.leaks.push(e); }
+    for (const e of this.leaks) {
+      const at = edgeMid(w, e); if (w.barrierCond[e] >= 45 || !near(at.x, at.y)) continue; const [a, b] = edgeTiles(w, e), wet = (t: number) => t >= 0 && !!sim.d.byId.exhibit(sim.d.exhibitAt[t])?.tank; if (wet(a) === wet(b)) continue;
+      const across = edgeInfo(w, e).horizontal, out = wet(a) ? 1 : -1, high = 0.35 + 0.7 * hash2(e, 3, 9), hard = 1 - w.barrierCond[e] / 60, y = groundY(w, at.x, at.y);
+      for (let i = 0; i < 5; i++) { const v = out * rnd(0.5, 0.9) * hard; this.emit('spray', at.x + (across ? 0.3 * (hash2(e, 4, 9) - 0.5) : out * 0.06), y + high, at.y + (across ? out * 0.06 : 0.3 * (hash2(e, 4, 9) - 0.5)), { vx: across ? rnd(-0.05, 0.05) : v, vz: across ? v : rnd(-0.05, 0.05), vy: rnd(0, 0.15), life: Math.sqrt(2 * high / 6.45), delay: i / 20, size: rnd(0.025, 0.05), color: SPRAY[i % 3] }); }
+    }
   }
   /** Leaves in autumn, blossom in spring, and snow on some days of a winter that has any. */
   private shed(sim: Sim, rig: Rig): void {

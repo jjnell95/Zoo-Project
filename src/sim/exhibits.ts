@@ -1,3 +1,4 @@
+import { dayOfWaste } from './waste.ts';
 import { atPortal, galleryFits, removeGallery } from '../core/gallery.ts';
 import { copyVisits } from '../core/visiting.ts';
 import { homeSpecies } from './coastal.ts';
@@ -394,6 +395,7 @@ export function tickExhibits(c: SimCore): number[] {
     if (e.tank) tankWater(c, e, filters.some(f => inRange(w, f, e)), l?.size ?? 0, spread);
     else e.waterQuality += (100 - 0.6 * e.dirt - e.waterQuality) * 0.12;
   }
+  dayOfWaste(c);
   return broken;
 }
 function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, spread: number): void {

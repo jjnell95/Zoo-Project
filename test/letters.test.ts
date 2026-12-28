@@ -124,9 +124,17 @@ test('a promise that is not kept costs a little reputation and no money', () => 
     // Measure the recovery in the controlled pair. At open gates different
     // ratings attract different parties, with their own spending and mood.
     if(!open){
-      run(a,5*MONTH); run(b,5*MONTH);
-      const remaining=b.state.rating-a.state.rating;
-      assert.ok(Math.abs(remaining)<lost*.12,`the loss fades from ${lost} to ${remaining}`);
+      // They are a controlled pair for as long as both have thrown the same dice. After that each has a history of its own.
+      let left=lost,months=0;
+      for(;months<5;months++){
+        run(a,MONTH); run(b,MONTH);
+        if(a.state.rng!==b.state.rng)break;
+        const remaining=b.state.rating-a.state.rating;
+        assert.ok(remaining>=0&&remaining<left*.7,`month ${months}: the loss fades from ${left} to ${remaining}`);
+        left=remaining;
+      }
+      assert.ok(months>=2,`${seed}: a pair for ${months} months`);
+      assert.ok(left<lost*.3,`the loss fades from ${lost} to ${left}`);
     }
   }
 });

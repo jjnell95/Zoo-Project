@@ -16,6 +16,7 @@ import { clearFallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
 import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, rounds, served, type Task, workTile } from './staff-jobs.ts';
+import { clearWaste, nearestWaste, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
 export const WAGES: Record<StaffRole, number> = { keeper: 140, aquarist: 160, paleontologist: 200, vet: 220, groundskeeper: 110, educator: 130 };
@@ -44,6 +45,8 @@ const STRIDE = 0.22;                                // tiles per tick on level g
 const DART = 3.4, ARM = 0.9;                        // tiles: range of the dart pistol, and of two hands
 const LOOK_ROUND = 12;                              // ticks between looks at the work list
 const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, prepare: 88, observe: 54, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
+const A_HEAP = 5;                                   // ticks to shovel up one, at the least. One that stands for a lot of dirt takes as long as that dirt always did
+const PRESSING = 95;                                // urgency of a meal that will not wait for the shovel
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
 const NOTHING: Staff['task'] = { type: 'none', id: 0, tile: -1 };
 
@@ -86,7 +89,9 @@ function siteOf(s: Sim, type: Task, id: number): Exhibit | undefined {
 }
 function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boolean {
   const d = dutyOf(p), here = under(s, p.x, p.y), site = siteOf(s, job.type, job.id);
-  let tile = job.tile;
+  // Which heap to start with matters only to whoever has taken the job.
+  const heap = job.type === 'clean' && site ? nearestWaste(s, site, p) : undefined, goal = heap ? under(s, heap.x, heap.y) : job.tile;
+  let tile = goal;
   const inTank = site?.tank && s.d.exhibitAt[tile] === site.id;
   let way = inTank ? null : groundRoute(s, here, tile, true);
   // No way in, or a tank: work from outside the fence.
@@ -97,11 +102,12 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
   }
   delete d.ladder;
   // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
-  if (!way && !inTank) { tile = job.tile; way = groundRoute(s, here, tile, true, true); if (way) d.ladder = true; }
+  if (!way && !inTank) { tile = goal; way = groundRoute(s, here, tile, true, true); if (way) d.ladder = true; }
   if (!way) return false;
   p.task = { type: job.type, id: job.id, tile }; p.path = way; p.state = 'walk'; p.until = 0;
   const off = 0.3 * (hash2(p.id, tile) - 0.5);
   d.sx = tx(s.state.world, tile) + 0.5 + off; d.sy = ty(s.state.world, tile) + 0.5 - off;
+  if (heap && goal === tile) { d.sx = heap.x + (mid(s, tile).x >= heap.x ? 0.27 : -0.27); d.sy = heap.y; }
   if (job.type === 'repair') { const m = edgeMid(s.state.world, job.id), c = mid(s, tile); d.sx = m.x + (c.x - m.x) * 0.55; d.sy = m.y + (c.y - m.y) * 0.55; }
   return true;
 }
@@ -192,7 +198,7 @@ function patrol(s: Sim, p: Staff): void {
 
 /* ------------------------------------------------------------------ walking */
 function stride(s: Sim, p: Staff): number {
-  const tile = under(s, p.x, p.y), ground = footing(s, tile), urgent = p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55 : p.task.type === 'patrol' ? 0.62 : 1;
+  const tile = under(s, p.x, p.y), ground = footing(s, tile), urgent = p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55 : p.task.type === 'patrol' ? 0.62 : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : 1;      // brisk from heap to heap: the round takes no longer than one long job at the gate did
   const handy = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y) ? 1.25 : 1;
   return STRIDE * urgent * handy * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
 }
@@ -265,6 +271,7 @@ function startWork(s: Sim, p: Staff): void {
   p.state = 'work'; p.until = now + Math.max(4, Math.round(ticks)); p.path = [];
   if (t.type === 'heal') { const a = animalOf(s, p)!; if (!s.d.byId.exhibit(a.exhibit)?.tank) a.sedated = Math.max(a.sedated, p.until + 8); face(p, a.x, a.y, 1); }
   if (t.type === 'repair') { const m = edgeMid(s.state.world, t.id); face(p, m.x, m.y, 1); }
+  if (t.type === 'clean') { const e = s.d.byId.exhibit(t.id), q = e && nearestWaste(s, e, p); if (q && dist(q.x, q.y, p.x, p.y) < 1) { face(p, q.x, q.y, 1); p.until = now + Math.max(4, Math.round(ticks * clamp(e!.dirt / wasteIn(s, e!.id).length / 100, A_HEAP / EFFORT.clean, 1))); } }
   if (t.type === 'talk') dutyOf(p).last = t.id;
   if(p.role==='aquarist'&&(t.type==='feed'||t.type==='clean'||t.type==='dive')){
     const e=s.d.byId.exhibit(t.id);
@@ -308,7 +315,16 @@ function work(s: Sim, p: Staff): void {
   if (t.type === 'talk') talk(s, p);
   if (st.tick < p.until) return;
   if (t.type === 'capture') { load(s, p); return; }
+  if (t.type === 'clean' && muckOut(s, p)) return;
   complete(s,p);drop(s,p);
+}
+/** One heap after another. True while there is more to do, or when something more pressing calls the keeper away from the rest. */
+function muckOut(s: Sim, p: Staff): boolean {
+  const e = s.d.byId.exhibit(p.task.id); if (!e || e.tank || s.d.exhibitAt[under(s, p.x, p.y)] !== e.id) return false;
+  const lifted = shovel(s, e, p); if (lifted) compost(s, e, p, lifted);
+  const next = nearestWaste(s, e, p); if (!next) return false;
+  const [first] = jobsFor(s, p); if (first?.type === 'feed' && first.score > PRESSING || first?.type === 'capture') { drop(s, p); return true; }
+  return !!groundRoute(s, under(s, p.x, p.y), under(s, next.x, next.y), true) && setOut(s, p, { type: 'clean', id: e.id, tile: under(s, next.x, next.y) });
 }
 function complete(s:Sim,p:Staff){
   const st=s.state;
@@ -334,7 +350,7 @@ function finish(s: Sim, p: Staff): boolean {
       s.book('feed', -cost * days * (served(s, 'keeper_station', p.x, p.y) ? 0.9 : 1), p.x, p.y);
       return true;
     }
-    case 'clean': if (!e) return false; compost(s, e, p); e.dirt = Math.max(0, e.dirt - 70 - 30 * p.skill); return true;
+    case 'clean': if (!e) return false; compost(s, e, p, e.dirt); clearWaste(s, e); e.dirt = Math.max(0, e.dirt - 70 - 30 * p.skill); return true;
     case 'dive':
       if(!e?.tank||!p.dive)return false;
       e.waterQuality=Math.min(100,e.waterQuality+10+10*p.skill);
@@ -395,10 +411,10 @@ function rebuild(s: Sim, p: Staff, edge: number): boolean {
   return true;
 }
 /** What a zookeeper carries out of an exhibit is worth a little to a zoo with somewhere to rot it down. */
-function compost(s: Sim, e: Exhibit, p: Staff): void {
+function compost(s: Sim, e: Exhibit, p: Staff, dirt: number): void {
   if (!s.state.buildings.some(b => b.def === 'compost' && b.open)) return;
   const heads = s.d.animalsIn(e.id), bulk = heads.reduce((n, a) => n + 0.4 + SPECIES[a.species].size, 0);
-  if (bulk > 0) s.book('shops', Math.round((2 + 1.6 * bulk) * e.dirt / 60 * 100) / 100, p.x, p.y);
+  if (bulk > 0) s.book('shops', Math.round((2 + 1.6 * bulk) * dirt / 60 * 100) / 100, p.x, p.y);
 }
 function talk(s: Sim, p: Staff): void {
   const st = s.state, id = p.task.id;

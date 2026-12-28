@@ -123,9 +123,12 @@ export class Dock {
     b.attr(this.findButton, 'aria-label', label); b.attr(this.findButton, 'title', label);
     this.grid = h('div', { class: 'grid', role: 'listbox', 'aria-label': 'Things to pick', onkeydown: (e: KeyboardEvent) => this.gridKey(e) });
     this.grid.addEventListener('pointerleave', () => { if (this.peek) { this.peek = null; this.drawDet(); } });
+    // The card beside the list goes when the keyboard moves on, unless it moved into the card.
+    this.grid.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (this.peek && !this.grid.matches(':hover') && !(to && (this.grid.contains(to) || this.det.contains(to)))) { this.peek = null; this.drawDet(); } });
+    this.det.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (this.peek && !(to && (this.grid.contains(to) || this.det.contains(to)))) { this.peek = null; this.drawDet(); } });
     this.grid.addEventListener('scroll', () => { if (this.grid.offsetHeight) this.at = this.grid.scrollTop; }, { passive: true });
     this.panel = h('section', { class: 'panel wood', hidden: true, role: 'region', 'aria-label': 'Catalog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, this.find, this.findButton, iconBtn('close', 'Close', () => { app.sfx('close'); app.dock(null); }, 'head-b')),
-      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.likes), this.grid, this.det));
+      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.likes), this.grid, this.det, this.tip));
     this.card = h('div', { class: 'toolcard wood', hidden: true, role: 'toolbar', 'aria-label': 'Tool' });
     app.tools.onChange(() => this.syncTool());
   }
@@ -182,7 +185,7 @@ export class Dock {
       const reveal = it ?? (was?.folded ? this.kept : null);
       if (reveal) this.cards.get(reveal.key)?.el.scrollIntoView({ block: 'nearest' });
     }
-    this.detKey = ''; if (cat !== 'clear') this.drawDet(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard();
+    this.detKey = ''; if (cat !== 'clear') this.drawDet(); else this.aside(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard();
   }
   private drawTabs() {
     const p = panelOf(this.cat!)!; this.strip.hidden = p.tabs.length < 2; this.strip.classList.toggle('many', p.tabs.length > 5); this.strip.classList.toggle('wordy', p.tabs.reduce((n, t) => n + t.name.length, 0) > 40);
@@ -282,12 +285,24 @@ export class Dock {
     fill(this.grid, list.length ? list.flatMap((i, k) => [rows[k] ?? null, this.cardOf(i).el, !this.q && i.key === 'bc:move' && codeCard(this.app)]) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
     if (this.peek && !list.includes(this.peek)) this.peek = null; this.drawDet();   // the card below follows the list at once: what is marked comes back with it, and what has left it is not described any longer
   }
+  /** What a tab is for, under its list, while the details of a card are shown beside the panel. */
+  private tip = h('aside', { class: 'det det-none det-tip', hidden: true });
+  /** With a mouse and room for it, the details float beside the list, and the list has the whole panel. */
+  private floats(): boolean { return this.cat !== 'clear' && !isPhone() && innerWidth >= 900 && innerHeight >= 560 && typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches && !(this.cat === 'colors' && !this.q); }
+  private aside(): void {
+    const { det, tip } = this, float = this.floats() && !this.item && !this.kept, on = float && !!this.peek; tip.hidden = !float || this.cat === 'clear'; det.hidden = float && !on; det.classList.toggle('det-aside', on);
+    if (float && tip.textContent !== this.tipText()) fill(tip, h('p', null, this.tipText()));
+    if (!on) { det.style.left = det.style.top = ''; return; }
+    const card = this.cards.get(this.peek!.key)?.el.getBoundingClientRect?.(), panel = this.panel.getBoundingClientRect(); if (!card) return;
+    det.style.left = `${panel.right + 8}px`; det.style.top = `${Math.max(8, Math.min(card.top - 12, innerHeight - det.offsetHeight - 76))}px`;
+  }
+  private tipText() { return this.trayOpen() ? 'Pick an item, then press the star to pin it here. Type to search all tabs.' : TABS.find(x => x.id === this.cat)?.hint ?? ''; }
   private held = ''; private tall = '';
   /** Before the pointer stops at a card, make the plaque as tall as it will get. Were it to grow then, it would push the list up from under the pointer and
    *  lie over the very card it describes. The thing with the longest words stands for all of them. */
   private steady() {
     const all = this.visible(), words = (i: Item) => i.name.length * 2 + i.blurb.length + (i.facts[0]?.length ?? 0), long = (l: Item[]) => l.reduce<Item | null>((a, i) => (!a || words(i) > words(a) ? i : a), null);
-    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); this.tall = det.style.minHeight = ''; if (isPhone() || (this.cat === 'colors' && !this.q)) return;
+    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value, !!this.kept].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); this.tall = det.style.minHeight = ''; if (isPhone() || (this.floats() && !this.kept) || (this.cat === 'colors' && !this.q)) return;
     let top = det.offsetHeight || 0; for (const it of [all[0] ?? null, long(all), long(all.filter(i => lockReason(sim, i))), long(all.filter(i => i.species || !i.price))]) if (it) { this.peek = it; this.detKey = ''; this.drawDet(); top = Math.max(top, det.offsetHeight || 0); }
     this.peek = was; if (top) this.tall = `${top}px`; this.detKey = ''; this.drawDet();
   }
@@ -305,7 +320,8 @@ export class Dock {
   }
 
   /* ---- the chosen thing ---- */
-  private drawDet() {
+  private drawDet() { this.fillDet(); this.aside(); }
+  private fillDet() {
     if (this.cat === 'colors' && this.find.hidden) { if (this.detKey !== 'colors') { this.detKey = 'colors'; this.det.className = 'det det-paint'; fill(this.det, this.shop.tool()); } return; }
     if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item ?? (this.kept && this.cards.get(this.kept.key)?.el.isConnected ? this.kept : null), lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.animalColor}|${JSON.stringify(app.tools.opts.composition)}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.opts.landscape?.name}|${JSON.stringify(app.tools.opts.garden)}|${app.tools.planning}|${!!app.tools.invoice}|${!!app.tools.opts.finish}|${app.tools.tool?.kind === 'stamp' ? app.tools.hand?.part : ''}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds(); this.det.style.minHeight = this.item ? '' : this.tall;
     if (!it) { const t = TABS.find(x => x.id === this.cat); this.det.className = 'det det-none'; fill(this.det, this.trayOpen() ? h('p', { class: 'picks-hint' }, icon('star'), 'Pick an item, then press the star to pin it here. Type to search all tabs.') : h('p', null, t?.hint ?? '')); return; }
