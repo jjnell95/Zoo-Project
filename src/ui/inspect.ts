@@ -34,7 +34,7 @@ import { viewLine } from '../sim/views.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
 import { wasteIn } from '../sim/waste.ts';
-import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
+import { helpFor, helpSays, mendBelow, type Need } from '../sim/staff-jobs.ts';
 import { VIEW_SAYS, type ReadyRow } from '../sim/readiness.ts';
 import { count } from '../sim/suitability.ts';
 import { layout, type Finding } from '../sim/layout.ts';
@@ -154,7 +154,12 @@ export class Inspector {
       return status ? amount + ' · ' + status : amount;
     };
     const heaps = () => wasteIn(sim, id).length, muck = () => `${heaps()} to clear${by('clean', task => task === id)}`;
-    const worn = () => { weakest(); return fence.filter(edge => sim.state.world.barrierCond[edge] < 45).length; }, mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
+    const worn = () => {
+      weakest();
+      const condition = sim.state.world.barrierCond;
+      return fence.filter(edge => condition[edge] < 100 && condition[edge] < mendBelow(sim, edge)).length;
+    };
+    const mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
       bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, 'Clean', () => careLine('clean'))), () => living().length > 0),
       h('div',{class:'ex-management'},

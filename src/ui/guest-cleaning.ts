@@ -109,12 +109,15 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
     const prev=iconBtn('left','Previous cleanup',()=>locate(-1));
     const next=iconBtn('right','Next cleanup',()=>locate(1));
     prev.disabled=next.disabled=!c.trouble.length;
+    const fixing=c.team.filter(p=>p.task.type==='repair').length;
+    const cleaning=c.team.length-c.open.length-fixing;
     fill(meter,h('div',{class:'gm-score'},h('strong',null,size?fraction+'%':'—'),
         h('span',null,'within '+BIN_REACH+' steps of an open can'),h('progress',{value:fraction,max:100})),
       h('div',{class:'cl-jump'},prev,h('span',null,
         c.trouble.length?(where>=0?(where+1)+' of '+c.trouble.length+' · ':'')+c.dirty.length+' littered · '+c.full.length+' full':'All paths clear'),next),
       h('div',{class:'cl-jump'},h('span',null,'Maintenance · '+c.open.length+' of '+c.team.length+' free'),
-        c.team.length>0&&btn('Patrols',()=>patrol(),{icon:'map'})));
+        c.team.length>0&&btn('Patrols',()=>patrol(),{icon:'map'})),
+      c.team.length>0&&line(cleaning+' on cleanup',fixing+' on repairs'));
     const job=bin?.litterLoad&&(!trash||bin.litterLoad>=100)?'empty':trash?'sweep':undefined;
     const run=job?cleanupRun(s,tile,job):undefined;
     const onDuty=typeof run==='object'?run:undefined;

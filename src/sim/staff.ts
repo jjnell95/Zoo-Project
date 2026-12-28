@@ -15,7 +15,7 @@ import { charge } from './reactions.ts';
 import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
-import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, workTile } from './staff-jobs.ts';
+import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
@@ -28,6 +28,7 @@ export interface Duty {
   sx: number; sy: number;      // where to stand at the end of the walk, -1 for the middle of the tile
   last: number;                // exhibit of the last talk
   skip: string[]; skipTo: number;  // jobs there was no way to reach, and when to look again
+  manualCleanup?: boolean;     // the player can send a worker outside their normal area or to a partly filled can
   ladder?: boolean;            // this walk goes over a fence, because there is no other way
 }
 declare module '../core/types.ts' {
@@ -44,7 +45,7 @@ declare module '../core/types.ts' {
 const STRIDE = 0.22;                                // tiles per tick on level ground
 const DART = 3.4, ARM = 0.9;                        // tiles: range of the dart pistol, and of two hands
 const LOOK_ROUND = 12;                              // ticks between looks at the work list
-const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, prepare: 88, observe: 54, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
+const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, prepare: 88, observe: 54, empty: 8, sweep: 8, repair: 28, heal: 44, talk: 72, capture: 16 };
 const A_HEAP = 5;                                   // ticks to shovel up one, at the least. One that stands for a lot of dirt takes as long as that dirt always did
 const PRESSING = 95;                                // urgency of a meal that will not wait for the shovel
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
@@ -77,7 +78,7 @@ export function hireStaff(s: Sim, role: StaffRole, x: number, y: number): Staff 
 function drop(s: Sim, p: Staff, rest = 4): void {
   const d = dutyOf(p);
   delete p.dive;
-  d.carry = 0; d.tries = 0; d.sx = d.sy = -1; delete d.ladder;
+  d.carry = 0; d.tries = 0; d.sx = d.sy = -1; delete d.ladder; delete d.manualCleanup;
   p.task = { ...NOTHING }; p.state = 'idle'; p.path = []; p.until = s.state.tick + rest;
 }
 const animalOf = (s: Sim, p: Staff) => s.d.byId.animal(p.task.id);
@@ -112,11 +113,13 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within
     way = tile >= 0 ? groundRoute(s, here, tile, true) : null;
     if (!way) { tile = overTheFence(s, site, here); way = tile >= 0 ? groundRoute(s, here, tile, true) : null; }
   }
-  const d = dutyOf(p);
-  delete d.ladder;
+  let climbed = false;
   // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
-  if (!way && !inTank) { way = approach(true); if (way) d.ladder = true; }
+  if (!way && !inTank) { way = approach(true); if (way) climbed = true; }
   if (!way) return false;
+  const d = dutyOf(p);
+  if (job !== p.task) delete d.manualCleanup; // Keep a direct order when rerouting the same walk.
+  if (climbed) d.ladder = true; else delete d.ladder;
   p.task = { type: job.type, id: job.id, tile }; p.path = way; p.state = 'walk'; p.until = 0;
   const off = 0.3 * (hash2(p.id, tile) - 0.5);
   d.sx = tx(s.state.world, tile) + 0.5 + off; d.sy = ty(s.state.world, tile) + 0.5 - off;
@@ -158,7 +161,9 @@ export function cleanupRun(s:Sim,tile:number,job:'empty'|'sweep'){
   }
   if(!best)return 'No free maintenance worker can reach this path.';
   const {worker,route}=best;
-  return {worker,route,send(){setOut(s,worker,{type:job,id,tile});}};
+  return {worker,route,send(){
+    if (setOut(s,worker,{type:job,id,tile})) dutyOf(worker).manualCleanup = true;
+  }};
 }
 
 // Staff check at different times. If a colleague is already near the
@@ -264,11 +269,12 @@ function stride(s: Sim, p: Staff): number {
     : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
     : p.task.type === 'patrol' ? 0.62
     : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : rush ? 1.55 : 1; // Brisk from heap to heap.
-  // Use the clear path for a brisk walk to cleanup and repair calls.
-  const maintenance = ground <= 10 && (task === 'sweep' || task === 'empty' || task === 'repair');
+  // Maintenance can jog on a clear path. Keep the slower footing
+  // off the path, and never multiply the emergency pace twice.
+  const maintenance = task === 'sweep' || task === 'empty' || task === 'repair';
   const nearbyStation = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y);
-  const handy = maintenance || nearbyStation ? 1.25 : 1;
-  return STRIDE * urgent * handy * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
+  const speed = maintenance ? Math.max(urgent, ground <= 10 ? 1.9 : 1.35) : urgent * (nearbyStation ? 1.25 : 1);
+  return STRIDE * speed * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
 }
 /** Walk on. 'there' at the end of the route, 'cut' when something now stands in the way. */
 function advance(s: Sim, p: Staff): 'going' | 'there' | 'cut' {
@@ -284,8 +290,14 @@ function advance(s: Sim, p: Staff): 'going' | 'there' | 'cut' {
     const dx = x - p.x, dy = y - p.y, far = Math.sqrt(dx * dx + dy * dy);
     if (far > left) { face(p, x, y); p.x += dx / far * left; p.y += dy / far * left; return 'going'; }
     p.x = x; p.y = y; left -= far;
-    if (p.path.length) p.path.shift();
+    const crossed = p.path.shift();
     if (!p.path.length) return 'there';
+    // Pick up small scraps underfoot without abandoning the current
+    // call. Larger spills, adjacent tiles and bins still need a stop.
+    if (p.role === 'groundskeeper' && crossed !== undefined) {
+      const dirt = w.litter[crossed];
+      if (dirt > 0 && dirt <= 90 && w.path[crossed] && canPickUp(s, p, crossed)) w.litter[crossed] = 0;
+    }
   }
   return 'going';
 }
@@ -307,6 +319,20 @@ function walk(s: Sim, p: Staff): void {
       t.tile = here;
       startWork(s, p);
       return;
+    }
+  }
+  // A breach can open during a long trip. Only divert a worker
+  // who is still walking, and only after securing a real route.
+  if (p.role === 'groundskeeper' && !d.manualCleanup && s.state.fallen?.length && (now + p.id) % LOOK_ROUND === 0 &&
+      (t.type === 'empty' || t.type === 'sweep' || (t.type === 'repair' && s.state.world.barrier[t.id]))) {
+    const breach = jobsFor(s, p, 'breach')[0];
+    if (breach && !(d.skipTo > now && d.skip.includes('repair:' + breach.id)) && !sendNearby(s, p, breach)) {
+      if (setOut(s, p, breach)) {
+        d.tries = 0;
+        return;
+      }
+      if (now >= d.skipTo) { d.skip = []; d.skipTo = now + 240; }
+      d.skip.push('repair:' + breach.id);
     }
   }
   if (t.type === 'feed' && followFeedingSpot(s, p)) return;
