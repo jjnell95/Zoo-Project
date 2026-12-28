@@ -3,16 +3,16 @@ import test from 'node:test';
 import { swimAt, throughCurrent, type Current } from '../src/core/currents.ts';
 import { TANK_DEPTH, type Building, type SpeciesId } from '../src/core/types.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
-import { tileAt } from '../src/sim/animal-nav.ts';
+import { region, tileAt } from '../src/sim/animal-nav.ts';
 import { moveAnimals } from '../src/sim/animals.ts';
-import { swimLine, swimPoint } from '../src/sim/currents.ts';
+import { inviteCurrent, swimLine, swimPoint } from '../src/sim/currents.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
 import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import * as THREE from 'three';
 import { Currents } from '../src/render/view-currents.ts';
 import { land } from './core-util.ts';
-import { field, must } from './fixture-people.ts';
+import { build, field, herd, must, yard } from './fixture-people.ts';
 
 function lagoon(id:SpeciesId='manta_ray',feature:Current='plankton_spring',variation=0){
   const park=field({freeBuild:true});
@@ -108,6 +108,25 @@ test('removing a thicket or closing a spring ends a pass, including in a loaded 
     assert.notEqual(b.plan,'current');
     assert.equal(copy.preview(invite).ok,false);
   }
+});
+
+test('a hungry firefish can reach food across a jet while a neighbour swims to its start',()=>{
+  const s=field(),e=yard(s,8,8,14,10,'tank_glass');
+  const [fish]=herd(s,'firefish',18.5,12.5,1),[rider]=herd(s,'banggai_cardinal',10.5,15.5,1);
+  const jet=build(s,'current_jet',16,13);
+  e.foodAt=12*s.state.world.w+14;e.food=8;
+  const invite=inviteCurrent(s,rider,region(s,e.id)!,'current_jet',jet.id);
+  assert.ok(invite);
+  invite();
+  fish.composure=rider.composure=95;fish.energy=rider.energy=96;rider.hunger=95;
+  fish.actUntil=0;fish.hunger=26;fish.heading=Math.PI;
+  for(let t=0;t<100&&fish.hunger<60;t++){
+    s.state.tick++;moveAnimals(s);
+    assert.equal(s.d.exhibitAt[tileAt(s,fish.x,fish.y)],e.id);
+  }
+  assert.equal(fish.hunger,76);
+  assert.equal(e.food,7);
+  assert.equal(rider.plan,'current');
 });
 
 test('large neighbours yield across the width and depth of an occupied line',()=>{
