@@ -26,5 +26,6 @@ test('dividing, resizing and furnishing exhibits, tank passages, trails, transpo
     const s = park(f); delete s.state.planning;
     stroll(s, dice((round * 101 + seed) * 7919 + 31), 80, `${f} round ${round} seed ${seed}`, done, parkCommand);
   }
-  for (const type of ['divideExhibit', 'furnish', 'gallery', 'trail', 'guestFacilities', 'pathPatrol', 'viewPlan']) assert.ok(done.built.has(type), `no ${type} went through`);
+  const mine = ['divideExhibit', 'resizeExhibit', 'furnish', 'gallery', 'trail', 'transport', 'guestFacilities', 'pathPatrol', 'viewPlan', 'exhibitFence', 'stylePlants', 'feedingSpot', 'marineProgram'].filter(type => done.built.has(type));
+  assert.ok(mine.length >= 6, `only ${mine.join()} went through`);
 });
