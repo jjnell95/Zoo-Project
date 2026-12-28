@@ -151,7 +151,7 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('All eleven tours cover the collection with staff, clear doors and working marine shows', async () => {
+test('All twelve tours cover the collection with staff, clear doors and working marine shows', async () => {
   const { default: coast } = await import('../src/content/coast.zoo.txt');
   const { default: shores } = await import('../src/content/shores.zoo.txt');
   const { default: canopy } = await import('../src/content/canopy.zoo.txt');
@@ -159,6 +159,7 @@ test('All eleven tours cover the collection with staff, clear doors and working 
   const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
   const { default: willow } = await import('../src/content/willow.zoo.txt');
   const { default: bay } = await import('../src/content/redwood-bay.zoo.txt');
+  const { default: bayTour } = await import('../src/content/lantern-bay.zoo.txt');
   const { default: tide } = await import('../src/content/tidewater.zoo.txt');
   const { default: pond } = await import('../src/content/millpond.zoo.txt');
   const { default: glen } = await import('../src/content/glen.zoo.txt');
@@ -167,6 +168,7 @@ test('All eleven tours cover the collection with staff, clear doors and working 
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits, species = exhibits] of [
+    [bayTour, 'Lantern Bay Zoo', 22, 5, 9],
     [tide, 'Tidewater Gardens', 80, 20, 27], [pond, 'Millpond Gardens', 70, 16],
     [bay, 'Redwood Bay', 68, 30], [glen, 'The Hidden Glen', 8, 4],
     [wildwood, 'Wildwood Reserve', 49, 15],
@@ -253,7 +255,7 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   const { readiness } = await import('../src/sim/readiness.ts');
   const { exhibitBeside } = await import('../src/sim/signs.ts');
   const { groves } = await import('../src/sim/treetops.ts');
-  assert.equal(parks.length, 11);
+  assert.equal(parks.length, 12);
   for (const p of parks) {
     const { state: st } = loadSim(await openStore().unpack(p.code));
     assert.deepEqual([p.name, p.animals, p.species, p.size], [st.zooName, st.animals.length, new Set(st.animals.map(a => a.species)).size, st.world.w]);
@@ -275,4 +277,30 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   for (const b of stations(s)) assert.ok(b.feeding!.sessions >= 2, `A talk at ${b.x},${b.y}`);
   assert.equal(st.counters.deaths + st.counters.escapes, 0);
   assert.ok(st.history.at(-1)!.guestHappiness > 70 && st.guests.length > 100);
+});
+
+test('Lantern Bay opens both reef tunnels and serves guests at all four new attractions', async () => {
+  const { default: lantern } = await import('../src/content/lantern-bay.zoo.txt');
+  const { connected, viewSpots } = await import('../src/sim/paths.ts');
+  const { doorways } = await import('../src/sim/gallery.ts');
+  const { stations } = await import('../src/sim/feedings.ts');
+  const { editOpening } = await import('../src/sim/opening.ts');
+  const park = loadSim(await openStore().unpack(lantern)), s = park.state;
+  assert.ok(editOpening(park).state.planning);
+  s.world.path.forEach((p,t) => { if (p) assert.ok(connected(park,t)); });
+  for (const e of s.exhibits) assert.ok(viewSpots(park,e.id).some(t => connected(park,t)), e.name);
+  const tanks = s.exhibits.filter(e => e.tank);
+  assert.equal(tanks.length, 2);
+  for (const e of tanks) {
+    assert.ok(e.gallery && e.viewPlan?.inside && doorways(park,e.gallery).every(q => q.open && q.linked));
+    assert.equal(new Set(park.d.animalsIn(e.id).map(a => a.species)).size, 3);
+  }
+  assert.deepEqual(s.trails?.map(t => t.stops.length), [2,3]);
+  for (let t = 0; t < TICKS_PER_MONTH; t++) park.step();
+  assert.equal(s.counters.deaths + s.counters.escapes, 0);
+  assert.equal(stations(park).length, 2);
+  for (const talk of stations(park)) assert.ok(talk.feeding?.sessions);
+  for (const def of ['balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade'])
+    assert.ok(s.buildings.some(b => b.def === def && b.used > 0), def);
+  for (const a of s.animals) assert.ok(suitability(park,a).score >= 90, a.species);
 });

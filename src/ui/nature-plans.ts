@@ -2,8 +2,8 @@
 // untouched until they choose to edit a plan.
 import type { Rot, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
-import { REGIONS, REGION_IDS, featuredRegion, type NatureSpecies, type RegionId } from '../content/regions.ts';
-import { naturePlan } from '../sim/nature-plans.ts';
+import { REGIONS, REGION_IDS, type RegionId } from '../content/regions.ts';
+import { naturePlan, planRegion, plansForRegion, type PlanSpecies } from '../sim/nature-plans.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
 import { turnPrint } from '../sim/blueprint.ts';
 import { plannedNumber } from '../sim/adoption.ts';
@@ -12,7 +12,10 @@ import { btn, iconBtn } from './parts.ts';
 import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
-const hints:Record<NatureSpecies,string>={
+const hints:Record<PlanSpecies,string>={
+  river_otter:'Keep the bends clear of reeds. Try Fish together to see the otters chase a school through the deep channel.',
+  beaver:'Plant willows across the pond. Try Gather a branch and follow the beaver back to its island lodge.',
+  red_panda:'Keep a gap in the bamboo. Try Forage for fruit to watch a red panda search the berry bushes by the path.',
   mallard:'Leave an open bend between the floating plants. Try Lead ducklings to watch a family pass the viewing glass.',
   black_swan:'Keep the middle of the pond clear for a family swim and the pair’s bowing display.',
   black_necked_swan:'Leave room between the beds for the family to turn. The smallest cygnet can climb onto its mother’s back.',
@@ -54,8 +57,8 @@ const hints:Record<NatureSpecies,string>={
 
 export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, turn?:Rot)=>void){
   const sim=app.sim();
-  let region=featuredRegion(current)??sim.state.design?.region??'taiga';
-  let subject=REGIONS[region].animals.find(id=>id===current)??first(region);
+  let region=planRegion(current)??sim.state.design?.region??'taiga';
+  let subject=plansForRegion(region).find(id=>id===current)??first(region);
   let choice:Enclosure, spin:Rot=0, layout:ReturnType<typeof habitatPrint>;
   const art=h('img',{draggable:'false',alt:'Nature plan model'});
   const title=h('h3'), animals=h('div',{class:'hp-wild-list',role:'group','aria-label':'Habitat plans'});
@@ -63,7 +66,7 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
   const accept=btn('Edit this plan',()=>done(choice,spin),{icon:'check',kind:'main'});
   const exit=btn('Back to draft',()=>done());
   function first(id:RegionId){
-    const choices=REGIONS[id].animals;
+    const choices=plansForRegion(id);
     return choices.find(s=>sim.canBuy(s).ok)??choices[0];
   }
   function rotate(step:number){spin=((spin+step+4)%4) as Rot;table.draw();}
@@ -94,7 +97,7 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
   }
   function showList(){
     tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(REGION_IDS[i]===region)));
-    fill(animals,REGIONS[region].animals.map(id=>{
+    fill(animals,plansForRegion(region).map(id=>{
       const p=naturePlan(sim,id), locked=!sim.canBuy(id).ok;
       return h('button',{'data-animal':id,'aria-label':SPECIES[id].name,onclick:()=>{
         if(subject!==id){subject=id;showPlan();}

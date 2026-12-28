@@ -1,9 +1,10 @@
-import { WATERFOWL_IDS } from '../content/ids.ts';
+import { REEF_FISH, WATERFOWL_IDS } from '../content/ids.ts';
 import type { BuildingDef, SpeciesDef, SpeciesId } from './types.ts';
 
 // Species that settle on the bottom or take cover in cracks. A passing
 // dolphin can be small enough for an arch without sleeping in one.
 const COVER = new Set<SpeciesId>([
+  ...REEF_FISH,
   'clownfish','seahorse','moorish_idol','triggerfish','eurypterus','royal_gramma','mandarinfish',
   'pajama_cardinal','cleaner_wrasse','cardinal_tetra','blue_ram','axolotl','frogfish','nautilus',
   'blue_tang','blue_ring','yellow_tang','discus','lionfish','leafy_seadragon','copperband',

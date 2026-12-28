@@ -1,4 +1,4 @@
-import { LAGOON_FISH, DUCKS, GEESE, LAKE_SWANS, WATERFOWL_IDS } from '../content/ids.ts';
+import { AQUARIUM_FISH, DUCKS, GEESE, LAKE_SWANS, WATERFOWL_IDS } from '../content/ids.ts';
 // Names, words for young, and ailments. Names are ordinary ones a zookeeper might write on a door,
 // or ones that fit where a species comes from. None belongs to a well-known animal, real or drawn.
 import { COAST_DINOSAURS } from '../content/ids.ts';
@@ -105,7 +105,7 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'hatchling', frilled_lizard: 'hatchling', panther_chameleon: 'hatchling', green_iguana: 'hatchling',
   leopard_gecko: 'hatchling', blue_tongue: 'newborn', radiated_tortoise: 'hatchling', snapping_turtle: 'hatchling',
   blue_whale: 'calf', commerson: 'calf', sand_tiger: 'pup', wobbegong: 'pup',
-  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,'fry'])),
+  ...Object.fromEntries(AQUARIUM_FISH.map(id=>[id,'fry'])),
   ...Object.fromEntries(DUCKS.map(id=>[id,'duckling'])),...Object.fromEntries(GEESE.map(id=>[id,'gosling'])),
   ...Object.fromEntries(LAKE_SWANS.map(id=>[id,'cygnet'])),
   spinner_dolphin:'calf',risso:'calf',fur_seal:'pup',hawksbill:'hatchling',epaulette:'pup',motoro:'pup',
@@ -143,7 +143,7 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gazelle: 'fawn', wildebeest: 'calf', gemsbok: 'calf', hyena: 'cub', meerkat: 'pup', black_bear: 'cub', mandrill: 'infant', chimpanzee: 'infant', leopard: 'cub', black_panther: 'cub', ibex: 'kid', emperor_penguin: 'chick', walrus: 'calf', orca: 'calf', great_white: 'pup', woolly_rhino: 'calf',
 };
 export const youngWord = (id: SpeciesId) => YOUNG[id] ?? 'hatchling';
-const EGGS = new Set<SpeciesId>([...WATERFOWL_IDS,...LAGOON_FISH,'epaulette','hawksbill','blue_ring','tuatara','thorny_devil','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile','american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi','echidna','axolotl','anglerfish','frogfish','great_grey_owl','roadrunner','painted_stork','guineafowl','sulcata','sandhill_crane','wild_turkey','trumpeter_swan','platypus', 'pelican', 'leafy_seadragon', ...COAST_DINOSAURS, 'archelon', 'asteroceras', 'anomalocaris', 'eurypterus', 'leedsichthys', 'xiphactinus', 'king_cobra', 'reticulated_python', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'radiated_tortoise', 'snapping_turtle', 'moray', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
+const EGGS = new Set<SpeciesId>([...WATERFOWL_IDS,...AQUARIUM_FISH,'epaulette','hawksbill','blue_ring','tuatara','thorny_devil','box_turtle','mata_mata','spectacled_caiman','saltwater_crocodile','american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi','echidna','axolotl','anglerfish','frogfish','great_grey_owl','roadrunner','painted_stork','guineafowl','sulcata','sandhill_crane','wild_turkey','trumpeter_swan','platypus', 'pelican', 'leafy_seadragon', ...COAST_DINOSAURS, 'archelon', 'asteroceras', 'anomalocaris', 'eurypterus', 'leedsichthys', 'xiphactinus', 'king_cobra', 'reticulated_python', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'radiated_tortoise', 'snapping_turtle', 'moray', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
 export const hatches = (id: SpeciesId) => EGGS.has(id);
 
 const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head cold', 'a tooth abscess', 'ringworm'], BEAR = ['a tooth abscess', 'a chest cold', 'mange'], DOG = ['mange', 'kennel cough', 'a tooth abscess'], APE = ['a chest cold', 'an ear infection', 'an upset stomach'];
@@ -167,7 +167,7 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
   leopard_gecko: REPTILE, blue_tongue: REPTILE, radiated_tortoise: REPTILE, snapping_turtle: REPTILE,
   blue_whale: WHALE, commerson: WHALE, sand_tiger: FISH, wobbegong: FISH,
   ...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,BIRD])),
-  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,FISH])),
+  ...Object.fromEntries(AQUARIUM_FISH.map(id=>[id,FISH])),
   spinner_dolphin:WHALE,risso:WHALE,fur_seal:WHALE,hawksbill:REPTILE,epaulette:FISH,motoro:FISH,
   blue_ring:SOFT,sea_nettle:SOFT,
   axolotl:['a skin infection','a gill infection','an upset stomach'], anglerfish:FISH, frogfish:FISH,

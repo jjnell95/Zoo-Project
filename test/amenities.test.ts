@@ -88,3 +88,34 @@ test('active nearby scientists add to what a party learns on a visit',()=>{
     assert.equal(lesson(false)-lesson(true),10,which);
   }
 });
+
+test('balloons, panda buns, the track lab and the glade serve guests and survive a save', () => {
+  for (const [id, entry, stamp] of [
+    ['balloon_safari', 'balloon', 'ride'], ['panda_buns', 'panda buns', 'meal'],
+    ['track_lab', 'animal tracks', 'discovery'], ['firefly_glade', 'fireflies', ''],
+  ] as const) {
+    const { s, st, g, x, y } = trail('clear');
+    const b = build(s, id, x + 1, y - 7, 1);
+    // A well-fed party after its second exhibit is ready to go on a ride or try a lesson.
+    g.visited = [91, 92];
+    g.seen = ['zebra', 'giraffe'];
+    g.learning = 0; g.thirst = 92;
+    if (id === 'panda_buns') g.hunger = 21;
+    if (id === 'firefly_glade') g.energy = 20;
+    st.rng = 9;  // This party opts for a treat and buys tickets at the usual price.
+    decide(s, g, g.visit!);
+    assert.equal(g.goal.id, b.id, id);
+    const visit = () => g.visit?.day?.find(m => m[2] === b.id);
+    for (let i = 0; i < 200 && !visit(); i++) { st.tick++; tickGuests(s); }
+    assert.ok(b.used > 0, id);
+    assert.ok(visit() && dayLine(visit()!).includes(entry), id);
+    if (stamp) assert.ok(g.visit!.stamps?.some(e => e.mark === stamp && e.source === id), id);
+    if (id === 'balloon_safari' || id === 'panda_buns') assert.ok(b.income > 0, id);
+    if (id === 'panda_buns') assert.ok(g.hunger > 60);
+    if (id === 'firefly_glade') assert.ok(g.energy > 70);
+    if (id === 'track_lab') assert.equal(g.learning, 18 + 2 * 4);
+    const copy = loadSim(saveSim(s));
+    assert.equal(copy.d.byId.building(b.id)?.def, id);
+    assert.equal(copy.d.byId.building(b.id)?.used, b.used);
+  }
+});

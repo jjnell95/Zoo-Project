@@ -377,6 +377,10 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
 };
 /** And about one shop or house. */
 const AT: Partial<Record<BuildingId, string[]>> = {
+  balloon_safari: ['I could see over the trees from our balloon!'],
+  panda_buns: ['I ate the little chocolate ears first.'],
+  track_lab: ['Now I know which way that bird was walking!'],
+  firefly_glade: ['We tried to count the fireflies. They kept moving!'],
   orchard_cart:['The cold melon was just right.'], refill_station:['Full bottles for the long walk!'],
   coral_nursery:['A piece that small can grow into a whole coral colony!'],
   fossil_gallery:['Those ribs are as long as my arm!'], trail_lodge:['All set for the next part of the trail.'],

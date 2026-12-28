@@ -124,8 +124,9 @@ test('District files reject unknown biomes and invalid positions and can hold bo
 });
 
 test('Common animal names and habitat words lead to the same species in the wishlist and the adoption catalogue',()=>{
-  assert.equal(SPECIES_IDS.length,369);
+  assert.equal(SPECIES_IDS.length,375);
   for(const [q,id] of [
+    ['Fire goby','firefish'],['Powderblue surgeonfish','powder_blue_tang'],['Fox face','foxface'],
     ['Moose','moose'],['Taiga','moose'],['African porcupine','crested_porcupine'],
     ['African porcupine','brush_tailed_porcupine'],['Scottish wild cat','scottish_wildcat'],
     ['Deciduous','fallow_deer'],['rain forest','binturong'],['Desert','sand_cat'],

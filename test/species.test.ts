@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 369);
+  assert.equal(all.length, 375);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 368, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 369);
+  assert.equal(new Set(all.map(s => s.latin)).size, 374, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 375);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -65,9 +65,10 @@ test('research gates follow the table in DESIGN.md', () => {
   table.cold_country.push('bar_headed_goose');
   table.kelp_forest.push('fur_seal','sea_nettle','garibaldi');
   table.open_ocean.push('spinner_dolphin','risso','barracuda');
+  table.reef_craft.push('emperor_angelfish','powder_blue_tang','foxface','firefish','sixline_wrasse','banggai_cardinal');
   table.reef_craft.push('hawksbill','epaulette','blue_ring','ribbon_eel','yellow_tang','regal_angelfish','copperband','royal_gramma','mandarinfish','parrotfish','bannerfish','pajama_cardinal','cleaner_wrasse');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 369);
+  assert.equal(Object.values(table).flat().length, 375);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

@@ -55,6 +55,7 @@ test('a full feeding pass lives in the tank, moves continuously and resumes at t
   const examples=[
     ['manta_ray','plankton_spring','loop'],['whale_shark','plankton_spring','filter'],
     ['humpback','plankton_spring','filter'],['pajama_cardinal','plankton_spring','skim'],
+    ['firefish','plankton_spring','skim'],['banggai_cardinal','plankton_spring','skim'],
     ['dugong','kelp_thicket','weave'],['dugong','bubble_rock','rise'],['dugong','current_jet','rise'],
   ] as const;
   for(const [id,feature,method] of examples)for(const variation of [0,6,19]){

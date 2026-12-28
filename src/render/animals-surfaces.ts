@@ -22,6 +22,8 @@ export function reefSurface(id:SpeciesId){
   switch(id){
     case 'parrotfish':case 'garibaldi':case 'archerfish':case 'piranha':case 'blue_ram':
       return SURFACE.broadScales;
+    case 'emperor_angelfish':case 'powder_blue_tang':case 'foxface':
+    case 'firefish':case 'sixline_wrasse':case 'banggai_cardinal':
     case 'pajama_cardinal':case 'cardinal_tetra':case 'regal_angelfish':case 'copperband':case 'bannerfish':
     case 'royal_gramma':case 'cleaner_wrasse':case 'yellow_tang':case 'discus':
       return SURFACE.fineScales;

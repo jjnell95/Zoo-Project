@@ -25,7 +25,7 @@ export const RESEARCH: ResearchNode[] = [
   n('souvenirs', 'hospitality', 1, 'Souvenirs', [], 'Photos, face painting, gift shops and balloons.'),
   n('fine_paving', 'hospitality', 1, 'Nicer paths', [], 'Brick, cobblestone, tile and boardwalk.'),
   n('interpretation', 'hospitality', 2, 'Learning about animals', ['souvenirs'], 'Guests who learn about animals give more to help them.'),
-  n('amusements', 'hospitality', 2, 'Rides and decorations', ['menus'], 'A miniature railway, Ferris wheel, spinning turtles, splash park, carousel, aviary and decorations.'),
+  n('amusements', 'hospitality', 2, 'Rides and decorations', ['menus'], 'A miniature railway, Ferris wheel, spinning turtles, balloon safari, splash park, carousel, aviary and decorations.'),
   n('members', 'hospitality', 3, 'Zoo membership', ['interpretation', 'amusements'], 'Families come back again and again. That is 15 percent more guests.'),
   n('saltwater', 'marine', 1, 'Aquariums', [], 'Freshwater axolotls and marine tanks for manatees, sea lions, sea turtles and sharks.'),
   n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Kelp, sea otters, leafy seadragons, seals and walruses.'),

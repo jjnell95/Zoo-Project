@@ -515,11 +515,16 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if ((c.b.def === 'family_room' || c.b.def==='trail_lodge') && kids(g)) score += 14;
     if (c.b.def==='refill_station' && !v.bottle) score+=d.weather==='hot'?20:9;
     if (c.b.def==='quiet_garden' && g.mood<60) score+=20;
+    if (c.b.def === 'panda_buns' && (g.seen.includes('giant_panda') || g.seen.includes('red_panda'))) score += 17;
+    if (c.b.def === 'firefly_glade' && kids(g)) score += 13;
     if (c.b.def==='orchard_cart' && d.weather==='hot') score+=11;
     score += rand(s.state) * 8;
     if (score > top) { top = score; best = c; }
   }
   return best;
+}
+function trackBonus(g: GuestGroup): number {
+  return Math.min(4, g.seen.filter(id => SPECIES[id].group === 'land').length) * 4;
 }
 /** Things nobody needs and everybody wants: rides, shops, lessons. */
 function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
@@ -537,6 +542,8 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
     else if (b.def==='coral_nursery') want=g.seen.some(id=>SPECIES[id].group==='marine')?74:34;
     else if (b.def==='fossil_gallery') want=g.seen.some(id=>SPECIES[id].group==='prehistoric')?79:38;
+    else if (b.def === 'balloon_safari') want = n ? 73 : 49;
+    else if (b.def === 'track_lab') want = (n ? 55 : 30) + trackBonus(g);
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
     else if (b.def === 'touch_pool') want = (n ? 57 : 38) + (g.seen.some(id => SPECIES[id].group === 'marine') ? 19 : 0);
     else if (b.def === 'sponsor') want = beneficiary(s, g) ? g.mood * 0.75 : 0;
@@ -1043,6 +1050,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
     feel(g, (r.mood ?? 0) * strength);
+    if (b.def === 'track_lab') g.learning = Math.min(100, g.learning + trackBonus(g));
     if(b.def==='coral_nursery'||b.def==='fossil_gallery'){
       const centerX=b.x+(b.rot%2?def.d:def.w)/2,centerY=b.y+(b.rot%2?def.w:def.d)/2;
       const expert=st.staff.find(p=>p.state==='work'&&dist(p.x,p.y,centerX,centerY)<=8&&
@@ -1057,7 +1065,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
         v.meal = def.dining === 'takeout';
         if (g.carry === 'none') g.carry = 'food';
       }
-      if (!v.meal && chance(st, 0.35)) remark(s, g, v, def.role === 'food' ? 'meal' : 'drink', about);
+      if ((!v.meal || b.def === 'panda_buns') && chance(st, 0.35)) remark(s, g, v, def.role === 'food' ? 'meal' : 'drink', about);
     } else if (b.def==='refill_station'){
       v.bottle=32;
       if(chance(st,.4))remark(s,g,v,'drink',about);
@@ -1065,7 +1073,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief', about); }
     else if (def.role === 'rest') {
       if (def.dining === 'table' && v.snack && st.tick >= v.snack) tidy(s, g, v, v.at);
-      if ((b.def === 'bench'||b.def==='quiet_garden'||b.def==='forest_table') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
+      if ((b.def === 'bench'||b.def==='quiet_garden'||b.def==='forest_table'||b.def==='firefly_glade') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
     }
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {

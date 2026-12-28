@@ -19,6 +19,9 @@ const counter = (c: string): Areas => ({ main: [board(c)], accent: [C.gold], not
 const jade = '#16847D', forest = '#235842';
 
 export const AREAS: Record<Painted, Areas> = {
+  balloon_safari: { main: ['#22547A', '#C03242'], accent: [C.gold] },
+  panda_buns: { main: ['#11776C'], accent: ['#C03242'] },
+  track_lab: { main: ['#11776C'], accent: ['#E9A73E'] },
   orchard_cart: { main:['#D66D38'], accent:['#FFE2A4'] },
   trail_lodge: { main:[['#46604B','#384F40','#526E57']], accent:['#E2C286'] },
   forest_table: { main:[['#995644','#8C483B','#AC6452']], accent:['#E2C286'] },

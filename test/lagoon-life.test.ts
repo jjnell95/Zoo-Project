@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SpeciesId } from '../src/core/types.ts';
-import { LAGOON_ANIMALS } from '../src/content/ids.ts';
+import { LAGOON_ANIMALS, REEF_FISH } from '../src/content/ids.ts';
 import { PROPS, SPECIES } from '../src/content/index.ts';
 import { animalGroups } from '../src/core/wildlife.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
@@ -21,7 +21,7 @@ import { ok } from './core-util.ts';
 
 test('the new reef and river residents have planted homes, fresh or salt water and the advertised groups',()=>{
   const s=field({freeBuild:true});
-  for(const id of LAGOON_ANIMALS){
+  for(const id of [...LAGOON_ANIMALS,...REEF_FISH]){
     const sp=SPECIES[id],p=newEnclosure(s,id),layout=habitatPrint(s,p)!;
     assert.ok(soundPrint(layout.print),id);
     assert.ok(layout.print.plants.some(v=>PROPS[v.def].kind==='aquatic'),id);
@@ -45,6 +45,8 @@ test('freshwater and reef communities survive a build, adoption and reload with 
   for(const ids of [
     ['discus','blue_ram','cardinal_tetra'],
     ['yellow_tang','blue_tang','cleaner_wrasse'],
+    ['emperor_angelfish','powder_blue_tang','foxface'],
+    ['firefish','sixline_wrasse','banggai_cardinal'],
   ] as SpeciesId[][]){
     const s=field({freeBuild:true}),p=newEnclosure(s,ids[0]);
     p.neighbors=ids.slice(1);
