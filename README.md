@@ -41,6 +41,7 @@ The eleven tours cover all 369 catalog entries. Each tour opens a fresh, playabl
 - **Make a natural shoreline.** Try **Shape water** in the habitat designer. Adjust the bank and depth to leave shallow feeding shelves beside a deeper swimming channel. Select a built exhibit and use **Plant exhibit → Edit existing** to change the growth form, size or angle of one plant or a patch. **Furnish exhibit** lets you change shelters and enrichment.
 - **Bring guests underwater.** Select a tank and choose **Aquarium passage**. Connect both ends to paths or compatible passages through adjoining tanks. Use **Walk through** to see the view from inside.
 - **Stage a marine show.** Place a **Show stadium** within eight tiles of a tank with eligible animals. Select **Create show**, pick the cast and arrange up to six acts. **Rehearse** runs with the zoo clock stopped. Choose **Save show** and check the schedule against feeding talks.
+- **Watch the daily work.** Trays empty as the animals eat, and food floats in the tanks. Zookeepers wheel a barrow from heap to heap to clear droppings. A neglected fence loses boards and sags until a maintenance worker mends it, and a worn tank wall leaks. Select an exhibit to see what is left to clear or repair and who is on it.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals.
 
 ## Build across eight biomes
@@ -388,6 +389,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
 | `BENCH_ROUTE=1 BENCH_JSON=route-live1.json node tools/benchmark.mjs` | Run the fixed camera route in Suncrest and Atlas Gardens. Add `BENCH_GPU=1` to require a hardware renderer at high quality. |
 | `node tools/builder-check.mjs` | Design, build, export and replay a zoo. Test a transfer, the trip planner, staged grants, the gallery, a station plaza, a hand-drawn giraffe exhibit and site selection for lemurs. |
+| `node tools/smoke-check.mjs` | Open the moving title, tours, scenarios and every catalogue tab in the built game and fail on any error. Every pull request runs it with the tests. Set `SMOKE_ALL=1` to open every zoo. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |

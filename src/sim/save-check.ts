@@ -118,5 +118,6 @@ export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),
   ruins: list(shape({ exhibit: v => isPlain(v) && sound(v, EXHIBIT), tick: TICK, crew: list(shape({ id: REF, was: list(REF, 5000), left: list(REF, 5000) }), 2000) }), 100),
   colors: isColors,
+  waste: list(shape({ x: num(0, MAX_SIDE), y: num(0, MAX_SIDE), size: num(0, 10), meat: maybe(v => v === true) }), 900),
   fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),
 };

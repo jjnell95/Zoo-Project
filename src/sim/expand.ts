@@ -102,6 +102,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     if (b.feeding) b.feeding.tile = tile(b.feeding.tile);
   }
   s.exhibits.forEach(home);
+  s.waste?.forEach(move);
   for (const r of s.ruins ?? []) home(r.exhibit);
   for (const f of s.fallen ?? []) f.edge = edge(f.edge);
   for (const m of s.messages) if (m.at) move(m.at);

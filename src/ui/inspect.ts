@@ -33,6 +33,7 @@ import { daySoFar } from './guest-day.ts';
 import { viewLine } from '../sim/views.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
+import { wasteIn } from '../sim/waste.ts';
 import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
 import { VIEW_SAYS, type ReadyRow } from '../sim/readiness.ts';
 import { count } from '../sim/suitability.ts';
@@ -146,6 +147,9 @@ export class Inspector {
       }
       return fence.reduce((worst, edge) => Math.min(worst, sim.state.world.barrierCond[edge]), 100);
     };
+    const by = (type: 'clean' | 'repair', on: (task: number) => boolean) => { const p = sim.state.staff.find(q => q.task.type === type && on(q.task.id)); return p ? `, ${p.name.split(' ')[0]} is ${p.state === 'work' ? 'on it' : 'on the way'}` : ''; };
+    const heaps = () => wasteIn(sim, id).length, muck = () => `${heaps()} to clear${by('clean', task => task === id)}`;
+    const worn = () => { weakest(); return fence.filter(edge => sim.state.world.barrierCond[edge] < 45).length; }, mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
@@ -183,10 +187,11 @@ export class Inspector {
       h('div', { class: 'facts2' },
         row(bb, 'Built', () => dayDate(sim.state, E().built ?? 0)),
         row(bb, ROLE[job].name, care),
-        meter(bb, e.tank ? 'Weakest wall' : 'Weakest fence', weakest)),
+        meter(bb, e.tank ? 'Weakest wall' : 'Weakest fence', weakest),
+        bb.show(row(bb, 'Repairs', mending), () => worn() > 0)),
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
       h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' })), fenceColor(app, bb, E)];
-    const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
+    const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), bb.show(row(bb, 'Droppings', muck), () => heaps() > 0), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
       section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), this.layout(bb, id), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     const seen = () => ready()?.rows.find(r => r.key === 'viewing');

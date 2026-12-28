@@ -17,7 +17,7 @@ import { hash2 } from '../core/rng.ts';
 import { weather } from '../sim/weather.ts';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
-import { JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
+import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
@@ -324,9 +324,10 @@ export class PeopleRenderer {
     if (this.far) { this.figure(b, b.y, 0, s.state === 'work' ? 0.7 : 0); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id); return; }
     rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
     const tool = this.labour(s, time);
-    this.crowd!.add(b.outfit, b.x, b.y, b.z, b.heading, b.extra, tool); this.shadow(b, b.y); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id);
+    const mucking = s.role === 'keeper' && s.task.type === 'clean' && !s.duty?.ladder;
+    this.crowd!.add(b.outfit, b.x, b.y, b.z, b.heading, mucking ? (s.state === 'work' ? BARROW_BY : BARROW) : b.extra, tool); this.shadow(b, b.y); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id);
   }
-  private labour(s: Staff, time: number): Piece {
+  private labour(s: Staff, time: number): Piece | null {
     const job = s.state === 'work' ? s.task.type : 'none', beat = Math.sin(time * 5 + s.id), stoopDown = (w: number) => { P.drop = 0.08 * w; P.legL = P.legR = 1.1 * w; P.kneeL = P.kneeR = 1.9 * w; P.legR -= 0.5 * w; P.lean = 0.42 * w; P.skirt = 0.35 * w; };
     const sweep = () => { P.lean = 0.2; P.twist = beat * 0.18; reach(P.R, 1, 0.35, 0, 0.35, true); reach(P.L, 1, 0.75, 0, -0.75, true); P.tipR = 0.5 + beat * 0.16; P.itemSpin = beat * 0.3; return TOOL.broom; };
     if(s.role==='paleontologist'){
@@ -339,11 +340,16 @@ export class PeopleRenderer {
       }else reach(P.R,1,.52,0,.16,true);
       return TOOL.notes;
     }
+    if (s.role === 'keeper' && s.task.type === 'clean') {
+      if (job !== 'clean') { reach(P.L, 1, 0.8, 0, -0.1, true); reach(P.R, 1, 0.8, 0, 0.1, true); P.lean = 0.1; return null; }      // both hands on the barrow
+      // Down into the heap, up, and over to the side.
+      const dig = Math.sin(time * 4 + s.id), up = Math.max(0, dig); P.lean = 0.42 - up * 0.26; P.twist = -0.75 * up; P.kneeL = P.kneeR = 0.35 - up * 0.2; P.legL = P.legR = 0.18; P.drop = 0.012; reach(P.R, 1, 0.55 + up * 0.35, 0, 0.3, true); reach(P.L, 1, 0.95 + up * 0.25, 0, -0.55, true); P.tipR = 0.72 + up * 0.5; return TOOL.shovel;
+    }
     if (job === 'sweep' || job === 'clean') return sweep();
     let tool = s.role === 'groundskeeper' ? TOOL.broom : s.role === 'vet' ? TOOL.case : s.role === 'educator' ? TOOL.flag : s.role === 'aquarist' ? TOOL.pail : TOOL.bucket;
     if (job === 'feed') { P.lean = 0.24; reach(P.R, 1, 1.15 + beat * 0.12, 0, 0.1, false); reach(P.L, 1, 0.9, 0, -0.4, true); P.tipR = -0.95 + beat * 0.2; }
     else if (job === 'heal') { stoopDown(1); reach(P.L, 1, 0.75 + beat * 0.12, 0, -0.2, true); reach(P.R, 1, 0.55, 0, 0.2, true); }
-    else if (job === 'repair') { stoopDown(0.6); reach(P.R, 1, 1.35 + beat * 0.55, 0, 0.1, false); reach(P.L, 1, 1.0, 0, -0.2, true); P.tipR = -0.9; }
+    else if (job === 'repair') { stoopDown(0.6); reach(P.R, 1, 1.35 + beat * 0.55, 0, 0.1, false); reach(P.L, 1, 1.0, 0, -0.2, true); P.tipR = -0.9; tool = TOOL.hammer; }
     else if (job === 'talk') { reach(P.R, 1, 1.25, 0.1, 0.2, true); P.tipR = -0.1 + Math.sin(time * 2.4 + s.id) * 0.12; reach(P.L, 1, 1.25 + Math.sin(time * 1.7 + s.id) * 0.45, 0.35, 0, false); P.look = Math.sin(time * 0.7) * 0.3; }
     else if (job === 'capture') { P.lean = 0.12; reach(P.L, 1, 1.4, 0.1, 0, false); reach(P.R, 1, 1.4, 0.1, 0, false); }
     else if (job === 'filter' || job === 'empty') { P.lean = 0.34; reach(P.L, 1, 0.95 + beat * 0.2, 0, -0.15, true); reach(P.R, 1, 0.95 - beat * 0.2, 0, 0.15, true); if (s.role === 'groundskeeper') tool = TOOL.bucket; }
