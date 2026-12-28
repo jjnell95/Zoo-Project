@@ -120,3 +120,19 @@ test('a corrupted feeding location cannot be imported',()=>{
     assert.equal(typeof readPrintCode(printCode(draft)),'string');
   }
 });
+
+test('work elsewhere in the zoo leaves a chosen feeding spot alone while a resident is somewhere awkward',()=>{
+  const s=field(),w=s.state.world,e=yard(s,10,10,12,10),site=idx(w,14,13);
+  ok(s,{type:'terrain',tiles:box(s,18,10,1,10),terrain:'fresh'});
+  const [a]=herd(s,'zebra',12,14,1);
+  ok(s,{type:'feedingSpot',exhibit:e.id,tile:site});
+  a.x=a.px=20.5;a.y=a.py=14.5;                                  // it has crossed to the far bank, and will come back
+  assert.match(feedingSite(s,e,site).reason,/cannot reach/);
+  ok(s,{type:'prop',items:[{def:'oak',x:4.5,y:4.5,rot:0,scale:1}]});
+  assert.equal(s.d.byId.exhibit(e.id)!.foodAt,site);
+  // Work inside still asks again, and taking that back puts the spot back even though the animal is where it was.
+  ok(s,{type:'prop',items:[{def:'oak',x:16.5,y:17.5,rot:0,scale:1}]});
+  assert.notEqual(s.d.byId.exhibit(e.id)!.foodAt,site);
+  assert.ok(s.undo().ok);
+  assert.equal(s.d.byId.exhibit(e.id)!.foodAt,site);
+});
