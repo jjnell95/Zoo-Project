@@ -48,6 +48,7 @@ export interface App {
   editFence(exhibit:number):void;
   editCourse(building:number):void;
   editShow(building:number):void;
+  manageCare():void;
   manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
   rehearse(model:import('../sim/rehearsal.ts').Rehearsal):void;
   feedingSpot(exhibit:number):void;

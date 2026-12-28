@@ -109,13 +109,13 @@ export const planFor = (sim: Sim, exhibit: number, species: SpeciesId | null): v
 const READY_EVERY = 12;                 // ticks a reading stays good while nothing is built, hired or adopted
 const readings = new WeakMap<Sim, Map<number, { key: string; r: Readiness | null }>>();
 /** The list for one exhibit and whoever is planned for it. Asked for by every row of a list five times a second, so a reading is kept until something changes. */
-export function readyFor(sim: Sim, exhibit: number): Readiness | null {
+export function readyFor(sim: Sim, exhibit: number, residents = sim.d.animalsIn(exhibit).length): Readiness | null {
   let m = readings.get(sim); if (!m) readings.set(sim, m = new Map());
   const d = sim.d.versions, st = sim.state, plan = planOf(sim, exhibit) ?? '';
   // Opening a filter, changing salt water or renaming a carer need not
   // touch a map version. Successful commands and undo advance edits even
   // while paused. Tick-driven changes still use the short refresh window.
-  const key = `${sim.edits} ${Math.floor(st.tick / READY_EVERY)} ${d.terrain} ${d.paths} ${d.barriers} ${d.props} ${d.buildings} ${d.exhibits} ${st.animals.length} ${sim.d.animalsIn(exhibit).length} ${plan} ${st.staff.length}`;
+  const key = `${sim.edits} ${Math.floor(st.tick / READY_EVERY)} ${d.terrain} ${d.paths} ${d.barriers} ${d.props} ${d.buildings} ${d.exhibits} ${st.animals.length} ${residents} ${plan} ${st.staff.length}`;
   const was = m.get(exhibit); if (was?.key === key) return was.r;
   const r = api.readiness(sim, exhibit, plan || undefined); m.set(exhibit, { key, r }); return r;
 }

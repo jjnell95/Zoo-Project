@@ -324,27 +324,28 @@ const greeting=(a:Animal,b:Animal)=>a.plan==='family'&&b.plan==='family'&&
 
 /** Move towards (tx,ty) by one tick. `was` is last tick's distance covered. Returns 'there', 'going' or 'lost'. */
 export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was: number, near: readonly Animal[], bodies: (b: Animal) => Body): 'there' | 'going' | 'lost' {
-  const left = far2d(tx - a.x, ty - a.y);
+  const x0 = a.x, y0 = a.y, left = far2d(tx - x0, ty - y0);
   if (left <= g.stop) return 'there';
   if (!waypoint(s, a, tx, ty, g.mask)) return 'lost';
-  let dx = way.x - a.x, dy = way.y - a.y;
+  let dx = way.x - x0, dy = way.y - y0;
   const len = far2d(dx, dy) || 1;
   dx /= len; dy /= len;
   // Lean away from whoever is in the way, and pass on one side instead of stopping nose to nose.
-  let px = 0, py = 0; const nose = g.body.fore * 0.7, noseX = a.x + Math.cos(a.heading) * nose, noseY = a.y + Math.sin(a.heading) * nose;
+  let px = 0, py = 0; const nose = g.body.fore * 0.7, noseX = x0 + Math.cos(a.heading) * nose, noseY = y0 + Math.sin(a.heading) * nose;
   const wide = Math.max(g.body.fore, g.body.aft) + reachIn(near) + 0.5, wide2 = wide * wide; let alone = a.hunger >= 28;
-  if (a.hunger >= 28) for (const b of near) {
-    const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
+  const raft = a.raft?.peer, display = a.displayWith, brood = a.brood;
+  if (alone) for (const b of near) {
+    const mx = x0 - b.x, my = y0 - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
     if(greeting(a,b))continue;
     alone = false;
     // A displaying pair has coordinated targets. They still keep
     // physical separation below, but needn't yield the whole route.
-    if(a.raft?.peer===b.id&&b.raft?.peer===a.id)continue;
-    if(a.displayWith===b.id&&b.displayWith===a.id||a.brood&&a.brood.mother===b.brood?.mother)continue;
+    if(raft && raft===b.id && b.raft?.peer===a.id)continue;
+    if(display && display===b.id && b.displayWith===a.id || brood && brood.mother===b.brood?.mother)continue;
     const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(s, a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.
     const c = Math.cos(b.heading), q = Math.sin(b.heading), reach = g.body.half + o.half + 0.3 + g.body.fore * 0.25;
-    nearest(b, o, c, q, noseX, noseY); const nx = back.x, ny = back.y, nd = back.d; nearest(b, o, c, q, a.x, a.y);
+    nearest(b, o, c, q, noseX, noseY); const nx = back.x, ny = back.y, nd = back.d; nearest(b, o, c, q, x0, y0);
     if (nd < back.d) { back.x = nx; back.y = ny; back.d = nd; }
     if (back.d >= reach) continue;
     const ox = back.x, oy = back.y, d = back.d || 0.01, push = (1 - d / reach) * 1.1, side = a.id < b.id ? 1 : -1;
@@ -370,8 +371,8 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // At a bend take short side steps. Pointing straight down the first
   // leg instead would push the nose into a wall and stall at its foot.
   const side = corner ? 0.75 : 0;
-  let nx = a.x + (Math.cos(a.heading) * (1 - side) + dx * side) * pace;
-  let ny = a.y + (Math.sin(a.heading) * (1 - side) + dy * side) * pace;
+  let nx = x0 + (Math.cos(a.heading) * (1 - side) + dx * side) * pace;
+  let ny = y0 + (Math.sin(a.heading) * (1 - side) + dy * side) * pace;
   if (g.mask) {
     const w = s.state.world, fx = Math.floor(nx), fy = Math.floor(ny), { over, stem } = land(s);
     let bx = 0, by = 0;
@@ -391,7 +392,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
     nx += bx * shove; ny += by * shove;
   }
   // Coming in to its target it stops minding the fence, or a big animal could never reach food left near one.
-  const goal = goalOf(s, tx, ty), x0 = a.x, y0 = a.y;
+  const goal = goalOf(s, tx, ty);
   const press = a.hunger < 28 ? 0 : a.hunger < 42 ? 0.4 : 1;     // a hungry one squeezes past, and a starving one minds nobody
   // Nor does a starving one keep its distance from walls. At the corner of a shelter only one step of two gets it anywhere, and leaning away from the fence
   // undid that step: it could stand there until it died.
@@ -451,18 +452,18 @@ function apartInDepth(s:Sim,a:Animal,b:Animal,p:Body,q:Body){
 /** Slide the animal by (dx, dy) without crossing anything. */
 export function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
 /** Nothing at all on the tiles a body lies over, so there is nothing to look at more closely. True most of the time. */
-function clearRound(c: Land, w: World, a: Animal, p: Body): boolean {
+function clearRound(c: Land, w: World, a: Animal, p: Body, tank: boolean): boolean {
   const ch = Math.cos(a.heading), sh = Math.sin(a.heading), r = AIR + p.half, x0 = a.x - ch * p.aft, x1 = a.x + ch * p.fore, y0 = a.y - sh * p.aft, y1 = a.y + sh * p.fore;
   const west = Math.floor(Math.min(x0, x1) - r), east = Math.floor(Math.max(x0, x1) + r), north = Math.floor(Math.min(y0, y1) - r), south = Math.floor(Math.max(y0, y1) + r);
   if (west < 0 || north < 0 || east >= w.w || south >= w.h) return false;
-  for (let y = north; y <= south; y++) for (let t = y * w.w + west, end = t + east - west; t <= end; t++) if (c.tight[t]) return false;
+  for (let y = north; y <= south; y++) for (let t = y * w.w + west, end = t + east - west; t <= end; t++) if (tank ? !c.depth[t] : c.tight[t]) return false;
   return true;
 }
 /** Bring the drawn body, nose to tail, back inside the fence and off big rocks and shelters. Fences are absolute. From the rest it is eased, or a large animal
  *  could be wedged between two boulders for good. When it is longer than the ground is wide it is turned to lie along it. Returns how far it had to be moved. */
 export function keepIn(s: Sim, a: Animal, g: { mask: number; body: Body }, goal = 0, turn = 0.08, most = 0.05): number {
   const c = land(s), w = s.state.world, { fore, aft, half } = g.body, n = Math.max(2, Math.ceil((fore + aft) / 0.45)), tank = g.mask === 0; let moved = 0;
-  if (clearRound(c, w, a, g.body)) return 0;
+  if (clearRound(c, w, a, g.body, tank)) return 0;
   for (let pass = 0; pass < 3; pass++) {
     const cx = clamp(Math.floor(a.x), 0, w.w - 1), cy = clamp(Math.floor(a.y), 0, w.h - 1), home = cy * w.w + cx, den = c.solid[home] & DEN ? s.d.buildingAt[home] : goal, free = !tank && (c.solid[home] & (HARD | ROCK)) === 0 && !c.over[home];
     // How far it must go east, west, south and north. `hard` for fences, `soft` for what stands about.
@@ -500,19 +501,19 @@ export function keepIn(s: Sim, a: Animal, g: { mask: number; body: Body }, goal 
 const PLANTED = new Set<Animal['act']>(['sleep', 'sit', 'hide', 'drink', 'fish']);
 /** Step out of any neighbor. Both give way by half, unless the other lies down. Returns how far it was moved. */
 export function keepOff(s: Sim, a: Animal, g: { mask: number; body: Body }, near: readonly Animal[], bodies: (b: Animal) => Body, goal = 0, limit = 0.06): number {
-  const p = g.body, c = Math.cos(a.heading), q = Math.sin(a.heading), longest = Math.max(p.fore * 0.88, p.aft * 0.8); let dx = 0, dy = 0;
+  const x0 = a.x, y0 = a.y, p = g.body, c = Math.cos(a.heading), q = Math.sin(a.heading), longest = Math.max(p.fore * 0.88, p.aft * 0.8); let dx = 0, dy = 0;
   const wide = Math.max(p.fore, p.aft) + reachIn(near) + 0.1, wide2 = wide * wide;
   for (const b of near) {
-    const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a || b.exhibit !== a.exhibit) continue;
+    const mx = x0 - b.x, my = y0 - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a || b.exhibit !== a.exhibit) continue;
     if(greeting(a,b)&&m2>(p.half+bodies(b).half)**2)continue;
     const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(s, a, b, p, o)) continue;
     // Muzzles meet over the tray. Give the neck less width here while
     // continuing to separate shoulders, hips and tails.
     const share=a.plan==='feed'&&b.plan==='feed'&&a.act==='eat'&&b.act==='eat';
     const bc=Math.cos(b.heading),bq=Math.sin(b.heading),touch=(p.half+o.half)*(share?.845:.9)+.02;
-    nearest(b,o,bc,bq,a.x,a.y,share?.7:.9);
+    nearest(b,o,bc,bq,x0,y0,share?.7:.9);
     if (back.d - longest >= touch) continue;             // no part of its own back can be that much nearer than its middle
-    let kx = back.x, ky = back.y, kd = back.d; for (let i = 0; i < 4; i++) { const t = i === 0 ? p.fore * 0.45 : i === 1 ? p.fore * (share?.7:.88) : i === 2 ? -p.aft * 0.4 : -p.aft * 0.8; nearest(b, o, bc, bq, a.x + c * t, a.y + q * t,share?.7:.9); if (back.d < kd) { kx = back.x; ky = back.y; kd = back.d; } }
+    let kx = back.x, ky = back.y, kd = back.d; for (let i = 0; i < 4; i++) { const t = i === 0 ? p.fore * 0.45 : i === 1 ? p.fore * (share?.7:.88) : i === 2 ? -p.aft * 0.4 : -p.aft * 0.8; nearest(b, o, bc, bq, x0 + c * t, y0 + q * t,share?.7:.9); if (back.d < kd) { kx = back.x; ky = back.y; kd = back.d; } }
     const deep = touch - kd; if (deep <= 0) continue;
     // Right on top of one another there is no way out to see, so each has one of its own.
     const ux = kd > 0.02 ? kx / kd : Math.cos(a.id * 2.4), uy = kd > 0.02 ? ky / kd : Math.sin(a.id * 2.4), mine = PLANTED.has(b.act) && !PLANTED.has(a.act) ? 1 : PLANTED.has(a.act) && !PLANTED.has(b.act) ? 0.12 : 0.5; dx += ux * deep * mine; dy += uy * deep * mine;

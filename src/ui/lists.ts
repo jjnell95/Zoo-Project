@@ -1,3 +1,4 @@
+import { residentsByExhibit } from '../sim/care-plan.ts';
 import { residentSitter } from './animal-study.ts';
 import { awaiting } from './arrival-review.ts';
 import { plannedSpecies } from '../sim/adoption.ts';
@@ -78,10 +79,13 @@ export class Lists {
     return [list, b.show(more, () => total > this.limit), b.show(none, () => !total)];
   }
 
+  private careButton() {
+    return btn('Care rounds', () => this.app.manageCare(), { icon: 'heart', kind: 'main', cls: 'gm-open' });
+  }
   private animals(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = ANIMALS.find(x => x.id === this.by.animals)!, all = () => S().animals.filter(a => f.on(a) && (!this.query || this.matches(a.name, speciesName(a.species), speciesName(a.species, 2), app.sim().d.byId.exhibit(a.exhibit)?.name))).sort((x, y) => x.happiness - y.happiness);
     const why = (a: Animal) => a.escaped ? 'Out of the exhibit!' : a.sick ? `Sick: ${lower(a.sick)}` : a.hunger < HUNGRY ? 'Hungry' : a.happiness >= 70 ? speciesName(a.species) : adviceFor(app.sim(), a)[0]?.text ?? speciesName(a.species);
-    return [this.browse(b, all, a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), bb.swap(h('span',{class:'row-p'}),()=>residentSitter(app.sim(),g()),()=>app.portrait('species',residentSitter(app.sim(),g()))), () => g().name, () => this.query ? speciesName(g().species) : why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!')];
+    return [this.careButton(), this.browse(b, all, a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), bb.swap(h('span',{class:'row-p'}),()=>residentSitter(app.sim(),g()),()=>app.portrait('species',residentSitter(app.sim(),g()))), () => g().name, () => this.query ? speciesName(g().species) : why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!')];
   }
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
@@ -101,11 +105,21 @@ export class Lists {
     return [manage, f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' visitors':''), () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
   }
   private exhibits(b: Binds) {
-    const { app } = this, sim = app.sim(), by = this.by.exhibits, joy = (e: Exhibit) => meanOf(sim.d.animalsIn(e.id), a => a.happiness), got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (sim.d.animalsIn(e.id).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;
+    const { app } = this, sim = app.sim(), by = this.by.exhibits;
+    // Reuse the same groups for sorting, search, arrivals and visible rows.
+    let herds: Map<number, Animal[]>;
+    const empty: Animal[] = [], liveIn = (e: Exhibit) => herds.get(e.id) ?? empty;
+    const moods = new Map<number, number>();
+    b.add(() => { herds = residentsByExhibit(sim.state.animals); moods.clear(); });
+    const joy = (e: Exhibit) => {
+      if (!moods.has(e.id)) moods.set(e.id, meanOf(liveIn(e), a => a.happiness));
+      return moods.get(e.id)!;
+    };
+    const got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (liveIn(e).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;
     // An exhibit that is not ready for its animals says so here, and its row opens the list of what it still needs.
-    const left = (e: Exhibit) => readyFor(sim, e.id)?.left ?? 0;
+    const left = (e: Exhibit) => readyFor(sim, e.id, liveIn(e).length)?.left ?? 0;
     const who = (e: Exhibit) => {
-      const live=[...new Set(sim.d.animalsIn(e.id).map(a=>a.species))],pending=awaiting(sim,e);
+      const live=[...new Set(liveIn(e).map(a=>a.species))],pending=awaiting(sim,e,liveIn(e));
       const base=live.length?cap(join(live.slice(0,3).map(s=>spoken(s)[1]))):'';
       const next=pending.length?'Planned for '+join(pending.map(id=>spoken(id)[1])):'';
       const n=left(e),todo=n?`${cap(count(n))} ${n===1?'thing':'things'} to do`:'';
@@ -113,28 +127,28 @@ export class Lists {
     };
     const matches=(e:Exhibit)=>!this.query||this.matches(e.name)||
       plannedSpecies(e).some(id=>this.matches(speciesName(id),speciesName(id,2)))||
-      sim.d.animalsIn(e.id).some(a=>this.matches(a.name,speciesName(a.species),speciesName(a.species,2)));
-    const waiting=()=>sim.state.exhibits.filter(e=>matches(e)&&awaiting(sim,e).length);
+      liveIn(e).some(a=>this.matches(a.name,speciesName(a.species),speciesName(a.species,2)));
+    const waiting=()=>sim.state.exhibits.filter(e=>matches(e)&&awaiting(sim,e,liveIn(e)).length);
     const review=btn(b.text(h('span'),()=>`Review arrivals · ${num(waiting().length)}`),()=>{
       const ids=waiting().map(e=>e.id);
       if(ids.length)app.arrivals(ids[0],ids,true);
     },{icon:'paw',cls:'roster-arrivals',title:'Review planned animals for the exhibits in this list'});
     const portrait=(e:Exhibit)=>{
-      const a=sim.d.animalsIn(e.id)[0];
+      const a=liveIn(e)[0];
       return a?residentSitter(sim,a):plannedSpecies(e)[0];
     };
-    return [b.show(review,()=>waiting().length>0),this.browse(b, () => sim.state.exhibits.filter(matches).sort((x,y)=>worth(y)-worth(x)), e => e.id, (g, bb) => {
+    return [this.careButton(),b.show(review,()=>waiting().length>0),this.browse(b, () => sim.state.exhibits.filter(matches).sort((x,y)=>worth(y)-worth(x)), e => e.id, (g, bb) => {
       const pic=bb.swap(h('span',{class:'row-p'}),()=>portrait(g())??'',()=>{
         const id=portrait(g());
         return id?app.portrait('species',id):icon(g().tank?'wave':'yard','pic-ic');
       });
-      const x = this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => sim.d.animalsIn(g().id).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
+      const x = this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => liveIn(g()).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
       x.addEventListener('click', () => { if (left(g())) app.select({ type: 'exhibit', id: g().id }, 'good'); }); return x;
     }, 'No exhibits yet. Press Build and draw a fence that goes all the way around.')];
   }
   private staff(b: Binds) {
     const { app } = this, sim = app.sim(), f = STAFF.find(x => x.id === this.by.staff)!, at = (p: Staff) => { const l = p.assigned.map(id => sim.d.byId.exhibit(id)?.name).filter((x): x is string => !!x); return l.length ? join(l.slice(0, 2)) : taskWord(p); };
-    return [this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
+    return [this.careButton(), this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
   }
 
   /* ---- goals ---- */

@@ -190,7 +190,10 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     a.actUntil=tick;
   }
   if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
-  const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
+  const slow = sp.speed < 0.35, table = famished ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = slow && !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;
+  // A fast swimmer can pass within reach of the meal and turn away
+  // before arriving at its offset target. Take the bite on this pass.
+  if (table && a.act === 'swim' && withinBite(a, table, body)) a.actUntil = tick;
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
   if (!airborne&&(a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace'))) {
     // Paired swims, currents and feeding have their own steering. A
@@ -272,6 +275,7 @@ function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed:
 }
 
 const mid = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
+const withinBite = (a: Animal, c: {x:number;y:number}, body: Body) => Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, body.fore + 0.55);
 /** Pick the next point to swim to, and why. */
 function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: readonly Animal[], scared: boolean): true|undefined {
   const g = s.state, ex = s.d.byId.exhibit(a.exhibit)!, tiles = ex.tiles, tick = g.tick, band = () => TANK_DEPTH * (st.low + rand(g) * (st.high - st.low));
@@ -291,7 +295,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   if (hungry(s, a) && served(s, a)) {
     const c = mid(s, ex.foodAt);
-    if (Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, bodyFor(s, a).fore + 0.55)) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
+    if (withinBite(a, c, bodyFor(s, a))) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
     to('swim', c.x + rand(g) - 0.5, c.y + rand(g) - 0.5, band(), 160);
     return;
   }

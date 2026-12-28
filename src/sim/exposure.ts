@@ -95,10 +95,10 @@ function pressure(s: Sim, g: GuestGroup, blinds: Post[], x: number, y: number, f
 }
 const scale = (sum: number) => 100 * (1 - Math.exp(-PRESS * sum ** THRONG));
 /** Pressure 0..100 that an animal with this flight distance would feel at a point. Used to pick hiding places. */
-export function pressureAt(s: Sim, x: number, y: number, flight: number): number {
+export function pressureAt(s: Sim, x: number, y: number, flight: number, groups: readonly GuestGroup[] = s.state.guests): number {
   const blinds = posts(s).blinds, here = s.d.cover[tileOf(s, x, y)];
   let sum = 0;
-  for (const g of s.state.guests) sum += pressure(s, g, blinds, x, y, flight, here);
+  for (const g of groups) sum += pressure(s, g, blinds, x, y, flight, here);
   return scale(sum);
 }
 
@@ -125,12 +125,26 @@ export function exposureOn(s: Sim, a: Animal): { total: number; flight: number; 
   return { total, flight, sources };
 }
 
+// Each horizontal strip only needs visitors from itself and its two
+// neighbors. Append in arrival order to keep floating-point sums identical.
+function crowdByStrip(s: Sim) {
+  const strips: GuestGroup[][] = [];
+  for (const g of s.state.guests) {
+    const at = Math.floor(g.y / SIGHT);
+    for (let i = at - 1; i <= at + 1; i++) (strips[i] ??= []).push(g);
+  }
+  return strips;
+}
+const EMPTY: readonly GuestGroup[] = [];
+
 /** Exposure, composure and habit. Each animal is looked at every fifth tick, a fifth of them per tick. */
 export function tickExposure(s: Sim): void {
   const { tick, animals } = s.state, immersed = s.state.research.done.includes('immersion') ? 1.25 : 1;
+  const strips = animals.length >= 50 && s.state.guests.length >= 20 ? crowdByStrip(s) : undefined;
   for (const a of animals) {
     if ((tick + a.id) % 5) continue;
-    const now = a.sedated > tick ? 0 : pressureAt(s, a.x, a.y, flightOf(a));
+    const groups = strips ? strips[Math.floor(a.y / SIGHT)] ?? EMPTY : s.state.guests;
+    const now = a.sedated > tick || !groups.length ? 0 : pressureAt(s, a.x, a.y, flightOf(a), groups);
     a.exposure += (now - a.exposure) / SMOOTH;
     if (a.exposure < 0.01) a.exposure = 0;
     const calm = 100 - a.exposure, gap = calm - a.composure;

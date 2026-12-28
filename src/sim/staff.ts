@@ -15,7 +15,7 @@ import { charge } from './reactions.ts';
 import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
-import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, type Task, workTile } from './staff-jobs.ts';
+import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
@@ -87,8 +87,8 @@ function siteOf(s: Sim, type: Task, id: number): Exhibit | undefined {
   if (type === 'heal') { const a = s.d.byId.animal(id); return a && s.d.byId.exhibit(a.exhibit); }
   return undefined;
 }
-function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boolean {
-  const d = dutyOf(p), here = under(s, p.x, p.y), site = siteOf(s, job.type, job.id);
+function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within?: number): boolean {
+  const here = under(s, p.x, p.y), site = siteOf(s, job.type, job.id);
   // Which heap to start with matters only to whoever has taken the job.
   const heap = job.type === 'clean' && site ? nearestWaste(s, site, p) : undefined, goal = heap ? under(s, heap.x, heap.y) : job.tile;
   let tile = goal;
@@ -103,12 +103,16 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
     return groundRoute(s, here, tile, true, ladder);
   };
   let way = inTank ? null : approach();
+  // A hand-off only pays off when the actual walk is short. Check
+  // before changing a colleague's existing patrol, and reuse the route.
+  if (within !== undefined && (!way || way.length > within)) return false;
   // No way in, or a tank: work from outside the fence.
   if (!way && site) {
     tile = gateTiles(s, site).out;
     way = tile >= 0 ? groundRoute(s, here, tile, true) : null;
     if (!way) { tile = overTheFence(s, site, here); way = tile >= 0 ? groundRoute(s, here, tile, true) : null; }
   }
+  const d = dutyOf(p);
   delete d.ladder;
   // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
   if (!way && !inTank) { way = approach(true); if (way) d.ladder = true; }
@@ -159,31 +163,38 @@ export function cleanupRun(s:Sim,tile:number,job:'empty'|'sweep'){
 
 // Staff check at different times. If a colleague is already near the
 // job, avoid sending a worker across the park just for checking first.
-function nearbyWorker(s: Sim, p: Staff, job: Job): Staff | undefined {
+function sendNearby(s: Sim, p: Staff, job: Job): boolean {
   const distance = (q: Staff) => dist(q.x, q.y, job.x, job.y);
   const away = distance(p), onPath = job.type === 'sweep' || job.type === 'empty';
-  if (away <= 6) return;
-  const radius = onPath ? 3 : Math.min(16, away / 2);
+  if (away <= 6) return false;
+  // Beyond twice the usual 16-tile radius, look up to halfway across
+  // the trip. Keep short cleanups and the vet's response area local.
+  const longWalk = away > 32 && job.type !== 'heal';
+  const radius = longWalk ? away / 2 : onPath ? 3 : Math.min(16, away / 2);
+  const within = !onPath ? away : longWalk ? away * 0.75 : 5;
+  const care = job.type === 'feed' || job.type === 'clean' || job.type === 'filter';
   const nearby: Staff[] = [];
   for (const q of s.state.staff) {
     if (q.role !== p.role || q.diveFor || (q.task.type !== 'none' && q.task.type !== 'patrol')) continue;
-    if (distance(q) > radius) continue;
+    if ((care && !serves(q, job.id)) || distance(q) > radius) continue;
     if (q.duty && q.duty.skipTo > s.state.tick && q.duty.skip.includes(`${job.type}:${job.id}`)) continue;
     nearby.push(q);
   }
   // Ask in distance order so only the first willing, reachable colleague
   // needs a route. Keep their assignments and higher-priority jobs intact.
+  let attempts = 0;
   for (const q of nearby.sort((a, b) => distance(a) - distance(b))) {
     const first = jobsFor(s, q, 1)[0];
     if (first?.type !== job.type || first.id !== job.id) continue;
-    const from = under(s, q.x, q.y);
-    let route = groundRoute(s, from, job.tile, true);
-    if (!route && job.type === 'repair') {
-      const [a, b] = edgeTiles(s.state.world, job.id);
-      route = groundRoute(s, from, job.tile === a ? b : a, true);
+    if (setOut(s, q, first, within)) {
+      dutyOf(q).tries = 0;
+      return true;
     }
-    if (route && route.length <= (onPath ? 5 : away)) return q;
+    // A blocked destination can otherwise trigger a route search for
+    // every idle worker in a large team. The caller still gets a try.
+    if (longWalk && ++attempts === 2) break;
   }
+  return false;
 }
 
 function findWork(s: Sim, p: Staff): boolean {
@@ -200,11 +211,7 @@ function findWork(s: Sim, p: Staff): boolean {
     const key = `${j.type}:${j.id}`;
     if (d.skip.includes(key) || (j.type === 'talk' && j.score < 0)) continue;
     if (j.type === 'sweep' || j.type === 'empty' || j.type === 'feed' || j.type === 'clean' || j.type === 'filter' || j.type === 'heal' || j.type === 'repair') {
-      const local = nearbyWorker(s, p, j);
-      if (local && setOut(s, local, j)) {
-        dutyOf(local).tries = 0;
-        return true;
-      }
+      if (sendNearby(s, p, j)) return true;
     }
     d.tries = 0;
     if (setOut(s, p, j)) return true;
@@ -248,10 +255,15 @@ function patrol(s: Sim, p: Staff): void {
 /* ------------------------------------------------------------------ walking */
 function stride(s: Sim, p: Staff): number {
   const tile = under(s, p.x, p.y), ground = footing(s, tile);
+  // An assigned trip can become urgent on the way across a large park.
+  // Match a vet's brisk pace until the emergency is resolved.
+  const task = p.task.type;
+  const site = task === 'feed' || task === 'clean' || task === 'filter' ? s.d.byId.exhibit(p.task.id) : undefined;
+  const rush = site && (task === 'feed' ? site.food <= .05 : task === 'clean' ? site.dirt >= 75 : site.waterQuality < 55);
   const urgent = p.task.type === 'heal' ? ((animalOf(s, p)?.health ?? 100) < 30 ? 2.5 : 1.55)
     : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
     : p.task.type === 'patrol' ? 0.62
-    : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : 1; // Brisk from heap to heap.
+    : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : rush ? 1.55 : 1; // Brisk from heap to heap.
   const handy = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y) ? 1.25 : 1;
   return STRIDE * urgent * handy * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
 }

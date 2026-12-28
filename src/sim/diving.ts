@@ -8,7 +8,8 @@ import { TANK_DEPTH, type Exhibit, type Sim, type Staff } from '../core/types.ts
 import { tileOf } from './derive.ts';
 import { gateTiles, groundRoute, standable } from './staff-nav.ts';
 
-const ENTRY=23, PER_TILE=9, MAX_LEG=11;
+const ENTRY=23, PER_TILE=9;
+export const MAX_DIVE_LEG=11;
 export interface Dive {
   since:number; outside:number; tiles:number[]; level:number[];
   hold:number; served?:boolean;
@@ -78,7 +79,7 @@ export function diveRoute(s:Sim,e:Exhibit,hold:number,feeding:boolean):Dive|unde
     const score=feeding?-d:Math.min(n,6)-d*.68+(s.d.propsAt.has(t)?.36:0);
     if(score>best){best=score;goal=t;}
     if(t===target&&feeding)break;
-    if(n>=MAX_LEG)continue;
+    if(n>=MAX_DIVE_LEG)continue;
     for(const u of [t-1,t+1,t-w.w,t+w.w]){
       if(prev.has(u)||s.d.exhibitAt[u]!==e.id||Math.abs(tx(w,u)-x)>1||headroom(s,u)<0)continue;
       prev.set(u,t);steps.set(u,n+1);queue.push(u);

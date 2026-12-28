@@ -59,6 +59,7 @@ export function perSim<T>(make: (s: Sim) => T): (s: Sim) => T {
 export const buildStamp = (s: Sim) => { const v = s.d.versions; return v.terrain + v.barriers + v.props + v.buildings + v.exhibits; };
 
 export const TICKS_PER_YEAR = TICKS_PER_MONTH * 12;
+export const APPETITE = 1.7;           // hunger lost per day before forage and activity adjustments
 export const yearsOld = (s: Sim, a: Animal) => Math.max(0, (s.state.tick - a.born) / TICKS_PER_YEAR);
 export const grown = (s: Sim, a: Animal) => yearsOld(s, a) >= SPECIES[a.species].maturity;
 
