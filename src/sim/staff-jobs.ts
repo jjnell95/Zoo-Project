@@ -28,7 +28,7 @@ const TANK_CLEAN_ABOVE = 18;
 interface Rounds {
   tick: number; edits: number; barriers: number;
   herd: Map<number, { n: number; hunger: number; hungriest: number; force: number }>;
-  loose: Animal[]; ill: Animal[];
+  loose: Animal[];
   waste?: Dropping[]; dirty?: Set<number>;
   litter: number[] | null; worn: number[] | null; down: Fallen[] | null;
   bins?: Building[]; crowd?: Map<number, GuestGroup[]>;
@@ -37,10 +37,9 @@ const cache = new WeakMap<Sim, Rounds>();
 export function rounds(s: Sim): Rounds {
   let r = cache.get(s);
   if (r && r.tick === s.state.tick && r.edits === s.edits && r.barriers === s.d.versions.barriers) return r;
-  r = { tick: s.state.tick, edits: s.edits, barriers: s.d.versions.barriers, herd: new Map(), loose: [], ill: [], litter: null, worn: null, down: null };
+  r = { tick: s.state.tick, edits: s.edits, barriers: s.d.versions.barriers, herd: new Map(), loose: [], litter: null, worn: null, down: null };
   for (const a of s.state.animals) {
     if (!a.exhibit) { r.loose.push(a); continue; }
-    if (a.sick || (a.health < 45 && s.state.tick - (a.treated ?? -CHECK_UP) >= CHECK_UP)) r.ill.push(a);
     const h = r.herd.get(a.exhibit);
     const force = SPECIES[a.species].force;
     if (h) {
@@ -139,8 +138,10 @@ export function workTile(s: Sim, e: Exhibit, inner: number): number {
 }
 const mid = (s: Sim, tile: number) => ({ x: tx(s.state.world, tile) + 0.5, y: ty(s.state.world, tile) + 0.5 });
 
+const needsVet = (a: Animal, tick: number) => !!a.sick || (a.health < 45 && tick - (a.treated ?? -CHECK_UP) >= CHECK_UP);
+
 /** Jobs open to this person, most pressing first. Work somebody else has taken is left out. */
-export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2): Job[] {
+export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2, note = true): Job[] {
   const st = s.state, w = st.world, r = rounds(s), out: Job[] = [], taken: Partial<Record<Task, Set<number>>> = {}, sweeping: number[] = [], rebuilding: { x: number; y: number }[] = [];
   // Recheck reservations on each dispatch. A colleague may have claimed a job this tick.
   for (const o of st.staff) {
@@ -194,14 +195,16 @@ export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2): Job[] {
     const { danger, water } = SPECIES[a.species];
     if (p.role !== 'vet' && danger > 0 || p.role === 'aquarist' && water !== 'aquatic') continue;
     // An animal with nowhere to go still has to be put to sleep if it bites. After that it can wait.
-    if (!homeFor(s, a) && (danger < 1 || a.sedated > st.tick)) continue;
+    if (!homeFor(s, a, note) && (danger < 1 || a.sedated > st.tick)) continue;
     // A stray can keep walking away faster than a keeper finishes the rounds. Even across a
     // large park, bring it back ahead of routine refills. An unfed, starving herd still comes first.
     const priority = 145 + 35 * danger + (p.role === 'vet' ? 15 : 0);
     add('capture', a.id, tileUnder(s, a), priority, a, 30);
   }
-  if (p.role === 'vet') for (const a of r.ill) {
-    if (!mine(a.exhibit) || (!a.sick && a.treated === st.tick)) continue;
+  // A patient can get sick or recover after another worker has already
+  // checked the herd this tick. Read current symptoms on a vet's turn.
+  if (p.role === 'vet') for (const a of st.animals) {
+    if (!a.exhibit || !needsVet(a,st.tick) || !mine(a.exhibit)) continue;
     const e = s.d.byId.exhibit(a.exhibit), rim = e?.tank ? gateTiles(s, e).out : -1;
     // Critical patients outrank nearby routine visits, even in a large park.
     // A dangerous escape still takes precedence over any visit.
@@ -330,7 +333,9 @@ export function homeFor(s: Sim, a: Animal, note = true): Exhibit | null {
   let best: Exhibit | null = null, top = 34;
   for (const e of s.state.exhibits) {
     if (!fits(e) || !welcome(e)) continue;
-    const v = forecast(s, e.id, a.species, 1).score;
+    // Advice can ask which worker is coming, which in turn inspects this
+    // job list. Only score the habitat when looking for a new home.
+    const v = forecast(s, e.id, a.species, 1, false, 'live', 0).score;
     if (v > top) { top = v; best = e; }
   }
   if (!note) return best;                              // somebody only asking: the animal is left as it was
@@ -374,13 +379,13 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   if (!mine.length) return { state: 'unassigned', role };
   let open = false;
   if (need === 'capture') open = !!a && !a.exhibit && (!!homeFor(s, a, false) || (sp!.danger >= 1 && a.sedated <= now));
-  else if (need === 'heal') open = !!a && !!e && (!!a.sick || (a.health < 45 && now - (a.treated ?? -CHECK_UP) >= CHECK_UP));
+  else if (need === 'heal') open = !!a && !!e && needsVet(a,now);
   else if (e) { const n = s.d.animalsIn(e.id).length; open = need === 'feed' ? n > 0 && e.food < refillAt(n) : need === 'clean' ? needsCleaning(s, e) : e.tank && e.waterQuality < WATER_BELOW; }
   if (!open) return { state: need === 'capture' && a && !a.exhibit ? 'nowhere' : 'done', role };
   const key = `${need}:${id}`, free = mine.filter(p => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(key)));
   if (!free.length) return { state: 'blocked', role, who: mine[0] };
   // "Soon" is a promise: make it only when this is the very job a free person would set out for next, not just one on their list.
-  const next = (p: Staff) => jobsFor(s, p).find(j => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(`${j.type}:${j.id}`)) && !(j.type === 'talk' && j.score < 0));
+  const next = (p: Staff) => jobsFor(s, p, undefined, false).find(j => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(`${j.type}:${j.id}`)) && !(j.type === 'talk' && j.score < 0));
   const idle = free.find(p => { if (p.task.type !== 'none' && p.task.type !== 'patrol') return false; const j = next(p); return !!j && j.type === need && j.id === id; });
   return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
 }

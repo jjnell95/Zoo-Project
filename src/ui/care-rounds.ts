@@ -43,9 +43,16 @@ export function careRounds(app: App, close: () => void) {
     status.textContent = '';
   }
   const metric = (n: number, label: string) => h('div', null, h('strong', null, n), h('span', null, n === 1 ? label : label + 's'));
+  const sickTotal = st.animals.filter(a => a.sick).length;
+  const patients = metric(sickTotal,'Sick animal');
+  if (sickTotal) {
+    const link = h('button',{class:'cr-sick',onclick:leave(() => app.list('animals','sick')),title:'View all sick animals'});
+    link.append(...patients.childNodes);
+    patients.append(link);
+  }
   fill(info, h('div', { class: 'gm-title' }, icon('heart'), h('div', null,
     h('b', null, plural(rows.length,'exhibit')), h('span', null, plural(st.animals.length,'animal') + ' · ' + st.staff.length + ' staff'))),
-    metric(st.animals.filter(a => a.sick).length,'Sick animal'),
+    patients,
     metric(rows.filter(r => r.hungry || r.empty).length, 'Food alert'),
     metric(rows.filter(r => r.dirty || r.foul).length, 'Cleanup alert'),
     metric(rows.filter(r => r.growth).length, 'Space alert'));
@@ -65,7 +72,7 @@ export function careRounds(app: App, close: () => void) {
     const centers = new Map(rows.map(r => [r, marker(r,st.world.w)]));
     const rowAt = (t: number) => byId.get(s.d.exhibitAt[t]);
     const filters: [string,(r: CareRow) => boolean][] = [
-      ['All exhibits', () => true], ['Sick animals', r => !!r.sick.length], ['Food', r => r.hungry || r.empty],
+      ['All exhibits', () => true], ['Exhibits with sick animals', r => !!r.sick.length], ['Food', r => r.hungry || r.empty],
       ['Cleanup', r => r.dirty || r.foul], ['Space', r => r.growth]
     ];
     const detail = h('div', { class: 'gm-detail cr-card' });
@@ -119,7 +126,7 @@ export function careRounds(app: App, close: () => void) {
         room.grown > room.now && line('When grown',plural(room.grown,'tile'),r.growth),
         h('div',{class:'cr-team'}, h('b',null,assigned.length ? 'Assigned · '+assigned.map(p => p.name).join(', ') :
           st.staff.some(p => p.role === (e.tank?'aquarist':'keeper') && !p.assigned.length)
-            ? 'Roaming '+(e.tank?'marine biologists':'keepers') : 'No carer available'),
+            ? 'Roaming '+(e.tank?'marine biologists':'zookeepers') : 'No carer available'),
           active.map(p => h('button',{class:'gm-list-link',onclick:leave(() => app.show({type:'staff',id:p.id}))},
             p.name + ' · ' + taskWord(p))),
           reminder && h('small',null,reminder),
@@ -192,7 +199,7 @@ export function careRounds(app: App, close: () => void) {
       if (all) for (const o of plan) chosen.add(o);
       refresh();
     });
-    fill(body,h('p',null,'Choose nearby keepers and marine biologists for busy exhibits. Suggestions preserve existing assignments and keep a quarter of each team free to roam.'),
+    fill(body,h('p',null,'Choose nearby zookeepers and marine biologists for busy exhibits. Suggestions preserve existing assignments and keep a quarter of each team free to roam.'),
       h('div',{class:'cr-tools'},remain,h('div',{class:'gm-acts'},plan.length ? toggle : null,canUndoCare(s) && undo,plan.length ? apply : null)),
       plan.length ? list : h('div',{class:'gm-detail'},'No new matches. Suggestions need an occupied exhibit without a local carer and enough staff to keep a roaming reserve. ',
         btn('View staff',leave(() => app.list('staff')),{icon:'person'})));

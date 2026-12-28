@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hEdge, idx } from '../src/core/grid.ts';
 import type { Sim, Staff } from '../src/core/types.ts';
-import { jobsFor } from '../src/sim/staff-jobs.ts';
+import { saveSim } from '../src/sim/sim.ts';
+import { helpFor, jobsFor } from '../src/sim/staff-jobs.ts';
 import { tickStaff } from '../src/sim/staff.ts';
 import { field, herd, hire, must, pave, rim, yard } from './fixture-people.ts';
 
@@ -98,4 +99,38 @@ test('keepers pick up the pace when a trough empties during an existing trip', (
     return Math.hypot(p.x-x,p.y-y);
   }
   assert.ok(approach(0) > approach(2));
+});
+
+test('a vet sees same-tick illness and recovery after the first check', () => {
+  const s = field();
+  yard(s,8,8,10,8);
+  const [a] = herd(s,'zebra',10,10,1), vet = hire(s,'vet');
+  assert.deepEqual(jobsFor(s,vet),[]);
+  a.sick = 'a cough';
+  assert.equal(jobsFor(s,vet)[0]?.id,a.id);
+  assert.equal(helpFor(s,'heal',a.id).state,'soon');
+  a.sick = null;
+  assert.deepEqual(jobsFor(s,vet),[]);
+});
+
+test('asking about assistance does not postpone a loose animal’s next home search', () => {
+  const s = field(), e = yard(s,8,8,8,7,'tank_glass');
+  hire(s,'aquarist');
+  const [fish] = herd(s,'clownfish',30,30,1);
+  fish.exhibit=0;fish.escaped=true;delete fish.home;
+  e.waterQuality = 16;
+  e.salinity = 'fresh';
+  const before = saveSim(s);
+  helpFor(s,'filter',e.id);
+  assert.equal(fish.homeless,undefined);
+  assert.ok(before===saveSim(s));
+});
+
+test('finding a home for a loose fish does not ask for water advice recursively', () => {
+  const s = field(), e = yard(s,8,8,8,7,'tank_glass');
+  const p = hire(s,'aquarist');
+  const [fish] = herd(s,'clownfish',30,30,1);
+  fish.exhibit=0;fish.escaped=true;delete fish.home;
+  e.waterQuality=50;e.salinity='salt';
+  assert.ok(jobsFor(s,p).some(j => j.type==='filter'));
 });

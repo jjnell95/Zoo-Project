@@ -569,18 +569,18 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
 /** Explicit additions are relative to live residents. Without a number,
  * use the full plan in an empty exhibit, or the smallest natural group.
  * At the adoption cursor, reserve the other groups still due to arrive. */
-export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false, context:'live'|'arrivals'='live'): Suitability {
+export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false, context:'live'|'arrivals'='live', fine=FINE): Suitability {
   const ex = s.d.byId.exhibit(exhibit), sp = SPECIES[species];
   if (!ex || !sp) return NOTHING;
   const by = company(s, ex);
   if(count===undefined&&!by.size&&plannedSpecies(ex).includes(species)){
     const planned=completePlan(by,ex).get(species);
-    if(planned)return judge(caseFor(s,ex,species,by,planned));
+    if(planned)return judge(caseFor(s,ex,species,by,planned),fine);
   }
   const own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
   if(context==='arrivals'&&add>0&&ex.community?.includes(species))completePlan(by,ex);
   const young=typeof family==='number'?Math.min(add,family):Number(family&&add>1&&canAdoptFamily(species));
-  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }));
+  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }),fine);
 }
 /** All the proposed groups are present at once. No animals have to be
  * spawned, and a second group contributes its full social and space needs. */

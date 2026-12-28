@@ -264,7 +264,10 @@ function stride(s: Sim, p: Staff): number {
     : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
     : p.task.type === 'patrol' ? 0.62
     : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : rush ? 1.55 : 1; // Brisk from heap to heap.
-  const handy = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y) ? 1.25 : 1;
+  // Use the clear path for a brisk walk to cleanup and repair calls.
+  const maintenance = ground <= 10 && (task === 'sweep' || task === 'empty' || task === 'repair');
+  const nearbyStation = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y);
+  const handy = maintenance || nearbyStation ? 1.25 : 1;
   return STRIDE * urgent * handy * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
 }
 /** Walk on. 'there' at the end of the route, 'cut' when something now stands in the way. */

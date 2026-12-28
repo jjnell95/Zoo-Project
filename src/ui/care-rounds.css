@@ -52,3 +52,6 @@
   .care-rounds .gm-figure>small {display:none}
   .care-rounds .gm-top {gap:.24rem}
 }
+.cr-sick {display:grid;gap:.14rem;cursor:pointer;text-align:left;color:inherit;padding:0}
+.cr-sick span {text-decoration:underline;text-underline-offset:.16rem}
+.cr-sick:hover span {color:white}
