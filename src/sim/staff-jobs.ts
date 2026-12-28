@@ -30,7 +30,7 @@ interface Rounds {
   herd: Map<number, { n: number; hunger: number; hungriest: number; force: number }>;
   loose: Animal[];
   waste?: Dropping[]; dirty?: Set<number>;
-  litter: number[] | null; worn: number[] | null; down: Fallen[] | null;
+  litter: number[] | null; worn: WornPanel[] | null; down: Fallen[] | null;
   bins?: Building[]; crowd?: Map<number, GuestGroup[]>;
 }
 const cache = new WeakMap<Sim, Rounds>();
@@ -53,7 +53,7 @@ export function rounds(s: Sim): Rounds {
 }
 
 // Even across a large park, a breach outranks an imminent failure (120),
-// and an imminent failure outranks the largest possible spill (82.1).
+// and an imminent failure outranks the highest routine score (82).
 const URGENT_TRAVEL = 35;
 const MARGIN = 4;                   // points of condition to keep in hand over what a resident could push through
 /** Condition at which the strongest animal behind a section could break it, 0 when it never could or always can. */
@@ -93,8 +93,12 @@ function occupied(layer: Uint8Array, revision: number): number[] {
 
 // The repair threshold depends on the fence and the strongest animal
 // on either side. Re-evaluate it after a layout change or a change of herd.
+interface WornPanel {
+  edge: number; limit: number; gives: number; tile: number;
+  ea: number; eb: number; at: { x: number; y: number };
+}
 const fences = new WeakMap<Sim, { edges: number[]; exhibits: number; force: Map<number, number>; limits: number[] }>();
-function wornEdges(s: Sim, r: Rounds): number[] {
+function wornEdges(s: Sim, r: Rounds): WornPanel[] {
   const { barrier, barrierCond } = s.state.world, { barriers, exhibits } = s.d.versions;
   const edges = occupied(barrier, barriers);
   let plan = fences.get(s);
@@ -107,8 +111,18 @@ function wornEdges(s: Sim, r: Rounds): number[] {
     plan = { edges, exhibits, force, limits: edges.map(e => mendBelow(s, e)) };
     fences.set(s, plan);
   }
-  const worn: number[] = [];
-  for (let i = 0; i < edges.length; i++) if (barrierCond[edges[i]] < plan.limits[i]) worn.push(edges[i]);
+  // Every worker uses the same locations and thresholds. Only task
+  // reservations and the actual condition can change between dispatches.
+  const worn: WornPanel[] = [];
+  const w = s.state.world;
+  for (let i = 0; i < edges.length; i++) {
+    const edge = edges[i], limit = plan.limits[i];
+    if (barrierCond[edge] >= limit) continue;
+    const [a,b] = edgeTiles(w,edge);
+    const ea = a < 0 ? 0 : s.d.exhibitAt[a], eb = b < 0 ? 0 : s.d.exhibitAt[b];
+    const tile = a >= 0 && !ea ? a : b >= 0 && !eb ? b : Math.max(a,b);
+    worn.push({ edge, limit, gives: givesAt(s,edge), ea, eb, tile, at: edgeMid(w,edge) });
+  }
   return worn;
 }
 
@@ -138,11 +152,38 @@ export function workTile(s: Sim, e: Exhibit, inner: number): number {
 }
 const mid = (s: Sim, tile: number) => ({ x: tx(s.state.world, tile) + 0.5, y: ty(s.state.world, tile) + 0.5 });
 
+// Search the small patch around each spill, even for assignments
+// that cover thousands of tiles. Bin coordinates are integers, litter
+// uses tile centres. Both must stay strictly within seven tiles.
+function nearAssignment(s: Sim, p: Staff, x: number, y: number) {
+  const w = s.state.world;
+  const right = Math.min(w.w - 1, Math.ceil(x) + 6), bottom = Math.min(w.h - 1, Math.ceil(y) + 6);
+  for (let row = Math.max(0, Math.floor(y) - 6); row <= bottom; row++) {
+    for (let col = Math.max(0, Math.floor(x) - 6); col <= right; col++) {
+      const id = s.d.exhibitAt[row * w.w + col];
+      if (id && p.assigned.includes(id)) return true;
+    }
+  }
+  return false;
+}
+
+/** A worker may collect a stray wrapper on the paving stone they are
+ * crossing, even while travelling to a fence. Use their usual zone. */
+export function canPickUp(s: Sim, p: Staff, tile: number) {
+  const zone = patrolFor(s,p)?.zone;
+  if (zone) return zone.has(tile);
+  if (!p.assigned.some(id => s.d.byId.exhibit(id))) return true;
+  const {x,y} = mid(s,tile);
+  return nearAssignment(s,p,x,y);
+}
+
 const needsVet = (a: Animal, tick: number) => !!a.sick || (a.health < 45 && tick - (a.treated ?? -CHECK_UP) >= CHECK_UP);
 
 /** Jobs open to this person, most pressing first. Work somebody else has taken is left out. */
-export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2, note = true): Job[] {
+export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = true): Job[] {
+  const limit = request === 'breach' ? 1 : request;
   const st = s.state, w = st.world, r = rounds(s), out: Job[] = [], taken: Partial<Record<Task, Set<number>>> = {}, sweeping: number[] = [], rebuilding: { x: number; y: number }[] = [];
+  let repairing = 0;
   // Recheck reservations on each dispatch. A colleague may have claimed a job this tick.
   for (const o of st.staff) {
     const { type, tile, id } = o.task;
@@ -150,6 +191,7 @@ export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2, note = true): Job[] {
     (taken[type] ??= new Set()).add(id);
     if (type === 'sweep' || type === 'empty') sweeping.push(tile);
     if (type === 'repair') {
+      repairing++;
       if (w.barrier[id]) for (const e of repairRun(s, id)) taken.repair!.add(e);
       else rebuilding.push(edgeMid(w, id));
     }
@@ -212,27 +254,30 @@ export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2, note = true): Job[] {
     add('heal', a.id, rim >= 0 ? rim : tileUnder(s, a), urgency, rim >= 0 ? mid(s, rim) : a, 20);
   }
   if (p.role === 'groundskeeper') {
+    // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.
+    r.down ??= gaps(s);
+    for (const f of r.down) {
+      if (w.barrier[f.edge] || !(st.freeBuild || st.money >= priceOf(f))) continue;
+      const [a, b] = edgeTiles(w, f.edge), m = edgeMid(w, f.edge), within = st.ruins?.some(q => q.exhibit.tiles.includes(a));
+      // A worker patching boards nearby won't be replacing missing panels.
+      if (!rebuilding.some(o => apart(o, m) < 3)) add('repair', f.edge, within && b >= 0 ? b : a >= 0 ? a : b, 160, m, URGENT_TRAVEL);
+    }
+    // A worker checking for emergencies mid-trip can skip both routine
+    // queues, even in a zoo with hundreds of dirty paths.
+    if (request === 'breach' || (limit === 1 && out.length)) return out;
     const area=patrolFor(s,p)?.zone;
-    // Search the small patch around each spill, even for assignments
-    // that cover thousands of tiles. Bin coordinates are integers, litter
-    // uses tile centres. Both must stay strictly within seven tiles.
-    const near = (x: number, y: number) => {
-      if (roams) return true;
-      const right = Math.min(w.w - 1, Math.ceil(x) + 6), bottom = Math.min(w.h - 1, Math.ceil(y) + 6);
-      for (let row = Math.max(0, Math.floor(y) - 6); row <= bottom; row++) {
-        for (let col = Math.max(0, Math.floor(x) - 6); col <= right; col++) {
-          const id = s.d.exhibitAt[row * w.w + col];
-          if (id && mine(id)) return true;
-        }
-      }
-      return false;
-    };
+    // Nudge free workers toward the less staffed queue when one has
+    // more than twice the crew. A breach or imminent failure still wins.
+    const paths = sweeping.length;
+    const cleanupBonus = repairing > paths * 2 ? 18 : 0;
+    const fenceBonus = paths > repairing * 2 ? 18 : 0;
+    const routine = (base: number, bonus: number) => Math.min(82, base + bonus);
     r.bins ??= st.buildings.filter(b => BUILDINGS[b.def].role === 'bin');
     // One visit takes care of a bin and the litter on the same tile.
     for (const b of r.bins) {
       const tile = b.y * w.w + b.x;
-      if (b.litterLoad > EMPTY_ABOVE && !sweeping.includes(tile) && (area ? area.has(tile) : near(b.x,b.y)))
-        add('empty', b.id, tile, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
+      if (b.litterLoad > EMPTY_ABOVE && !sweeping.includes(tile) && (area ? area.has(tile) : roams || nearAssignment(s,p,b.x,b.y)))
+        add('empty', b.id, tile, routine(b.litterLoad * 0.75,cleanupBonus), { x: b.x + 0.5, y: b.y + 0.5 });
     }
     // Even one wrapper appears in Cleanliness. Leave light litter on
     // the work list, behind spills, busy cans and urgent repairs.
@@ -250,27 +295,18 @@ export function jobsFor(s: Sim, p: Staff, limit?: 1 | 2, note = true): Job[] {
     for (const i of r.litter) {
       if (!w.litter[i] || covered.has(i)) continue;
       const at = mid(s, i);
-      if (!(area ? area.has(i) : near(at.x, at.y))) continue;
-      add('sweep', i, i, 26 + w.litter[i] * 0.22, at);
-    }
-    // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.
-    r.down ??= gaps(s);
-    for (const f of r.down) {
-      if (w.barrier[f.edge] || !(st.freeBuild || st.money >= priceOf(f))) continue;
-      const [a, b] = edgeTiles(w, f.edge), m = edgeMid(w, f.edge), within = st.ruins?.some(q => q.exhibit.tiles.includes(a));
-      // A worker patching boards nearby won't be replacing missing panels.
-      if (!rebuilding.some(o => apart(o, m) < 3)) add('repair', f.edge, within && b >= 0 ? b : a >= 0 ? a : b, 160, m, URGENT_TRAVEL);
+      if (!(area ? area.has(i) : roams || nearAssignment(s,p,at.x,at.y))) continue;
+      add('sweep', i, i, routine(42 + w.litter[i] * .155,cleanupBonus), at);
     }
     r.worn ??= wornEdges(s, r);
-    for (const e of r.worn) {
-      if (taken.repair?.has(e) || w.barrierCond[e] >= mendBelow(s, e)) continue;
-      const m = edgeMid(w, e), gives = givesAt(s, e), [a, b] = edgeTiles(w, e), ea = a < 0 ? 0 : s.d.exhibitAt[a], eb = b < 0 ? 0 : s.d.exhibitAt[b];
-      if (!roams && !(p.assigned.includes(ea) || p.assigned.includes(eb))) continue;
-      const condition = w.barrierCond[e], urgent = condition <= Math.max(MARGIN, gives + 1);
-      const wear = (100 - condition) * 0.8 + (r.herd.has(ea) || r.herd.has(eb) ? 14 : 0);
-      const priority = urgent ? 120 : Math.max(wear, condition < gives + MARGIN ? 70 : 0);
-      // Stand on the guests' side where there is one.
-      add('repair', e, a >= 0 && !ea ? a : b >= 0 && !eb ? b : Math.max(a, b), priority, m, urgent ? URGENT_TRAVEL : Infinity);
+    for (const {edge, ea, eb, limit, gives, tile, at} of r.worn) {
+      const condition = w.barrierCond[edge];
+      if (taken.repair?.has(edge) || condition >= limit) continue;
+      if (!roams && !p.assigned.includes(ea) && !p.assigned.includes(eb)) continue;
+      const urgent = condition <= Math.max(MARGIN, gives + 1);
+      const wear = (100 - condition) * .8 + (r.herd.has(ea) || r.herd.has(eb) ? 14 : 0);
+      const priority = urgent ? 120 : routine(Math.max(wear, condition < gives + MARGIN ? 70 : 0), fenceBonus);
+      add('repair', edge, tile, priority, at, urgent ? URGENT_TRAVEL : Infinity);
     }
   }
   if (p.role === 'paleontologist') {
