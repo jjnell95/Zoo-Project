@@ -33,6 +33,7 @@ export const PAINTED = [
   'show_stadium', 'carousel', 'education_pavilion', 'info_booth', 'overlook_deck', 'bin', 'flag_pole', 'ferris_wheel', 'turtle_twirl', 'playground', 'splash_pad', 'reef_tunnel', 'fossil_pit', 'butterfly_dome', 'touch_pool',
   'rainforest_cafe', 'pizza_stand', 'pretzel_cart', 'lemonade', 'coffee', 'photo_booth', 'face_paint', 'gazebo', 'family_room', 'trail_sign', 'wildlife_express', 'petting_farm', 'fossil_store', 'cotton_candy', 'lighthouse', 'tree_house',
   'taco_truck', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats', 'umbrella_cart', 'sponsor', 'picnic_pavilion', 'washrooms', 'swan_lake', 'nursery', 'pan_mine', 'encounter', 'high_walk',
+  'balloon_safari', 'panda_buns', 'track_lab',
   'orchard_cart', 'trail_lodge', 'coral_nursery', 'fossil_gallery', 'forest_table', 'refill_station', 'mist_arch',
   'keeper_station', 'vet_hospital', 'research_lab', 'compost', 'filtration_plant', 'exhibit_sign', 'welcome_arch',
 ] as const satisfies readonly BuildingId[];

@@ -71,14 +71,15 @@ export interface Edit {
   bytes: { a: Uint8Array; i: number; was: number }[];
   log: (() => void)[];                             // puts props and buildings back, newest last
   exhibits: Exhibit[];                             // copies from before
-  closed: Exhibit[];                               // the ones among them this edit did away with
+  closed: Exhibit[];                               // closed rooms after pooling their stores with surviving exhibits
   ruins: GameState['ruins']; fallen: GameState['fallen'];
   displaced?: Map<GuestGroup,GuestGroup>;          // parties who stood in a closed passage
   animals: Map<number, Animal>; assigned: Map<number, number[]>;
   charged: [number, number][];                     // what went on the books of which exhibits
   touched: Touched;
   cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
-  spot?: number;                                   // a tile of the building or exhibit the order names, which may have another number by then
+  spot?: number;                                   // a tile of the building or line the order names, which may have another number by then
+  trailName?: string;                             // unique name before editing or retiring a trail, for delayed redo
 }
 /** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
 export interface Undone { ed: Edit; rev: number; photo: () => void }

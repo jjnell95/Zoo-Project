@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { hireStaff, tickStaff, WAGES } from '../src/sim/staff.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { SPECIES } from '../src/content/index.ts';
-import { idx } from '../src/core/grid.ts';
+import { hEdge, idx } from '../src/core/grid.ts';
 import type { Animal, Sim } from '../src/core/types.ts';
 import { build, field, herd, hire, must, pave, smallZoo, yard } from './fixture-people.ts';
 import { helpFor, helpSays, jobsFor, type Need } from '../src/sim/staff-jobs.ts';
@@ -58,6 +58,18 @@ test('a groundskeeper sweeps, empties bins and mends fences at the zoo\'s expens
   bin.litterLoad = 90; const t = idx(w, x + 5, y - 11); w.litter[t] = 200; const e = w.barrier.findIndex(v => v > 0); w.barrierCond[e] = 40;
   const before = s.state.ledger.upkeep ?? 0; run(s, 500);
   assert.equal(w.litter[t], 0); assert.equal(bin.litterLoad, 0); assert.ok(w.barrierCond[e] > 95); assert.ok((s.state.ledger.upkeep ?? 0) < before - 1);
+});
+test('a worker can mend or rebuild a fence from inside when a shop blocks the outside', () => {
+  for (const condition of [40, 0]) {
+    const s = field(), w = s.state.world, e = yard(s, 8, 8, 12, 12, 'chain_link'), edge = hEdge(w, 11, 8);
+    build(s, 'snack_kiosk', 11, 7);
+    const worker = hire(s, 'groundskeeper', 10, 6);
+    w.barrierCond[edge] = condition;
+    for (let i = 0; i < 500 && w.barrierCond[edge] < 100; i++) s.step();
+    assert.equal(w.barrierCond[edge], 100);
+    assert.equal(worker.done, 1);
+    assert.equal(s.d.exhibitAt[idx(w, 11, 8)], e.id);
+  }
 });
 test('a vet heals, and twice as fast with a hospital', () => {
   const time = (hospital: boolean) => { const s = threeYards(), { x, y } = s.state.entrance; if (hospital) build(s, 'vet_hospital', x + 3, y - 8); const v = hire(s, 'vet'); v.skill = 0.3; const a = s.state.animals[0]; a.sick = 'a cough'; a.health = 60;

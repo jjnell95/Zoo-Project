@@ -309,7 +309,7 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.ok((await page.locator('.tour-choice').count()) >= 11);
+  assert.ok((await page.locator('.tour-choice').count()) >= 12);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
@@ -325,7 +325,7 @@ async function checkShores(page, click) {
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Zoo tours');
   const tours = page.locator('.tour-choices');
-  assert.ok((await tours.locator('img').count()) >= 11);
+  assert.ok((await tours.locator('img').count()) >= 12);
   await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
   assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1366, height: 768 });

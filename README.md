@@ -17,6 +17,7 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Lantern Bay Zoo** | Take a glass tunnel through each reef, ride Balloon safari and visit red pandas, giant otters and beavers. |
 | **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
 | **Zoo tours → Millpond Gardens** | Walk between 16 ponds with shared walls. Watch cygnets ride a swan and mergansers dive, or copy a planted wetland for your park. |
 | **Zoo tours → Wildwood Reserve** | Shape a blank landscape along the river, edit a staffed park before opening, or visit 49 animals in 15 exhibits. |
@@ -32,7 +33,15 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The eleven tours cover all 369 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The twelve tours cover all 375 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Lantern Bay Zoo
+
+Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with unlimited funds. Choose **Edit this zoo** to change the exhibits, staff or goals first.
+
+- Follow **Lantern Reef** through Emperor Passage and Firefish Cove. The two saltwater communities include emperor angelfish, powder blue tangs, foxface rabbitfish, firefish, six-line wrasse and Banggai cardinalfish. Unlock all six through **Coral reef** research.
+- Cross the brook to **Little Paws** for two feeding talks. In **Habitats → Nature plans**, look under **Wetlands** for Otter Creek and Willow Island, and **Deciduous** for Bamboo Ridge.
+- Place **Balloon safari**, **Track lab**, **Panda buns** and **Firefly glade** along paths in your own park. The ride needs **Rides and decorations** research. Try the lab near the exit from a land exhibit.
 
 ## Living habitats
 
@@ -48,7 +57,7 @@ The eleven tours cover all 369 catalog entries. Each tour opens a fresh, playabl
 
 In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands** or **Coast** to set the soil and planting. **Climate** controls the weather. Choose **Mix all eight** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
 
-Select **Build first → Habitats → Nature plans** to compare 37 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+Select **Build first → Habitats → Nature plans** to compare 40 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -140,7 +149,9 @@ For full control, open **Habitats** with **Shift + L**. Choose a species, shape 
 2. Pick a species and press **Build habitat**. **Box** saves on fencing, **Natural** leaves room for young animals, and **Reserve** gives you extra space. Turn the plan with **R** or try a new layout with **F**.
 3. Click open land to build. On a touch screen, tap to preview and press **Build** to confirm. You can undo the entire habitat before adopting.
 4. Click inside to adopt. Choose **Pair** or **Group** to move several animals in together. Check **Name on adoption** to name the whole group. Select any resident and choose **Name animal** to rename it later. Find it again in **Animals → Named**.
-5. Run a path from the entrance along the fence. Draw it with **Line**, **Brush** or **Plaza**. Any part that guests could not reach from the front gate shows in striped orange. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine specialist to care for the animals.
+5. Run a path from the entrance along the fence. Draw it with **Line**, **Brush** or **Plaza**. Any part that guests could not reach from the front gate shows in striped orange. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine biologist for each tank or let one cover several tanks.
+
+**Check animal care.** Select an occupied habitat and open **Exhibit** to see the meals left, how clean it is and who is coming to help. Zookeepers deliver food and shovel droppings. Marine biologists feed tank animals, clean tanks and tend the water. They can work from the rim when a tank needs urgent care. Open **Staff** to assign someone to that habitat. Staff with no assignments can help anywhere in the zoo. Keep the service gate or ladder clear to make the trip shorter.
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, **Smooth** steep banks into gentle slopes, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
@@ -318,7 +329,8 @@ Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps
 
 - **Service map** shows gaps in food, drinks, restrooms and places to rest. Choose a path to check a site, or use **Plan several** to set a budget and try a group of facilities. Click a numbered site to leave it out. The coverage preview counts each path tile once. You can undo the whole order.
 - **Exhibits** compares sightings, crowds and the view from each side. Select a quieter approach, highlight a habitat or pause new visits. **Facilities** shows lines, prices and turnaways.
-- **Cleanliness** helps place bins, send a worker to a mess or assign a path patrol. **Events** shows conflicts between feeding talks and marine shows. **Gate & tickets** controls admission and how many guests can enter. Groups stay together.
+- **Cleanliness** shows litter, full cans and walking routes. Maintenance workers automatically sweep even a single wrapper, empty cans when more than half full and clear loose trash beside a can on the same visit. Click **Send to clean both** to prioritize a dirty path with a partly filled can. Choose **Patrols** to cover a specific area. Leave a worker unassigned without a patrol to cover the rest of the zoo.
+- **Events** shows conflicts between feeding talks and marine shows. **Gate & tickets** controls admission and how many guests can enter. Groups stay together.
 - **Trails** lets you create up to twelve named walks. Click two to ten exhibits in order or ask for suggestions. You can also start at a favorite exhibit with **Exhibits → Start trail**. Select **Shorten route** to find a shorter order through the same viewing spots. Estimates include the return to the gate.
 
 Choose an ink color and **Path markers**. Numbered stops can stand alone or go with a line of fish, paw prints or leaves. Select **No markers** for a plain path. Pick a service below the map to check the route. **Plan facilities** targets uncovered stretches and considers doors on nearby side paths too.
@@ -379,6 +391,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |
 | `node tools/run.mjs tools/wildwood.ts` | Rebuild Wildwood Reserve, its landscape and the 15 portable blueprints from the designer settings. |
 | `node tools/region-check.mjs dist/zoo-director.html` | Exercise six biomes, design files, habitat drafts, the three Wildwood starting points and both new editable parks in desktop Chromium. |
@@ -391,6 +404,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `BENCH_ROUTE=1 BENCH_JSON=route-live1.json node tools/benchmark.mjs` | Run the fixed camera route in Suncrest and Atlas Gardens. Add `BENCH_GPU=1` to require a hardware renderer at high quality. |
 | `node tools/builder-check.mjs` | Design, build, export and replay a zoo. Test a transfer, the trip planner, staged grants, the gallery, a station plaza, a hand-drawn giraffe exhibit and site selection for lemurs. |
 | `node tools/smoke-check.mjs` | Open the moving title, tours, scenarios and every catalogue tab in the built game and fail on any error. Every pull request runs it with the tests. Set `SMOKE_ALL=1` to open every zoo. |
+| `node tools/save-check.mjs` | Test offline saving and reloading when previews fail or arrive late, and check Continue after deleting saves. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |

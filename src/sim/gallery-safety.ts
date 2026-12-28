@@ -38,6 +38,7 @@ export function vacateGlass(s:Sim,ed?:Edit|null){
     g.y=g.py=ty(w,best)+.5;
     g.visit={...v,at:best,sx:-1,sy:-1,via:0,line:0,off:false,pause:0};
     delete g.visit.passage;
+    delete g.visit.passageAt;
     delete g.visit.appointment;
     g.path=[];g.goal={type:'none',id:0,tile:best};
     if(g.state!=='leave')g.state='wander';

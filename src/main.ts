@@ -52,9 +52,29 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     next.on('money', e => { if (Math.abs(e.delta) >= (TILL[e.key] ?? Infinity)) audio.play('cash'); }); next.on('award', () => audio.play('award')); next.on('reaction', e => { if (e.tone) audio.play(e.tone > 0 ? 'happy' : 'sad'); });
     ui?.simChanged(); changed();
   }
-  /** A small picture of the zoo as it is on the screen, for the list of saves. Taken at once, before the title page takes the canvas over. */
-  const photo = (): Promise<string> => { const url = titled ? '' : view.snapshot(); if (!url) return Promise.resolve(''); const i = new Image(); i.src = url; return i.decode().then(() => { const c = document.createElement('canvas'), k = Math.max(240 / i.width, 150 / i.height); c.width = 240; c.height = 150; c.getContext('2d')?.drawImage(i, (240 - i.width * k) / 2, (150 - i.height * k) / 2, i.width * k, i.height * k); return c.toDataURL('image/jpeg', 0.8); }).catch(() => ''); };
-  let shot: Promise<string> | null = null;
+  /** Take the picture before the title screen replaces the canvas. A failed
+   * readback or image decode must never prevent the park from being saved. */
+  async function photo(): Promise<string> {
+    try {
+      const url = titled ? '' : view.snapshot();
+      if (!url) return '';
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas'), scale = Math.max(240 / image.width, 150 / image.height);
+      canvas.width = 240; canvas.height = 150;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return '';
+      ctx.drawImage(image, (240 - image.width * scale) / 2, (150 - image.height * scale) / 2, image.width * scale, image.height * scale);
+      return canvas.toDataURL('image/jpeg', 0.8);
+    } catch { return ''; }
+  }
+  /** Write parks in the order the player saved them. Only their pictures may finish out of order. */
+  async function savePark(m: SaveMeta, park: Sim, shot?: Promise<string>) {
+    const result = await store.put(m, saveSim(park));
+    if (result.ok && shot) void shot.then(thumb => store.thumbnail(m, thumb));
+    return result;
+  }
   const meta = (slot: string, auto: boolean): SaveMeta => {
     const s=sim!.state,c=calendar(sim!),d=s.design;
     const plan=d && (s.planning||s.openingPlan)?{name:s.planning?s.zooName:d.name,goals:d.tasks.length,brief:d.brief,playing:!s.planning,
@@ -70,11 +90,20 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     const plan=park.state.planning?park:editOpening(park);
     return action==='play'?playOpening(plan):plan;
   };
-  async function autosave(leave = false) {
-    if (!sim) return; const now = stamp(sim); due = performance.now() + AUTOSAVE; if ((now === kept && !leave) || untouched(sim)) return; kept = now;
-    const slot = autoSlot, m = meta(slot, true), text = saveSim(sim); let r = await store.put(m, text); if (leave && r.ok && shot) { const thumb = await shot; if (thumb) r = await store.put({ ...m, thumb }, text); }
-    if (!r.ok) { if (!warned) { warned = true; ui?.toast('This page cannot keep saved zoos once it closes. To keep yours, open Options, Save, and export it as a code.'); } return; }
-    if (slot === autoSlot) stored = now;
+  async function autosave(shot?: Promise<string>) {
+    if (!sim) return;
+    const park = sim, now = stamp(park);
+    due = performance.now() + AUTOSAVE;
+    if ((now === kept && !shot) || untouched(park)) return;
+    kept = now;
+    const slot = autoSlot, r = await savePark(meta(slot, true), park, shot);
+    if (!r.ok) {
+      // Retry even if the clock is paused and no more edits are made.
+      if (park === sim && kept === now) kept = '';
+      if (!warned) { warned = true; ui?.toast('This page cannot keep saved zoos once it closes. To keep yours, open Options, Save, and export it as a code.'); }
+      return;
+    }
+    if (park === sim) stored = now;
     for (const old of (await store.list()).filter(m => m.auto && m.slot !== slot).slice(KEEP_AUTO - 1)) await store.remove(old.slot);
   }
   const attempt = async (f: () => Promise<Sim> | Sim, slot?: string) => { try { adopt(await f(), slot); game.setSpeed(0); return { ok: true }; } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; } };
@@ -118,14 +147,14 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       return {view:guest,close};
     },
     setSpeed(s) { if(sim?.state.planning) s=0; if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
-    start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { shot = photo(); void autosave(true); game.setSpeed(0); },
+    start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { void autosave(photo()); game.setSpeed(0); },
     async saveScenario(options) {
       if(!sim)return {reason:'Open a zoo first.'};
       try {
         const plan=makePlan(sim,options),d=plan.state.design!,when=Date.now(),slot='plan-'+when.toString(36);
         const m:SaveMeta={slot,auto:false,zooName:d.name,scenario:'custom',label:'Building plan',
-          plan:{name:d.name,goals:d.tasks.length,brief:d.brief,playing:false,lines:plan.state.transport?.length??0,exhibits:plan.state.exhibits.length},when,where:'browser',thumb:await photo()};
-        const result=await store.put(m,saveSim(plan));
+          plan:{name:d.name,goals:d.tasks.length,brief:d.brief,playing:false,lines:plan.state.transport?.length??0,exhibits:plan.state.exhibits.length},when,where:'browser'};
+        const result=await savePark(m,plan,photo());
         return {slot,reason:result.ok?undefined:result.reason};
       }catch(e){return {reason:e instanceof Error?e.message:'The plan could not be saved.'};}
     },
@@ -153,7 +182,10 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     },
     // Zoos from the first edition were labelled with a real year.
     saves: async () => (await store.list()).map(m => ({ ...m, label: m.label.replace(/ (19\d\d)$/, (_, y) => `, Year ${Math.max(1, Number(y) - 1961)}`) })),
-    async save(slot = autoSlot) { if (!sim) return { ok: false, reason: 'There is no zoo to save.' }; const m = meta(slot, slot === autoSlot), text = saveSim(sim), thumb = await photo(); return store.put({ ...m, thumb }, text); },
+    async save(slot = autoSlot) {
+      if (!sim) return { ok: false, reason: 'There is no zoo to save.' };
+      return savePark(meta(slot, slot === autoSlot), sim, photo());
+    },
     async load(slot,action) {
       const r=await attempt(async()=>{
         const text=await store.get(slot);

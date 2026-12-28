@@ -3,7 +3,7 @@ import { clamp, tx, ty } from '../core/grid.ts';
 import type { Sim } from '../core/types.ts';
 import { BIN_REACH, binRange } from '../sim/bin-reach.ts';
 import { canOrder, cleanPaths, type Cleanup } from '../sim/clean-paths.ts';
-import type { VisitorReport } from '../sim/guest-report.ts';
+import { coveragePercent, type VisitorReport } from '../sim/guest-report.ts';
 import { MAX_FACILITIES } from '../sim/guest-sites.ts';
 import { FAR } from '../sim/paths.ts';
 import { cleanupRun, WAGES } from '../sim/staff.ts';
@@ -33,9 +33,11 @@ function layer(s:Sim,c:Cleanup,spots:number[],extra:Set<number>,walk:number[],ne
         for(const t of near.keys())g.rect(x(t)-k/2,y(t)-k/2,k,k);
         dot('#ffffdf85');line('#eff7dc9c',1.5);
       }
-      for(const i of c.dirty){
-        g.beginPath();g.arc(x(i),y(i),clamp(Math.sqrt(s.state.world.litter[i])+1,5,13),0,2*Math.PI);
-        dot(dirty);line('#642908',2.6);
+      if(walk.length){
+        g.beginPath();g.lineCap='round';g.lineJoin='round';
+        for(const i of walk)g.lineTo(x(i),y(i));
+        line('#163763',9);line(route,5);
+        g.beginPath();g.arc(x(walk[0]),y(walk[0]),10,0,2*Math.PI);dot(route);line('#163763',3);
       }
       for(const [i,b] of c.cans){
         const full=b.litterLoad>=100;
@@ -47,11 +49,12 @@ function layer(s:Sim,c:Cleanup,spots:number[],extra:Set<number>,walk:number[],ne
           g.font='900 '+(r*1.72)+'px Signika, sans-serif';g.fillText(full?'!':'×',a,v+.5);
         }else g.fillRect(a-r*.59,v+r*.66-r*1.32*b.litterLoad/100,r*1.18,r*1.32*b.litterLoad/100);
       }
-      if(walk.length){
-        g.beginPath();g.lineCap='round';g.lineJoin='round';
-        for(const i of walk)g.lineTo(x(i),y(i));
-        line('#163763',9);line(route,5);
-        g.beginPath();g.arc(x(walk[0]),y(walk[0]),10,0,2*Math.PI);dot(route);line('#163763',3);
+      // Leave the fill gauge visible when a wrapper is beside a can.
+      for(const i of c.dirty){
+        const corner=c.cans.has(i)?clamp(k*.36,7,9):0;
+        const radius=corner?5:clamp(Math.sqrt(s.state.world.litter[i])+1,9,13);
+        g.beginPath();g.arc(x(i)+corner,y(i)-corner,radius,0,2*Math.PI);
+        dot(dirty);line('#642908',2.6);
       }
       for(const [j,i] of spots.entries()){
         g.beginPath();g.arc(x(i),y(i),16,0,2*Math.PI);
@@ -101,7 +104,7 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
     const x=tx(w,tile),y=ty(w,tile),has=tile>=0;
     const trash=has?w.litter[tile]:0,bin=c.cans.get(tile),target=spots.indexOf(tile);
     const gained=c.gain(spots),size=r.paths.length,coverage=c.covered.size;
-    const fraction=size?Math.round(100*coverage/size):0;
+    const fraction=coveragePercent(coverage,size);
     const where=c.trouble.indexOf(tile);
     const prev=iconBtn('left','Previous cleanup',()=>locate(-1));
     const next=iconBtn('right','Next cleanup',()=>locate(1));
@@ -132,12 +135,13 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
     const put=btn(target>=0?'Remove site':'Add site',toggle,{icon:target>=0?'minus':'plus'});
     focus.disabled=hire.disabled=!has;
     put.disabled=!has||target<0&&(!proposal?.ok||spots.length>=MAX_FACILITIES);
-    const send=job&&onDuty&&btn(job==='sweep'?'Send to sweep':'Send to empty',()=>{
+    const label=trash&&bin?.litterLoad?'Send to clean both':job==='sweep'?'Send to sweep':'Send to empty';
+    const send=job&&onDuty&&btn(label,()=>{
       const result=app.run({type:'cleanPath',tile,job},'click');
       refresh(result.reason??'Worker dispatched.');
     },{kind:'main',icon:'wrench'});
-    const walk=onDuty?[Math.floor(onDuty.worker.y)*w.w+Math.floor(onDuty.worker.x),...onDuty.route]:
-      c.team.find(p=>p.task.type===job&&p.task.tile===tile)?.path??[];
+    const cleaner=onDuty?.worker??c.team.find(p=>p.task.tile===tile&&(p.task.type==='sweep'||p.task.type==='empty'));
+    const walk=cleaner?[Math.floor(cleaner.y)*w.w+Math.floor(cleaner.x),...(onDuty?.route??cleaner.path)]:[];
     const here=bin?'Trash can · '+Math.floor(bin.litterLoad)+'% full'+(bin.open?'':' · closed'):
       target>=0?'Proposed can '+(target+1):c.covered.has(tile)?'Trash can nearby':c.installed.has(tile)?'Open or empty the can':'No trash can in reach';
     const issue=!has?'Connect a path to the front gate.':typeof run==='string'?run:

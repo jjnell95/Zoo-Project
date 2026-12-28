@@ -215,7 +215,7 @@ export class PeopleRenderer {
             if(seated)ly+=.036;
           }
           const spin = this.rideAngle?.(house.id) ?? 0;
-          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express' || house.def === 'swan_lake' || house.def === 'bee_flight') {
+          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express' || house.def === 'swan_lake' || house.def === 'bee_flight' || house.def === 'balloon_safari') {
             const c = Math.cos(spin), v = Math.sin(spin), ox = lx;
             lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= spin;
           } else if (house.def === 'ferris_wheel') {

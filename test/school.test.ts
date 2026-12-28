@@ -7,7 +7,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { moveAnimals } from '../src/sim/animals.ts';
 import { field } from './fixture-people.ts';
 
-function river(kind:'cardinal_tetra'|'bannerfish'|'discus'){
+function river(kind:'cardinal_tetra'|'bannerfish'|'discus'|'banggai_cardinal'){
   const s=field({freeBuild:true});
   const p={...newEnclosure(s,kind),width:13,depth:9};
   const trial=tryExhibit(s,habitatPrint(s,p)!.print);
@@ -15,8 +15,8 @@ function river(kind:'cardinal_tetra'|'bannerfish'|'discus'){
   return trial;
 }
 
-test('tetras, discus and bannerfish turn together with space between fish, staying inside their home',()=>{
-  for(const id of ['cardinal_tetra','discus','bannerfish'] as const){
+test('tetras, discus, bannerfish and Banggai cardinalfish turn together with space between fish, staying inside their home',()=>{
+  for(const id of ['cardinal_tetra','discus','bannerfish','banggai_cardinal'] as const){
     const demo=river(id),s=demo.sim,school=s.state.animals,n=school.length;
     assert.equal(demo.perform(school[0].id,'shoal'),'');
     let alignment=0,close=0,turn=0;

@@ -86,6 +86,8 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   blue_whale: [0.5, 0.5, 0.07], commerson: [0.5, 0.51, 0.1], sand_tiger: [0.5, 0.5, 0.07],
   spinner_dolphin:[.52,.49,.083], risso:[.45,.55,.114], fur_seal:[.48,.54,.118], hawksbill:[.598,.46,.298],
   epaulette:[.42,.58,.083], blue_ring:[.49,.30,.306], ribbon_eel:[.47,.57,.046], sea_nettle:[.48,.66,.48],
+  emperor_angelfish:[.47,.54,.093], powder_blue_tang:[.47,.53,.088], foxface:[.47,.53,.086],
+  firefish:[.47,.54,.079], sixline_wrasse:[.47,.54,.079], banggai_cardinal:[.47,.53,.102],
   motoro:[.29,.72,.297], yellow_tang:[.47,.53,.087], regal_angelfish:[.47,.54,.09], copperband:[.47,.54,.093],
   royal_gramma:[.47,.54,.079], mandarinfish:[.47,.54,.103], parrotfish:[.47,.53,.101], bannerfish:[.47,.53,.089],
   pajama_cardinal:[.47,.53,.102], garibaldi:[.47,.53,.104], cleaner_wrasse:[.47,.53,.082], barracuda:[.49,.51,.049],

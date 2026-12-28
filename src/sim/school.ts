@@ -10,7 +10,7 @@ import { leaveAlone } from './enrichment.ts';
 
 export const schools=new Set<SpeciesId>([
   'cardinal_tetra','discus','archerfish','piranha','yellow_tang','bannerfish',
-  'pajama_cardinal','blue_tang','moorish_idol','bluefin','mahi',
+  'banggai_cardinal','powder_blue_tang','pajama_cardinal','blue_tang','moorish_idol','bluefin','mahi',
 ]);
 
 const invited=(a:Animal)=>a.plan==='shoal';

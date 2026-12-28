@@ -1,14 +1,14 @@
 // A reef seen through glass. Body, peduncle and caudal fin share a
 // continuous spine. The fins are cut from profiles, with separate leading
 // and trailing edges so the outline reads even when the fish turns away.
-import type { LAGOON_FISH } from '../content/ids.ts';
+import type { AQUARIUM_FISH } from '../content/ids.ts';
 import { clamp } from '../core/grid.ts';
 import { afloat, wing } from './animals-marine.ts';
 import { profile } from './animals-paleo.ts';
 import { blot, shade, stripe, type V2, type V3, type Shape, type Slice, type Blade } from './animals-rig.ts';
 import type { RigSpec } from './animals-motion.ts';
 
-type Fish=Exclude<typeof LAGOON_FISH[number],'ribbon_eel'|'arapaima'|'arowana'|'barracuda'>;
+type Fish=Exclude<typeof AQUARIUM_FISH[number],'ribbon_eel'|'arapaima'|'arowana'|'barracuda'>;
 type Outline='disc'|'spade'|'darter'|'bass'|'dart'|'perch'|'flat';
 type Tail='round'|'notch'|'fork'|'crescent';
 type Sail='veil'|'sail'|'comb'|'split'|'kite'|'flag'|'short'|'ribbon'|'trailing';
@@ -89,7 +89,15 @@ function dorsal(s:Shape,p:Form,fin:string,edge:string){
   }else if(sail==='short'||sail==='split'||sail==='ribbon'){
     const tall=sail==='ribbon'?.26:sail==='split'?.193:.135;
     cloth([[.058,h*.81,-.464,h*.39,.018],[-.064,h+tall*.81,-.531,h*.43,.013],[-.13,h+tall,-.428,h*.69,.004]],[fin,edge]);
+    if(p.id==='firefish'){
+      cloth([[.565,.128,.316,.145,.016],[.493,.343,.326,.315,.009],
+        [.397,.611,.351,.591,.005],[.374,.708,.364,.689,.001]],[white,'#FFF0AB','#ED7440']);
+    }
     if(sail==='split'){
+      if(p.id==='banggai_cardinal'){
+        cloth([[.044,h*.85,-.432,h*.39,.014],[-.203,h+.263,-.521,h+.111,.013],
+          [-.687,h+.433,-.723,h+.396,.007],[-.913,h+.513,-.921,h+.502,.002]],[fin,fin,edge]);
+      }
       cloth([[.511,h*.82,.11,h*.84,.021],[.328,h+.228,.067,h+.053,.013],[.213,h+.335,.108,h+.281,.003]],[fin,edge]);
     }
     cloth([[.038,h*.74,-.615,h*.22,.016],[-.159,h*.962,-.636,h*.31,.01],[-.447,h*.823,-.59,h*.627,.004]],[fin,edge],-1);
@@ -102,7 +110,7 @@ function dorsal(s:Shape,p:Form,fin:string,edge:string){
       const start=top?.576:sail==='veil'?.314:.112;
       const tip=top?forward:forward-(sail==='veil'?.244:.378);
       const notch=sail==='kite'?.094:sail==='flag'?.132:0;
-      const main=top?fin:sail==='flag'?ink:fin;
+      const main=top?fin:sail==='flag'?ink:p.id==='powder_blue_tang'?white:fin;
       cloth([
         [start,h*(top?.68:.83),-.56,h*.239,.025],
         [start-.045,h*.877,back+.17,h*.486,.022],
@@ -227,7 +235,16 @@ function fish(p:Form):RigSpec {
       },{tag,chiral:true});
       b.part('tail','torso',[-.5,0,0],s=>{
         if(p.id==='royal_gramma')profile(slices,shade('#F3921A','#FEAC13','#FECE24'),{seg:11})(s,0,3);
+        else if(p.id==='firefish')profile(slices,shade('#CA3730','#FF4929','#CE3E25'),{seg:11})(s,0,3);
+        else if(p.id==='sixline_wrasse'){
+          profile(slices,shade('#2E937E','#88BF6A','#F7AA52'),{seg:11})(s,0,3);
+          spot(s,-.574,.041,.062,'#64F2EE');spot(s,-.574,.041,.042,ink,1,1,1.8);
+        }
         else body(s,0,3);
+        if(p.id==='powder_blue_tang'){
+          line(s,[[-.839,.023],[-.656,.031],[-.494,.039]],[.173,.202,.243],'#FFCB24');
+          spot(s,-.657,.001,.022,white,2.86,.79,2);
+        }
         if(p.id==='yellow_tang')spot(s,-.654,0,.029,white,3.01,.83);
         if(p.id==='cardinal_tetra')line(s,[[-.821,-.018],[-.5,-.039]],[.066,.124],'#F8322D');
         if(p.id==='cleaner_wrasse')line(s,[[-.821,.01],[-.5,.014]],[.092,.139],ink);
@@ -445,7 +462,101 @@ const blue_ram=fish({id:'blue_ram',size:.15,body:'perch',tail:'round',sail:'comb
   }
 });
 
+// Young emperors wear rings. The adult gets a blue mask and narrow
+// stripes that bend around the gill cover and meet at the tail.
+const emperor_angelfish=fish({id:'emperor_angelfish',size:.228,body:'disc',tail:'round',sail:'trailing',
+  h:.491,w:.166,fin:.296,jaw:-.042,eye:[.677,.135,.065,'#F9B730'],fan:.313,variant:'age',
+  colour:['#14449D','#1665BF','#A0E4F5','#173C99','#69DDFF','#FFD820'],
+  youngColour:['#111A52','#152479','#112560','#112466','#87F5FF','#1F419F'],
+  marks(s,young){
+    if(young){
+      for(let i=0;i<5;i++){
+        const r=.115+i*.167;
+        const points:V2[]=Array.from({length:15},(_,j)=>{
+          const a=(j/14-.5)*Math.PI*1.42;
+          return [-.246+r*Math.cos(a), r*.928*Math.sin(a)];
+        });
+        line(s,points,points.map(()=>.036),i%2?'#56CDFF':white);
+      }
+      bar(s,.615,-.01,.39,.049,'#85E2FF');
+    }else{
+      for(let i=-3;i<=3;i++){
+        const y=i*.119;
+        line(s,[[-.511,y*.69],[-.13,y],[.128,y+.035],[.353,y+.081]],
+          [.027,.044,.055,.026],'#FFE43C');
+      }
+      line(s,[[.277,.49],[.383,.309],[.217,-.088],[.289,-.44]],[.103,.119,.161,.091],'#101B41');
+      line(s,[[.649,.316],[.58,.106],[.805,-.016],[.88,-.104]],[.121,.227,.122,.047],'#162553');
+      line(s,[[.529,.312],[.445,.131],[.583,-.031],[.878,-.119]],[.017,.038,.036,.023],'#7EE8FF',2);
+    }
+  }
+});
+
+const powder_blue_tang=fish({id:'powder_blue_tang',size:.187,body:'spade',tail:'crescent',sail:'sail',
+  h:.422,w:.136,fin:.323,jaw:-.087,eye:[.68,.118,.065,'#F5CD76'],beat:1.49,
+  colour:['#357BCF','#65BFF4','#DEE9F3','#FFCC21','#192E47','#F1F5EF'],
+  marks(s){
+    bar(s,.511,.094,.433,.224,'#F4F6ED');
+    s.stamp([[.414,.451],[.391,.127],[.534,-.111],[.872,-.236],[1.013,-.08],[.848,.356]],'#152235',{eps:.008});
+    line(s,[[-.512,.214],[-.16,.388],[.205,.402],[.54,.332]],[.085,.059,.046,.031],'#FFD122');
+    line(s,[[-.506,-.194],[-.219,-.313],[.043,-.402],[.232,-.427]],[.031,.053,.043,.012],white);
+  }
+});
+
+const foxface=fish({id:'foxface',size:.174,body:'spade',tail:'notch',sail:'comb',
+  h:.382,w:.139,fin:.264,jaw:-.134,eye:[.696,.059,.064,'#F79F34'],beat:1.21,
+  colour:['#F09A12','#FFD61B','#FFE85D','#F3B526','#F7E869','#FFBC19'],
+  marks(s){
+    s.stamp([[.335,.421],[.237,-.082],[.262,-.41],[1.042,-.263],[1.039,.294]],white,{eps:.004});
+    line(s,[[.526,.348],[.603,.157],[.713,.045],[.959,-.138]],[.099,.16,.129,.061],ink,2.2);
+    s.stamp([[.201,.059],[.39,-.044],[.645,-.25],[.536,-.37],[.209,-.391]],'#262338',{eps:.008});
+    line(s,[[.244,.186],[.19,.028],[.172,-.146],[.18,-.328]],[.004,.023,.018,.006],'#F49D1A',2);
+  }
+});
+
+// The pale head faces into the current. The high, narrow first
+// dorsal fin is independent of the low red fin behind it.
+const firefish=fish({id:'firefish',size:.15,body:'dart',tail:'round',sail:'short',
+  h:.179,w:.087,fin:.169,jaw:.023,eye:[.745,.069,.051,'#E4A822'],beat:1.69,
+  colour:['#FDE17A','#FFF8E9','#F9E4E3','#FF8050','#8F2544','#EF422A'],
+  marks(s){
+    s.stamp([[-.543,.18],[.18,.206],[-.02,-.183],[-.567,-.143]],'#FF9457',{eps:.004});
+    s.stamp([[-.536,.171],[-.103,.175],[-.26,-.202],[-.534,-.132]],'#F44E30',{eps:.008});
+    line(s,[[.404,.129],[.607,.125],[.748,.089],[.907,.052]],[.014,.059,.043,.009],'#FBD234');
+    line(s,[[.615,.028],[.722,-.018],[.883,-.013]],[.012,.022,.006],'#AC5991');
+  }
+});
+
+const sixline_wrasse=fish({id:'sixline_wrasse',size:.153,body:'dart',tail:'round',sail:'veil',
+  h:.213,w:.104,fin:.187,jaw:-.016,eye:[.693,.059,.056,'#FD5838'],beat:1.84,
+  colour:['#58377C','#4844A6','#E87768','#9F56B2','#FF8C44','#78CA56'],
+  marks(s){
+    for(let i=0;i<6;i++){
+      const y=.174-i*.063;
+      line(s,[[-.509,.61*y],[-.21,.88*y],[.154,y],[.45,.89*y],[.578,.78*y]],
+        [.019,.024,.031,.028,.009],'#FF8927');
+    }
+    s.stamp([[.508,.238],[.452,-.165],[.583,-.208],[1.039,-.109],[.982,.181]],'#ED7457',{eps:.007});
+    for(const dy of [0,.064])line(s,[[.551,.023+dy],[.7,.018+dy],[.92,-.021+dy]],
+      [.013,.012,.006],white,2.5);
+  }
+});
+
+const banggai_cardinal=fish({id:'banggai_cardinal',size:.15,body:'perch',tail:'fork',sail:'split',
+  h:.334,w:.132,fin:.411,fork:.255,jaw:.032,eye:[.648,.117,.107,'#B79872'],filament:.387,beat:1.34,
+  colour:['#8E988E','#DCE3D8','#FCFFEC','#1C2636','#CBCFBD','#232233'],
+  marks(s){
+    for(const x of [-.277,.189,.656])bar(s,x,-.075,.37,.138,ink);
+    for(let i=0;i<4;i++){
+      const x=[-.413,-.048,.344,.486][i];
+      for(let j=-1;j<=1;j++)spot(s,x,j*.124-.038*(i%2),.028,white,1,1,1.56);
+    }
+    if(s.fine)for(let i=0;i<4;i++)spot(s,-.299+i*.055,.145-.11*i,.013,white,1,1,1.82);
+  }
+});
+
 export const LAGOON_FISH_RIGS:Record<Fish,RigSpec>={
+  emperor_angelfish,powder_blue_tang,foxface,firefish,sixline_wrasse,banggai_cardinal,
   yellow_tang,regal_angelfish,copperband,royal_gramma,mandarinfish,parrotfish,bannerfish,
   pajama_cardinal,garibaldi,cleaner_wrasse,discus,cardinal_tetra,piranha,archerfish,blue_ram,
 };

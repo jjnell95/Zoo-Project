@@ -1,8 +1,22 @@
 // Starting points for the habitat designer. Keep the drawings editable
 // and use the same settings for the portable plans and the Wildwood tour.
-import type { AnimalGroup, EdgingId, PathId, Sim } from '../core/types.ts';
-import { featuredRegion, type NatureSpecies, type RegionId } from '../content/regions.ts';
+import type { AnimalGroup, EdgingId, PathId, Sim, SpeciesId } from '../core/types.ts';
+import { PATHS } from '../content/paths.ts';
+import { featuredRegion, REGIONS, REGION_IDS, type NatureSpecies, type RegionId } from '../content/regions.ts';
 import { newEnclosure, type Enclosure } from './habitat-print.ts';
+
+// Extra drawings belong to the library. Keep the featured species used
+// for regional landscapes and the Wildwood tour unchanged.
+export type PlanSpecies=NatureSpecies|'river_otter'|'beaver'|'red_panda';
+const extra:Partial<Record<RegionId,PlanSpecies[]>>={
+  floodplain:['river_otter','beaver'],deciduous:['red_panda'],
+};
+export function plansForRegion(id:RegionId):PlanSpecies[] {
+  // Show the new plans after the region's usual opening selection.
+  const [first,...rest]=REGIONS[id].animals;
+  return [first,...extra[id]??[],...rest];
+}
+export const planRegion=(id:SpeciesId)=>featuredRegion(id)??REGION_IDS.find(k=>extra[k]?.some(a=>a===id));
 
 const paving:Record<RegionId,[PathId,EdgingId]>={
   floodplain:['boardwalk','rope'],headland:['boardwalk','timber'],
@@ -13,7 +27,10 @@ const paving:Record<RegionId,[PathId,EdgingId]>={
 const group=(females:number,males:number,youngFemales=0,youngMales=0):AnimalGroup=>
   ({females,males,youngFemales,youngMales});
 type Plan=[name:string,width:number,depth:number,variation:number,group:AnimalGroup];
-const plans:Record<NatureSpecies,Plan>={
+const plans:Record<PlanSpecies,Plan>={
+  river_otter:['Otter Creek',13,9,6,group(2,1,1)],
+  beaver:['Willow Island',11,9,4,group(1,1,1,1)],
+  red_panda:['Bamboo Ridge',10,8,3,group(1,1,1)],
   mallard:['Lily Bend',9,8,0,group(1,1,2,1)],
   wood_duck:['Cypress Run',9,8,3,group(1,1,1,1)],
   mandarin_duck:['Willow Shade',9,7,7,group(1,1,2)],
@@ -53,9 +70,10 @@ const plans:Record<NatureSpecies,Plan>={
   scottish_wildcat:['Bluebell Brae',11,9,7,group(1,0,0,1)],
 };
 
-export function naturePlan(sim:Sim,species:NatureSpecies):Enclosure {
+export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
   const [name,width,depth,variation,residents]=plans[species];
-  const [surface,edging]=paving[featuredRegion(species)!];
+  const region=planRegion(species)!;
+  const [surface,edging]=paving[region];
   const p:Enclosure={
     ...newEnclosure(sim,species),garden:'classic',name,width,depth,variation,groups:{[species]:{...residents}},
     walk:'front',surface,edging,wide:true,lamps:true,
@@ -69,7 +87,37 @@ export function naturePlan(sim:Sim,species:NatureSpecies):Enclosure {
       {id:'puzzle_feeder',index:0,x:6.5/width,y:1.5/depth},
     ],plants:[],
   };
-  const region=featuredRegion(species);
+  // Cedar rounds keep both river walks buildable before researching Nicer paths.
+  if((species==='river_otter'||species==='beaver')&&!sim.unlocked(PATHS.boardwalk))p.surface='endgrain';
+  if(species==='river_otter')return {...p,
+    garden:'backdrop',shelter:'otter_holt',margins:'all',
+    arrangement:{furnishings:[],plants:[
+      {id:'umbrella_palm',x:2.5/width,y:1.5/depth,clump:true},
+      {id:'papyrus',x:3.5/width,y:2.5/depth,clump:true},
+      {id:'water_lily',x:11.5/width,y:3.5/depth,clump:true},
+      {id:'royal_fern',x:10.5/width,y:2.5/depth,clump:true},
+    ]},
+    poolPlan:{water:'fresh',shape:'river',x:.5,y:.55,turn:0,seed:14,bed:'deep',bank:'keep'},
+  };
+  if(species==='beaver')return {...p,
+    shape:'soft',garden:'islands',canopy:'willow',shelter:'beaver_lodge',margins:'all',
+    arrangement:{furnishings:[],plants:[
+      {id:'willow',x:3.5/width,y:3.5/depth},
+      {id:'willow',x:9.5/width,y:2.5/depth},
+      {id:'water_lily',x:8.5/width,y:4.5/depth,clump:true},
+      {id:'cattail',x:2.5/width,y:5.5/depth,clump:true},
+    ]},
+    poolPlan:{water:'fresh',shape:'island',x:.5,y:.5,turn:0,seed:4,bed:'beach',bank:'keep'},
+  };
+  if(species==='red_panda')return {...p,
+    garden:'drifts',canopy:'bamboo',toys:['climbing_frame','puzzle_feeder'],
+    arrangement:{furnishings:[],plants:[
+      {id:'bamboo',x:2.5/width,y:1.5/depth,clump:true},
+      {id:'bamboo',x:7.5/width,y:1.5/depth,clump:true},
+      {id:'cinnamon_fern',x:6.5/width,y:4.5/depth,clump:true},
+      {id:'berry_bush',x:5.5/width,y:6.5/depth,clump:true},
+    ]},
+  };
   if(region==='floodplain'||region==='headland'){
     p.garden=variation%2?'islands':'backdrop';
     p.foliage=1.27;

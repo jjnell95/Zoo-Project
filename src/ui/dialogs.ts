@@ -181,7 +181,7 @@ export class Dialogs {
   }
 
   /* ---- saves ---- */
-  saves(mode: 'save' | 'load', loaded?: () => void) {
+  saves(mode: 'save' | 'load', loaded?: () => void, updateContinue?: (saves: SaveMeta[]) => void) {
     const { app } = this, game = app.game;
     const close = this.show(mode === 'save' ? 'Save game' : 'Load game', () => {
       const list = h('div', { class: 'slots' }, h('p', { class: 'empty' }, 'Looking for your zoos.')), codeBox = h('div', { class: 'code' }), note = h('p', { class: 'form-note', role: 'status' });
@@ -194,7 +194,7 @@ export class Dialogs {
         return h('div', { class: 'slot-row' }, main, m && iconBtn('bin', `Delete ${m.zooName}, ${m.label}`, async () => { if (await this.ask({ title: `Delete ${m.zooName}?`, body: `${m.label}. You cannot get it back.`, yes: 'Delete it', danger: true })) { await game.erase(slot); app.sfx('demolish'); await draw(); } }));
       };
       const draw = async () => {
-        let all: SaveMeta[] = []; try { all = await game.saves(); } catch { note.textContent = 'Saved zoos could not be read in this browser.'; }
+        let all: SaveMeta[] = []; try { all = await game.saves(); updateContinue?.(all); } catch { note.textContent = 'Saved zoos could not be read in this browser.'; }
         const auto = all.filter(s => s.auto), other = all.filter(s => !s.auto && !/^slot-[1-6]$/.test(s.slot));
         const slots = Array.from({ length: SLOTS }, (_, i) => ({ m: all.find(s => s.slot === slotId(i)), n: String(i + 1) })).filter(s => mode === 'save' || s.m).map(s => line(s.m, slotId(Number(s.n) - 1), s.n));
         fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet. You can open a zoo file or code below.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));

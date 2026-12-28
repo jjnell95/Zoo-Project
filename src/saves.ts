@@ -3,6 +3,7 @@ import { MAX_SAVE_CHARS, type SaveMeta } from './core/game.ts';
 interface Snap { exists: boolean; data(): Record<string, unknown> | undefined; id: string }
 interface Doc { get(): Promise<Snap>; set(v: unknown): Promise<unknown>; delete(): Promise<unknown> }
 interface Db { doc(p: string): Doc; collection(p: string): { get(): Promise<{ docs: Snap[] }> } }
+interface Account { db: Db; base: string }
 interface Host { use(n: string): Promise<unknown> }
 const STASH = 'mm-stash';
 const CHUNK = 180_000; // account documents are size-capped, so long saves are split
@@ -23,7 +24,7 @@ export async function readZooFile(file: Pick<Blob, 'size' | 'text'>): Promise<st
 }
 
 export function openStore() {
-  const memory = new Map<string, { meta: SaveMeta; text: string }>(); let idb: Promise<IDBDatabase | null> | null = null, cloud: { db: Db; base: string } | null = null;
+  const memory = new Map<string, { meta: SaveMeta; text: string }>(); let idb: Promise<IDBDatabase | null> | null = null, cloud: Account | null = null;
   const open = () => idb ??= new Promise(res => { try { const r = indexedDB.open('modern-menagerie', 1); r.onupgradeneeded = () => r.result.createObjectStore('saves'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null); } catch { res(null); } });
   /** Done when it is written down, not when it is accepted: a browser that is out of room takes the request and then drops the transaction. */
   async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> { const d = await open(); if (!d) throw new Error('no store'); return new Promise((ok, no) => { const t = d.transaction('saves', mode), r = f(t.objectStore('saves')); t.oncomplete = () => ok(r.result); t.onabort = () => no(t.error); r.onerror = () => no(r.error); }); }
@@ -54,12 +55,24 @@ export function openStore() {
       }
     } catch { throw new Error('That code is damaged or too large. Try another copy.'); }
   }
-  const cloudPut = async (meta: SaveMeta, text: string) => { if (!cloud) return; const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK); for (let i = 0; i < n; i++) await cloud.db.doc(part(cloud.base, meta.slot, i)).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) }); await cloud.db.doc(`${cloud.base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n }); };
+  /** Keep account deletions behind earlier uploads so an unfinished save cannot bring a deleted zoo back. */
   let queue: Promise<unknown> = Promise.resolve();
+  function sync(write: (account: Account) => Promise<void>) {
+    const account = cloud;
+    if (!account) return Promise.resolve(false);
+    const job = queue.then(() => write(account)).then(() => true, () => false);
+    queue = job;
+    return job;
+  }
   /** A zoo written down in a hurry as the page closed goes in with the others. */
   const settled = (async () => {
-    let v: { meta: SaveMeta; text: string } | null = null; try { v = JSON.parse(localStorage.getItem(STASH) ?? 'null'); } catch { return; } if (!v?.meta?.slot || !v.text) return;
-    const have = await local.get(v.meta.slot); if ((have && have.meta.when >= v.meta.when) || await local.put(v.meta.slot, v)) try { localStorage.removeItem(STASH); } catch { /* it will be found again */ }
+    let raw: string, v: { meta: SaveMeta; text: string } | null;
+    try { raw = localStorage.getItem(STASH) ?? 'null'; v = JSON.parse(raw); } catch { return; }
+    if (!v?.meta?.slot || !v.text) return;
+    const have = await local.get(v.meta.slot);
+    if ((!have || have.meta.when < v.meta.when) && !await local.put(v.meta.slot, v)) return;
+    // Another tab may have stashed a different zoo while the database was busy.
+    try { if (localStorage.getItem(STASH) === raw) localStorage.removeItem(STASH); } catch { /* it will be found again */ }
   })();
   return {
     async connect(): Promise<{ download?: (name: string, data: string) => Promise<boolean> }> {
@@ -82,12 +95,46 @@ export function openStore() {
       return here?.text ?? null;
     },
     async put(meta: SaveMeta, text: string) {
-      const kept = await local.put(meta.slot, { meta, text }); let up = false; const job = queue.then(() => cloudPut(meta, text)).then(() => { up = !!cloud; }, () => {}); queue = job;
-      if (kept) return { ok: true }; await job; return up ? { ok: true } : { ok: false, reason: 'Kept only until this page closes. Export a code to keep it for good.' };
+      await settled;
+      const kept = await local.put(meta.slot, { meta, text });
+      const uploaded = sync(async ({ db, base }) => {
+        const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK);
+        for (let i = 0; i < n; i++) await db.doc(part(base, meta.slot, i)).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) });
+        await db.doc(`${base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n });
+      });
+      if (kept || await uploaded) return { ok: true };
+      return { ok: false, reason: 'Kept only until this page closes. Export a code to keep it for good.' };
+    },
+    /** The title screen can delete or replace a save before its photo finishes. Check and attach it in one transaction. */
+    async thumbnail(meta: SaveMeta, thumb: string) {
+      if (!thumb) return;
+      try {
+        await tx('readwrite', s => {
+          const r = s.get(meta.slot);
+          r.onsuccess = () => {
+            const saved = r.result;
+            if (saved?.meta.when === meta.when) {
+              saved.meta.thumb = thumb;
+              s.put(saved, meta.slot);
+            }
+          };
+          return r;
+        });
+      } catch { /* the zoo is already saved even when its picture does not fit */ }
     },
     /** The database is too slow for a page that is closing, so keep one zoo where writing is immediate. */
     stash(meta: SaveMeta, text: string) { try { localStorage.setItem(STASH, JSON.stringify({ meta, text })); } catch { /* private window, or no room */ } },
-    async remove(slot: string) { await local.remove(slot); if (cloud) try { const d = await cloud.db.doc(`${cloud.base}/${slot}`).get(), n = Number(d.data()?.parts ?? 0); await cloud.db.doc(`${cloud.base}/${slot}`).delete(); for (let i = 0; i < n; i++) await cloud.db.doc(part(cloud.base, slot, i)).delete(); } catch { /* already gone */ } },
+    async remove(slot: string) {
+      await settled;
+      // Hiding a tab stashes its autosave, even when the player comes back to delete it.
+      try { if (JSON.parse(localStorage.getItem(STASH) ?? 'null')?.meta?.slot === slot) localStorage.removeItem(STASH); } catch { /* no readable stash */ }
+      await local.remove(slot);
+      await sync(async ({ db, base }) => {
+        const entry = db.doc(`${base}/${slot}`), n = Number((await entry.get()).data()?.parts ?? 0);
+        await entry.delete();
+        for (let i = 0; i < n; i++) await db.doc(part(base, slot, i)).delete();
+      });
+    },
     medals(): Record<string, number> { try { return JSON.parse(localStorage.getItem('mm-medals') ?? '{}'); } catch { return {}; } },
     setMedals(m: Record<string, number>) { try { localStorage.setItem('mm-medals', JSON.stringify(m)); } catch { /* private window */ } },
     pack: (t: string) => squeeze(t, 'pack'), unpack: (t: string) => squeeze(t, 'unpack'),

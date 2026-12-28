@@ -2,6 +2,8 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import lantern from '../content/lantern-bay.zoo.txt';
+import lanternPhoto from './art/lantern-bay.webp';
 import pond from '../content/millpond.zoo.txt';
 import pondPhoto from './art/millpond.webp';
 import tide from '../content/tidewater.zoo.txt';
@@ -48,6 +50,18 @@ export async function parkLandscape(park:Park) {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Lantern Bay Zoo',
+    code: lantern,
+    photo: lanternPhoto,
+    animals: 22,
+    species: 9,
+    size: 40,
+    highlights: ['emperor_angelfish', 'red_panda'],
+    description: 'Walk through two coral reefs, ride Balloon safari and cross the brook to meet a red panda cub, giant otters and beavers.',
+    start: [20, 23, 23],
+    design: true,
+  },
   {
     name: 'Tidewater Gardens',
     code: tide,

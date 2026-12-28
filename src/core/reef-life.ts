@@ -36,6 +36,7 @@ const graze:Visit={action:'Graze seagrass',activity:'Grazing in the seagrass',fo
 const sponge:Visit={action:'Visit sponges',activity:'Taking small bites of sponge',foods:['sponge'],angle:.47,ticks:98,bites:4};
 const probe:Visit={action:'Search the reef',activity:'Picking through coral crevices',foods:['cracks','rubble'],angle:.657,ticks:78,bites:5};
 export const foragers:Partial<Record<SpeciesId,Visit>>={
+  emperor_angelfish:sponge,powder_blue_tang:nip,foxface:nip,sixline_wrasse:probe,
   hawksbill:sponge,regal_angelfish:sponge,moorish_idol:sponge,
   manatee:{...graze,pitch:.15,forward:.843},dugong:{...graze,pitch:.105,forward:.855},sea_turtle:{...graze,foods:['grass','algae']},
   yellow_tang:nip,blue_tang:nip,

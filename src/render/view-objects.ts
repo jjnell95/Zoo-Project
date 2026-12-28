@@ -626,8 +626,15 @@ export class Barriers {
     for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); }
   }
   refit(sim: Sim): void { for (const [e, f] of this.all) this.fit(sim, e, f); }
-  weather(sim: Sim, dt: number): void {
-    if ((this.clock += dt) < 0.8) return; this.clock = 0; const c = sim.state.world.barrierCond;
+  private wearVersion = -1;
+  private wearTick = -1;
+  weather(sim: Sim, dt: number, running = true): void {
+    // A paused view sleeps before the next periodic check. Refresh on edits
+    // and once after the final simulation tick, including a staff repair.
+    const version = sim.d.versions.barriers, tick = sim.state.tick;
+    if ((this.clock += dt) < 0.8 && version === this.wearVersion && (running || tick === this.wearTick)) return;
+    this.clock = 0; this.wearVersion = version; this.wearTick = tick;
+    const c = sim.state.world.barrierCond;
     let other: [number, Fence][] | null = null;
     for (const [e, f] of this.all) if (ruinOf(c[e]) !== f.ruin) (other ??= []).push([e, f]); else if (Math.round(c[e] / 10) !== Math.round(f.cond / 10)) this.fit(sim, e, f);
     // Boards come off, or somebody has put them back.
@@ -649,6 +656,7 @@ export class Houses {
   private readonly tiltTray = new THREE.Quaternion();
   private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number; sx:number; sz:number; left:number }>(); private clock = 1;
   private readonly heaps = new Map<Dropping, number>();
+  private sweepTick = -1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
     this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth, stationary: true });
@@ -741,7 +749,17 @@ export class Houses {
     if (h.glass >= 0) this.glass.remove(h.glass);
     this.all.delete(id);
   }
-  reseat(sim: Sim): void { for (const i of this.heaps.values()) this.solid.remove(i); this.heaps.clear(); for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); h.sunk = inTank(sim, h.b); this.place(h); this.paint(h); } this.muck(sim); }
+  reseat(sim: Sim): void {
+    for (const i of this.heaps.values()) this.solid.remove(i);
+    this.heaps.clear();
+    for (const h of this.all.values()) {
+      h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot);
+      h.sunk = inTank(sim, h.b); this.place(h); this.paint(h);
+    }
+    this.muck(sim);
+    // The path may have moved under the same scraps, even on a paused frame.
+    this.sweep(sim, true);
+  }
   shadows(out: Blobs): void {
     for (const h of this.all.values()) {
       const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';
@@ -774,7 +792,8 @@ export class Houses {
       if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
-    if ((this.clock += dt) < 0.6) return; this.clock = 0;
+    if ((this.clock += dt) < 0.6 && (running || this.sweepTick === sim.state.tick)) return;
+    this.clock = 0; this.sweepTick = sim.state.tick;
     this.feed(sim); this.muck(sim); this.sweep(sim);
   }
   private feed(sim: Sim): void {
@@ -830,15 +849,15 @@ export class Houses {
     for (const [p, i] of this.heaps) if (!live.has(p)) { this.solid.remove(i); this.heaps.delete(p); }
   }
   /** Paper on the paths: up to five scraps a tile, always in the same places. */
-  private sweep(sim: Sim): void {
+  private sweep(sim: Sim, force = false): void {
     const w = sim.state.world, L = w.litter; let sum = 0, n = 0;
-    for (let i = 0; i < L.length; i++) if (L[i] > 12) { const k = Math.min(5, 1 + (L[i] / 48 | 0)); n += k; sum = (Math.imul(sum, 31) + i * 7 + k) | 0; }
-    if (sum === this.litterSum) return; this.litterSum = sum;
+    for (let i = 0; i < L.length; i++) if (L[i]) { const k = Math.min(5, 1 + (L[i] / 48 | 0)); n += k; sum = (Math.imul(sum, 31) + i * 7 + k) | 0; }
+    if (!force && sum === this.litterSum) return; this.litterSum = sum;
     if (this.litter && this.litter.instanceMatrix.count < n) { this.scene.remove(this.litter); this.litter.dispose(); this.litter = null; }
     if (!n) { if (this.litter) this.litter.visible = false; return; }
     if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
     const inst = this.scrap.attributes.aInst as THREE.InstancedBufferAttribute, C = [[1, 1, 1], [0.95, 0.88, 0.7], [0.92, 0.35, 0.42], [0.55, 0.8, 0.86]]; let j = 0;
-    for (let i = 0; i < L.length; i++) if (L[i] > 12) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
+    for (let i = 0; i < L.length; i++) if (L[i]) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
       const [x, y] = clearOf(w, (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, 0.17), s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];
       this.litter.setMatrixAt(j, mA.compose(v1.set(x, groundY(w, x, y) + (w.path[i] ? PATH_RISE : 0) + 0.004, y), q.setFromAxisAngle(Y, hash2(i, k, 3) * 6.28), v2.setScalar(s))); inst.setXYZW(j++, t[0], t[1], t[2], 20 + packState(100, 1));
     }

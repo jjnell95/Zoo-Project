@@ -31,6 +31,7 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
   aimless(s, g, v);
   delete v.yard;
   delete v.passage;
+  delete v.passageAt;
   const tile=under(s,{x,y});
   if(ex?.tank&&galleryAt(s,tile)&&pathDistance(s,tile,entranceTile(s))!==Infinity){
     place(s,g,tx(s.state.world,tile)+.5,ty(s.state.world,tile)+.5);

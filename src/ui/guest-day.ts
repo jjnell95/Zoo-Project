@@ -16,6 +16,8 @@ const NEEDED: Record<string, Record<string, string>> = {
   energy: { none: 'Found nowhere to sit', line: 'Wanted to sit, but every seat was taken', price: 'Could not pay for a seat', far: 'The nearest seat was too far away', '': 'Did not get to sit down' },
 };
 const GOT: Partial<Record<BuildingId, string>> = {
+  balloon_safari: 'Rode in a balloon', panda_buns: 'Picked up warm panda buns',
+  track_lab: 'Matched animal tracks', firefly_glade: 'Rested with the fireflies',
   refill_station:'Refilled a bottle', orchard_cart:'Picked up fresh fruit', trail_lodge:'Stopped at the trailhead',
   coral_nursery:'Learned how a reef grows', fossil_gallery:'Saw the fossil collection', quiet_garden:'Rested by the lily pool',
   forest_table:'Stopped for a picnic', mist_arch:'Cooled off in the mist',

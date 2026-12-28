@@ -8,7 +8,7 @@ import { canDesign } from '../content/architecture.ts';
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
 import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
-import { adviceFor, adviceIn, adviceOf, btn, carers, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
+import { adviceFor, adviceIn, adviceOf, btn, carers, careProgress, mealsLeft, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
 import type { App, Category } from './app.ts';
 import type { Animal, Exhibit, GuestGroup, PropId, Ref } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
@@ -148,9 +148,15 @@ export class Inspector {
       return fence.reduce((worst, edge) => Math.min(worst, sim.state.world.barrierCond[edge]), 100);
     };
     const by = (type: 'clean' | 'repair', on: (task: number) => boolean) => { const p = sim.state.staff.find(q => q.task.type === type && on(q.task.id)); return p ? `, ${p.name.split(' ')[0]} is ${p.state === 'work' ? 'on it' : 'on the way'}` : ''; };
+    const careLine = (need: 'feed' | 'clean') => {
+      const status = careProgress(sim, E(), need, true);
+      const amount = need === 'feed' ? mealsLeft(E(), true) : Math.round(100 - E().dirt) + '%';
+      return status ? amount + ' · ' + status : amount;
+    };
     const heaps = () => wasteIn(sim, id).length, muck = () => `${heaps()} to clear${by('clean', task => task === id)}`;
     const worn = () => { weakest(); return fence.filter(edge => sim.state.world.barrierCond[edge] < 45).length; }, mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
+      bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, 'Clean', () => careLine('clean'))), () => living().length > 0),
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
@@ -202,7 +208,7 @@ export class Inspector {
       bb.show(bb.text(h('p', { class: 'note' }), best), () => seen()?.done !== false && !!best()), views(bb),
       btn('Manage visits',()=>app.manageGuests('exhibits',undefined,id),{icon:'crowd'}),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
-    const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
+    const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check staff to assign them here. Staff with no assignments help throughout the zoo.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),
       this.foot(this.act('crosshair', 'Go there', 'Bring it to the middle of the view', () => app.show(me)), this.act('gate', 'Move gate', 'Zookeepers go in through the gate', () => app.tools.set({ kind: 'gate', exhibit: id })), this.act('copy', 'Copy', 'Take a copy of it to build again. Animals stay here', () => app.tools.copyExhibit(id)), this.act('pencil', 'Rename', 'Give it another name', () => this.el.querySelector<HTMLElement>('.name-edit')?.click()))];
   }
@@ -351,7 +357,7 @@ export class Inspector {
     const { app, b } = this, sim = app.sim(), P = () => sim.d.byId.staff(id)!, p = P(); if (!p) return null; const me: Ref = { type: 'staff', id }, picks = p.role !== 'groundskeeper', role = ROLE[p.role];
     const where = () => { const t = P().task, ex = t.id && (t.type === 'feed' || t.type === 'clean' || t.type === 'talk' || t.type === 'filter'||t.type==='dive'||t.type==='observe') ? sim.d.byId.exhibit(t.id) : null, an = t.type === 'heal' || t.type === 'capture' ? sim.d.byId.animal(t.id) : null; return ex ? ` at ${ex.name}` : an ? `: ${an.name}` : ''; };
     const mine = () => sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
-    const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P().task.type)}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
+    const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P())}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
       picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) :
         [bb.text(h('small'),()=>P().patrol?plural(P().patrol!.stops.length,'patrol stop')+' · '+P().patrol!.reach+' steps to each side':'Cleans paths throughout the park.'),
           btn('Path patrol',()=>app.manageGuests('clean',undefined,id),{icon:'map'})]];

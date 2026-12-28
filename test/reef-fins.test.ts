@@ -34,7 +34,8 @@ test('reef fish draw water, then open their gill covers. Both pelvic fins balanc
 
 test('food, a cleaning client and a surface insect each time the lower jaw',()=>{
   const bite={angle:.5,pitch:.5,engage:1,reach:1,jaw:1,cycle:.16};
-  for(const id of ['parrotfish','copperband','yellow_tang','mandarinfish','regal_angelfish'] as const){
+  for(const id of ['parrotfish','copperband','yellow_tang','mandarinfish','regal_angelfish',
+    'emperor_angelfish','powder_blue_tang','foxface','sixline_wrasse'] as const){
     const at=(jaw:number)=>sample(id,pose(.2,{act:'enrich',reefBite:{...bite,jaw}}));
     assert.ok(at(1).open-at(0).open>.22,id);
   }

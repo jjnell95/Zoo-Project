@@ -10,6 +10,7 @@ import { SPECIES, BUILDINGS } from '../content/index.ts';
 import { frontTile, idx, inside } from '../core/grid.ts';
 import { exhibitSpecies, plannedSpecies } from '../sim/adoption.ts';
 import { carersOf, type Readiness } from '../sim/readiness.ts';
+import { helpFor, JOB } from '../sim/staff-jobs.ts';
 
 export interface BtnOpts { icon?: IconId; kind?: 'main' | 'plain' | 'quiet' | 'warn'; title?: string; cls?: string }
 export const btn = (text: Child, onclick: (e: MouseEvent) => void, o: BtnOpts = {}) =>
@@ -131,6 +132,29 @@ export function headcount(animals: readonly Animal[]): { species: SpeciesId; ani
   const m = new Map<SpeciesId, Animal[]>(); for (const a of animals) { const l = m.get(a.species); if (l) l.push(a); else m.set(a.species, [a]); }
   return [...m].map(([species, list]) => ({ species, animals: list }));
 }
+/** A fractional meal still feeds an animal until only an inedible trace remains. */
+export function mealsLeft(e: Exhibit, compact = false): string {
+  if (e.food <= .05) return compact ? 'Empty' : 'No meals left';
+  const count = e.food.toFixed(1);
+  return count + (count === '1.0' ? ' meal left' : ' meals left');
+}
+
+/** Keep the live inspector short. Its alarm already gives hiring and assignment actions. */
+export function careProgress(sim: Sim, e: Exhibit, need: 'feed' | 'clean', compact = false): string {
+  const h = helpFor(sim, need, e.id), role = JOB[h.role];
+  const name = compact ? h.who?.name.split(' ')[0] : h.who?.name;
+  switch (h.state) {
+    case 'none': return compact ? '' : `Hire a ${role} to look after this exhibit.`;
+    case 'unassigned': return compact ? '' : `Assign a ${role} on the exhibit’s Staff tab.`;
+    case 'blocked': return `${name} cannot reach the exhibit`;
+    case 'busy': return compact ? 'Waiting for staff' : `Waiting for a ${role}`;
+    case 'soon': return `${name} will ${need === 'feed' ? 'bring food' : 'clean'} soon`;
+    case 'coming': return `${name} is on the way${compact ? '' : need === 'feed' ? ' with food' : ' to clean'}`;
+    case 'working': return `${name} is ${need === 'feed' ? 'feeding' : 'cleaning'} now`;
+    default: return '';
+  }
+}
+
 /** Who feeds and cleans here: zookeepers, or marine biologists for a tank, assigned by name or roaming. `hired` counts everybody with that job, wherever they work. */
 export function carers(sim: Sim, ex: Exhibit): { named: Staff[]; roaming: Staff[]; hired: number } {
   const c = carersOf(sim, ex.id);

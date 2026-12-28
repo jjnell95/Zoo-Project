@@ -1,5 +1,5 @@
 import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
-import { LAGOON_ANIMALS, TREETOP_IDS, WATERFOWL_IDS } from './ids.ts';
+import { REEF_FISH, LAGOON_ANIMALS, TREETOP_IDS, WATERFOWL_IDS } from './ids.ts';
 import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
@@ -23,6 +23,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     'See coral fragments grow on racks. Guests learn more when a marine biologist is diving within eight tiles.', stall(8,44,.22,.71,{ learning:16, mood:9 },{ research:'saltwater' })),
   fossil_gallery: b('fossil_gallery', 'Fossil gallery', 'house', 2250, 57, 3, 2, 1.84, 10,
     'A mounted skeleton and a window into fossil preparation. Guests learn more with a paleontologist working nearby.', stall(10,52,.35,.8,{ learning:18, mood:10 },{ research:'fieldwork' })),
+  balloon_safari: b('balloon_safari', 'Balloon safari', 'ride', 4800, 120, 4, 4, 2.94, 17,
+    'Six striped balloons carry riders in pairs over the fairground. Families love the bird’s-eye view.',
+    stall(4, 83, .55, .84, { mood: 20, energy: 13 }, { research: 'amusements' })),
+  panda_buns: b('panda_buns', 'Panda buns', 'food', 525, 16, 1, 1, 1.77, 5,
+    'Steamed buns with panda faces. Guests take them to a picnic table, especially after seeing a panda.',
+    stall(3, 18, .43, .65, { hunger: 57, mood: 8 }, { dining: 'takeout' })),
+  track_lab: b('track_lab', 'Track lab', 'teach', 980, 24, 2, 2, 1.8, 7,
+    'Match paw prints, hoof marks and bird tracks. Guests learn more for each kind of land animal they have seen, up to four.',
+    { needsPath: true, capacity: 3, serveTicks: 37, relief: { learning: 18, mood: 9 } }),
+  firefly_glade: b('firefly_glade', 'Firefly glade', 'rest', 860, 19, 3, 2, 1.17, 12,
+    'Rest under mushroom lanterns while fireflies drift past. A favorite spot for tired families.',
+    { needsPath: true, capacity: 3, serveTicks: 46, relief: { energy: 68, mood: 11 } }),
   // food, drink, comfort
   snack_kiosk: b('snack_kiosk', 'Hot dog stand', 'food', 480, 14, 1, 1, 1.45, 2, 'Hot dogs with mustard. Hungry guests love it, and then they want a drink.', stall(3, 24, 0.35, 0.7, { hunger: 55, thirst: -10, mood: 3 }, { dining: 'takeout' })),
   soda_fountain: b('soda_fountain', 'Drink stand', 'drink', 420, 12, 1, 1, 1.8, 2, 'Ice-cold drinks for thirsty guests.', stall(3, 16, 0.2, 0.8, { thirst: 65, bladder: -14, mood: 3 })),
@@ -174,21 +186,21 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   climbing_frame: b('climbing_frame', 'Climbing bars', 'enrich', 280, 6, 2, 2, 1.75, 3, 'Bars, ropes and platforms to climb all over.', inside({ enrich: 1, likes: ['mountain_goat', 'coati', 'wolverine', 'pangolin', 'king_cobra', 'reticulated_python', 'green_iguana', 'frilled_lizard', 'panther_chameleon', 'caracal', 'ocelot', 'spectacled_bear', 'red_ruffed', 'patas', 'macaw', 'cockatoo', 'hyacinth', 'toucan', 'hornbill', 'clouded_leopard', 'sun_bear', 'koala', 'gorilla', 'orangutan', 'lemur', 'red_panda', 'snow_leopard', 'jaguar', 'giant_panda', 'brown_bear', 'chimpanzee', 'mandrill', 'ibex', 'leopard', 'black_panther', 'black_bear', 'raccoon'], cover: 0.3, research: 'enrichment_2' })),
   plankton_spring: b('plankton_spring','Plankton spring','enrich',325,11,1,1,.24,2,
     'A bloom rises between small sponges. Manta rays turn a loop through it and filter feeders glide through with their mouths open. Keep a lane clear on both sides.',
-    {place:'tank',enrich:1,research:'saltwater',likes:['manta_ray','whale_shark','humpback','blue_whale','leedsichthys','pajama_cardinal','bannerfish','clownfish','royal_gramma']}),
+    {place:'tank',enrich:1,research:'saltwater',likes:['manta_ray','whale_shark','humpback','blue_whale','leedsichthys','pajama_cardinal','bannerfish','clownfish','royal_gramma','firefish','banggai_cardinal']}),
   bubble_rock: b('bubble_rock','Bubbling spring','enrich',190,5,1,1,.36,2,
     'A natural-looking spring between dark, mossy rocks. Swimmers rise through the current. Turn the spring to line up a swim across your tank.',
     {place:'tank',enrich:1,research:'saltwater',likes:['nessie','motoro','discus','cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',
       'manatee','dugong','sea_turtle','hawksbill','walrus','sea_lion','harbor_seal','leopard_seal','ribbon_seal','fur_seal','sea_otter',
       'dolphin','pacific_dolphin','beluga','narwhal','risso','spinner_dolphin','commerson','vaquita','orca','humpback','blue_whale','sperm_whale',
       'manta_ray','whale_shark','eagle_ray','bluespot','great_white','sawfish','thresher','zebra_shark','tiger_shark','sand_tiger','hammerhead','reef_shark','lemon_shark',
-      'leatherback','bluefin','mahi','sunfish','marlin','barracuda','blue_tang','yellow_tang','clownfish','wrasse','garibaldi','moorish_idol','parrotfish','copperband','regal_angelfish']}),
+      'emperor_angelfish','powder_blue_tang','foxface','sixline_wrasse','leatherback','bluefin','mahi','sunfish','marlin','barracuda','blue_tang','yellow_tang','clownfish','wrasse','garibaldi','moorish_idol','parrotfish','copperband','regal_angelfish']}),
   kelp_thicket: b('kelp_thicket','Kelp thicket','enrich',215,4,1,1,1.55,3,
     'Flexible fronds bend aside as the animals weave through. Turn the thicket to face an open stretch of water.',
     {place:'tank',enrich:1,research:'saltwater',likes:['manatee','dugong','sea_turtle','hawksbill','sea_otter','walrus','sea_lion','fur_seal','harbor_seal',
       'leopard_seal','ribbon_seal','vaquita','dolphin','pacific_dolphin','commerson','risso','spinner_dolphin','beluga','giant_squid','leatherback','garibaldi',
       'lemon_shark','zebra_shark','reef_shark','sand_tiger','seahorse','leafy_seadragon','cuttlefish','blue_tang','yellow_tang','clownfish',
       'cleaner_wrasse','pajama_cardinal','wrasse','royal_gramma','mandarinfish','triggerfish','copperband','parrotfish','regal_angelfish','bannerfish','moorish_idol']}),
-  current_jet: b('current_jet', 'Water jet', 'enrich', 260, 14, 1, 1, 0.56, 0, 'Makes a stream of bubbles to race through.', { place: 'tank', enrich: 1, likes: [...LAGOON_ANIMALS,'nessie','archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan', 'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus', 'blue_whale', 'commerson', 'sand_tiger', 'wobbegong', 'moray', 'seahorse', 'leafy_seadragon', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'dugong', 'leopard_seal', 'vaquita', 'sperm_whale', 'thresher', 'lemon_shark', 'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang', 'liopleurodon', 'dunkleosteus', 'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot', 'ichthyosaurus', 'dolphin', 'beluga', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'elasmosaurus', 'octopus', 'walrus', 'orca', 'great_white', 'whale_shark', 'narwhal', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal', 'mosasaurus', 'megalodon'], research: 'kelp_forest' }),
+  current_jet: b('current_jet', 'Water jet', 'enrich', 260, 14, 1, 1, 0.56, 0, 'Makes a stream of bubbles to race through.', { place: 'tank', enrich: 1, likes: [...REEF_FISH,...LAGOON_ANIMALS,'nessie','archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan', 'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus', 'blue_whale', 'commerson', 'sand_tiger', 'wobbegong', 'moray', 'seahorse', 'leafy_seadragon', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'dugong', 'leopard_seal', 'vaquita', 'sperm_whale', 'thresher', 'lemon_shark', 'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang', 'liopleurodon', 'dunkleosteus', 'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot', 'ichthyosaurus', 'dolphin', 'beluga', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'elasmosaurus', 'octopus', 'walrus', 'orca', 'great_white', 'whale_shark', 'narwhal', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal', 'mosasaurus', 'megalodon'], research: 'kelp_forest' }),
   hot_spring: b('hot_spring', 'Hot spring', 'enrich', 340, 8, 2, 2, 0.5, 3, 'Capybaras can swim in for a warm soak. Leave one dry tile beside the pool for Japanese macaques.', inside({ enrich: 1, likes: ['japanese_macaque', 'capybara'], research: 'cold_country' })),
   termite_feeder: b('termite_feeder', 'Termite feeder', 'enrich', 135, 5, 1, 1, 0.77, 2,
     'A clay tower with insects hidden in tunnels and loose earth at the base. Watch long tongues and digging claws at work.',

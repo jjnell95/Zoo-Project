@@ -1,4 +1,4 @@
-import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, LAGOON_FISH } from '../content/ids.ts';
+import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
@@ -89,7 +89,7 @@ export const SHARKS_RAYS = new Set<SpeciesId>([
   'wobbegong',
 ]);
 export const BONY_FISH = new Set<SpeciesId>([
-  ...LAGOON_FISH,
+  ...AQUARIUM_FISH,
   'sunfish',
   'marlin',
   'bluefin',
@@ -106,7 +106,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -128,6 +128,12 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='blue_ring'?'blue ring blue ringed octopus':
     id==='blue_ram'?'German blue ram freshwater dwarf cichlid':
     id==='barracuda'?'barracuda cuda':
+    id==='firefish'?'fire goby dartfish fire fish':
+    id==='sixline_wrasse'?'sixline wrasse six lined wrasse':
+    id==='foxface'?'fox face rabbit fish':
+    id==='banggai_cardinal'?'Banggai cardinal fish':
+    id==='powder_blue_tang'?'powderblue surgeonfish surgeon fish':
+    id==='emperor_angelfish'?'emperor angel fish imperial angelfish':
     id==='copperband'?'copperband butterfly fish':
     id==='arapaima'?'pirarucu paiche freshwater':
     id==='epaulette'?'walking shark':

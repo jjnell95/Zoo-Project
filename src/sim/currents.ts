@@ -2,7 +2,7 @@ import { current, swimStyle, throughCurrent, type Current, type Run } from '../c
 import { angDiff, clamp } from '../core/grid.ts';
 import { SPECIES } from '../content/index.ts';
 import { TANK_DEPTH, type Animal, type Building, type Sim } from '../core/types.ts';
-import { bodyFor } from './animal-mind.ts';
+import { bodyFor, STARVED } from './animal-mind.ts';
 import { advance, nudge, straight, tileAt, type Body, type Gait, type Region } from './animal-nav.ts';
 import { tankBed } from './tank-bed.ts';
 import { likedToys } from './suitability.ts';
@@ -181,6 +181,10 @@ export function passCurrent(s:Sim,a:Animal,g:Gait,peers:readonly Animal[],surfac
   for(const b of peers){
     const run=b.current;
     if(!run||b===a||b.plan!=='current')continue;
+    // A distant swimmer can spend hundreds of ticks approaching a jet.
+    // Let hungry fish reach the feeding spot until the pass actually starts.
+    if(b.act!=='enrich'&&a.hunger<STARVED&&run.method!=='filter'&&run.method!=='loop'&&
+      tileAt(s,a.tx,a.ty)===s.d.byId.exhibit(a.exhibit)?.foodAt)continue;
     const c=Math.cos(run.heading),h=Math.sin(run.heading),x=a.x-b.tx,y=a.y-b.ty;
     const dx=(target?.x??a.tx)-a.x,dy=(target?.y??a.ty)-a.y;
     // Anticipate crossings in the feeding swimmer's frame.

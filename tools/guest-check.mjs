@@ -42,6 +42,7 @@ try {
         const bins=s.state.buildings.filter(b=>b.def==='bin');
         bins[0].litterLoad=100;
         const w=s.state.world;
+        w.litter[bins[0].y*w.w+bins[0].x]=255;
         let k=0;
         for(let t=0;t<w.path.length;t++)if(w.path[t]&&!(s.d.buildingAt[t])&&++k%35===0)w.litter[t]=240;
       }
@@ -161,7 +162,7 @@ try {
     await button('Cleanliness').click();
     await dialog.locator('.cl-board').waitFor();
     await shot('clean');
-    await dialog.getByRole('button',{name:/Send to (sweep|empty)/}).first().click();
+    await button('Send to clean both').click();
     assert.ok((await staff()).some(p=>p.state==='walk'&&['sweep','empty'].includes(p.task.type)));
     await button('Next cleanup').click();
     await button('Hire worker').click();
@@ -194,8 +195,18 @@ try {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+z');
     assert.equal(await count(),before);
+    const cleared=await page.evaluate(()=>{
+      const s=window.menagerie.sim,w=s.state.world;
+      const bin=s.state.buildings.find(b=>b.def==='bin'),tile=bin.y*w.w+bin.x;
+      for(let i=0;i<650;i++){
+        s.step();
+        if(!w.litter[tile]&&!bin.litterLoad)return true;
+      }
+      return false;
+    });
+    assert.ok(cleared,'The worker must sweep the wrappers and empty the can');
     assert.deepEqual(errors,[]);
-    console.log('Sent and hired workers, edited six trash can sites, saved and ended a patrol and undid the order.');
+    console.log('Cleared a full can and litter, hired a worker, edited six trash can sites, saved and ended a patrol and undid the order.');
   }else if(batch){
     const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(b=>b.def==='restroom').length);
     const before=await count();

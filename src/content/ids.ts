@@ -87,6 +87,9 @@ export const LAKE_SWANS = ['black_swan','black_necked_swan'] as const;
 export const WATERFOWL_IDS = [...DUCKS,...GEESE,...LAKE_SWANS] as const;
 export type WaterfowlId = typeof WATERFOWL_IDS[number];
 
+export const REEF_FISH = ['emperor_angelfish','powder_blue_tang','foxface','firefish','sixline_wrasse','banggai_cardinal'] as const;
+export const AQUARIUM_FISH = [...LAGOON_FISH, ...REEF_FISH] as const;
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -136,6 +139,7 @@ export const SPECIES_IDS = [
   ...LEGENDS_ANIMALS,
   ...LAGOON_ANIMALS,
   ...WATERFOWL_IDS,
+  ...REEF_FISH,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -333,6 +337,7 @@ export const BUILDING_IDS = [
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
   ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS, ...BANK_DENS,
   'plankton_spring','bubble_rock','kelp_thicket',
+  'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

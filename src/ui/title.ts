@@ -57,6 +57,13 @@ export class Title {
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
     const open = plank('brush', 'Custom zoo', () => this.design(), 'main creative', 'Animals, exhibits and goals');
     open.append(familyArt());
+    const showContinue = (all: SaveMeta[]) => {
+      if (!again.isConnected) return;
+      const m = [...all].sort((a, b) => b.when - a.when)[0];
+      open.classList.toggle('main', !m);
+      this.page.classList.toggle('has-save', !!m);
+      fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`) : null);
+    };
     const designs = plank('book','My designs',()=>this.design(true),'saved-designs');
     const creative = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, '', SPECIES_IDS.length+' species at Suncrest');
     const label = () => this.live ? 'Show cover art' : 'Meet the animals';
@@ -67,12 +74,12 @@ export class Title {
     this.page.className = 'title-page home';
     fill(this.page, h('h1', { class: 'sr' }, NAME), sign,
       h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open,
-        designs, plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)),
+        designs, plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad, showContinue)),
         plank('leaf', 'Freeform', () => this.freeform()), creative,
         plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad,d=>{this.design();this.custom!.load(d);})),
         plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''),
         plank('ask', 'Tutorial', () => this.tutorial()), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
-    void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; open.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });
+    void app.game.saves().then(showContinue, () => { /* no storage: nothing to go back to */ });
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
   private async resume(m: SaveMeta) { this.dialogs.release(); const r = await this.app.game.load(m.slot); if (r.ok) this.onLoad(); else this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad'); }

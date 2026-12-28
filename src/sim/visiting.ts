@@ -1,5 +1,5 @@
 import { galleryAt, onGallery } from '../core/gallery.ts';
-import { type Animal, type Exhibit, type GuestGroup, type Rot, type Sim, type World } from '../core/types.ts';
+import { TICKS_PER_MONTH, type Animal, type Exhibit, type GuestGroup, type Rot, type Sim, type World } from '../core/types.ts';
 import { COMPASS, emptyGallery, emptySide, emptyVisits, MISSED, type Missed, type ViewingRecord } from '../core/visiting.ts';
 import { tx, ty } from '../core/grid.ts';
 import { people } from './admissions.ts';
@@ -61,16 +61,22 @@ export function throughGlass(s:Sim,g:GuestGroup,t:number){
   if(prior&&Math.abs(prior)!==to){
     const old=s.d.byId.exhibit(Math.abs(prior));
     if(old?.gallery&&v.at===(prior>0?old.gallery.to:old.gallery.from)){
-      const record:ViewingRecord=old.watching??=emptyVisits();
-      (record.gallery??=emptyGallery()).crossed+=people(g);
+      // Credit the crossing to its original entry, even if the books closed
+      // during the walk. Only the current and previous reports are retained.
+      const current=old.watching?.gallery,last=old.watchingLast?.gallery;
+      const age=Math.floor(s.state.tick/TICKS_PER_MONTH)-Math.floor((v.passageAt??s.state.tick)/TICKS_PER_MONTH);
+      const record=v.passageAt===undefined?current??last:age===0?current:age===1?last:undefined;
+      if(record)record.crossed+=people(g);
     }
     delete v.passage;
+    delete v.passageAt;
   }
   if(gallery&&!v.passage&&(t===gallery.from||t===gallery.to)){
     const room=s.d.byId.exhibit(to)!;
     const record:ViewingRecord=room.watching??=emptyVisits();
     (record.gallery??=emptyGallery()).entered+=people(g);
     v.passage=t===gallery.from?to:-to;
+    v.passageAt=s.state.tick;
     v.plain=0;
   }
 }

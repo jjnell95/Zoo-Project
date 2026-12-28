@@ -1,4 +1,5 @@
 // Animal calls: a throat that buzzes (or air that rushes) and a mouth that shapes it. Short, and softer than life. Every species has one, so that touching any animal gets an answer.
+import { REEF_FISH } from '../content/ids.ts';
 import type { SpeciesId } from '../core/types.ts';
 import { curve, dice, level, lift, Peak } from './dsp.ts';
 
@@ -76,6 +77,8 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   spinner_dolphin:['whistle',1.3],risso:['whistle',.774],fur_seal:['seal',1.21],
   hawksbill:['bubble',1.50,.38], epaulette:['bubble',1.47,.38], blue_ring:['bubble',1.69,.38],
   ribbon_eel:['bubble',1.45,.38], sea_nettle:['bubble',1.45,.38], motoro:['bubble',1.32,.38],
+  emperor_angelfish:['bubble',1.58,.39], powder_blue_tang:['bubble',1.65,.38], foxface:['bubble',1.66,.38],
+  firefish:['bubble',1.77,.35], sixline_wrasse:['bubble',1.74,.36], banggai_cardinal:['bubble',1.7,.37],
   yellow_tang:['bubble',1.67,.38], regal_angelfish:['bubble',1.62,.38], copperband:['bubble',1.66,.38],
   royal_gramma:['bubble',1.71,.38], mandarinfish:['bubble',1.71,.38], parrotfish:['bubble',1.57,.38],
   bannerfish:['bubble',1.66,.38], pajama_cardinal:['bubble',1.71,.38], garibaldi:['bubble',1.64,.38],
@@ -228,6 +231,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
 
 /** Those that never make a sound of their own. Touched, one only stirs the water, and from afar nobody hears it. */
 export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
+  ...REEF_FISH,
   'hawksbill','epaulette','blue_ring','ribbon_eel','sea_nettle','motoro','yellow_tang','regal_angelfish',
   'copperband','royal_gramma','mandarinfish','parrotfish','bannerfish','pajama_cardinal','garibaldi','cleaner_wrasse',
   'barracuda','discus','cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',

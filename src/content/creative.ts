@@ -1,6 +1,6 @@
 // Two freeform starts. Both save as a normal sandbox, so the same park editor and saves work everywhere.
 import type { NewGame } from '../core/game.ts';
-import type { ScenarioDef, SetupKit } from '../core/types.ts';
+import type { ScenarioDef, SetupKit, SpeciesId } from '../core/types.ts';
 import { SANDBOX } from './scenarios.ts';
 import { along, beds, flat, home, patch, pave, tank, woods, type Box } from './grounds-kit.ts';
 
@@ -123,9 +123,19 @@ function suncrest(z: SetupKit): void {
   z.scatter(50, 52, 14, 2, ['tree_fern', 'cycad', 'giant_fern'], 0.5);
   z.scatter(47, 40, 4, 11, ['tree_fern', 'ginkgo', 'cycad'], 0.37);
   z.scatter(68, 70, 13, 2, ['fan_palm', 'lavender', 'paradise', 'date_palm'], 0.53);
-  z.staff('keeper', 51, 51); z.staff('aquarist', 76, 55); z.staff('groundskeeper', 72, 55);
-  z.staff('keeper', 46, 61); z.staff('keeper', 61, 54); z.staff('keeper', 42, 74);
-  z.staff('vet', 43, 54); z.staff('aquarist', 49, 73); z.staff('educator', 59, 82);
+  // Short rounds keep the flamingo pond and the two tanks staffed even
+  // when both dinosaurs need a delivery. The two dinosaur keepers share a route.
+  const carer = (role: 'keeper' | 'aquarist', x: number, y: number, ...residents: SpeciesId[]) => {
+    z.staff(role, x, y);
+    const staff = z.sim.state.staff.at(-1)!;
+    staff.assigned = residents.map(species => z.sim.state.animals.find(a => a.species === species)!.exhibit);
+  };
+  carer('keeper', 51, 51, 'tyrannosaurus', 'brachiosaurus');
+  carer('aquarist', 76, 55, 'dolphin'); z.staff('groundskeeper', 72, 55);
+  carer('keeper', 46, 61, 'giraffe');
+  carer('keeper', 61, 54, 'tyrannosaurus', 'brachiosaurus');
+  carer('keeper', 42, 74, 'flamingo');
+  z.staff('vet', 43, 54); carer('aquarist', 49, 73, 'whale_shark'); z.staff('educator', 59, 82);
   z.staff('groundskeeper', 48, 83); z.staff('groundskeeper', 48, 69); z.staff('groundskeeper', 31, 64);
   z.guests(8, 66, 55, 16, 12); z.guests(6, 31, 55, 2, 13); z.guests(5, 48, 51, 18, 4);
   z.guests(14, 32, 68, 34, 2); z.guests(8, 46, 55, 2, 13); z.guests(8, 42, 70, 8, 11);
@@ -135,4 +145,11 @@ function suncrest(z: SetupKit): void {
   z.building('exhibit_sign', 32, 55, 1); z.building('exhibit_sign', 33, 81); z.building('exhibit_sign', 50, 81); z.building('exhibit_sign', 67, 66); z.building('exhibit_sign', 52, 51);
   // Lamps for a walk after dark: round the plaza, then along the promenade and up both sides of the park.
   for (const [x, y, rot] of [[43, 84, 0], [53, 84, 0], [43, 89, 2], [53, 89, 2], [38, 82, 2], [57, 82, 2], [65, 82, 2], [31, 76, 3], [31, 62, 3], [46, 58, 3], [65, 59, 1], [65, 75, 1], [43, 72, 1], [56, 54, 0]] as const) z.building('lamp', x, y, rot);
+  // Catch wrappers along the routes guests take after leaving a food stand.
+  for (const [x, y, rot] of [
+    [47, 75, 3], [47, 69, 2], [47, 89, 2], // café, midway and gate stalls
+    [34, 82, 2], [42, 81, 0], [31, 78, 3], // flamingo boardwalk
+    [65, 65, 1], [67, 55, 0], [47, 55, 1], // stadium loop and dinosaur path
+  ] as const) z.building('bin', x, y, rot);
+  z.staff('groundskeeper', 49, 54); z.staff('groundskeeper', 65, 78);
 }
