@@ -1101,3 +1101,4 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
 }
 .mm .panel .det-tip { min-height: 0; padding-block: .4rem .1rem; grid-template-columns: 1fr; }
 .mm .det-aside .adopt-info { display: none; }   /* out of reach of the pointer: they come with a click */
+.mm .panel:has(> .paper > .det-aside:not([hidden])) { z-index: 9; }   /* over the tutorial card, for as long as the pointer rests on an item */

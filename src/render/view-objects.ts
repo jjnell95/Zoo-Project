@@ -1,6 +1,6 @@
 import { eaten, heap, helping, neglected, ruinOf } from './models-worn.ts';
 import { morsel } from './models-rations.ts';
-import { rationFor } from '../content/rations.ts';
+import { rationFor, RATIONS } from '../content/rations.ts';
 import { larder } from '../sim/staff-jobs.ts';
 import { lies, type Dropping } from '../sim/waste.ts';
 import { plantedForm } from '../core/plant-forms.ts';
@@ -559,6 +559,7 @@ export class Plants {
 
 /* ------------------------------------------------------------------ barriers */
 export type PaintGhost = Extract<Ghost, { kind: 'paint' }>;
+const RATION_IDS = Object.keys(RATIONS);
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
 interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; wet:number; cond: number; ruin: 0 | 1 | 2; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
 /** The paint on a length of fence: that of the exhibit it is round. Between two painted ones the older has its way. */
@@ -740,7 +741,7 @@ export class Houses {
     if (h.glass >= 0) this.glass.remove(h.glass);
     this.all.delete(id);
   }
-  reseat(sim: Sim): void { for (const i of this.heaps.values()) this.solid.remove(i); this.heaps.clear(); for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); h.sunk = inTank(sim, h.b); this.place(h); this.paint(h); } }
+  reseat(sim: Sim): void { for (const i of this.heaps.values()) this.solid.remove(i); this.heaps.clear(); for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); h.sunk = inTank(sim, h.b); this.place(h); this.paint(h); } this.muck(sim); }
   shadows(out: Blobs): void {
     for (const h of this.all.values()) {
       const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';
@@ -811,7 +812,7 @@ export class Houses {
     const w = sim.state.world, n = herd.length && e.food > 0.05 ? Math.min(16, Math.ceil(e.food * 2)) : 0, cx = e.foodAt % w.w + 0.5, cy = Math.floor(e.foodAt / w.w) + 0.5;
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + e.id, r = 0.95 * Math.sqrt((k + 0.4) / 16), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (sim.d.exhibitAt[Math.floor(y) * w.w + Math.floor(x)] !== e.id) continue;
-      const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + TANK_DEPTH - 0.02, left = k % herd.length; live.add(id);
+      const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + TANK_DEPTH - 0.02, left = RATION_IDS.indexOf(what); live.add(id);
       if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.solid.remove(had.i);
       const key = 'bite:' + what, i = this.solid.add(this.solid.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
       this.solid.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });

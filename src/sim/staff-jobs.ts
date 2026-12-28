@@ -8,7 +8,6 @@ import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
 import { barrierDef, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { gateTiles } from './staff-nav.ts';
-import { nearestWaste } from './waste.ts';
 import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
 
@@ -84,7 +83,7 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
       if (e.tank !== (p.role === 'aquarist') || !mine(e.id)) continue;
       const h = r.herd.get(e.id), door = gateTiles(s, e), at = mid(s, door.out >= 0 ? door.out : e.tiles[0]), from = door.out >= 0 ? door.out : e.tiles[0];
       if (h && e.food < h.n * 1.15) add('feed', e.id, workTile(s, e, e.foodAt) >= 0 ? workTile(s, e, e.foodAt) : from, 52 + 60 * (1 - e.food / (h.n * 1.15)) + Math.max(0, 60 - h.hunger / h.n) * 1.2, at);
-      if (e.dirt > CLEAN_ABOVE) { const heap = nearestWaste(s, e, p), inner = heap ? Math.floor(heap.y) * w.w + Math.floor(heap.x) : workTile(s, e, door.in); add('clean', e.id, inner >= 0 ? inner : from, e.dirt * (h ? 0.85 : 0.35), at); }
+      if (e.dirt > CLEAN_ABOVE) add('clean', e.id, workTile(s, e, door.in) >= 0 ? workTile(s, e, door.in) : from, e.dirt * (h ? 0.85 : 0.35), at);
       if (e.tank && e.waterQuality < WATER_BELOW) add('filter', e.id, from, (100 - e.waterQuality) * (h ? 1.1 : 0.4), at);
     }
   }

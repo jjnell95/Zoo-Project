@@ -55,7 +55,7 @@ export function nearestWaste(s: Sim, e: Exhibit, from: { x: number; y: number })
   for (const p of e.tank ? [] : wasteIn(s, e.id)) { const d = Math.hypot(p.x - from.x, p.y - from.y); if (d < far) { far = d; best = p; } }
   return best;
 }
-export const REACH = 1.1;            // tiles a shovel covers from where its owner stands
+export const REACH = 1.5;            // tiles a shovel covers from where its owner stands
 /** Take up what is in reach. Returns the dirt that went with it. */
 export function shovel(s: Sim, e: Exhibit, at: { x: number; y: number }): number {
   const all = wasteIn(s, e.id), mine = new Set(all.filter(p => Math.hypot(p.x - at.x, p.y - at.y) <= REACH)); if (!mine.size) return 0;

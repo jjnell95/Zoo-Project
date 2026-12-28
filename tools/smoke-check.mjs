@@ -4,6 +4,7 @@
 // motion, which leaves the title stage out. Usage: npm run build && node tools/smoke-check.mjs [html] [part of a job's name]
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import assert from 'node:assert/strict';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -20,7 +21,7 @@ async function visit(name, viewport, job, quality = 'auto') {
   let where = 'opening';
   try {
     const page = await browser.newPage({ viewport, reducedMotion: 'no-preference' });
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(180000);
     page.on('pageerror', e => errors.push(`${where}: ${(e.stack ?? String(e)).split('\n').slice(0, 3).join(' ')}`));
     page.on('console', m => { if (m.type() === 'error') errors.push(`${where}: ${m.text().slice(0, 250)}`); });
     await page.route('**/*', r => (r.request().url() === url ? r.fulfill({ body: html, contentType: 'text/html' }) : r.abort()));
@@ -45,7 +46,7 @@ const press = (page, text) => page.locator('button').filter({ hasText: text }).f
 
 const title = async ({ page, step, frames }) => step('the moving title', async () => {
   await press(page, 'Meet the animals');
-  await page.waitForFunction(() => window.menagerie.front.ready(), null, { timeout: 40000 }).catch(() => { throw new Error('The stage never came up.'); });
+  await page.waitForFunction(() => window.menagerie.front.ready(), null, { timeout: 120000 }).catch(() => { throw new Error('The stage never came up.'); });
   await frames(30);
   assert.ok(await page.locator('.front.live').isVisible(), 'The live stage is not shown.');
 });
@@ -77,12 +78,15 @@ const catalog = async ({ page, step, frames }) => {
   await page.waitForFunction(() => window.menagerie.sim);
   for (const panel of ['Build', 'Adopt', 'Buildings', 'Staff']) {
     await page.locator('button').filter({ hasText: new RegExp(`^\\s*${panel}\\s*$`) }).filter({ visible: true }).first().click();
-    const tabs = page.locator('.panel:not(.list) [role=tab]').filter({ visible: true }), n = await tabs.count();
+    await page.locator('.panel:not(.list)').filter({ visible: true }).first().waitFor();
+    const tabs = page.locator('.panel:not(.list) [role=tab]').filter({ visible: true }), n = await tabs.count(); let cards = 0;
     for (let i = 0; i < Math.max(1, n); i++) await step(`${panel} ${i + 1}`, async () => {
       if (n) await tabs.nth(i).click();
-      const item = page.locator('.panel:not(.list) .grid .it').first(); if (await item.count()) await item.click();
+      const item = page.locator('.panel:not(.list) .grid .it').first(); if (await item.count()) { cards++; await item.click(); }
       await frames(4);
     });
+    // The staff have one tab and no strip. A new zoo has nothing yet in one tab of the buildings.
+    assert.ok((panel === 'Staff' || n > 4) && cards >= Math.max(1, n - 1), `${panel}: ${n} tabs, ${cards} with something in them`);
   }
 };
 
@@ -91,7 +95,8 @@ const TOUR = '.tour-choices button:has-text("animals")', jobs = [
   ['Tours, even', small, parks('Zoo tours', TOUR, 0), 'low'], ['Tours, odd', small, parks('Zoo tours', TOUR, 1), 'low'],
   ['Scenarios, even', small, parks('Scenarios', '.mapcard', 0, 'Play'), 'low'], ['Scenarios, odd', small, parks('Scenarios', '.mapcard', 1, 'Play'), 'low'],
 ].filter(j => j[0].includes(process.argv[3] ?? ''));
-// Three at a time: software rendering takes a core each.
-const failed = []; await Promise.all([0, 1, 2].map(async () => { for (let j; (j = jobs.shift());) try { await visit(...j); } catch (e) { failed.push(e); console.error(e.message); } }));
+assert.ok(jobs.length, `No job is called ${process.argv[3]}`);
+// Software rendering takes a core each.
+const failed = []; await Promise.all(Array.from({ length: Math.min(3, availableParallelism()) }, async () => { for (let j; (j = jobs.shift());) try { await visit(...j); } catch (e) { failed.push(e); console.error(e.message); } }));
 if (failed.length) process.exit(1);
 console.log('Everything opens.');

@@ -123,6 +123,9 @@ export class Dock {
     b.attr(this.findButton, 'aria-label', label); b.attr(this.findButton, 'title', label);
     this.grid = h('div', { class: 'grid', role: 'listbox', 'aria-label': 'Things to pick', onkeydown: (e: KeyboardEvent) => this.gridKey(e) });
     this.grid.addEventListener('pointerleave', () => { if (this.peek) { this.peek = null; this.drawDet(); } });
+    // The card beside the list goes when the keyboard moves on, unless it moved into the card.
+    this.grid.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (this.peek && !this.grid.matches(':hover') && !(to && (this.grid.contains(to) || this.det.contains(to)))) { this.peek = null; this.drawDet(); } });
+    this.det.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (this.peek && !(to && (this.grid.contains(to) || this.det.contains(to)))) { this.peek = null; this.drawDet(); } });
     this.grid.addEventListener('scroll', () => { if (this.grid.offsetHeight) this.at = this.grid.scrollTop; }, { passive: true });
     this.panel = h('section', { class: 'panel wood', hidden: true, role: 'region', 'aria-label': 'Catalog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, this.find, this.findButton, iconBtn('close', 'Close', () => { app.sfx('close'); app.dock(null); }, 'head-b')),
       this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.likes), this.grid, this.det, this.tip));
@@ -182,7 +185,7 @@ export class Dock {
       const reveal = it ?? (was?.folded ? this.kept : null);
       if (reveal) this.cards.get(reveal.key)?.el.scrollIntoView({ block: 'nearest' });
     }
-    this.detKey = ''; if (cat !== 'clear') this.drawDet(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard();
+    this.detKey = ''; if (cat !== 'clear') this.drawDet(); else this.aside(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard();
   }
   private drawTabs() {
     const p = panelOf(this.cat!)!; this.strip.hidden = p.tabs.length < 2; this.strip.classList.toggle('many', p.tabs.length > 5); this.strip.classList.toggle('wordy', p.tabs.reduce((n, t) => n + t.name.length, 0) > 40);
@@ -285,7 +288,7 @@ export class Dock {
   /** What a tab is for, under its list, while the details of a card are shown beside the panel. */
   private tip = h('aside', { class: 'det det-none det-tip', hidden: true });
   /** With a mouse and room for it, the details float beside the list, and the list has the whole panel. */
-  private floats(): boolean { return !isPhone() && innerWidth >= 900 && innerHeight >= 560 && typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches && !(this.cat === 'colors' && !this.q); }
+  private floats(): boolean { return this.cat !== 'clear' && !isPhone() && innerWidth >= 900 && innerHeight >= 560 && typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches && !(this.cat === 'colors' && !this.q); }
   private aside(): void {
     const { det, tip } = this, float = this.floats() && !this.item && !this.kept, on = float && !!this.peek; tip.hidden = !float || this.cat === 'clear'; det.hidden = float && !on; det.classList.toggle('det-aside', on);
     if (float && tip.textContent !== this.tipText()) fill(tip, h('p', null, this.tipText()));
@@ -299,7 +302,7 @@ export class Dock {
    *  lie over the very card it describes. The thing with the longest words stands for all of them. */
   private steady() {
     const all = this.visible(), words = (i: Item) => i.name.length * 2 + i.blurb.length + (i.facts[0]?.length ?? 0), long = (l: Item[]) => l.reduce<Item | null>((a, i) => (!a || words(i) > words(a) ? i : a), null);
-    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); this.tall = det.style.minHeight = ''; if (isPhone() || this.floats() || (this.cat === 'colors' && !this.q)) return;
+    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value, !!this.kept].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); this.tall = det.style.minHeight = ''; if (isPhone() || (this.floats() && !this.kept) || (this.cat === 'colors' && !this.q)) return;
     let top = det.offsetHeight || 0; for (const it of [all[0] ?? null, long(all), long(all.filter(i => lockReason(sim, i))), long(all.filter(i => i.species || !i.price))]) if (it) { this.peek = it; this.detKey = ''; this.drawDet(); top = Math.max(top, det.offsetHeight || 0); }
     this.peek = was; if (top) this.tall = `${top}px`; this.detKey = ''; this.drawDet();
   }
