@@ -190,9 +190,14 @@ test('in live play: decisions, breaks, sights in order, returning home and a mon
       assert.equal(r.stops.reduce((n,q)=>n+Object.values(q.loss??{}).reduce((sum,v)=>sum+v,0),0),r.left+r.busy+r.closed+r.cut);
       joined+=r.joined;done+=r.finished;full+=r.allSeen;first+=r.left+r.busy+r.closed+r.cut;
     }
+    // The accounts close before guests move. Even on the rollover tick,
+    // a family can join, finish or leave in the new month's report.
+    const current=t.current;
+    const exited=current?current.finished+current.left+current.busy+current.closed+current.cut:0;
+    const active=st.guests.filter(g=>g.trail?.state==='active').reduce((n,g)=>n+people(g),0);
+    assert.equal(joined+(current?.joined??0),first+done+exited+active,`trail attendance at tick ${st.tick}`);
   }
   assert.ok(full>20&&done>=full&&done<joined&&[...breaks].some(id=>finished.has(id)));
-  assert.equal(joined,first+done+st.guests.filter(g=>g.trail?.state==='active').reduce((n,g)=>n+people(g),0));
   assert.ok(validTrails(st.trails));
 });
 
