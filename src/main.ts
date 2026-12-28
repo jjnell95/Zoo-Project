@@ -43,7 +43,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   };
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
   function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>) {
-    if (sim) void autosave();
+    // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
+    if (sim && slot !== autoSlot) void autosave();
     sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
     view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 });

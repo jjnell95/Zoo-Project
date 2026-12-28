@@ -36,11 +36,16 @@ export function recall(s: Sim, tiles: number[]): Ruin | undefined {
   if (best) s.state.ruins = all.filter(r => r !== best);
   return best;
 }
+/** Can this person still look after that exhibit? It may be gone, or a tank by now, or a tank no longer. */
+export function suits(s: Sim, p: Staff, id: number): boolean {
+  const e = s.d.byId.exhibit(id);
+  return !!e && (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : true);
+}
 /** Send its people back to it, unless they have been given something else to do since. */
 export function recrew(s: Sim, r: Ruin, before: (p: Staff) => void): void {
   for (const c of r.crew) {
     const p = s.d.byId.staff(c.id);
-    if (p && same(p.assigned, c.left)) { before(p); p.assigned = c.was.filter(id => s.d.byId.exhibit(id)); }
+    if (p && same(p.assigned, c.left)) { before(p); p.assigned = c.was.filter(id => suits(s, p, id)); }
   }
 }
 /** Once a day. */

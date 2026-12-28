@@ -65,6 +65,20 @@ try {
   }), 'Latest save');
   console.log('Manual saves survived unavailable and delayed pictures, including after reload.');
 
+  // Go back to the automatic copy of the zoo being played. The zoo left behind must not be written over it.
+  assert.deepEqual(await page.evaluate(async () => {
+    const g = window.menagerie, name = n => g.sim.apply({ type: 'rename', ref: 'zoo', name: n });
+    name('Before the mistake');
+    await g.save();
+    const { slot } = (await g.saves()).find(m => m.zooName === 'Before the mistake');
+    name('After the mistake');
+    await g.load(slot);
+    const opened = g.sim.state.zooName;
+    await new Promise(done => setTimeout(done, 1000));
+    return [opened, (await g.saves()).find(m => m.slot === slot).zooName];
+  }), ['Before the mistake', 'Before the mistake']);
+  console.log('Going back to an autosave kept it.');
+
   // Leave just the two manual slots and return to the menu. The newest
   // one should be offered until it is deleted, then the previous one.
   await page.evaluate(async () => {

@@ -8,6 +8,7 @@ import type { Area, Blueprint, PrintPart } from '../src/core/blueprint.ts';
 import { takeArea } from '../src/sim/blueprint.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { PAINT_IDS, SCHEME_IDS, paintable } from '../src/content/paints.ts';
+import { suits } from '../src/sim/ruins.ts';
 import { isSign } from '../src/sim/signs.ts';
 import { edgeTiles, hEdge, vEdge } from '../src/core/grid.ts';
 import type { Command, PaintId, Sim, StaffRole } from '../src/core/types.ts';
@@ -89,7 +90,7 @@ export function audit(s: Sim): string[] {
     if (a.exhibit ? here !== a.exhibit || a.escaped : here !== 0 || !a.escaped) out.push(`${a.name} the ${a.species} lives in ${a.exhibit}, stands in ${here}, escaped ${a.escaped}`);
     for (const k of ['hunger', 'energy', 'composure', 'social', 'stimulation', 'health', 'happiness', 'suitability', 'exposure'] as const) if (a[k] < 0 || a[k] > 100) out.push(`${a.name} ${k} ${a[k]}`);
   }
-  for (const p of st.staff) for (const id of p.assigned) if (!d.byId.exhibit(id)) out.push(`${p.name} is assigned to ${id}, which is gone`);
+  for (const p of st.staff) for (const id of p.assigned) if (!d.byId.exhibit(id)) out.push(`${p.name} is assigned to ${id}, which is gone`); else if (!suits(s, p, id)) out.push(`${p.name} the ${p.role} is assigned to ${id}, which is the wrong kind`);
 
   for (const r of st.ruins ?? []) if (d.byId.exhibit(r.exhibit.id)) out.push(`${r.exhibit.name} is remembered as gone and stands`);
   for (const f of st.fallen ?? []) if (w.barrier[f.edge]) out.push(`section ${f.edge} is down as fallen and stands`);

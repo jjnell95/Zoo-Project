@@ -13,7 +13,7 @@ import { feedingSite, openForMeals, tankMealSite } from './feeding-spot.ts';
 import { centre, tileOf } from './derive.ts';
 import { dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 import { maskFor, standable, walkTo } from './animal-nav.ts';
-import { forget, noteFallen, recall, recrew, remember, type Fallen, type Ruin } from './ruins.ts';
+import { forget, noteFallen, recall, recrew, remember, type Fallen, type Ruin, suits } from './ruins.ts';
 import { waterAt } from './world.ts';
 import { autoName, PLAIN, residentName } from './exhibit-names.ts';
 import { grown } from './animal-memory.ts';
@@ -338,10 +338,11 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
   }
   if (caught.length) c.say('good', caught.length === 1 ? `${caught[0].name} is safe behind a fence again.` : `${caught.length} animals are safe behind a fence again.`, { x: caught[0].x, y: caught[0].y }, { type: 'animal', id: caught[0].id });
   const reassign = (s: Staff) => { if (ed && !ed.assigned.has(s.id)) ed.assigned.set(s.id, s.assigned); };
-  for (const s of state.staff) if (s.assigned.some(id => gone.some(e => e.id === id))) {
+  // Somebody left with nothing but the wrong kind of exhibit would stand idle for good. With an empty list they roam.
+  for (const s of state.staff) if (!s.assigned.every(id => suits(c, s, id))) {
     reassign(s);
     const was = s.assigned;
-    s.assigned = [...new Set(was.map(id => heirs.get(id) ?? id))].filter(id => c.d.byId.exhibit(id));
+    s.assigned = [...new Set(was.map(id => heirs.get(id) ?? id))].filter(id => suits(c, s, id));
     for (const r of ruins) if (was.includes(r.exhibit.id)) r.crew.push({ id: s.id, was, left: s.assigned });
   }
   for (const r of back) recrew(c, r, reassign);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SANDBOX, SCENARIOS } from '../src/content/index.ts';
 import { createSim } from '../src/sim/sim.ts';
 import { dice, land } from './core-util.ts';
+import { parkCommand } from './robust-park-commands.ts';
 import { park, PARKS, stroll, type Tally } from './robust-stroll.ts';
 
 // ROBUST_ROUNDS=20 npm test -- robust-stroll    for a long walk
@@ -18,4 +19,12 @@ test('every order there is, in any mix, over the scenarios and freeform: preview
 });
 test('and in the ready-made parks', { timeout: 600000 }, () => {
   for (let round = 0; round < ROUNDS; round++) for (const [k, f] of PARKS.entries()) { const s = park(f); if (round % 3 < 2) { s.state.freeBuild = false; s.state.money = 5e6; } stroll(s, dice(round * 7919 + k * 67 + 29), 22, `${f} round ${round}`, tally); }
+});
+test('dividing, resizing and furnishing exhibits, tank passages, trails, transport and shows, in any mix', { timeout: 600000 }, () => {
+  const done: Tally = { built: new Set(), undone: 0, redone: 0, loads: 0 };
+  for (let round = 0; round < ROUNDS; round++) for (const f of ['lantern-bay', 'glen'] as const) for (const seed of [3, 11]) {
+    const s = park(f); delete s.state.planning;
+    stroll(s, dice((round * 101 + seed) * 7919 + 31), 80, `${f} round ${round} seed ${seed}`, done, parkCommand);
+  }
+  for (const type of ['divideExhibit', 'furnish', 'gallery', 'trail', 'guestFacilities', 'pathPatrol', 'viewPlan']) assert.ok(done.built.has(type), `no ${type} went through`);
 });
