@@ -5,7 +5,7 @@ import { beachAccess, beachIssue, pinniped } from './coastal.ts';
 import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff, StaffRole } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
-import { barrierDef, viewSpotInfo } from './paths.ts';
+import { barrierDef, stepOpen, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { gateTiles } from './staff-nav.ts';
 import { due, stations } from './feedings.ts';
@@ -19,7 +19,7 @@ const PER_TILE = 1.4;               // urgency given up for each tile of walking
 export const MEND_BELOW = 72;       // barrier condition, 0..100
 const ASK_AGAIN = 60;               // ticks before looking again for an exhibit to suit a homeless animal
 const CHECK_UP = 200;               // ticks before a vet looks again at an animal that is frail rather than ill
-const SWEEP_ABOVE = 34, EMPTY_ABOVE = 50, CLEAN_ABOVE = 26, WATER_BELOW = 80;
+const EMPTY_ABOVE = 50, CLEAN_ABOVE = 26, WATER_BELOW = 80;
 
 /** Everything about the zoo's animals that staff care about, gathered once a tick at most. */
 interface Rounds { tick: number; herd: Map<number, { n: number; hunger: number; force: number }>; loose: Animal[]; ill: Animal[]; litter: number[] | null; worn: number[] | null; down: Fallen[] | null; bins?: Building[]; crowd?: Map<number, GuestGroup[]> }
@@ -67,7 +67,7 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
     const { type, tile, id } = o.task;
     if (o === p || type === 'none' || type === 'patrol' || (o.role !== p.role && type !== 'capture')) continue;
     (taken[type] ??= new Set()).add(id);
-    if (type === 'sweep') sweeping.push(tile);
+    if (type === 'sweep' || type === 'empty') sweeping.push(tile);
     if (type === 'repair') mending.push(edgeMid(w, id));
   }
   const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e), roams = assigned.length === 0;
@@ -101,12 +101,23 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
   if (p.role === 'groundskeeper') {
     const area=patrolFor(s,p)?.zone;
     r.bins ??= st.buildings.filter(b => BUILDINGS[b.def].role === 'bin');
-    for (const b of r.bins) if (b.litterLoad > EMPTY_ABOVE && (area?area.has(b.y*w.w+b.x):near(b.x,b.y))) add('empty', b.id, b.y * w.w + b.x, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
-    if (!r.litter) { r.litter = []; for (let i = 0; i < w.litter.length; i++) if (w.litter[i] > SWEEP_ABOVE) r.litter.push(i); }
+    // One visit takes care of a bin and the litter on the same tile.
+    for (const b of r.bins) {
+      const tile = b.y * w.w + b.x;
+      if (b.litterLoad > EMPTY_ABOVE && !sweeping.includes(tile) && (area ? area.has(tile) : near(b.x,b.y)))
+        add('empty', b.id, tile, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
+    }
+    // Even one wrapper appears in Cleanliness. Leave light litter on
+    // the work list, behind spills, busy cans and urgent repairs.
+    if (!r.litter) {
+      r.litter = [];
+      for (let i = 0; i < w.litter.length; i++) if (w.litter[i] && w.path[i]) r.litter.push(i);
+    }
     for (const i of r.litter) {
-      if (w.litter[i] <= SWEEP_ABOVE) continue;                // swept since the list was made
+      if (!w.litter[i]) continue; // Already swept since the list was made.
       const at = mid(s, i);
-      if (sweeping.some(o => Math.abs(tx(w, o) - tx(w, i)) + Math.abs(ty(w, o) - ty(w, i)) < 3) || !(area?area.has(i):near(at.x,at.y))) continue;
+      if (!(area ? area.has(i) : near(at.x, at.y))) continue;
+      if (sweeping.some(o => o === i || stepOpen(s,o,i))) continue;
       add('sweep', i, i, 26 + w.litter[i] * 0.22, at);
     }
     // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.

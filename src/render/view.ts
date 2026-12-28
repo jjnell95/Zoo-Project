@@ -503,7 +503,7 @@ export class Stage {
       } : undefined);
     this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
-    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
+    this.marks.frame(sim, alpha, this.time, dt, rig.span, running); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
     const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle, this.houses.restyled); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {

@@ -5,7 +5,8 @@ import { GALLERY_HEIGHT, galleryAt } from '../core/gallery.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { clamp, tx, ty } from '../core/grid.ts';
 import { TANK_DEPTH, type Exhibit, type Sim, type Staff } from '../core/types.ts';
-import { gateTiles } from './staff-nav.ts';
+import { tileOf } from './derive.ts';
+import { gateTiles, groundRoute, standable } from './staff-nav.ts';
 
 const ENTRY=23, PER_TILE=9, MAX_LEG=11;
 export interface Dive {
@@ -24,7 +25,7 @@ export const divingAt=(p:Staff,id:number)=>p.role==='aquarist'&&
 export function diveIssue(s:Sim,e:Exhibit):string{
   if(!e.tank)return 'Choose an aquarium tank.';
   const gate=gateTiles(s,e);
-  if(gate.in<0||gate.out<0)return 'Move the service ladder beside clear ground.';
+  if(gate.in<0||gate.out<0||standable(s,gate.out,0)<0)return 'Move the service ladder beside clear ground.';
   const unsafe=s.d.animalsIn(e.id).find(a=>SPECIES[a.species].danger>=2||a.species==='anglerfish');
   if(unsafe)return 'Work from the rim for '+SPECIES[unsafe.species].plural.toLowerCase()+'.';
   return '';
@@ -41,8 +42,11 @@ export function diveRequest(s:Sim,e:Exhibit){
   const gate=gateTiles(s,e),w=s.state.world;
   const cost=(p:Staff)=>Math.hypot(p.x-tx(w,gate.out),p.y-ty(w,gate.out))+
     (p.state==='idle'||p.task.type==='patrol'?0:48)+(p.assigned.length?0:7);
-  const who=eligible.filter(p=>!p.diveFor&&!p.dive&&p.task.type!=='dive').sort((a,b)=>cost(a)-cost(b))[0];
-  if(!who)return 'The marine biologists are on other dives.';
+  const available=eligible.filter(p=>!p.diveFor&&!p.dive&&p.task.type!=='dive').sort((a,b)=>cost(a)-cost(b));
+  if(!available.length)return 'The marine biologists are on other dives.';
+  // Routine work can be done from another spot on the rim. A dive needs the ladder itself.
+  const who=available.find(p=>groundRoute(s,tileOf(w,p),gate.out,true));
+  if(!who)return 'Clear a route to the service ladder or move it to a reachable wall.';
   if(!diveRoute(s,e,0,false))return 'Clear a swimming lane beside the service ladder.';
   return who;
 }

@@ -135,4 +135,11 @@ function suncrest(z: SetupKit): void {
   z.building('exhibit_sign', 32, 55, 1); z.building('exhibit_sign', 33, 81); z.building('exhibit_sign', 50, 81); z.building('exhibit_sign', 67, 66); z.building('exhibit_sign', 52, 51);
   // Lamps for a walk after dark: round the plaza, then along the promenade and up both sides of the park.
   for (const [x, y, rot] of [[43, 84, 0], [53, 84, 0], [43, 89, 2], [53, 89, 2], [38, 82, 2], [57, 82, 2], [65, 82, 2], [31, 76, 3], [31, 62, 3], [46, 58, 3], [65, 59, 1], [65, 75, 1], [43, 72, 1], [56, 54, 0]] as const) z.building('lamp', x, y, rot);
+  // Catch wrappers along the routes guests take after leaving a food stand.
+  for (const [x, y, rot] of [
+    [47, 75, 3], [47, 69, 2], [47, 89, 2], // café, midway and gate stalls
+    [34, 82, 2], [42, 81, 0], [31, 78, 3], // flamingo boardwalk
+    [65, 65, 1], [67, 55, 0], [47, 55, 1], // stadium loop and dinosaur path
+  ] as const) z.building('bin', x, y, rot);
+  z.staff('groundskeeper', 49, 54); z.staff('groundskeeper', 65, 78);
 }

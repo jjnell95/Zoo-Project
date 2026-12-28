@@ -56,7 +56,7 @@ export class Marks {
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
   private readonly good: THREE.MeshLambertMaterial; /** Green enough to be a plan, and pale enough to show its paint. */ private readonly dyed = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.3); private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
-  private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private fade = 0; private overOf = 0; private best = -1;
+  private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private overTick = -1; private fade = 0; private overOf = 0; private best = -1;
   private readonly drawing = new PrintGhost({ good: printInk('#2E8A2A', '#D3F9B4', 0.13, 0.93), bad: printInk('#B3200F', '#FF9A86', 0.6, 0.5) });
   selected: Ref | null = null;
   constructor(private scene: THREE.Object3D, private ground: Ground, private animals: AnimalRenderer, private people: PeopleRenderer, private brink: Brink) {
@@ -71,16 +71,17 @@ export class Marks {
   get guides() { return [this.draw, this.through, this.ghostRoot, this.drawing.root]; }
   setOverlay(o: OverlayId): void { this.overlay = o; this.overClock = 9; }
   get wantsWear() { return this.overlay === 'barriers'; }
-  private heat(sim: Sim, dt: number): void {
+  private heat(sim: Sim, dt: number, running: boolean): void {
     const u = this.ground.u.uOverOn, on = this.overlay !== 'none'; this.fade += ((on ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 12)); if (this.fade < 0.01) this.fade = 0; if (this.fade > 0.99) this.fade = 1; u.value = this.fade;
     const only = this.overlay === 'views' && this.selected?.type === 'exhibit' ? this.selected.id : 0; if (only !== this.overOf) { this.overOf = only; this.overClock = 9; }
-    // At once after an edit: a zoo that stands still is drawn for a moment only, and would keep the old colors.
-    if (!on || ((this.overClock += dt) < 1 && sim.edits === this.overEdits)) return; this.overClock = 0; this.overEdits = sim.edits;
+    // A paused view can go to sleep before the next timed refresh. Show the last tick and any edits.
+    if (!on || ((this.overClock += dt) < 1 && sim.edits === this.overEdits && (running || this.overTick === sim.state.tick))) return;
+    this.overClock = 0; this.overEdits = sim.edits; this.overTick = sim.state.tick;
     const w = sim.state.world, d = sim.d, out = this.ground.over, n = w.w * w.h, put = (i: number, c: RGB, a: number) => { const k = i * 4; out[k] = c[0] * 255; out[k + 1] = c[1] * 255; out[k + 2] = c[2] * 255; out[k + 3] = a * 255; };
     if (this.overlay === 'exposure') { exposureField(sim); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, d.exposure[i])); put(i, ramp(COOL_HOT, v), 0.5 + 0.36 * Math.min(1, v * 2.5)); } }
     else if (this.overlay === 'views') { const v = viewField(sim, only); this.best = only ? bestView(sim, only)?.spot.tile ?? -1 : -1; for (let i = 0; i < n; i++) { const why = v.why[i]; put(i, why ? why === 1 ? GOLD : FENCED : ramp(SEEN, Math.max(0, v.q[i])), v.q[i] < 0 ? 0 : 0.86); } }
     else if (this.overlay === 'cover') for (let i = 0; i < n; i++) { const v = Math.min(1, d.cover[i]); put(i, ramp(LEAFY, v), 0.25 + 0.6 * v); }
-    else if (this.overlay === 'litter') for (let i = 0; i < n; i++) { const v = Math.min(1, w.litter[i] / 160); put(i, ramp(GRUBBY, v), v > 0.02 ? 0.35 + 0.5 * v : 0); }
+    else if (this.overlay === 'litter') for (let i = 0; i < n; i++) { const v = Math.min(1, w.litter[i] / 160); put(i, ramp(GRUBBY, v), v > 0 ? 0.35 + 0.5 * v : 0); }
     else if (this.overlay === 'scenery') { let top = 4; for (let i = 0; i < n; i++) if (d.scenery[i] > top) top = d.scenery[i]; for (let i = 0; i < n; i++) { const v = d.scenery[i] / top; put(i, v < 0 ? WARN : ramp(PRETTY, v), v < 0 ? Math.min(0.7, -v * 2) : 0.2 + 0.6 * v); } }
     else if (this.overlay === 'quality') { const q = new Map(sim.state.exhibits.map(e => [e.id, d.animalsIn(e.id).length ? e.quality / 100 : -1])); for (let i = 0; i < n; i++) { const v = q.get(d.exhibitAt[i]); put(i, v === undefined || v < 0 ? CHALK : ramp(MARKS, v), v === undefined ? 0 : v < 0 ? 0.35 : 0.72); } }
     else for (let i = 0; i < n; i++) put(i, CHALK, 0);
@@ -353,8 +354,8 @@ export class Marks {
   }
   private patchDot(w: World, x: number, y: number, r: number, c: RGB): void { const u = this.y(w, x, y) + 0.008; this.ink.quad([[x, u, y - r], [x - r, u, y], [x, u, y + r], [x + r, u, y]], c, 1); }
 
-  frame(sim: Sim, alpha: number, time: number, dt: number, span: number): void {
-    this.heat(sim, dt); this.ink.begin(); this.selection(sim, alpha, time, span);
+  frame(sim: Sim, alpha: number, time: number, dt: number, span: number, running = true): void {
+    this.heat(sim, dt, running); this.ink.begin(); this.selection(sim, alpha, time, span);
     if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0), span); else this.drawing.hide();
     this.planPosts(this.ghost);
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }

@@ -14,6 +14,7 @@ export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hung
 
 export interface Visit {
   passage?:number;              // tank ID, negative when entering at the far end
+  passageAt?:number;            // tick of entry, so a crossing belongs to the same monthly report
   bottle?: number;              // drinking water still in a refillable bottle
   cooledUntil?: number;         // tick the effect of walking through a mister wears off
   sunhat?: boolean;             // purchased for the outing

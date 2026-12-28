@@ -122,3 +122,84 @@ test('a sweep may start on light litter and never displaces a colleague or inter
   for(let i=0;i<65;i++)s.step();
   assert.equal(w.litter[t],0);
 });
+
+test('one wrapper is enough for an automatic sweep, even after the worker stops to rest',()=>{
+  const {s,w,t,x,y}=promenade();
+  const p=hire(s,'groundskeeper',x,y-8);
+  p.until=s.state.tick+70;
+  w.litter[t]=21;       // one guest
+  w.litter[t+1]=30;     // two guests
+  w.litter[t-5]=1;      // a remnant from an older zoo
+  for(let i=0;i<36;i++)s.step();
+  assert.equal(w.litter[t],0);
+  assert.equal(w.litter[t+1],0);
+  for(let i=0;i<100;i++)s.step();
+  assert.equal(w.litter[t-5],0);
+  assert.deepEqual(cleanPaths(s,visitorReport(s)).trouble,[]);
+});
+
+test('a full can and wrappers share a single automatic visit, including through save and load',()=>{
+  const {s,w,t,x,y}=promenade();
+  const b=build(s,'bin',x,y-8);
+  const team=[hire(s,'groundskeeper'),hire(s,'groundskeeper')];
+  b.litterLoad=100;w.litter[t]=140;w.litter[t-1]=66;
+  for(let i=0;i<16;i++)s.step();
+  const busy=team.filter(p=>p.task.type==='empty'||p.task.type==='sweep');
+  assert.equal(busy.length,1);
+  assert.equal(busy[0].task.tile,t);
+  assert.match(s.preview({type:'cleanPath',job:'sweep',tile:t}).reason!,/on the way/);
+  const back=loadSim(saveSim(s));
+  for(let i=0;i<110;i++)back.step();
+  assert.equal(back.d.byId.building(b.id)!.litterLoad,0);
+  assert.deepEqual(cleanPaths(back,visitorReport(back)).trouble,[]);
+  assert.equal(back.state.staff.reduce((n,p)=>n+p.done,0),1);
+});
+
+test('the broom crosses adjoining paths but cannot reach through a fence',()=>{
+  const {s,w,t,x,y}=promenade();
+  ok(s,{type:'barrier',edges:[vEdge(w,x+1,y-8)],barrier:'steel_mesh'});
+  const p=hire(s,'groundskeeper',x,y-8);
+  w.litter[t]=150;w.litter[t-1]=50;w.litter[t+1]=21;
+  ok(s,{type:'cleanPath',job:'sweep',tile:t});
+  for(let i=0;i<40&&!p.done;i++)s.step();
+  assert.equal(p.done,1);
+  assert.equal(w.litter[t],0);
+  assert.equal(w.litter[t-1],0);
+  assert.equal(w.litter[t+1],21);
+  for(let i=0;i<100;i++)s.step();
+  assert.equal(w.litter[t+1],0);
+});
+
+test('bulldozing the target ends the trip and releases the worker for another job',()=>{
+  for(const job of ['empty','sweep'] as const){
+    const {s,w,x,y,t}=promenade();
+    const p=hire(s,'groundskeeper');
+    if(job==='empty')build(s,'bin',x,y-8).litterLoad=100;
+    else w.litter[t]=100;
+    ok(s,{type:'cleanPath',job,tile:t});
+    s.step();
+    assert.equal(p.state,'walk');
+    ok(s,{type:'path',path:null,tiles:[t]});
+    s.step();
+    assert.equal(p.task.type,'none');
+    assert.equal(p.done,0);
+    w.litter[t+w.w*6]=21;
+    for(let i=0;i<50;i++)s.step();
+    assert.equal(w.litter[t+w.w*6],0);
+    assert.equal(p.done,1);
+  }
+});
+
+test('an available local worker gets the wrapper before a distant worker can claim it',()=>{
+  const {s,w,x,y,t}=promenade();
+  const far=hire(s,'groundskeeper',x,y-18),local=hire(s,'groundskeeper',x+7,y-8);
+  far.until=0;
+  local.until=70;
+  // The worker at the other end of the park checks the job list first.
+  s.state.tick=(3-far.id%4+4)%4;
+  w.litter[t+7]=30;
+  for(let i=0;i<32;i++)s.step();
+  assert.equal(w.litter[t+7],0);
+  assert.equal(local.done,1);
+  assert.equal(far.done,0);
+});

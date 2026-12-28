@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Exhibit, Sim } from '../src/core/types.ts';
+import { TICKS_PER_MONTH, type Exhibit, type Sim } from '../src/core/types.ts';
 import { tileEdges } from '../src/core/grid.ts';
 import { galleryAt, galleryCost, galleryFits, galleryTiles } from '../src/core/gallery.ts';
 import { canExtendGallery, doorways, galleryLines, makeRoom } from '../src/sim/gallery.ts';
@@ -134,6 +134,26 @@ test('a full reef requires consent to lift the last clumps',()=>{
   assert.ok(s.undo().ok);assert.ok(saveSim(s)===before);
 });
 
+test('guests carry wrappers through a glass passage to the first reachable can or paved path',()=>{
+  for(const withBin of [true,false]){
+    const {s,w,a,left}=pair(true);
+    const can=withBin?build(s,'bin',8,13):null;
+    s.state.tick=100;
+    const g=spawnGroup(s)!;
+    putDown(s,g,15.5,13.5,a);
+    const v=visitOf(s,g);
+    g.state='leave';g.path=route(s,v.at,left)!;
+    g.carry='food';v.snack=1;
+    for(let i=0;i<90&&g.path.length;i++)s.step();
+    assert.equal(v.at,left);
+    assert.equal(g.carry,'none');
+    assert.equal(v.snack,0);
+    assert.equal(w.litter[left],can?0:12+9*g.members.length);
+    if(can)assert.ok(can.litterLoad>0);
+    assert.ok(!a.tiles.some(t=>w.litter[t]));
+  }
+});
+
 test('closing a series with people inside is safe while paused and reversible in one step',()=>{
   const {s,t,a,b,left}=pair(true);
   const parties=[a,b].map((e,i)=>{
@@ -178,6 +198,27 @@ test('a path cut below the glass is safe even for the first half step into the t
   assert.equal(glassPassages(s).portals.size,2);
   assert.ok(!connected(s,a.gallery!.from));
   assert.equal(viewingReport(s).find(row=>row.e===a)!.seats.some(p=>p.inside),false);
+});
+
+test('crossings stay with the month of entry, including after a save between doorways',()=>{
+  const {s,a,b,left,right}=pair(true);
+  s.state.tick=TICKS_PER_MONTH-12;
+  const g=spawnGroup(s)!;
+  const n=g.members.length;
+  s.state.guestLimit=n;
+  putDown(s,g,25.5,13.5,undefined);
+  g.state='leave';g.path=route(s,right,left)!;
+  while(s.state.tick<TICKS_PER_MONTH)s.step();
+  assert.equal(g.visit?.passage,-b.id);
+  assert.equal(b.watchingLast?.gallery?.entered,n);
+  assert.equal(b.watchingLast?.gallery?.crossed,0);
+  const copy=reopen(s);
+  for(let i=0;i<140;i++)copy.step();
+  const first=copy.d.byId.exhibit(b.id)!,second=copy.d.byId.exhibit(a.id)!;
+  assert.equal(first.watchingLast?.gallery?.crossed,n);
+  assert.equal(first.watching?.gallery?.crossed??0,0);
+  assert.equal(second.watching?.gallery?.entered,n);
+  assert.equal(second.watching?.gallery?.crossed,n);
 });
 
 test('parties walking and stopping are counted separately and swimmers clear the curved glass',()=>{

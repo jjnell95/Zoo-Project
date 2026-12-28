@@ -60,10 +60,12 @@ test('Suncrest opens with all three collections, working services, and unlimited
   assert.ok(st.shows && st.shows > 0);
   assert.ok((st.history[0].explorerBadges ?? 0) > 0);
   const services = ['wildlife_express', 'show_stadium', 'petting_farm', 'fossil_store', 'cotton_candy', 'reef_tunnel', 'ferris_wheel', 'pizza_stand', 'lemonade', 'rainforest_cafe', 'butterfly_dome', 'photo_booth', 'face_paint'].map(def => st.buildings.find(b => b.def === def)!);
-  // Which stand waits longest for its first customer is luck. In a second month everybody has had one.
-  for (let tick = 0; tick < TICKS_PER_MONTH && services.some(b => !b.used); tick++) s.step();
+  // Give both paid and free facilities the same second month to receive a visitor.
+  const facilities = ['family_room', 'touch_pool', 'fossil_pit'];
+  const visited = (def: string) => st.buildings.some(b => b.def === def && b.used);
+  for (let tick = 0; tick < TICKS_PER_MONTH && (services.some(b => !b.used) || !facilities.every(visited)); tick++) s.step();
   for (const b of services) assert.ok(b.used > 0 && b.income + b.incomeLast > 0, b.def);
-  for (const def of ['family_room', 'touch_pool', 'fossil_pit']) assert.ok(st.buildings.some(b => b.def === def && b.used), def);
+  for (const def of facilities) assert.ok(visited(def), def);
   const back = loadSim(saveSim(s));
   assert.ok(back.state.freeBuild && back.state.sandbox);
   assert.equal(back.state.animals.length, st.animals.length);

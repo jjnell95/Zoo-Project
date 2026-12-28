@@ -305,8 +305,10 @@ function tidy(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
     return;
   }
   if (b==='full' && chance(s.state, 0.3)) remark(s, g, v, 'fullbin', {}, 3);
+  // On a glass passage or a detour, keep the wrapper until a bin or pavement comes within reach.
+  if (!w.path[tile]) return;
   if (s.state.tick < v.snack + 90 && !chance(s.state, 0.07)) return;
-  if (w.path[tile]) w.litter[tile] = Math.min(255, w.litter[tile] + 12 + 9 * g.members.length * Math.min(2, v.parties));
+  w.litter[tile] = Math.min(255, w.litter[tile] + 12 + 9 * g.members.length * Math.min(2, v.parties));
   done();
   function done() { v.snack = 0; if (g.carry === 'food') g.carry = 'none'; }
 }
