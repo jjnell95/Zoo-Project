@@ -133,7 +133,7 @@ export class Lists {
     }, 'No exhibits yet. Press Build and draw a fence that goes all the way around.')];
   }
   private staff(b: Binds) {
-    const { app } = this, sim = app.sim(), f = STAFF.find(x => x.id === this.by.staff)!, at = (p: Staff) => { const l = p.assigned.map(id => sim.d.byId.exhibit(id)?.name).filter((x): x is string => !!x); return l.length ? join(l.slice(0, 2)) : taskWord(p.task.type); };
+    const { app } = this, sim = app.sim(), f = STAFF.find(x => x.id === this.by.staff)!, at = (p: Staff) => { const l = p.assigned.map(id => sim.d.byId.exhibit(id)?.name).filter((x): x is string => !!x); return l.length ? join(l.slice(0, 2)) : taskWord(p); };
     return [this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
   }
 

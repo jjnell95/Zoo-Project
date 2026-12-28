@@ -8,7 +8,7 @@ import { gateTiles } from '../sim/staff-nav.ts';
 import { isShy } from '../sim/exposure.ts';
 import type { App } from './app.ts';
 import { h, fill } from './dom.ts';
-import { btn } from './parts.ts';
+import { btn, careProgress, mealsLeft } from './parts.ts';
 import { terrainBoard } from './terrain-board.ts';
 import { RATIONS, rationFor } from '../content/rations.ts';
 import { DIET, money, plural } from './text.ts';
@@ -23,8 +23,7 @@ export function feedingSpot(app:App,id:number,close:()=>void){
     'aria-description':'Choose a clear tile. Use arrow keys to move, then Enter to select.'});
   const gate=gateTiles(sim,e).in,open=base.map((v,i)=>v&&openForMeals(sim,e,at(i))?1:0);
   const sheltered=species.filter(isShy);
-  const keeper=e.tank?'marine biologist':'zookeeper';
-  const who=sim.state.staff.find(p=>p.task.type==='feed'&&p.task.id===id);
+  const progress=careProgress(sim,e,'feed');
   let chosen=e.feedingSpot??null,tip=-1;
   const task=():Command=>({type:'feedingSpot',exhibit:id,tile:chosen});
   const save=btn('Save spot',()=>{
@@ -35,7 +34,7 @@ export function feedingSpot(app:App,id:number,close:()=>void){
   const automatic=btn('Automatic',()=>{chosen=null;tip=-1;show();});
   const status=h('b'),hint=h('span'),reason=h('p',{role:'status'}),route=h('div',{class:'meal-route'});
   const bill=herd.reduce((sum,a)=>sum+SPECIES[a.species].foodCost,0);
-  const meals=e.fedAt===undefined?'Awaiting first delivery':
+  const delivery=e.fedAt===undefined?'':
     'Last delivery '+(sim.state.tick-e.fedAt<TICKS_PER_DAY?'today':plural(Math.floor((sim.state.tick-e.fedAt)/TICKS_PER_DAY),'day')+' ago');
   const masked=(i:number)=>!open[i];
   const tile=()=>chosen??automaticFood(sim,e!);
@@ -93,15 +92,15 @@ export function feedingSpot(app:App,id:number,close:()=>void){
   const menu=species.map(id=>h('div',{class:'eg-change'},
     app.portrait('species',id),h('b',null,SPECIES[id].name),
     h('span',null,e.tank?DIET[SPECIES[id].diet]:RATIONS[rationFor(id)][0])));
-  const stock=h('div',{class:'meal-stock'},h('b',null,e.food.toFixed(1)+(e.food.toFixed(1)==='1.0'?' meal left':' meals left')),
-    h('span',null,who?who.name+' is bringing food.':meals),
+  const stock=h('div',{class:'meal-stock'},h('b',null,mealsLeft(e)),
+    progress&&h('span',null,progress),delivery&&h('span',null,delivery),
     !sim.state.freeBuild&&bill>0&&h('span',null,'Feed budget · '+money(bill)+' per month'));
   const view=h('div',{class:'pz-view'},h('div',{class:'sk-board'},canvas),
     h('small',null,'Choose a clear tile for the food. Paws mark residents and stripes mark blocked tiles.'));
   const detail=h('div',{class:'pz-right'},h('div',{class:'hp-brush-top'},h('b',null,e.name),automatic),
     h('div',{class:'meal-advice'},route,reason),herd.length>0&&stock,
     menu.length>0&&[h('b',null,herd.length?'Resident diets':'Planned diets'),h('div',{class:'eg-changes'},menu)],
-    !who&&!sim.state.staff.some(p=>p.role===(e.tank?'aquarist':'keeper'))&&h('small',null,'Hire a '+keeper+' to deliver food.'));
+    !herd.length&&progress&&h('small',null,progress));
   show();
   return [h('div',{class:'pz-body sk-body meal-body'},view,detail),
     h('div',{class:'pz-footer sk-footer'},h('div',null,status,hint),btn('Cancel',close),save)];

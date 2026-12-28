@@ -7,6 +7,7 @@ import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
 import { barrierDef, stepOpen, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
+import { type Dropping, lies } from './waste.ts';
 import { gateTiles } from './staff-nav.ts';
 import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
@@ -20,20 +21,33 @@ export const MEND_BELOW = 72;       // barrier condition, 0..100
 const ASK_AGAIN = 60;               // ticks before looking again for an exhibit to suit a homeless animal
 const CHECK_UP = 200;               // ticks before a vet looks again at an animal that is frail rather than ill
 const EMPTY_ABOVE = 50, CLEAN_ABOVE = 26, WATER_BELOW = 80;
+// Allow time to swim to the work site and back before dirt affects animal care.
+const TANK_CLEAN_ABOVE = 18;
 
 /** Everything about the zoo's animals that staff care about, gathered once a tick at most. */
-interface Rounds { tick: number; herd: Map<number, { n: number; hunger: number; force: number }>; loose: Animal[]; ill: Animal[]; litter: number[] | null; worn: number[] | null; down: Fallen[] | null; bins?: Building[]; crowd?: Map<number, GuestGroup[]> }
+interface Rounds {
+  tick: number; edits: number;
+  herd: Map<number, { n: number; hunger: number; hungriest: number; force: number }>;
+  loose: Animal[]; ill: Animal[];
+  waste?: Dropping[]; dirty?: Set<number>;
+  litter: number[] | null; worn: number[] | null; down: Fallen[] | null;
+  bins?: Building[]; crowd?: Map<number, GuestGroup[]>;
+}
 const cache = new WeakMap<Sim, Rounds>();
 export function rounds(s: Sim): Rounds {
   let r = cache.get(s);
-  if (r && r.tick === s.state.tick) return r;
-  r = { tick: s.state.tick, herd: new Map(), loose: [], ill: [], litter: null, worn: null, down: null };
+  if (r && r.tick === s.state.tick && r.edits === s.edits) return r;
+  r = { tick: s.state.tick, edits: s.edits, herd: new Map(), loose: [], ill: [], litter: null, worn: null, down: null };
   for (const a of s.state.animals) {
     if (!a.exhibit) { r.loose.push(a); continue; }
     if (a.sick || (a.health < 45 && s.state.tick - (a.treated ?? -CHECK_UP) >= CHECK_UP)) r.ill.push(a);
     const h = r.herd.get(a.exhibit);
     const force = SPECIES[a.species].force;
-    if (h) { h.n++; h.hunger += a.hunger; h.force = Math.max(h.force, force); } else r.herd.set(a.exhibit, { n: 1, hunger: a.hunger, force });
+    if (h) {
+      h.n++; h.hunger += a.hunger;
+      h.hungriest = Math.min(h.hungriest, a.hunger);
+      h.force = Math.max(h.force, force);
+    } else r.herd.set(a.exhibit, { n: 1, hunger: a.hunger, hungriest: a.hunger, force });
   }
   cache.set(s, r);
   return r;
@@ -52,6 +66,22 @@ export const mendBelow = (s: Sim, edge: number): number => Math.min(99, Math.max
 /** Meals a keeper likes to leave on hand: enough for everybody and some for tomorrow. */
 export const larder = (n: number) => 1 + n * 2.4;
 
+const refillAt = (n: number) => n * 1.15;
+// Even one dropping needs a visit. Shovelling replaces the waste list,
+// so refresh the index after each pickup, including within the same tick.
+function needsCleaning(s: Sim, e: Exhibit): boolean {
+  if (e.tank) return e.dirt > TANK_CLEAN_ABOVE;
+  if (e.dirt > CLEAN_ABOVE) return true;
+  const waste = s.state.waste;
+  if (!waste?.length) return false;
+  const r = rounds(s);
+  if (!r.dirty || r.waste !== waste) {
+    r.waste = waste;
+    r.dirty = new Set(waste.map(p => lies(s, p)));
+  }
+  return r.dirty.has(e.id);
+}
+
 /** Working from the gate or inside it. Tanks are served from the rim. */
 export function workTile(s: Sim, e: Exhibit, inner: number): number {
   const g = gateTiles(s, e);
@@ -65,7 +95,7 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
   // Recheck reservations on each dispatch. A colleague may have claimed a job this tick.
   for (const o of st.staff) {
     const { type, tile, id } = o.task;
-    if (o === p || type === 'none' || type === 'patrol' || (o.role !== p.role && type !== 'capture')) continue;
+    if (o === p || o.dive?.served || type === 'none' || type === 'patrol' || (o.role !== p.role && type !== 'capture')) continue;
     (taken[type] ??= new Set()).add(id);
     if (type === 'sweep' || type === 'empty') sweeping.push(tile);
     if (type === 'repair') mending.push(edgeMid(w, id));
@@ -82,9 +112,19 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
     for (const e of st.exhibits) {
       if (e.tank !== (p.role === 'aquarist') || !mine(e.id)) continue;
       const h = r.herd.get(e.id), door = gateTiles(s, e), at = mid(s, door.out >= 0 ? door.out : e.tiles[0]), from = door.out >= 0 ? door.out : e.tiles[0];
-      if (h && e.food < h.n * 1.15) add('feed', e.id, workTile(s, e, e.foodAt) >= 0 ? workTile(s, e, e.foodAt) : from, 52 + 60 * (1 - e.food / (h.n * 1.15)) + Math.max(0, 60 - h.hunger / h.n) * 1.2, at);
-      if (e.dirt > CLEAN_ABOVE) add('clean', e.id, workTile(s, e, door.in) >= 0 ? workTile(s, e, door.in) : from, e.dirt * (h ? 0.85 : 0.35), at);
-      if (e.tank && e.waterQuality < WATER_BELOW) add('filter', e.id, from, (100 - e.waterQuality) * (h ? 1.1 : 0.4), at);
+      // Limit the travel penalty so a remote empty trough stays ahead
+      // of routine top-ups. Check individuals when food is scarce.
+      if (h && e.food < refillAt(h.n)) {
+        const tile = workTile(s, e, e.foodAt);
+        const fullness = e.food < 1 ? h.hungriest : h.hunger / h.n;
+        const urgency = 52 + 60 * (1 - e.food / refillAt(h.n)) + Math.max(0, 60 - fullness) * 1.2;
+        add('feed', e.id, tile >= 0 ? tile : from, urgency, at, 30);
+      }
+      if (needsCleaning(s, e)) {
+        const tile = workTile(s, e, door.in);
+        add('clean', e.id, tile >= 0 ? tile : from, e.dirt * (h ? 0.85 : 0.35), at, 30);
+      }
+      if (e.tank && e.waterQuality < WATER_BELOW) add('filter', e.id, from, (100 - e.waterQuality) * (h ? 1.1 : 0.4), at, 30);
     }
   }
   if (p.role === 'keeper' || p.role === 'aquarist' || p.role === 'vet') for (const a of r.loose) {
@@ -235,14 +275,14 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   const can = (p: Staff) => need === 'capture' ? p.role === 'vet' || (!!sp && !(sp.danger > 0) && (p.role === 'keeper' || (p.role === 'aquarist' && sp.water === 'aquatic'))) : p.role === role;
   const able = st.staff.filter(can);
   if (!able.length) return { state: 'none', role };
-  const on = able.find(p => p.task.type === need && p.task.id === id);
+  const on = able.find(p => p.task.type === need && p.task.id === id && !p.dive?.served);
   if (on) return { state: on.state === 'work' || (need === 'capture' && on.duty?.carry === id) ? 'working' : 'coming', role, who: on };
   const mine = need === 'capture' || !e ? able : able.filter(p => serves(p, e.id));
   if (!mine.length) return { state: 'unassigned', role };
   let open = false;
   if (need === 'capture') open = !!a && !a.exhibit && (!!homeFor(s, a, false) || (sp!.danger >= 1 && a.sedated <= now));
   else if (need === 'heal') open = !!a && !!e && (!!a.sick || (a.health < 45 && now - (a.treated ?? -CHECK_UP) >= CHECK_UP));
-  else if (e) { const n = s.d.animalsIn(e.id).length; open = need === 'feed' ? n > 0 && e.food < n * 1.15 : need === 'clean' ? e.dirt > CLEAN_ABOVE : e.tank && e.waterQuality < WATER_BELOW; }
+  else if (e) { const n = s.d.animalsIn(e.id).length; open = need === 'feed' ? n > 0 && e.food < refillAt(n) : need === 'clean' ? needsCleaning(s, e) : e.tank && e.waterQuality < WATER_BELOW; }
   if (!open) return { state: need === 'capture' && a && !a.exhibit ? 'nowhere' : 'done', role };
   const key = `${need}:${id}`, free = mine.filter(p => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(key)));
   if (!free.length) return { state: 'blocked', role, who: mine[0] };

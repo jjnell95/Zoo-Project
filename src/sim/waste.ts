@@ -9,7 +9,7 @@ import { waterAt } from './world.ts';
 export interface Dropping { x: number; y: number; size: number; meat?: true }
 declare module '../core/types.ts' { interface GameState { /** Oldest first. Absent in a zoo that never had any. */ waste?: Dropping[] } }
 
-/** Dirt that one heap stands for, and the most there can be in a zoo. An exhibit is due for cleaning at two. */
+/** Dirt that one heap stands for, and the most there can be in a zoo. */
 const DIRT_EACH = 14;
 export const MOST_WASTE = 900;
 const SPREAD = 2;                    // heaps more than there is dirt for, before the rain has taken one
@@ -36,7 +36,7 @@ export function dayOfWaste(s: Sim): void {
   for (const e of st.exhibits) {
     if (e.tank) continue;
     const heaps = here.get(e.id) ?? [], due = Math.round(e.dirt / DIRT_EACH);
-    // Empty exhibits eventually wash clean. No keeper will be sent to collect these last heaps.
+    // Empty exhibits eventually wash clean even without a keeper.
     const limit = e.dirt > 0 ? due + SPREAD : 0;
     for (const p of heaps.slice(0, Math.max(0, heaps.length - limit))) gone.add(p);
     if (heaps.length >= due) continue;

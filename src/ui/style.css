@@ -442,6 +442,9 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .says { padding-top: .5rem; border-top: 2px dashed var(--dash); overflow-wrap: anywhere; }
 .alarm span { overflow-wrap: anywhere; }
 .says b { color: var(--deep); }
+.inspect[data-kind=exhibit] .kv b { overflow-wrap: anywhere; }
+.care-stock { font-size: .875rem; line-height: 1.2; }
+.care-stock .kv { padding: .18rem 0; }
 .facts2 { padding-top: .25rem; border-top: 2px dashed var(--dash); }
 .advice { display: grid; gap: .4375rem; }
 .tip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .4375rem .5rem; border-radius: .5625rem; background: #FFFDF5; border: 1.5px solid #D9BB80; line-height: 1.25; }

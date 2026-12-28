@@ -56,6 +56,11 @@ test('Suncrest opens with all three collections, working services, and unlimited
   for (const a of st.animals) assert.ok(suitability(s, a).score >= 90, a.species);
   for (let tick = 0; tick < TICKS_PER_MONTH; tick++) s.step();
   assert.equal(st.counters.deaths + st.counters.escapes, 0);
+  for (const e of st.exhibits) {
+    assert.ok(st.staff.some(p => p.role === (e.tank ? 'aquarist' : 'keeper') && p.assigned.includes(e.id)), e.name);
+    assert.ok(e.fedAt && e.food > 0, e.name + ' has received food');
+    assert.ok(e.dirt < 45, e.name + ' is clean');
+  }
   assert.ok(st.counters.guestsTotal > 100);
   assert.ok(st.shows && st.shows > 0);
   assert.ok((st.history[0].explorerBadges ?? 0) > 0);

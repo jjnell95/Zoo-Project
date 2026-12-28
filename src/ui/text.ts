@@ -158,7 +158,12 @@ export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'si
   return a.act === 'idle' ? 'Looking around' : a.act === 'sit' ? 'Resting up high' : actWord(a.act, a.species);
 }
 const TASK: Record<Staff['task']['type'], string> = { dive:'Inspecting the tank', prepare:'Preparing fossils at the lab', observe:'Taking field notes', none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
-export const taskWord = (t: Staff['task']['type']) => TASK[t];
+export function taskWord(p: Staff): string {
+  if (p.dive?.served) return 'Returning to the ladder';
+  if (p.task.type === 'feed' && p.state === 'work') return 'Putting out food';
+  if (p.task.type === 'clean' && p.state === 'walk') return 'On the way to clean';
+  return TASK[p.task.type];
+}
 export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'Walking', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Looking around', flee: 'Running away', leave: 'Going home' };
 export const guestCount = (n: number) => n === 1 ? 'One guest' : `Group of ${['two', 'three', 'four', 'five'][n - 2] ?? n}`;
 
