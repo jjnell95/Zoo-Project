@@ -66,7 +66,28 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
   const q = plainer(facets(g), CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]); return q ? (l[level] = coated(soften(q))) : null;
 }
 
+// Each shape owns a contiguous run of identical copies in each pass.
+interface Run {
+  shape: number; capacity: number; drawn: number; visible: number;
+  first: number; shadow: number; lit: Mould; dark?: Mould;
+}
+
+/** Retain any writes still pending if the renderer skipped the last draw. */
+function upload(buf: THREE.BufferAttribute, from: number, end: number): void {
+  if (from >= end) return;
+  const pending = buf.updateRanges[0];
+  if (pending) {
+    from = Math.min(from, pending.start);
+    end = Math.max(end, pending.start + pending.count);
+    buf.clearUpdateRanges();
+  }
+  buf.addUpdateRange(from, end - from);
+  buf.needsUpdate = true;
+}
+
 export class Herd {
+  private readonly runs: Run[] = [];
+  private capacity = 0;
   /** Hand this to the animal renderer as its scene. Anything in it that cannot be merged is drawn as it is. */
   readonly pen = new THREE.Scene();
   private readonly bends = { value: null as THREE.DataTexture | null };
@@ -145,6 +166,7 @@ export class Herd {
     if (!level && shadows) { const ease = this.level === CLOSE ? 1.2 : 1; if (near * ease > CLOSE_FROM && total < CLOSE_MOST * ease) level = CLOSE; }
     if (this.sign.length !== k) { same = false; this.sign.length = k; }
     this.mesh.visible = total > 0; if (!total) return;
+    const wasLevel = this.level, wasDark = this.dark, wasWaiting = this.waiting, wasShadows = this.shadows;
     if (this.shadows !== shadows) { this.shadows = shadows; same = false; }
     if (level !== this.level || !same || this.waiting) {
       this.waiting = !this.ready(level);
@@ -152,7 +174,10 @@ export class Herd {
       else if (level === CLOSE && this.level !== 0 && this.level !== CLOSE) { this.level = 0; same = false; }      // the everyday drawing until then
     }
     if (shadows && !this.dark && this.ready(DARK)) { this.dark = true; same = false; }
-    if (!same) this.build(total);
+    if (!same) {
+      const changed = wasLevel !== this.level || wasDark !== this.dark || wasShadows !== shadows || wasWaiting || this.waiting;
+      if (changed || !this.reindex(total)) this.build(total);
+    }
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
     const skin = this.bends.value?.image.data as Float32Array | undefined;
     for (const o of L) {
@@ -172,7 +197,57 @@ export class Herd {
     this.parts.value!.needsUpdate = true;
     if (this.bends.value) this.bends.value.needsUpdate = true;
   }
+  /** When an animal crosses the edge of the view, keep all the vertex data
+   * and select the visible copies in the same order as a fresh build. A new
+   * shape, a larger herd or a much smaller view still gets its own mesh. */
+  private reindex(total: number): boolean {
+    if (total > this.capacity || total * 2 < this.capacity) return false;
+    if (this.list.some(o => o.userData.bends) !== !!this.bends.value) return false;
+    let next = 0;
+    for (const r of this.runs) r.visible = 0;
+    for (const o of this.list) {
+      while (next < this.runs.length && (this.runs[next].shape !== o.geometry.id || this.runs[next].capacity < o.count)) next++;
+      if (next === this.runs.length) return false;
+      this.runs[next++].visible = o.count;
+    }
+    const g = this.mesh.geometry, part = g.getAttribute('aPart') as THREE.BufferAttribute, index = g.index!;
+    const ids = part.array as Float32Array, idx = index.array as Uint32Array;
+    let t = 0, firstIndex = idx.length, firstPart = ids.length, endPart = 0;
+    const oldMain = this.main;
+    const pass = (dark: boolean) => {
+      let id = 0, old = dark ? oldMain : 0;
+      for (const run of this.runs) {
+        const shape = dark ? run.dark! : run.lit, indices = shape.idx;
+        // A run starting at its old offset still has the right indices
+        // for all copies that were visible in both frames.
+        const kept = t === old ? Math.min(run.drawn, run.visible) : 0;
+        old += run.drawn * indices.length;
+        if (kept < run.visible) firstIndex = Math.min(firstIndex, t + kept * indices.length);
+        let v = dark ? run.shadow : run.first;
+        for (let k = 0; k < run.visible; k++, id++, v += shape.n) {
+          if (shape.n && ids[v] !== id) {
+            ids.fill(id, v, v + shape.n);
+            firstPart = Math.min(firstPart, v);
+            endPart = v + shape.n;
+          }
+          if (k >= kept) for (let i = 0; i < indices.length; i++) idx[t + i] = indices[i] + v;
+          t += indices.length;
+        }
+      }
+    };
+    pass(false);
+    this.main = t;
+    if (this.dark) pass(true);
+    this.cast = t - this.main;
+    for (const r of this.runs) r.drawn = r.visible;
+    g.setDrawRange(0, this.main);
+    upload(index, firstIndex, t);
+    upload(part, firstPart, endPart);
+    return true;
+  }
   private build(total: number): void {
+    this.capacity = total;
+    this.runs.length = 0;
     this.dark = this.shadows && this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
     this.main = sum(near, m => m.idx.length); this.cast = sum(dark, m => m.idx.length); const n = sum(near, m => m.n) + sum(dark, m => m.n), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), part = new Float32Array(n), idx = new Uint32Array(this.main + this.cast); let v = 0, t = 0;
     const patterns = new Uint16Array(n * 2);
@@ -180,6 +255,8 @@ export class Herd {
       let id = 0;
       this.list.forEach((o, q) => {
         const g = set[q], first = v;
+        if (set === near) this.runs.push({ shape: o.geometry.id, capacity: o.count, drawn: o.count, visible: o.count, first, shadow: 0, lit: g, dark: dark?.[q] });
+        else this.runs[q].shadow = first;
         for (let k = 0; k < o.count; k++, id++) {
           if (!k) for (let i = 0; i < g.n; i++) { const w = (v + i) * 4, u = i * 3; pos[(v + i) * 3] = g.pos[u]; pos[(v + i) * 3 + 1] = g.pos[u + 1]; pos[(v + i) * 3 + 2] = g.pos[u + 2]; nor[w] = g.nor[u]; nor[w + 1] = g.nor[u + 1]; nor[w + 2] = g.nor[u + 2]; col[w] = g.col[u]; col[w + 1] = g.col[u + 1]; col[w + 2] = g.col[u + 2]; col[w + 3] = g.coat; }
           else { pos.copyWithin(v * 3, first * 3, (first + g.n) * 3); nor.copyWithin(v * 4, first * 4, (first + g.n) * 4); col.copyWithin(v * 4, first * 4, (first + g.n) * 4); }
@@ -188,7 +265,7 @@ export class Herd {
         }
       });
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, this.main);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1).setUsage(THREE.DynamicDrawUsage)); g.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage)); g.setDrawRange(0, this.main);
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
     const rows = Math.ceil(total / ROW);
     if (this.list.some(o=>o.userData.bends)) {

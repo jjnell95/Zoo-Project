@@ -59,18 +59,27 @@ export function clearFallen(s: Sim, edges: Iterable<number>, add: Fallen[] = [])
   const list = s.state.fallen ?? [], gone = new Set(edges), left = list.filter(f => !gone.has(f.edge));
   if (left.length !== list.length || add.length) s.state.fallen = [...left, ...add];
 }
-/** Sections that can go straight back up: barrier at both ends, and nothing built across the gap since. */
-export function gaps(s: Sim): Fallen[] {
+// The fallen list is replaced on each change. Index it once, but check
+// the actual supports and path crossings on every visit to a repair site.
+const fallenIndex = new WeakMap<Fallen[], Map<number, Fallen>>();
+export function gapAt(s: Sim, edge: number): Fallen | undefined {
   const list = s.state.fallen, w = s.state.world;
-  if (!list?.length) return [];
-  const down = new Set(list.map(f => f.edge)), stands = (e: number) => w.barrier[e] !== 0 || down.has(e);
-  const holds = (x: number, y: number, but: number) => [x > 0 ? hEdge(w, x - 1, y) : -1, x < w.w ? hEdge(w, x, y) : -1, y > 0 ? vEdge(w, x, y - 1) : -1, y < w.h ? vEdge(w, x, y) : -1].some(e => e >= 0 && e !== but && stands(e));
-  return list.filter(f => {
-    if (w.barrier[f.edge]) return false;
-    const i = edgeInfo(w, f.edge), [a, b] = edgeTiles(w, f.edge);
-    if (!holds(i.x, i.y, f.edge) || !(i.horizontal ? holds(i.x + 1, i.y, f.edge) : holds(i.x, i.y + 1, f.edge))) return false;
-    return !(a >= 0 && b >= 0 && ((w.path[a] && w.path[b]) || (s.d.buildingAt[a] && s.d.buildingAt[a] === s.d.buildingAt[b])));
-  });
+  if (!list?.length || w.barrier[edge]) return;
+  let down = fallenIndex.get(list);
+  if (!down) {
+    down = new Map(list.map(f => [f.edge, f]));
+    fallenIndex.set(list, down);
+  }
+  const f = down.get(edge);
+  if (!f) return;
+  const i = edgeInfo(w, edge), [a, b] = edgeTiles(w, edge);
+  if (a >= 0 && b >= 0 && ((w.path[a] && w.path[b]) || (s.d.buildingAt[a] && s.d.buildingAt[a] === s.d.buildingAt[b]))) return;
+  const holds = (x: number, y: number) => [x > 0 ? hEdge(w, x - 1, y) : -1, x < w.w ? hEdge(w, x, y) : -1, y > 0 ? vEdge(w, x, y - 1) : -1, y < w.h ? vEdge(w, x, y) : -1]
+    .some(e => e >= 0 && e !== edge && (w.barrier[e] || down.has(e)));
+  if (holds(i.x, i.y) && (i.horizontal ? holds(i.x + 1, i.y) : holds(i.x, i.y + 1))) return f;
+}
+export function gaps(s: Sim): Fallen[] {
+  return s.state.fallen?.filter(f => gapAt(s, f.edge)) ?? [];
 }
 export const priceOf = (f: Fallen): number => BARRIERS[BARRIER_IDS[f.barrier - 1]]?.cost ?? 0;
 
