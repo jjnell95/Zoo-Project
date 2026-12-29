@@ -105,9 +105,22 @@ export class Pool {
     this.dirty = false; this.seen = cull.version;
     const n = this.slots.length; if (!n) { this.free(); return; }
     const mesh = this.room(n), out = mesh.instanceMatrix.array as Float32Array, inst = this.aInst!.array as Float32Array, M = this.mats, c = this.c, beyond = this.beyond; let k = 0, late = 0;
+    // A fence can wear or be repaired on the other side of the park.
+    // Repacking that pool needn't upload an identical visible prefix or
+    // invalidate a cached landscape on a stationary camera.
+    let changed=false;
     const put = (i: number) => {
-      const o = i * 16, q = k * 16; for (let j = 0; j < 16; j++) out[q + j] = M[o + j];
-      const e = i * 4, f = k * 4; inst[f] = this.inst[e]; inst[f + 1] = this.inst[e + 1]; inst[f + 2] = this.inst[e + 2]; inst[f + 3] = this.inst[e + 3]; k++;
+      const o = i * 16, q = k * 16;
+      for (let j = 0; j < 16; j++) {
+        if(out[q+j]!==M[o+j])changed=true;
+        out[q+j]=M[o+j];
+      }
+      const e = i * 4, f = k * 4;
+      for (let j=0;j<4;j++) {
+        if(inst[f+j]!==this.inst[e+j])changed=true;
+        inst[f+j]=this.inst[e+j];
+      }
+      k++;
     };
     for (let i = 0; i < n; i++) {
       const o = i * 16, x = M[o] * c.x + M[o + 4] * c.y + M[o + 8] * c.z + M[o + 12], y = M[o + 1] * c.x + M[o + 5] * c.y + M[o + 9] * c.z + M[o + 13], z = M[o + 2] * c.x + M[o + 6] * c.y + M[o + 10] * c.z + M[o + 14];
@@ -123,7 +136,7 @@ export class Pool {
     }
     this.shown = k; for (let j = 0; j < late; j++) put(beyond[j]); this.cast = k;
     mesh.count = this.shown; mesh.visible = k > 0;
-    if (!k) return;
+    if (!k || !changed) return;
     mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
     this.aInst!.clearUpdateRanges(); this.aInst!.addUpdateRange(0, k * 4); this.aInst!.needsUpdate = true;
   }

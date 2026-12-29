@@ -78,6 +78,7 @@ export class Backdrop {
   constructor(
     private scene: THREE.Scene,
     private surfaces: ReadonlySet<THREE.Material>,
+    private samples = 4,
   ) {
     scene.add(this.plane);
   }
@@ -93,7 +94,7 @@ export class Backdrop {
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
         generateMipmaps: false,
-        samples: 4,
+        samples: this.samples,
         depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType),
       }));
       this.plane.material.uniforms.picture.value = target.texture;

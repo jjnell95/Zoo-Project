@@ -557,13 +557,14 @@ export class Plants {
   }
   /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
    * even when the sun projects the whole canopy several tiles away. */
-  shadows(out: Blobs, bare = true): void {
+  shadows(out: Blobs, bare = true, c?:Culler): void {
     const w = this.ground.relief.world;
     for (const {x, y, z, p} of this.list) {
       const d = PROPS[p.def];
       if (d.height < .15 || d.needs === 'water' || (!bare && p.id < 0)) continue;
       const tree = d.kind === 'tree', tank = d.needs === 'tank';
       const r = (d.size === 2 ? .38 : .23) * (p.scale || 1) * (tree && bare ? 1.33 : 1);
+      if(c && !c.shows(x,y,z,r*2+1))continue;
       const slope = (dx: number, dz: number) => tank || p.id < 0 ? 0 :
         (groundY(w,x+dx,z+dz) - groundY(w,x-dx,z-dz)) / .32;
       const level = p.id >= 0 && d.kind === 'rock' && d.size === 2 && !nearWater(this.ground.relief,x|0,z|0) ? groundY(w,x,z) : y+.012;
@@ -777,10 +778,11 @@ export class Houses {
     // The path may have moved under the same scraps, even on a paused frame.
     this.sweep(sim, true);
   }
-  shadows(out: Blobs): void {
+  shadows(out: Blobs, c?:Culler): void {
     for (const h of this.all.values()) {
       const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';
       const k = d.onPath ? .24 : d.id === 'salt_lick' || d.id === 'scent_post' ? .25 : small ? .49 : 1;
+      if(c && !c.shows(s.x,s.low,s.z,(s.w+s.d)*.5*k+1))continue;
       out.add(s.x+.025,s.low+.002,s.z+.016,0,s.w*.5*k+.106,s.d*.5*k+.106,small ? .42 : -.32);
     }
   }

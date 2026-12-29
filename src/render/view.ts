@@ -131,7 +131,17 @@ export class Stage {
     b.end();
     const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}.${v.barriers}`;
     this.ground.canopy.update(this.sim.state, key + '.' + this.transit.lightVersion, this.shade.mood.uSunward.value, bare, () => this.transit.layouts());
-    if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
+    // Instance submission still costs work for a patch behind the camera.
+    // Use the same padded frame as the models. Keep the whole set for the
+    // independent wildlife lens, whose projection differs from the map.
+    const c=this.touring || this.rig.close ? undefined : this.cull;
+    const visible=key+'.'+(c?.version??'lens');
+    if (visible===this.stood) return;
+    this.stood=visible;
+    this.standing.begin();
+    this.plants.shadows(this.standing,bare,c);
+    this.houses.shadows(this.standing,c);
+    this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */
@@ -646,7 +656,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     }
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp, s.sky.damp].join('/');
-    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
+    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]),0);
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16,paint,rig.still?.35:1);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
