@@ -1,7 +1,7 @@
 import type { GuestGroup,GuestNeed } from '../core/types.ts';
 import { TICKS_PER_SEC } from '../core/types.ts';
 import { people } from '../sim/admissions.ts';
-import { breakdown, comfort, goingHome, isNeed, type Problem, type Segment } from '../sim/guest-comfort.ts';
+import { breakdown, comfort, goingHome, isNeed, longWait, type Problem, type Segment } from '../sim/guest-comfort.ts';
 import { angry, type Responses } from '../sim/guest-feedback.ts';
 import { FAR } from '../sim/paths.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
@@ -141,11 +141,23 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
     const wait=group.journey?.car===-1?Math.floor((st.tick-group.journey.since)/TICKS_PER_SEC):0;
     const service=isNeed(keyId)?r.service[keyId]:undefined;
     const steps=service?.distance[spot]??FAR;
+    const delayed=service&&!history?active.groups.reduce((n,g)=>n+(longWait(g,st.tick)?people(g):0),0):0;
+    const queues=()=>btn('Check waits',()=>open('queues'),{icon:'map',kind:'main'});
+    const advice=()=>{
+      if(history||!service)return guidance[keyId];
+      if(delayed&&delayed*4>=active.guests)
+        return num(delayed)+' of '+num(active.guests)+' here have waited at least 6 s for transit. They can stop for service once back on foot. Check the line first.';
+      if(group.journey)return 'This group can stop again after the ride. Check services along the path from the next platform.';
+      if(goingHome(group)&&steps>6)return 'Guests heading home look for quick stops within six walking steps. Check the route back to the gate.';
+      if(steps<=6)return 'There is a nearby service. Check prices, capacity and queues before building more.';
+      return guidance[keyId];
+    };
+    const urgentQueue=!!delayed&&delayed*4>=active.guests;
     const action=()=>{
       if (isNeed(keyId)) return btn(theme[keyId]+' map',()=>open('map',spot,keyId),{icon:'map',kind:'main'});
       switch(keyId){
         case 'ticket':return btn('Gate prices',()=>open('gate'),{icon:'ticket'});
-        case 'transit':return btn('Review line',()=>{depart();app.transport(line?.id);},{icon:'map',kind:'main'});
+        case 'transit':return queues();
         case 'line':case 'price':return btn('Facilities',()=>open('facilities',building?.id),{icon:'house'});
         case 'table':return btn('Plan seating',()=>open('picnic',cost?.[2]??spot),{icon:'map'});
         case 'litter':return btn('Cleanliness',()=>open('clean',spot),{icon:'trash'});
@@ -162,8 +174,8 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
       !!service&&row('Closest open door',steps===FAR?'None in reach':plural(steps,'step')),
       !!line&&row(line.name,group.journey!.car<0?num(wait)+' s waiting at 1×':'On board'),
       !!cost&&row('Points lost to this cause',cost[1].toFixed(1)),
-      h('p',null,earlier?earlier+' ':'',guidance[keyId]),
-      h('div',{class:'gm-acts'},action(),line&&group.journey?.car===-1&&keyId!=='transit'&&btn('Review line',()=>{depart();app.transport(line.id);},{icon:'map'}),
+      h('p',null,earlier?earlier+' ':'',advice()),
+      h('div',{class:'gm-acts'},urgentQueue&&queues(),action(),!urgentQueue&&line&&group.journey?.car===-1&&btn('Review line',()=>{depart();app.transport(line.id);},{icon:'map'}),
         btn('Find group',()=>{depart();app.show({type:'guest',id:group.id});},{icon:'crosshair'})));
   }
   render();
