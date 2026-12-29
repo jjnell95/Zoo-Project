@@ -27,7 +27,7 @@ import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
 import { calmAdvice } from './exposure.ts';
 import { dailySuitability, suitability } from './suitability.ts';
-import { herdFull, herdMonth } from './population.ts';
+import { herdFull, herdMonth, joins } from './population.ts';
 import { lowest } from './advice.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
 
@@ -180,6 +180,7 @@ export function tickAnimals(s: Sim): void {
 function whereabouts(s: Sim, a: Animal): void {
   const here = s.d.exhibitAt[tileAt(s, a.x, a.y)];
   if (here) {
+    if (a.exhibit !== here) joins(s, a, here);
     if (a.escaped) { a.escaped = false; a.plan = null; a.actUntil = 0; }
     a.exhibit = here;
   } else if (!a.escaped) setLoose(s, a, 'walked out through a gap in the fence');

@@ -15,6 +15,7 @@ import { charge } from './reactions.ts';
 import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
+import { joins } from './population.ts';
 import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
@@ -647,7 +648,8 @@ function haul(s: Sim, p: Staff): boolean {
   // It lives wherever it is standing, so it must not swing over somebody else's fence on a corner.
   const behind = at[under(s, x, y)];
   if (behind && behind !== here) { x = p.x; y = p.y; }
-  a.x = a.tx = x; a.y = a.ty = y; a.exhibit = at[under(s, x, y)]; a.escaped = !a.exhibit;
+  const inside = at[under(s, x, y)]; if (inside && inside !== a.exhibit) joins(s, a, inside);
+  a.x = a.tx = x; a.y = a.ty = y; a.exhibit = inside; a.escaped = !a.exhibit;
   a.heading = p.heading; a.sedated = Math.max(a.sedated, s.state.tick + 20);
   return true;
 }
@@ -671,7 +673,7 @@ function bringHome(s: Sim, p: Staff): void {
 }
 function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   const now = s.state.tick, spot = standable(s, tile >= 0 ? tile : e.tiles[0]), c = mid(s, spot >= 0 && s.d.exhibitAt[spot] === e.id ? spot : e.tiles[0]);
-  a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30; a.groomWith = undefined;
+  joins(s, a, e.id); a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30; a.groomWith = undefined;
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
   a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
   a.act = 'idle'; a.actUntil = now + 30;

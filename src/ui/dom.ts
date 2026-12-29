@@ -82,7 +82,15 @@ export class Binds {
         if (row) { row.item = it; row.b.update(); }
         else { const b = new Binds(), r = { el: null as unknown as HTMLElement, b, item: it }; r.el = make(() => r.item, b); rows.set(k, r); let next: HTMLElement | null = null; for (let j = i + 1; j < now.length && !next; j++) next = rows.get(key(now[j]))?.el ?? null; box.insertBefore(r.el, next); }      // a new row goes where it belongs at once
       }
-      for (const [k, r] of rows) if (!keep.has(k)) { r.el.remove(); rows.delete(k); }
+      // A keyboard player on a row that goes lands on the one after it, the one before, or the way out of the panel.
+      const lost = [...rows].filter(([k]) => !keep.has(k)).map(([k, r]) => { rows.delete(k); return r.el; }), on = lost.find(el => el.contains(document.activeElement)), kept = new Set<Element | null>([...rows.values()].map(r => r.el));
+      let to: Element | null | undefined;
+      if (on && cameFrom()) {
+        const go = (way: 'nextElementSibling' | 'previousElementSibling') => { let e: Element | null = on; while (e && !kept.has(e)) e = e[way]; return e; }, row = go('nextElementSibling') ?? go('previousElementSibling');
+        to = row ? row.matches(CONTROL) ? row : row.querySelector(CONTROL) : box.closest('.panel')?.querySelector('button') ?? box.closest('[tabindex]');
+      }
+      for (const el of lost) el.remove();
+      if (to) (to as HTMLElement).focus({ preventScroll: true });
       if (none) { if (now.length) none.remove(); else if (!none.isConnected) box.appendChild(none); }
       if (now.length > 1) {
         let at: Element | null = box.firstElementChild, sorted = true;

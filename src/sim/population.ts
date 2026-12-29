@@ -6,6 +6,7 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { bornHere, plannedSpecies } from './adoption.ts';
 import { grown, kinship, yearsOld } from './animal-memory.ts';
+import { spoken } from './animal-names.ts';
 import { noteTransfer, removeAnimal, transferValue } from './animals.ts';
 import { leftBehind } from './herd-plan.ts';
 import { noteYoung } from './letters.ts';
@@ -34,14 +35,20 @@ const herdOf = (s: Sim, exhibit: number, id: SpeciesId) => s.d.animalsIn(exhibit
 const expected = (herd: readonly Animal[]) => herd.reduce((n, a) => n + (a.pregnant ? SPECIES[a.species].litter[1] : 0), 0);
 /** Is there no room for a pair and its largest litter under this size? */
 const cramped = (id: SpeciesId, keep: number) => 2 + SPECIES[id].litter[1] > keep;
-/** Has a herd reached its size, or would another family at its largest take it past? Those on the way count at their largest too, and so
- *  do those who got out. A size too small for any litter would end the herd, so while it is short of its size and nobody in it is young any more, it may have one all the same. */
-export function herdFull(s: Sim, exhibit: number, id: SpeciesId): boolean {
-  const plan = s.d.byId.exhibit(exhibit)?.standing?.[id]; if (!plan) return false;
+/** Is nobody in this herd young any more, and nobody expecting? */
+const late = (s: Sim, id: SpeciesId, herd: readonly Animal[]) => herd.every(a => !a.pregnant && yearsOld(s, a) >= SPECIES[id].lifespan * LATE);
+/** Why a herd has no young for now. `full`: it has reached its size. `litter`: another family at its largest would take it past. Those on the way
+ *  count at their largest too, and so do those who got out. */
+export function noRoom(s: Sim, exhibit: number, id: SpeciesId, keep = s.d.byId.exhibit(exhibit)?.standing?.[id]?.keep): 'full' | 'litter' | null {
+  if (!keep) return null;
   const herd = s.state.animals.filter(a => a.species === id && (a.exhibit === exhibit || a.escaped && !a.exhibit && a.home === exhibit)), n = herd.length + expected(herd);
-  if (n >= plan.keep) return true;
-  if (cramped(id, plan.keep) && herd.every(a => !a.pregnant && yearsOld(s, a) >= SPECIES[id].lifespan * LATE)) return false;
-  return n + SPECIES[id].litter[1] > plan.keep;
+  return n >= keep ? 'full' : n + SPECIES[id].litter[1] > keep ? 'litter' : null;
+}
+/** Does its size keep a herd from breeding this month? Waiting for a place for every one of a litter could end the herd, so while it is short
+ *  of its size and nobody in it is young any more, it may have one all the same. */
+export function herdFull(s: Sim, exhibit: number, id: SpeciesId): boolean {
+  const why = noRoom(s, exhibit, id);
+  return why === 'full' || why === 'litter' && !late(s, id, herdOf(s, exhibit, id));
 }
 
 /* ------------------------------------------------------------------ the extras */
@@ -76,9 +83,21 @@ export function extras(s: Sim, which?: StandingPlan['extra']): Extras[] {
 /** The papers for one animal that goes to another zoo. The fee, and taking it off the map, are left to whoever sends it. */
 export function signOver(s: Sim, a: Animal, points: number): void { s.state.conservation += points; s.state.counters.transfers++; noteTransfer(s, a.species); noteYoung(s, a); }
 
+/** Called before an animal comes to live in an exhibit by some other way than the player's own hand: a fence between two of them fell or was
+ *  taken away, or a keeper found it a new home. The player let that herd send its extras away, and never said so about this one. */
+export function joins(s: Sim, a: Animal, exhibit: number): void {
+  const e = s.d.byId.exhibit(exhibit), p = e?.standing?.[a.species]; if (!e || p?.extra !== 'send' || (a.exhibit || a.home) === exhibit) return;
+  e.standing = { ...e.standing, [a.species]: { keep: p.keep, extra: 'ask' } };
+  const many = spoken(a.species)[1];
+  s.say('info', `Other ${many} have joined the ones in ${e.name}, so extra ${many} there are no longer sent away. Choose who goes, or turn sending on again.`, undefined, undefined, undefined, 'herds');
+}
+/** What is remembered of an exhibit the player took down. Whatever is fenced in there next asks first. */
+export const askAgain = (e: Exhibit): Exhibit => (Object.values(e.standing ?? {}).some(p => p.extra === 'send') ? { ...e, standing: askingFor(sizesOf(e)) } : e);
+
 /* ------------------------------------------------------------------ what is missing */
-export type Gap = 'empty' | 'male' | 'female' | 'old' | 'litter';
-/** Why a herd with a size will not carry on by itself. `litter`: a pair and its largest litter come to more than its size, so it breeds only late in life. */
+export type Gap = 'empty' | 'male' | 'female' | 'old' | 'late' | 'full' | 'litter';
+/** What keeps a herd with a size from carrying on by itself. `litter`: there is no place for a whole litter, so it breeds only late in life.
+ *  `full`: it is at its size and has no young until there is room. `late`: the same, and before long all of them will be too old. */
 export function gapsOf(s: Sim, e: Exhibit, id: SpeciesId, keep = e.standing?.[id]?.keep): Gap[] {
   const herd = herdOf(s, e.id, id); if (!keep) return [];
   if (!herd.length) return ['empty'];
@@ -86,8 +105,10 @@ export function gapsOf(s: Sim, e: Exhibit, id: SpeciesId, keep = e.standing?.[id
   const out: Gap[] = [];
   if (!herd.some(a => a.sex === 'm')) out.push('male');
   if (!herd.some(a => a.sex === 'f')) out.push('female');
-  if (herd.every(a => !a.pregnant && yearsOld(s, a) >= SPECIES[id].lifespan * OLD)) out.push('old');
-  if (cramped(id, keep)) out.push('litter');
+  const room = noRoom(s, e.id, id, keep), old = herd.every(a => !a.pregnant && yearsOld(s, a) >= SPECIES[id].lifespan * OLD);
+  if (old) out.push('old');
+  if (room === 'full') out.push(!old && late(s, id, herd) ? 'late' : 'full');
+  else if (room || cramped(id, keep)) out.push('litter');
   return out;
 }
 export interface Herd { exhibit: Exhibit; species: SpeciesId; young: number; adults: number; old: number; expecting: number; plan?: StandingPlan; gaps: Gap[] }
@@ -121,7 +142,9 @@ export function suggestSizes(s: Sim, extra: StandingPlan['extra'] = 'ask'): Size
       // Those who will never be on the list, and one of either sex, however small the exhibit.
       const stay = herd.filter(a => !bornHere(a) || spokenFor(s, a)), sexes = (['m', 'f'] as const).filter(x => herd.some(a => a.sex === x) && !stay.some(a => a.sex === x));
       const least = Math.min(MOST, Math.max(sp.groupMin, stay.length + sexes.length));
-      sizes.set(id, least); open.push({ id, most: Math.max(least, sp.groupMax) });
+      // One place more than those who stay for good, or a pair of them could never have young.
+      const pair = herd.some(a => a.sex === 'm') && herd.some(a => a.sex === 'f') ? 1 : 0;
+      sizes.set(id, least); open.push({ id, most: Math.min(MOST, Math.max(least, sp.groupMax, stay.length + sexes.length + pair)) });
     }
     // Kinds that share an exhibit take turns, so that no herd takes all the room.
     for (let grew = true; grew;) {
@@ -170,7 +193,8 @@ export function herdMonth(s: Sim): void {
     sent ? `${sent === 1 ? '1 animal born here found a home at another zoo' : `${sent} animals born here found homes at other zoos`}${earned ? `, for ${earned} conservation point${earned === 1 ? '' : 's'}` : ''}.` : '',
     some(spare, 'animal is over the size you set and could go to another zoo', 'animals are over the sizes you set and could go to other zoos'),
     some(n('male'), 'herd has no male', 'herds have no male'), some(n('female'), 'herd has no female', 'herds have no female'),
-    some(n('old'), 'herd is too old to breed', 'herds are too old to breed'), some(n('empty'), 'herd has no animals left', 'herds have no animals left'),
+    some(n('old'), 'herd is too old to breed', 'herds are too old to breed'),
+    some(n('late'), 'herd is getting old and has no room for young', 'herds are getting old and have no room for young'), some(n('empty'), 'herd has no animals left', 'herds have no animals left'),
   ].filter(Boolean).join(' ');
   if (!text || !sent && s.state.messages.some(m => m.desk === 'herds' && m.text === text && s.state.tick - m.tick < AGAIN)) return;
   s.say(sent ? 'good' : 'info', text, undefined, undefined, undefined, 'herds');

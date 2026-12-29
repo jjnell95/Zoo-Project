@@ -10,8 +10,9 @@ import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { extras, gapsOf, herdFull, herds, relatedness, suggestSizes } from '../src/sim/population.ts';
 import { makePlan } from '../src/sim/remix.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { vEdge } from '../src/core/grid.ts';
 import { fence, ok, rect } from './core-util.ts';
-import { field, herd, yard } from './fixture-people.ts';
+import { field, herd, hire, yard } from './fixture-people.ts';
 import { park } from './robust-stroll.ts';
 
 const size = (s: Sim, e: Exhibit, species: SpeciesId, keep: number, extra: StandingPlan['extra'] = 'ask') => ok(s, { type: 'standingPlan', herds: [{ exhibit: e.id, species, plan: { keep, extra } }] });
@@ -121,6 +122,50 @@ test('sizes are saved and checked, and come back with an exhibit that is fenced 
   const f = yard(s, 30, 6, 8, 8), g = herd(s, 'giraffe', 33, 9, 1); size(s, f, 'giraffe', 4); s.state.animals = s.state.animals.filter(a => a !== g[0]); g.length = 0;
   const t = loadSim(saveSim(s)); ok(t, { type: 'barrier', edges: rect(t, 30, 6, 8, 8), barrier: null }); assert.equal(t.d.byId.exhibit(f.id), undefined); t.step();
   fence(t, 30, 6, 8, 8); assert.deepEqual(t.d.byId.exhibit(f.id)?.standing, { giraffe: { keep: 4, extra: 'ask' } });
+});
+
+/** A herd that sends its extras, and next to it or further off one the player never said that about. */
+function neighbors(x: number) {
+  const s = field({ freeBuild: true }), a = yard(s, 6, 6, 16, 14, 'glass_wall', 'savanna'), b = yard(s, x, 6, 12, 14, 'glass_wall', 'savanna'), grownUp = SPECIES.zebra.maturity;
+  for (const [px, n] of [[9, 1], [x + 3, 6]]) { const [dad, mum] = herd(s, 'zebra', px, 9, 2); for (let i = 0; i < n; i++) spawnAnimal(s, 'zebra', i % 2 ? 'm' : 'f', px + i % 4, 12, { ageYears: grownUp + 0.5, sire: dad.id, dam: mum.id }); for (const q of [dad, mum]) q.born = -Math.round((grownUp + 4) * TICKS_PER_YEAR); }
+  for (const q of s.state.animals) q.health = 95; size(s, a, 'zebra', 3, 'send'); return { s, a, b };
+}
+const asks = { zebra: { keep: 3, extra: 'ask' } }, sends = { zebra: { keep: 3, extra: 'send' } };
+
+test('when the fence to the next herd falls or is taken away, nobody from there is sent', () => {
+  let { s, a } = neighbors(22), w = s.state.world; const line = Array.from({ length: 3 }, (_, i) => vEdge(w, 22, 10 + i)), before = s.state.exhibits.map(e => e.standing); assert.deepEqual(before, [sends, undefined]);
+  // By hand: one step back brings the sending back as well, and one forward takes it away again.
+  ok(s, { type: 'barrier', edges: line, barrier: null }); assert.deepEqual(s.state.exhibits.map(e => e.standing), [asks]); assert.match(s.state.messages.at(-1)!.text, /no longer sent away/);
+  assert.ok(s.undo().ok); assert.deepEqual(s.state.exhibits.map(e => e.standing), before); assert.ok(s.redo().ok); assert.deepEqual(s.state.exhibits.map(e => e.standing), [asks]);
+  animalMonth(s); assert.equal(s.state.counters.transfers, 0); assert.equal(s.state.animals.length, 11);
+  // By itself.
+  ({ s, a } = neighbors(22)); w = s.state.world; for (const e of line) w.barrierCond[e] = 0; s.step(); assert.equal(s.state.exhibits.length, 1); assert.deepEqual(s.d.byId.exhibit(a.id)?.standing, asks);
+  animalMonth(s); assert.equal(s.state.counters.transfers, 0);
+});
+
+test('animals the staff find a new home for are not sent on from there, and a herd that comes back to its own exhibit changes nothing', () => {
+  const { s, a } = neighbors(30); ok(s, { type: 'barrier', edges: rect(s, 30, 6, 12, 14), barrier: null }); for (const r of ['vet', 'vet', 'keeper', 'keeper'] as const) hire(s, r);
+  for (let i = 0; i < 4000 && living(s, a, 'zebra').length < 4; i++) { for (const q of s.state.animals) q.health = 95; s.step(); }
+  assert.ok(living(s, a, 'zebra').length > 3); assert.deepEqual(a.standing, asks); animalMonth(s); assert.equal(s.state.counters.transfers, 0);
+  const t = neighbors(30), w = t.s.state.world, edge = vEdge(w, 6, 10); for (let i = 0; i < 25; i++) t.s.step(); w.barrierCond[edge] = 0; t.s.step(); assert.equal(t.s.d.byId.exhibit(t.a.id), undefined);
+  t.s.state.world.barrier[edge] = w.barrier[vEdge(w, 6, 11)]; w.barrierCond[edge] = 100; const back = loadSim(saveSim(t.s)); assert.deepEqual(back.d.byId.exhibit(t.a.id)?.standing, sends, 'the fence was only mended');
+});
+
+test('an exhibit the player took down comes back with its sizes and asks', () => {
+  const s = field({ freeBuild: true }), e = yard(s, 6, 6, 10, 10, 'glass_wall', 'savanna'), l = herd(s, 'zebra', 8, 8, 2); size(s, e, 'zebra', 3, 'send'); s.state.animals = s.state.animals.filter(a => !l.includes(a)); const t = loadSim(saveSim(s));
+  ok(t, { type: 'barrier', edges: rect(t, 6, 6, 10, 10), barrier: null }); assert.ok(t.undo().ok); assert.deepEqual(t.d.byId.exhibit(e.id)?.standing, sends); assert.ok(t.redo().ok);
+  t.step(); fence(t, 6, 6, 12, 12); assert.deepEqual(t.d.byId.exhibit(e.id)?.standing, asks); assert.match(t.state.messages.at(-1)!.text, /has the herd sizes you set there before/);
+});
+
+test('a herd with some places free but none for a full litter says so, and has young late in life', () => {
+  const s = field({ freeBuild: true }), e = yard(s, 6, 6, 22, 22, 'glass_wall', 'savanna'), l = herd(s, 'warthog', 12, 12, 4), life = SPECIES.warthog.lifespan * TICKS_PER_YEAR, age = (n: number) => { for (const a of l) { a.born = s.state.tick - Math.round(life * n); a.happiness = 93; } };
+  size(s, e, 'warthog', 7); age(0.4); assert.deepEqual(gapsOf(s, e, 'warthog'), ['litter']); assert.equal(herdFull(s, e.id, 'warthog'), true);
+  age(0.65); assert.equal(herdFull(s, e.id, 'warthog'), false); for (let i = 0; i < 60; i++) { age(0.65); animalMonth(s); } assert.equal(l.filter(a => a.pregnant).length, 1);
+  // At its size it says that instead, and says it louder while there is still time to do something.
+  l.find(a => a.pregnant)!.pregnant = 0; size(s, e, 'warthog', 4); age(0.4); assert.deepEqual(gapsOf(s, e, 'warthog'), ['full']); age(0.65); assert.deepEqual(gapsOf(s, e, 'warthog'), ['late']); assert.equal(herdFull(s, e.id, 'warthog'), true);
+  animalMonth(s); assert.match(s.state.messages.filter(m => m.desk === 'herds').at(-1)!.text, /1 herd is getting old and has no room for young/);
+  assert.equal(suggestSizes(s).length, 0); size(s, e, 'warthog', 7); ok(s, { type: 'standingPlan', herds: [{ exhibit: e.id, species: 'warthog', plan: null }] });
+  for (const a of herd(s, 'warthog', 16, 16, 4)) a.happiness = 90; assert.ok(suggestSizes(s)[0].plan!.keep > 8, 'adopted ones never leave, so there is a place more than they take');
 });
 
 test('a copy of an exhibit or of the whole zoo keeps the sizes and never the sending', () => {

@@ -9,13 +9,14 @@ const EVERY = 1000;                     // milliseconds a reading is good for, w
 
 /** One reading of the zoo a second at most, shared by the badge, the list and the key. */
 export class Watch {
-  private list: Problem[] = []; private sim: Sim | null = null; private at = 0; private stamp = ''; private said = new Map<string, string>(); private been = new Set<string>(); private last = '';
+  private list: Problem[] = []; private sim: Sim | null = null; private at = 0; private stamp = ''; private said = new Map<string, string>(); private been = new Map<string, Problem>(); private last = '';
   constructor(private app: App, private clock: () => number = () => performance.now()) {}
   now(): Problem[] {
     const s = this.app.sim(), t = this.clock(), stamp = `${s.state.tick} ${s.edits}`;
     if (s !== this.sim) { this.sim = s; this.been.clear(); this.last = ''; } else if (stamp === this.stamp || t - this.at < EVERY) return this.list;
     this.at = t; this.stamp = stamp; this.said.clear(); this.list = problems(s);
-    for (const k of this.been) if (!this.list.some(p => p.key === k)) this.been.delete(k);
+    // What is solved is forgotten, and so is a look at something that has got worse since: that is news again.
+    for (const [k, was] of this.been) { const p = this.list.find(q => q.key === k); if (!p || p.many > was.many || p.urgent && !was.urgent) this.been.delete(k); else this.been.set(k, p); }
     return this.list;
   }
   /** Who is coming. Only a line that can be read is worth asking about: `seen` says whether this one can. */
@@ -25,7 +26,7 @@ export class Watch {
   }
   current() { return this.last; }
   visit(p: Problem) {
-    const { app } = this, w = app.sim().state.world.w; this.last = p.key; this.been.add(p.key);
+    const { app } = this, w = app.sim().state.world.w; this.last = p.key; this.been.set(p.key, p);
     if (p.ref) app.show(p.ref);
     if (!p.ref || p.cause === 'down' || p.cause === 'weak') app.go(p.tile % w + 0.5, Math.floor(p.tile / w) + 0.5);      // to that stretch of the fence, not the middle of the exhibit
   }

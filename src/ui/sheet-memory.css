@@ -21,6 +21,10 @@
   .news-line { width: 100%; }
   .back-b { min-height: 2.5rem; }
 }
+/* A short phone with the inspector up has no room for more than two lines of news under the way back. Messages has all of it. */
+@container mm (max-width: 44.99rem) and (max-height: 40rem) {
+  .has-inspect .news:has(.back:not([hidden])) .news-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
 /* No height to spare: side by side, clear of the badge on the map. A list that is open hides the badge and takes the width. */
 @container mm (max-height: 42rem) and (min-width: 45rem) {
   .mm:not(.list-open, .dock-open) .news { flex-direction: row-reverse; justify-content: center; align-items: flex-end; }

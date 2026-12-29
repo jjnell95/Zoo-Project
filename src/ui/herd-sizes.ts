@@ -17,8 +17,12 @@ export const unsavedSizes = (s: Sim): boolean => !!drafts.get(s)?.size;
 
 const GAPS: Record<Gap, string> = {
   empty: 'No animals left.', male: 'No male.', female: 'No female.', old: 'All of them are too old to breed.',
-  litter: 'This size is too small for a full litter, so they breed only late in life and may go over it for a while.',
+  late: 'All of them are getting old, and at this size there is no room for young. Raise the size or move one out.',
+  full: 'This herd has no room for young until it is below this size.',
+  litter: 'There is no room for a full litter at this size, so they breed only late in life and may go over it for a while.',
 };
+/** Those that say how things are and ask for nothing. */
+const calm = (g: Gap) => g === 'litter' || g === 'full';
 export const relatedWord = (k: number) => k < 0.005 ? 'Not related' : k < 0.06 ? 'Distant relatives' : k < 0.2 ? 'Close relatives' : 'As close as brothers and sisters';
 
 export interface SizesPlace { show: Show; exhibit: number; text: string; limit: number }
@@ -54,7 +58,7 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
     const k = `${x.exhibit.id},${x.species},${keep}`; if (!over.has(k)) over.set(k, extrasOf(s, x.exhibit, x.species, keep)); return over.get(k)!;
   }
   const gaps = (r: Row) => gapsOf(s, r.herd.exhibit, r.herd.species, planOf(r)?.keep);
-  const looks = (r: Row) => { const p = planOf(r); return !!p && (count(r.herd) > p.keep || gaps(r).some(g => g !== 'litter')); };
+  const looks = (r: Row) => { const p = planOf(r); return !!p && (count(r.herd) > p.keep || gaps(r).some(g => !calm(g))); };
   const SHOW: Record<Show, [string, (r: Row) => boolean]> = {
     all: ['All herds', () => true], look: ['Needs a look', looks], unset: ['No size yet', r => !planOf(r)], send: ['Sending extras', r => planOf(r)?.extra === 'send'], changed: ['Not saved', r => draft.has(r.key)],
   };
@@ -98,9 +102,9 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
         said.push(!go.length ? h('p', null, `${line}None of them can go yet.`) : plan.extra === 'send' ? h('p', { class: 'hs-leave' }, icon('truck'), `${plural(go.length, 'animal')} ${changed ? 'would' : 'will'} leave at the end of this month.`) :
           h('div', { class: 'hs-gap' }, h('span', null, `${line}${num(go.length)} could go to other zoos.`), !changed && btn('Choose who goes', () => d.choose(go.map(a => a.id)), { icon: 'truck', title: `Choose which ${who} go` })));
       }
-      const l = gaps(r), wants = l.filter(g => g !== 'litter');
-      if (wants.length) said.push(h('div', { class: 'hs-gap' }, h('span', null, icon('alert'), wants.map(g => GAPS[g]).join(' ')), btn('Adopt', () => adopt(x, l), { icon: 'paw', title: `Adopt more ${who}` })));
-      if (l.includes('litter') && !wants.length) said.push(h('p', null, GAPS.litter));
+      const l = gaps(r), wants = l.filter(g => !calm(g));
+      if (wants.length) said.push(h('div', { class: 'hs-gap' }, h('span', null, icon('alert'), wants.map(g => GAPS[g]).join(' ')), wants.some(g => g !== 'late') && btn('Adopt', () => adopt(x, l), { icon: 'paw', title: `Adopt more ${who}` })));
+      if (!wants.length) for (const g of l) said.push(h('p', null, GAPS[g]));
     }
     el.classList.toggle('changed', changed);
     const facts = n ? `${[x.young && `${num(x.young)} young`, x.adults && plural(x.adults, 'adult'), x.old && `${num(x.old)} old`].filter(Boolean).join(', ')}${x.expecting ? ` · ${num(x.expecting)} expecting` : ''}` : 'Nobody lives here now';
@@ -111,7 +115,7 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
     if (less) less.disabled = plan!.keep <= 1; if (more) more.disabled = plan!.keep >= MOST;
     const set = () => {
       const q = suggestSizes(s).find(q => keyOf(q) === r.key)?.plan ?? { keep: r.herd.plan?.keep ?? Math.max(1, SPECIES[x.species].groupMin), extra: 'ask' as const };
-      change(r, { keep: q.keep, extra: 'ask' }, el); el.querySelector<HTMLElement>('.stepper button:last-child')?.focus({ preventScroll: true });
+      change(r, { keep: q.keep, extra: 'ask' }, el); el.querySelector<HTMLElement>('.stepper output + button')?.focus({ preventScroll: true });
     };
     fill(el, h('span', { class: 'hs-pic' }, app.portrait('species', x.species)),
       h('div', { class: 'hm-who' }, h('b', null, r.name), changed && h('em', null, ' Not saved'), h('small', null, h('button', { class: 'gm-list-link', title: `Go to ${r.where}`, onclick: () => d.visit(x.exhibit.id) }, r.where)), h('small', null, facts), r.related && h('small', null, r.related)),
@@ -167,7 +171,7 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
   function suggest(extra: StandingPlan['extra'] = 'ask') {
     d.say(''); d.tools.hidden = true;
     const offers = suggestSizes(s), said = h('div', { class: 'gm-detail hs-means', role: 'status' }), acts = h('div', { class: 'gm-acts' });
-    const all = offers.map(q => { const { herd } = rows.find(r => r.key === keyOf(q))!; return { q, herd, now: count(herd), go: going(herd, q.plan!.keep).length }; }).sort((a, b) => b.go - a.go), spare = all.reduce((n, x) => n + x.go, 0);
+    const all = offers.map(q => { const { herd } = rows.find(r => r.key === keyOf(q))!; return { q, herd, now: count(herd), go: going(herd, q.plan!.keep).length, stop: gapsOf(s, herd.exhibit, herd.species, q.plan!.keep).some(g => g === 'full' || g === 'late') }; }).sort((a, b) => b.go - a.go), spare = all.reduce((n, x) => n + x.go, 0), stop = all.filter(x => x.stop).length;
     const draw2 = () => {
       const list = offers.map(q => ({ ...q, plan: { keep: q.plan!.keep, extra } })), send = extra === 'send';
       fill(said, send ? [h('b', { class: 'hs-leave' }, icon('truck'), spare ? `${plural(spare, 'animal')} would leave your zoo` : 'Animals would leave your zoo later'), h('p', null, leaving(list))] :
@@ -176,7 +180,7 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
     };
     const choice = (v: StandingPlan['extra'], name: string, note: string) => { const r = h('input', { type: 'radio', name: 'hs-extra', value: v }); r.checked = v === extra; r.onchange = () => { extra = v; draw2(); }; return h('label', null, r, h('span', null, h('b', null, name), h('small', null, note))); };
     fill(d.body, h('div', { class: 'hm-count' }, h('b', null, `Sizes for ${plural(offers.length, 'herd')}`), btn('Back to the herds', () => draw(), { icon: 'left' })),
-      h('p', null, 'These sizes fit how each species likes to live and the room it has. Herds stop breeding before they grow past them. Sizes you have set already stay as they are.'),
+      h('p', null, `These sizes fit how each species likes to live and the room it has. Herds stop breeding before they grow past them. ${stop ? `${plural(stop, 'herd has', 'herds have')} no room for young until there are fewer animals or you raise the size. ` : ''}Sizes you have set already stay as they are.`),
       h('div', { class: 'hs-choice', role: 'radiogroup', 'aria-label': 'What happens to extra animals' }, choice('ask', 'Ask me about extras', 'You decide who goes.'), choice('send', 'Send extras to other zoos', 'They leave by themselves at the end of each month.')), said,
       h('div', { class: 'hs-offers' }, all.map(({ q, herd: x, now, go }) => h('div', null, h('span', null, h('b', null, speciesName(x.species, 2)), h('small', null, x.exhibit.name)), h('span', null, h('b', null, `Size ${num(q.plan!.keep)}`), h('small', null, `${num(now)} now${go ? `, ${num(go)} extra` : ''}`))))));
     draw2(); fill(d.bar, acts); d.body.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });

@@ -97,7 +97,7 @@ export interface WornPanel {
   edge: number; limit: number; gives: number; tile: number;
   ea: number; eb: number; at: { x: number; y: number };
 }
-const fences = new WeakMap<Sim, { edges: number[]; exhibits: number; force: Map<number, number>; limits: number[] }>();
+const fences = new WeakMap<Sim, { edges: number[]; exhibits: number; force: Map<number, number>; limits: number[]; feeble: number[] }>();
 function wornEdges(s: Sim, r: Rounds): WornPanel[] {
   const { barrier, barrierCond } = s.state.world, { barriers, exhibits } = s.d.versions;
   const edges = occupied(barrier, barriers);
@@ -108,7 +108,7 @@ function wornEdges(s: Sim, r: Rounds): WornPanel[] {
   if (!plan) {
     const force = new Map<number, number>();
     for (const [id, h] of r.herd) force.set(id, h.force);
-    plan = { edges, exhibits, force, limits: edges.map(e => mendBelow(s, e)) };
+    plan = { edges, exhibits, force, limits: edges.map(e => mendBelow(s, e)), feeble: feebleRooms(s, edges, force) };
     fences.set(s, plan);
   }
   // Every worker uses the same locations and thresholds. Only task
@@ -126,12 +126,25 @@ function wornEdges(s: Sim, r: Rounds): WornPanel[] {
   return worn;
 }
 
+/** Exhibits with a section that could not hold their strongest animal even when new. Mending does not help there. Tanks are kept in by water. */
+function feebleRooms(s: Sim, edges: readonly number[], force: Map<number, number>): number[] {
+  const w = s.state.world, out = new Set<number>();
+  for (const e of edges) {
+    const [a, b] = edgeTiles(w, e).map(t => (t < 0 ? 0 : s.d.exhibitAt[t])), id = a || b; if (!id || a && b) continue;
+    if ((force.get(id) ?? 0) > (barrierDef(w.barrier[e])?.strength ?? 100) && !s.d.byId.exhibit(id)?.tank) out.add(id);
+  }
+  return [...out];
+}
 /** So far gone that it could give way at any time. The crew drops routine work for it. */
 const failing = (condition: number, gives: number) => condition <= Math.max(MARGIN, gives + 1);
 /** Every section like that, for a list of what is wrong. It only reads. */
 export function failingFences(s: Sim): WornPanel[] {
   const r = rounds(s), { barrierCond } = s.state.world;
   return (r.worn ??= wornEdges(s, r)).filter(p => barrierCond[p.edge] < p.limit && failing(barrierCond[p.edge], p.gives));
+}
+/** Exhibits whose animals can push through the fence whatever is done to it. Known since the last look at the fences. */
+export function feebleFences(s: Sim): number[] {
+  const r = rounds(s); r.worn ??= wornEdges(s, r); return fences.get(s)?.feeble ?? [];
 }
 
 /** Meals a keeper likes to leave on hand: enough for everybody and some for tomorrow. */

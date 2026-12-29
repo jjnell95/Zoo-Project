@@ -12,6 +12,7 @@ import { Newsline } from '../src/ui/hud.ts';
 import { Lists } from '../src/ui/lists.ts';
 import { Watch } from '../src/ui/problems.ts';
 import { desk, withPage, type Fake } from './fixture-dom.ts';
+import { rect } from './core-util.ts';
 import { build, field, herd, hire, must, pave, smallZoo, yard } from './fixture-people.ts';
 
 const keys = (s: Sim) => problems(s).map(p => p.key), find = (s: Sim, k: string) => problems(s).find(p => p.key.startsWith(k));
@@ -39,6 +40,12 @@ test('a fence that fell or is about to is named with its exhibit, and mending it
   must(s, { type: 'barrier', edges: [edge], barrier: 'glass_wall' }); assert.equal(find(s, 'down'), undefined); assert.equal(find(s, 'weak'), undefined);
 });
 
+test('a fence that never could hold its animals is listed too, and one that can is not', () => {
+  const { s, a, z } = zoo(); assert.equal(find(s, 'weak'), undefined); must(s, { type: 'barrier', edges: rect(s, 6, 6, 10, 10), barrier: 'split_rail' }); assert.equal(find(s, 'weak'), undefined);
+  s.state.animals = s.state.animals.filter(q => !z.includes(q)); const t = loadSim(saveSim(s)); herd(t, 'elephant', 9, 9, 1); const p = find(t, 'weak')!;
+  assert.equal(p.key, 'weak:' + a.id); assert.match(p.text, /is too weak for the .*elephants$/); assert.equal(problemHelp(t, p), 'Build a stronger fence.'); assert.equal(p.urgent, false);
+});
+
 test('a facility cut off from the gate is listed until a path reaches it or it closes', () => {
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 6, 1, 7); const far = build(s, 'snack_kiosk', x + 8, y - 10), cut = () => problems(s).filter(p => p.cause === 'cut').map(p => p.job.id);
   assert.deepEqual(cut(), [far.id]); assert.deepEqual(visitorReport(s).doors.filter(d => d.isolated).map(d => d.service.b.id), [far.id]); far.open = false; assert.deepEqual(cut(), []); far.open = true; assert.deepEqual(cut(), [far.id]);
@@ -64,6 +71,10 @@ test('the key goes round worst first, and a new escape comes before what is left
   setLoose(s, z[1], 'jumped'); edit(s); w.later(1001); w.watch.next(); assert.deepEqual(w.went.at(-1), { type: 'animal', id: z[1].id }); w.watch.next(); assert.deepEqual(w.went.at(-1), { type: 'animal', id: g[0].id });
   w.watch.next(); assert.deepEqual(w.went.at(-1), { type: 'animal', id: z[1].id }, 'round again'); assert.ok(a && b);
   for (const x of [...z, ...g]) { x.sick = null; x.escaped = false; } edit(s); w.later(1001); w.watch.next(); assert.equal(w.said.at(-1), 'Nothing needs you right now.');
+}));
+test('a place that was looked at comes first again when it gets worse', () => withPage(() => {
+  const { s, z, g } = zoo(), w = watched(s), next = () => { edit(s); w.later(1001); w.watch.next(); return w.went.at(-1)!; }; setLoose(s, z[0], 'jumped'); for (const x of g) x.sick = 'a cold';
+  assert.equal(next().id, z[0].id); setLoose(s, z[1], 'jumped'); assert.equal(next().id, z[0].id); assert.match(w.said.at(-1)!, /^1 of 2\. 2 /); assert.ok(g.some(x => x.id === next().id)); assert.equal(next().id, z[0].id, 'round again');
 }));
 test('a solved problem leaves the list and the badge within a second', () => withPage(() => {
   const { s, a, z } = zoo(); a.food = 0; for (const x of z) x.hunger = 10; z[0].sick = 'a cold'; const w = watched(s), l = new Lists(w.app as App), body = l.el as unknown as Fake; l.open('problems');
