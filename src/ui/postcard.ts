@@ -47,7 +47,7 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
   save.disabled = true;
   let source = '';
   // Any light will do for a card. The zoo itself stays in the one it is in.
-  let light = app.prefs.light;
+  let light = app.daylight.light;
   const rows = new Binds(), retake = () => { save.disabled = true; void prepare().catch(oops); };
   const lights = lightRow(rows, () => light, v => { light = v; rows.update(); app.sfx('click'); retake(); });
   async function prepare() {

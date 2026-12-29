@@ -55,7 +55,7 @@ import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
 import { Tools, poseable, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
-import { turnLight } from './daylight.ts';
+import { Daylight, SLOW_TURN, turnLight } from './daylight.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
 import { Wildlife } from './wildlife.ts';
@@ -132,7 +132,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   let keyed = false;                                         // what has the focus was reached with the keyboard. Asked when it gets it: any key pressed later makes a button that was only clicked look just the same
 
   const app: App = {
-    game, root, prefs, tools: null as unknown as Tools,
+    game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q), nameAnimals: ids => dialogs.nameAnimals(ids, refresh),
     transport(id) { keys.clear(); hud.closePop(); transport.open(id); },
@@ -341,7 +341,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
   });
 
-  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(prefs.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
+  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(app.daylight.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);
@@ -385,6 +385,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     toast: (t, tone) => hud.toast(t, tone), loaded,
     frame(dt) {
       if (!playing || !game.sim) { title.frame(dt); portraits.pump(share(dt, 6)); return; }
+      // The wildlife camera keeps the light it was opened in. Tank tours and trials hold up this frame, and postcards the clock.
+      const turned = game.speed() && !wildlife.active ? app.daylight.frame(dt) : null; if (turned) game.view.light(turned, false, SLOW_TURN);
       if (transport.active) { transport.frame(dt); clock+=dt; if(clock>=REFRESH){clock=0;transport.update();}return; }
       if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },

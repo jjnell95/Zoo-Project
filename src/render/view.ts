@@ -737,7 +737,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
     select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
     cutaway(on) { demand.wake(); if (stage) stage.cutaway = on; },
-    light(id, atOnce = false) { demand.wake(); mood = id; stage?.mood.set(id, atOnce); },
+    light(id, atOnce = false, seconds) { demand.wake(); mood = id; stage?.mood.set(id, atOnce, seconds); },
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
