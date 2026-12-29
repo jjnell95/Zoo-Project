@@ -1,3 +1,5 @@
+import { NORMAL_WEIGHT, BREADTHS, readBlend, type Weights, type Breadth } from '../core/plant-mix.ts';
+import './mix-balance.css';
 import { BOUGHS } from '../core/canopy.ts';
 import type { Biome, PropDef, PropId } from '../core/types.ts';
 import { PROP_IDS, PROPS } from '../content/index.ts';
@@ -29,6 +31,9 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     density: Density = active?.density ?? 'natural',
     width = T.opts.scatterBrush,
     layout = active?.layout;
+  let weights:Weights={...active?.blend?.weights};
+  let breadth:Breadth=active?.blend?.breadth??100;
+  let balance=false;
   let saved = shelf();
   const b = new Binds(),
     unlocked = (id: PropId) => sim.unlocked(PROPS[id]);
@@ -52,7 +57,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
   const clear = btn(
     'Clear',
     () => {
-      ids = [];
+      ids = [];weights={};breadth=100;balance=false;
       refresh();
     },
     { kind: 'quiet', cls: 'mix-clear' },
@@ -78,6 +83,47 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     Object.entries(BIOME).map(([id, label]) => option(id, label)),
   );
   const grid = h('div', { class: 'mix-grid', role: 'group', 'aria-label': 'Available plants and rocks' });
+  const tuning=h('div',{class:'mix-tuning',hidden:true});
+  const tune=btn('Balance',()=>{
+    balance=!balance;refresh();
+    if(balance)tuning.scrollTop=0;
+  },{cls:'mix-tune',title:'Change planting weights and drift breadth'});
+  function controls(){
+    tune.textContent=balance?'Plants':'Balance';
+    tune.disabled=!ids.length;
+    tune.setAttribute('aria-pressed',String(balance));
+    grid.hidden=balance;tuning.hidden=!balance;
+    for(const control of [search,kind,habitat])control.hidden=balance;
+    intro.hidden=!balance;
+    if(!balance)return;
+    const widths=['Fine','Small','Natural','Broad','Sweeping'];
+    const across=h('select',{'aria-label':'Drift breadth',disabled:!layout,
+      onchange:()=>{breadth=BREADTHS[across.selectedIndex];sync();}},
+      BREADTHS.map((n,i)=>option(String(n),widths[i]+' · '+n+'%')));
+    across.value=String(breadth);
+    const share=new Map<PropId,HTMLElement>();
+    const row=(id:PropId)=>{
+      const d=PROPS[id];
+      const thumb=app.portrait('prop',id);
+      const slider=h('input',{type:'range',min:1,max:9,value:(weights[id]??NORMAL_WEIGHT),
+        'aria-label':d.name+' weight',oninput:()=>{weights[id]=slider.valueAsNumber;sync();}});
+      const value=h('output');share.set(id,value);
+      return h('label',{class:'mix-weight'},thumb,h('span',null,h('b',null,d.name),slider),value);
+    };
+    function sync(){
+      for(const [id,line] of share)line.textContent='×'+(weights[id]??NORMAL_WEIGHT);
+      note.textContent='The mix changes on your next stroke. Existing planting stays in place.';
+    }
+    const reset=btn('Reset',()=>{weights={};breadth=100;refresh();tuning.querySelector('button')?.focus();},
+      {title:'Return to equal weights and natural breadth'});
+    fill(tuning,h('div',{class:'mix-breadth'},h('label',null,'Drift breadth',across),reset),
+      h('p',null,layout?'Larger drifts group plants over more tiles. Brush width and plant spacing stay the same.':
+        'Even scatters without drifts. Select a different layout below to group your plants.'),
+      h('div',{class:'mix-weights'},ids.map(row)),h('p',null,
+        'Higher weights favor a type where it fits. Paths, roots, water, spacing and cover still limit the result.'));
+    sync();
+  }
+  const intro=h('b',{class:'mix-intro'},'Balance your mix');
   const cards = new Map<PropId, HTMLButtonElement>();
   const brush = segmented<Density>(
     b,
@@ -130,7 +176,8 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     { kind: 'main', icon: 'check' },
   );
   function recipe(): GardenMix {
-    return { ids: [...ids], density, width, name: name.value.trim().slice(0, 32) || 'Custom mix', ...(layout ? { layout } : {}) };
+    const blend=readBlend({v:1,breadth,weights},ids);
+    return { ids: [...ids], density, width,...(blend?{blend}:{}), name: name.value.trim().slice(0, 32) || 'Custom mix', ...(layout ? { layout } : {}) };
   }
   function redrawLibrary(selected = '') {
     fill(
@@ -161,6 +208,8 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     density = m.density;
     width = m.width;
     layout = m.layout;
+    weights={...m.blend?.weights};breadth=m.blend?.breadth??100;
+    if(!ids.length)balance=false;
     kind.value = habitat.value = search.value = '';
     list();
     if (ids.length < m.ids.length) note.textContent = 'Some types need research. Only available types are on the brush.';
@@ -217,7 +266,10 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     note.textContent = 'Removed from the library.';
   }
   function change(id: PropId) {
-    if (ids.includes(id)) ids = ids.filter((k) => id !== k);
+    if (ids.includes(id)){
+      ids = ids.filter((k) => id !== k);delete weights[id];
+      if(!ids.length)balance=false;
+    }
     else if (ids.length < PALETTE_SIZE) ids.push(id);
     else {
       note.textContent = 'Your mix is full. Remove a type to make room.';
@@ -250,7 +302,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     plan.title = layout ? LAYOUTS[layout].hint : 'Scatter the same amount everywhere.';
     note.textContent =
       ids.length === 0 ? 'Pick up to six types or load a starter mix.' : layout ? LAYOUTS[layout].hint : 'Each type grows where it fits. One Undo removes the whole stroke.';
-    b.update();
+    b.update();controls();
   }
   function list() {
     const term = search.value.trim().toLowerCase();
@@ -299,8 +351,8 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     { class: 'mix-editor' },
     h('div', { class: 'mix-storage' }, library, name, save, trash),
     h('div', { class: 'mix-choice' }, tray, h('div', { class: 'mix-tally' }, status, clear)),
-    h('div', { class: 'mix-filter' }, search, kind, habitat),
-    grid,
+    h('div', { class: 'mix-filter' }, search, kind, habitat, intro, tune),
+    grid,tuning,
     h('div', { class: 'mix-brush' }, h('div', null, h('b', null, 'Density'), brush), h('div', null, h('b', null, 'Width'), size), h('div', null, h('b', null, 'Layout'), plan)),
     h('div', { class: 'mix-footer' }, note, btn('Cancel', close), use),
   );

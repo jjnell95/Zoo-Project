@@ -427,7 +427,7 @@ export type Command =
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
   | { type:'stylePlants'; exhibit:number; items:{def:PropId;x:number;y:number;form?:PlantForm;rot?:number;scale?:number}[] }
-  | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type: 'prop'; garden?:true; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
   | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
   | { type: 'building'; from?: number; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade; award?: string }   // from: move this one here, in one step

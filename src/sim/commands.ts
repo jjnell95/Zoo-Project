@@ -1,5 +1,6 @@
 import { placeOnReef } from './reef-contact.ts';
 import { stylePlants } from './garden-style.ts';
+import { gardenAccess } from './garden-access.ts';
 import { plantForm, mixedForm } from '../core/plant-forms.ts';
 import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
 import { changeDeck, closeDeck } from './feedings.ts';
@@ -488,6 +489,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [], shed = new Shed(c);
   const declined:NonNullable<Outcome['declined']>=[];
   let why = '', cost = 0;
+  const protectedAt=cmd.garden?gardenAccess(c):undefined;
   /** Quarter cells in use, one bit each. */
   const plot = (t: number) => {
     let m = plots.get(t);
@@ -501,7 +503,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     if (!c.unlocked(def)) return no(needs(c, def.research!));
     if (def.relic && !c.free) return no('Those are not for sale.');
     const t = real(it.x, it.y) ? tileOf(w, it) : -1;
-    let stop = t < 0 ? OUTSIDE : rooted(c, def, t);
+    let stop = t < 0 ? OUTSIDE : rooted(c, def, t) ?? protectedAt?.(t) ?? null;
     if (!stop) {
       const used = plot(t), x = tx(w, t), y = ty(w, t);
       let k = -1;

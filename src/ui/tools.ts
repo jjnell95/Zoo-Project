@@ -501,7 +501,7 @@ export class Tools {
           const tiles = s?.seen ?? shapeTiles(w, tile!, o.scatterBrush, o.shape);
           const mix = scatterMix(sim, tiles, o.garden, this.salt);
           if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: o.garden.layout ? 'This spot stays open. Drag farther.' : 'Drag to scatter' };
-          return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };
+          return { cmds: [{ type: 'prop', garden:true, items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };
         }
         const items = s ? s.items : o.scatter ? shapeTiles(w, tile!, o.scatterBrush, o.shape).map(i => scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, d.size, this.salt)).filter((i): i is Pt => !!i) : [snapProp(p.fx, p.fy, d.size)];
         if (!items.length) return { cmds: [], ghost: { kind: 'tiles', tiles: shapeTiles(w, tile!, o.scatterBrush, o.shape) }, note: 'Drag to scatter' };
@@ -516,10 +516,10 @@ export class Tools {
             const def = h < 0.4 || !pool.length ? d.id : pool[Math.floor((h - 0.4) * pool.length / 0.6)];
             return { def, ...snapProp(i.x, i.y, PROPS[def].size) };
           });
-          return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: 'Mixed planting · ' + mix.length };
+          return { cmds: [{ type: 'prop', garden:true, items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: 'Mixed planting · ' + mix.length };
         }
         const pose = poseable(t, o) ? { ...(o.plantRot == null ? {} : { rot: o.plantRot }), ...(o.plantScale == null ? {} : { scale: o.plantScale }) } : {}, posed = items.map(i => ({ def: t.id, x: i.x, y: i.y, ...(o.plantForm===undefined?{}:{form:o.plantForm}), ...pose }));
-        return { cmds: [{ type: 'prop', items: posed }], ghost: { kind: 'prop', def: t.id, items: posed, ok: true }, note: items.length > 1 ? `${items.length} of them` : d.name };
+        return { cmds: [{ type: 'prop', ...(o.scatter?{garden:true as const}:{}), items: posed }], ghost: { kind: 'prop', def: t.id, items: posed, ok: true }, note: items.length > 1 ? `${items.length} of them` : d.name };
       }
       case 'building': return this.planBuilding(t.id, t.move, p);
       case 'place': return this.planPlace(t.id, p);

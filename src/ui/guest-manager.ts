@@ -288,12 +288,13 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
         if(!overlay)overlay=guestMap(s,{paths:r.paths},()=>{});
         overlay.overlay({
           label:'Loss reports. Select a doorway to check the current queue.',
-          color:()=>TINT.short,
+          color:()=>TINT.short, markers:Array.from(pins.keys()),
           plot:{hide:new Set(),pick:i=>{const q=pins.get(i);if(q){selected=q.service.b.id;refresh();}},title:i=>pins.has(i)?label(pins.get(i)!):'Choose a marked doorway'},
           draw(g,x,y){
             for(const [t,q] of pins){
-              g.beginPath();g.arc(x(t),y(t),Math.min(16,8+Math.sqrt(loss(q,reason))),0,2*Math.PI);
-              g.fillStyle='#ff8952';g.strokeStyle='#3b240e';g.lineWidth=3;g.fill();g.stroke();
+              g.beginPath();g.arc(x(t),y(t),Math.min(18,13+Math.sqrt(loss(q,reason))),0,2*Math.PI);
+              g.fillStyle='#fa6526';g.strokeStyle='#362409';g.lineWidth=5;g.fill();g.stroke();
+              g.lineWidth=2;g.strokeStyle='#ffe89a';g.stroke();
             }
           }
         },tile(active));
