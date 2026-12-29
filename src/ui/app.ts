@@ -81,7 +81,7 @@ export interface App {
   book(tab: BookTab | null, arg?: string, back?: boolean): void; bookOpen(): BookTab | null;
   /** The tab of the zoo status that is showing, if that page is open. */
   bookPage(): string | null;
-  /** Open a tab of the catalog, with an item in hand if one is named. `liked` shows only what the animals of `client` like. */
+  /** Open a tab of the catalog, with an item in hand if one is named. `liked` shows only what the animals of `client` like. 'w:' and the id of an award in place of an item lists the animals still wanted for it. */
   dock(cat: Category | null, item?: string, liked?: boolean): void; dockOpen(): Category | null;
   /** Open one of the lists, on one of its filters. */
   list(id: ListId | null, filter?: string): void; listOpen(): ListId | null;

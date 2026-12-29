@@ -329,6 +329,10 @@ A feeding talk needs a tour guide and a spot within five path tiles of a view of
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
 
+### Win awards
+
+Open **Zoo status** with **Shift + Z** and choose **Awards**. The page has 30 of them in four groups: Collection, Guests, Animals and Building. Each one still to be won shows how far along you are, such as **Bears: 2 of 7**. Choose **Show missing** to see the animals you still need in the adoption catalog, then **Awards** to return. The largest ask for 200 kinds of animals, 5,000 guests in a month and 100,000 guests altogether. Prizes are handed out a few days apart.
+
 ### Manage guests
 
 Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps use connected paths, so a restroom across an enclosure can still be a long walk away.

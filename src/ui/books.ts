@@ -7,13 +7,15 @@ import { api } from './simapi.ts';
 import { afford, btn, catOf, iconBtn, meter, row, section, speciesName, speciesOf, stepper, tabStrip } from './parts.ts';
 import { lineChart } from './chart.ts';
 import { favorites, groupWords, researchName, shelterWord } from './catalogue.ts';
+import { progressWords } from './award-words.ts';
 import { landscape } from './biome.ts';
 import { net } from './hud.ts';
 import type { App, BookTab } from './app.ts';
 import type { Ledger, LedgerKey, MonthStat, ResearchNode, SpeciesDef, SpeciesId, Track } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SPECIES, SPECIES_IDS } from '../content/index.ts';
-import { AWARDS } from '../content/awards.ts';
+import { AWARDS, AWARD_GROUPS, type AwardDef } from '../content/awards.ts';
+import type { Look, Progress } from '../sim/awards.ts';
 import { spoken } from '../sim/animal-names.ts';
 import { BIOME, DIET, LEDGER, LEDGER_ORDER, STATUS, TRACK, cap, dayDate, delta, inline, join, money, monthName, monthShort, months, num, plural, price, ratingWord } from './text.ts';
 
@@ -37,7 +39,7 @@ export const pointsPerMonth = (budget: number, labs: number) => (api.RESEARCH_PO
 
 export class Books {
   el: HTMLElement; private tab: BookTab | null = null; private b = new Binds(); private body = h('div', { class: 'paper book-body' }); private strip = h('div', { class: 'tabs', role: 'tablist' }); private title = h('h2', { class: 'sign' }); private back: HTMLElement | null = null;
-  private fossilQuery = '';
+  private fossilQuery = ''; private sought = '';   // the award whose missing animals were looked up: the page opens there next time
   private zooTab: ZooTab = 'overview'; private graph = 'money'; private field: Track | 'digs' = 'husbandry'; private node = ''; private sp: SpeciesId = 'lion'; private months = '';
   constructor(private app: App, private onOpen: (t: BookTab | null) => void, private onTurn: () => void = () => {}) {   // `onTurn`: another page is showing, or none. The keys that open them show it at once
     this.el = h('section', { class: 'book wood', hidden: true, role: 'dialog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, iconBtn('close', 'Close', () => { app.sfx('close'); this.open(null); }, 'head-b')), this.strip, this.body);
@@ -55,10 +57,11 @@ export class Books {
   private strips<T extends string>(defs: { id: T; name: Child }[], get: () => T, set: (v: T) => void) { this.strip.hidden = false; this.strip.classList.toggle('many', defs.length > 5); fill(this.strip, tabStrip(defs, get, v => { set(v as T); this.app.sfx('click'); this.draw(); })); }
   private draw() {
     this.b = new Binds(); const { b } = this; this.months = String(this.app.sim().state.history.length);
-    if (this.tab === 'zoo') { this.strips(ZOO, () => this.zooTab, v => { this.zooTab = v; }); fill(this.body, this.zooTab === 'overview' ? this.overview(b) : this.zooTab === 'money' ? this.money(b) : this.zooTab === 'graphs' ? this.graphs() : this.zooTab === 'awards' ? this.awards() : this.zooTab === 'ads' ? this.ads(b) : this.loan(b)); }
+    if (this.tab === 'zoo') { this.strips(ZOO, () => this.zooTab, v => { this.zooTab = v; }); fill(this.body, this.zooTab === 'overview' ? this.overview(b) : this.zooTab === 'money' ? this.money(b) : this.zooTab === 'graphs' ? this.graphs() : this.zooTab === 'awards' ? this.awards(b) : this.zooTab === 'ads' ? this.ads(b) : this.loan(b)); }
     else if (this.tab === 'research') { const S = this.app.sim().state.research; this.strips([...(Object.keys(TRACK) as Track[]).map(t => ({ id: t as Track | 'digs', name: [TRACK[t], h('em', null, `${RESEARCH.filter(r => r.track === t && S.done.includes(r.id)).length}/${RESEARCH.filter(r => r.track === t).length}`)] as Child })), { id: 'digs' as const, name: 'Fossil digs' as Child }], () => this.field, v => { this.field = v; this.node = this.fossilQuery = ''; }); fill(this.body, this.research(b)); }
     else { this.strip.hidden = true; fill(this.body, this.facts(SPECIES[this.sp])); }
-    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' }); this.onTurn();
+    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' });
+    if (this.sought && this.page() === 'awards') { this.body.querySelector(`[data-award="${this.sought}"]`)?.scrollIntoView({ block: 'center' }); this.sought = ''; } this.onTurn();
   }
   update() { if (!this.tab) return; if (this.tab === 'zoo' && (this.zooTab === 'money' || this.zooTab === 'graphs') && this.months !== String(this.app.sim().state.history.length)) { const at = this.body.scrollTop; this.draw(); this.body.scrollTop = at; } this.b.update(); }
 
@@ -88,9 +91,20 @@ export class Books {
     const hist = s.history.slice(-36).filter(m=>g.id!=='population'||Number.isSafeInteger(m.population));
     return [segmented(this.b, 'Graph', GRAPHS.map(x => ({ v: x.id, text: x.name })), () => this.graph, v => { this.graph = v; this.draw(); }, 'seg-wrap'), lineChart({ title: g.name, values: hist.map(g.of), labels: hist.map(m => monthShort(s.startMonth, s.startYear, m.month)), fmt: g.fmt, wide: this.wide() })];
   }
-  private awards() {
-    const s = this.app.sim().state, won = new Map((s.awards ?? []).map(a => [a.id, a.tick])), all = [...AWARDS].sort((a, b) => Number(won.has(b.id)) - Number(won.has(a.id)));
-    return [h('p', { class: 'note' }, `You have won ${won.size} of ${AWARDS.length} awards.`), h('div', { class: 'awards' }, all.map(a => { const at = won.get(a.id); return h('div', { class: `award ${at != null ? 'won' : ''}` }, icon('trophy'), h('div', null, h('b', null, a.name), h('p', null, a.text), h('small', null, at != null ? `Won on ${dayDate(s, at)}` : `Prize: ${money(a.cash)}`))); }))];
+  private awards(b: Binds) {
+    const { app } = this, S = () => app.sim().state, won = (id: string) => S().awards?.find(a => a.id === id), count = (l: readonly AwardDef[]) => l.filter(a => won(a.id)).length;
+    let z: Look, all = new Map<string, Progress>(); b.add(() => { z = api.lookAt(S()); all = new Map(AWARDS.map(a => [a.id, api.progressOf(z, a.id)])); });      // looked at once for the whole page
+    const card = (a: AwardDef) => {
+      const p = () => all.get(a.id)!, only = app.sim().scenario.only, lacking = () => won(a.id) || api.reached(p()) || !p().from ? null : api.missingFor(z, a.id), offered = () => (lacking() ?? []).filter(id => !only || only.includes(id));
+      const state = () => won(a.id) ? 'won' : api.reached(p()) ? 'due' : offered().length ? 'some' : lacking()?.length ? 'none' : '';
+      return b.cls(h('article', { class: 'award', 'data-award': a.id }, icon('trophy'), b.swap(h('div'), state, bb => {
+        const at = won(a.id), k = state(); if (at) return [h('b', null, a.name), h('p', null, a.text), h('small', null, `Won on ${dayDate(S(), at.tick)}${at.size ? `, with all ${at.size}` : ''}`)];
+        return [h('b', null, a.name), h('p', null, a.text), h('div', { class: 'award-way' }, bb.text(h('span'), () => progressWords(a, p())), h('span', { class: 'gauge', 'aria-hidden': 'true' }, bb.css(h('i', { class: 'm-good' }), 'width', () => `${Math.floor(Math.min(1, p().value / p().target) * 100)}%`))),
+          h('div', { class: 'award-foot' }, h('small', null, k === 'due' ? 'Earned. Prizes come a few days apart.' : k === 'none' ? 'The rest are not offered in this scenario.' : `Prize: ${money(a.cash)}`),
+            k === 'some' ? h('button', { class: 'btn btn-plain', 'aria-label': `Show missing animals for ${a.name}`, onclick: () => { app.sfx('open'); const id = offered()[0]; if (id) { this.sought = a.id; app.dock(catOf(SPECIES[id]), 'w:' + a.id); } } }, icon('paw'), h('span', null, 'Show missing')) : null)];
+      })), 'won', () => !!won(a.id));
+    };
+    return [b.text(h('p', { class: 'note' }), () => `You have won ${count(AWARDS)} of ${AWARDS.length} awards.`), AWARD_GROUPS.map(g => { const l = AWARDS.filter(a => a.group === g.id); return section([g.name, b.text(h('em', { class: 'award-n' }), () => `${count(l)} of ${l.length}`)], h('div', { class: 'awards' }, l.map(card))); })];
   }
   private ads(b: Binds) {
     const { app } = this, S = () => app.sim().state;

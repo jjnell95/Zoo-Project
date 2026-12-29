@@ -622,6 +622,9 @@ button.msg:hover { background: #FFE9A6; }
 .award small { color: var(--soft); }
 .award.won { background: linear-gradient(#FFF7DC, #FFE9A6); border-color: #D79A22; }
 .award.won > .ic { color: #D98E0B; }
+.award-n { margin-left: .5rem; font-style: normal; font-size: .875rem; font-weight: 500; color: var(--soft); }
+.award-way { margin: .3125rem 0 .25rem; font-size: .875rem; font-weight: 600; } .award-way .gauge { height: .625rem; margin-top: .1875rem; }
+.award-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; } .award-foot .btn { font-size: .875rem; }
 .picks { display: grid; gap: .375rem; }
 .pick { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .5rem .75rem; border-radius: .625rem; border: 2px solid #D9BB80; background: #FFFDF5; line-height: 1.25; }
 .pick > i { width: 1.375rem; height: 1.375rem; border-radius: 50%; border: 2px solid var(--bark); background: #FFFDF5; box-shadow: var(--sunk); }

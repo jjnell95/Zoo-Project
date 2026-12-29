@@ -27,6 +27,9 @@ import { sitter } from './animal-study.ts';
 import { careCard } from './care-preview.ts';
 import { spoken } from '../sim/animal-names.ts';
 import { CatalogPicks } from './picks.ts';
+import { AWARDS, type AwardDef } from '../content/awards.ts';
+import { progressWords } from './award-words.ts';
+import { api } from './simapi.ts';
 
 const CLEAR: { v: ClearWhat; name: string; pic: Item['pic']; blurb: string }[] = [
   { v: 'all', name: 'Everything', pic: { icon: 'trash' }, blurb: 'Plants, paths and buildings go. Fences and animals stay.' }, { v: 'props', name: 'Plants and rocks', pic: { kind: 'prop', id: 'acacia' }, blurb: 'Trees, plants and rocks only.' },
@@ -81,6 +84,9 @@ export class Dock {
     btn('Transport',()=>this.app.transport(),{icon:'train',title:'Build monorails and gondolas (Shift + T)',cls:'open-transport'}));
   private filters = h('div', { class: 'departments', hidden: true }, this.group, this.sort, this.again);
   private found = h('div', { class: 'found', hidden: true }, h('span', null, 'Searching all tabs'), btn('Clear search', () => { this.app.sfx('click'); this.finding(false); }, { cls: 'unfilter' }));
+  /** The award whose missing animals fill the list, whatever tab they are sold under. */
+  private wanted: AwardDef | undefined;
+  private lacks = h('div', { class: 'found lacks', hidden: true }); private lacksB = new Binds();
   private title = h('h2', { class: 'sign' }); private strip = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Kind' }); private likes = h('div', { class: 'likes-bar' }); private grid: HTMLElement; private det = h('aside', { class: 'det', 'aria-live': 'polite' }); private search: HTMLInputElement; private find: HTMLElement;
   private cards = new Map<string, { el: HTMLElement; b: Binds; print?: Item['print'] }>(); private shown = ''; private detKey = ''; private detB = new Binds(); private cardKey = ''; private cardB = new Binds(); private likesKey = '';
 
@@ -128,7 +134,7 @@ export class Dock {
     this.det.addEventListener('focusout', e => { const to = e.relatedTarget as Node | null; if (this.peek && !(to && (this.grid.contains(to) || this.det.contains(to)))) { this.peek = null; this.drawDet(); } });
     this.grid.addEventListener('scroll', () => { if (this.grid.offsetHeight) this.at = this.grid.scrollTop; }, { passive: true });
     this.panel = h('section', { class: 'panel wood', hidden: true, role: 'region', 'aria-label': 'Catalog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, this.find, this.findButton, iconBtn('close', 'Close', () => { app.sfx('close'); app.dock(null); }, 'head-b')),
-      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.likes), this.grid, this.det, this.tip));
+      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.lacks, this.likes), this.grid, this.det, this.tip));
     this.card = h('div', { class: 'toolcard wood', hidden: true, role: 'toolbar', 'aria-label': 'Tool' });
     app.tools.onChange(() => this.syncTool());
   }
@@ -138,6 +144,7 @@ export class Dock {
     this.finding(true); this.search.select();
   }
   private finding(on: boolean) {
+    if (on) this.want(undefined);
     this.find.hidden = !on; this.title.hidden = on;
     if (on) this.search.focus(); else this.q = this.search.value = '';
     this.fillGrid(); this.b.update();
@@ -158,6 +165,12 @@ export class Dock {
     return button;
   }
 
+  private want(a: AwardDef | undefined) {
+    if (a !== this.wanted) this.shown = '?'; this.wanted = a; this.lacks.hidden = !a; const b = this.lacksB = new Binds(); if (!a) { fill(this.lacks); return; }
+    const { app } = this;
+    fill(this.lacks, h('span', { role: 'status' }, h('b', null, `Missing for ${a.name}`), b.text(h('small'), () => progressWords(a, api.progressOf(api.lookAt(app.sim().state), a.id)))),
+      btn('Awards', () => { app.sfx('click'); app.book('zoo', 'awards', true); }, { cls: 'unfilter', icon: 'trophy', title: 'Back to the awards' }), btn('Show all', () => { app.sfx('click'); this.want(undefined); this.fillGrid(); this.b.update(); }, { cls: 'unfilter', title: 'Show the whole tab again' }));
+  }
   open(cat: Category | null, itemKey?: string, liked = false) {
     const { app } = this, same = cat === this.cat, panel = cat && panelOf(cat), top = this.grid.offsetHeight ? this.grid.scrollTop : this.at, it = itemKey && cat !== 'clear' ? itemOf(itemKey) : undefined;
     // Every tab keeps its place. A folded sheet has lost its own scrolling, so the last one seen counts.
@@ -165,6 +178,7 @@ export class Dock {
     const was = !same && cat ? this.mem[cat] : undefined;
     if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.find.hidden = true; this.title.hidden = false; this.panel.classList.remove('tray-open'); if (!liked) this.likedOnly = false; }
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
+    const award = itemKey?.startsWith('w:') ? AWARDS.find(a => a.id === itemKey.slice(2)) : undefined; this.want(award); if (award) app.root.classList.remove('fold');
     this.projects.hidden = !(cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
     this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths';
     this.projects.querySelector<HTMLElement>('.open-walk')!.hidden=cat!=='paths';
@@ -185,7 +199,7 @@ export class Dock {
       const reveal = it ?? (was?.folded ? this.kept : null);
       if (reveal) this.cards.get(reveal.key)?.el.scrollIntoView({ block: 'nearest' });
     }
-    this.detKey = ''; if (cat !== 'clear') this.drawDet(); else this.aside(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard();
+    this.detKey = ''; if (cat !== 'clear') this.drawDet(); else this.aside(); if (cat && cat !== 'clear' && !this.item) this.steady(); this.b.update(); this.drawCard(); if (award) this.panel.focus({ preventScroll: true });
   }
   private drawTabs() {
     const p = panelOf(this.cat!)!; this.strip.hidden = p.tabs.length < 2; this.strip.classList.toggle('many', p.tabs.length > 5); this.strip.classList.toggle('wordy', p.tabs.reduce((n, t) => n + t.name.length, 0) > 40);
@@ -227,11 +241,12 @@ export class Dock {
   private visible(): Item[] {
     if (this.trayOpen()) return this.traySections().flatMap(s => s.items);
     const sim = this.app.sim(), c = this.likedOnly ? this.app.client() : null, only = sim.scenario.only; let list = everyItem();
-    if (this.q) list = list.filter(i => matches(i, this.q)); else { list = list.filter(i => i.cat === this.cat && (!this.group.value || departments(i).includes(this.group.value))); if (c) list = list.filter(i => c.species.every(s => i.tool.kind === 'barrier' ? suits(sim, i, SPECIES[s]) : true) && (i.tool.kind === 'barrier' || this.opinion(i) > 0)); }
+    if (this.wanted) { const ids = new Set(api.missingFor(api.lookAt(sim.state), this.wanted.id)); list = list.filter(i => i.species && (ids.has(i.species) || i.key === this.item?.key)); }   // the one in hand stays until it is put away
+    else if (this.q) list = list.filter(i => matches(i, this.q)); else { list = list.filter(i => i.cat === this.cat && (!this.group.value || departments(i).includes(this.group.value))); if (c) list = list.filter(i => c.species.every(s => i.tool.kind === 'barrier' ? suits(sim, i, SPECIES[s]) : true) && (i.tool.kind === 'barrier' || this.opinion(i) > 0)); }
     if (only) list = list.filter(i => !i.species || only.includes(i.species));
-    if (!this.q && this.sort.value === 'abc') list.sort((a, b) => a.name.localeCompare(b.name, 'en'));
-    if (!this.q && this.sort.value === 'price') list.sort((a, b) => a.price - b.price);
-    return list.map((i, n) => ({ i, n, lock: lockReason(sim, i) ? 1 : 0, on: this.q ? 0 : shelfOf(i.key) })).sort((a, b) => a.on - b.on || a.lock - b.lock || a.n - b.n).map(x => x.i);
+    if (!this.q && !this.wanted && this.sort.value === 'abc') list.sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    if (!this.q && !this.wanted && this.sort.value === 'price') list.sort((a, b) => a.price - b.price);
+    return list.map((i, n) => ({ i, n, lock: lockReason(sim, i) ? 1 : 0, on: this.q || this.wanted ? 0 : shelfOf(i.key) })).sort((a, b) => a.on - b.on || a.lock - b.lock || a.n - b.n).map(x => x.i);
   }
   private cardOf(it: Item) {
     let c = this.cards.get(it.key); if (c && c.print === it.print) return c; const b = new Binds(), app = this.app, big = it.cat === 'staff';
@@ -278,11 +293,11 @@ export class Dock {
     // Paint cans are keys to press and not a list to choose from.
     const listed = this.cat !== 'colors' || !!this.q; this.grid.setAttribute('role', listed ? 'listbox' : 'group'); this.grid.setAttribute('aria-label', listed ? 'Things to pick' : 'Zoo colors');
     if (this.cat === 'colors' && !this.q) { this.filters.hidden = this.found.hidden = true; if (this.shown !== 'colors') { this.shown = 'colors'; this.grid.classList.remove('wide'); fill(this.grid, this.shop.schemes()); this.detKey = ''; } this.drawDet(); return; }
-    this.filters.hidden = !!this.q || this.group.options.length < 2; this.found.hidden = !this.q; this.again.hidden = !this.group.value && !this.sort.value;
+    this.filters.hidden = !!this.q || !!this.wanted || this.group.options.length < 2; this.found.hidden = !this.q; this.again.hidden = !this.group.value && !this.sort.value;
     this.grid.classList.toggle('unlimited', !!this.app.sim().state.freeBuild);
     const list = this.visible(), key = list.map(i => i.key).join() || 'empty:' + this.q; if (key === this.shown) return; this.shown = key; this.grid.classList.toggle('wide', this.cat === 'staff' && !this.q);
-    const rows = this.q ? [] : list.map((i, k) => (shelfOf(i.key) !== (k ? shelfOf(list[k - 1].key) : 0) ? h('h3', { class: 'shelf-name' }, SHELVES[shelfOf(i.key)]) : null));
-    fill(this.grid, list.length ? list.flatMap((i, k) => [rows[k] ?? null, this.cardOf(i).el, !this.q && i.key === 'bc:move' && codeCard(this.app)]) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
+    const rows = this.q || this.wanted ? [] : list.map((i, k) => (shelfOf(i.key) !== (k ? shelfOf(list[k - 1].key) : 0) ? h('h3', { class: 'shelf-name' }, SHELVES[shelfOf(i.key)]) : null));
+    fill(this.grid, list.length ? list.flatMap((i, k) => [rows[k] ?? null, this.cardOf(i).el, !this.q && i.key === 'bc:move' && codeCard(this.app)]) : h('p', { class: 'empty' }, this.wanted ? api.reached(api.progressOf(api.lookAt(this.app.sim().state), this.wanted.id)) ? 'They all live here now. The award is on its way.' : 'The rest are not offered in this scenario.' : this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
     if (this.peek && !list.includes(this.peek)) this.peek = null; this.drawDet();   // the card below follows the list at once: what is marked comes back with it, and what has left it is not described any longer
   }
   /** What a tab is for, under its list, while the details of a card are shown beside the panel. */
@@ -545,7 +560,7 @@ export class Dock {
     if (this.cat && this.cat !== 'clear') this.drawDet(); if (this.cat === 'colors') this.shop.update(); this.detB.update(); this.refresh(); this.b.update(); this.drawCard();
   }
   private refresh() { for (const k of this.shown.split(',')) this.cards.get(k)?.b.update(); }
-  update() { this.b.update(); this.drawCard(); if (!this.cat) return; if (this.cat === 'colors') this.shop.update(); this.detB.update(); if (this.cat === 'clear') return; this.fillLikes(); if (this.likedOnly && !this.grid.matches(':hover')) this.fillGrid(); this.refresh(); this.drawDet(); }
+  update() { this.b.update(); this.drawCard(); if (!this.cat) return; if (this.cat === 'colors') this.shop.update(); this.detB.update(); if (this.cat === 'clear') return; this.fillLikes(); this.lacksB.update(); if ((this.likedOnly || this.wanted) && !this.grid.matches(':hover')) this.fillGrid(); this.refresh(); this.drawDet(); }
   reset() { this.cards.clear(); this.last = {}; this.shown = ''; this.detKey = ''; this.open(null); this.mem = {}; this.kept = null; this.at = 0; this.group.value = this.sort.value = ''; }
 }
 const chip = (app: App, p: Item['pic'], name: string, go: () => void): HTMLElement => h('button', { class: 'chip', title: name, 'aria-label': name, onclick: () => { app.sfx('click'); go(); } }, picOf(app, p));

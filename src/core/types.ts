@@ -380,7 +380,7 @@ export interface GameState {
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   transport?: TransitLine[];                         // absent until a route is built
-  awards?: { id: string; tick: number }[];         // won, oldest first. Defined in src/content/awards.ts
+  awards?: { id: string; tick: number; size?: number }[];   // won, oldest first. Defined in src/content/awards.ts. `size`: how many a whole group had on that day
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
