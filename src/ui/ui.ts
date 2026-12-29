@@ -19,6 +19,7 @@ import './style.css';
 import './title.css';
 import './park.css';
 import './catalog-filters.css';
+import './species-compare.css';
 import './paint-shop.css';
 import './blueprints.css';
 import './workshop.css';

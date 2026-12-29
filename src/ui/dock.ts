@@ -1,3 +1,4 @@
+import { Comparison } from './species-compare.ts';
 import type { Dialogs } from './dialogs.ts';
 import { CatalogCursor } from './catalog-cursor.ts';
 import { affordable, facetNames, inScope, queryItems, type CatalogQuery, type Facets } from './catalog-query.ts';
@@ -70,6 +71,7 @@ export class Dock {
   private picks = new CatalogPicks();
   private findButton = iconBtn('search', 'Find something', () => this.finding(this.find.hidden), 'head-b head-find');
   private shop: PaintShop;   // what the Colors tab holds in place of a list
+  private compare: Comparison;
   private cursor: CatalogCursor;
   private facets: Facets = {};
   private facetStamp = '';
@@ -109,6 +111,7 @@ export class Dock {
   private cards = new Map<string, { el: HTMLElement; b: Binds; print?: Item['print'] }>(); private shown = ''; private detKey = ''; private detB = new Binds(); private cardKey = ''; private cardB = new Binds(); private likesKey = '';
 
   constructor(private app: App, private dialogs: Dialogs, extra: HTMLElement[]) {
+    this.compare = new Comparison(app,dialogs);
     const b = this.b = new Binds(() => !!app.game.sim); this.shop = new PaintShop(app);
     const bigs = PANELS.map(p => {
       const x = h('button', { class: `big big-${p.id}`, title: BIG[p.id].title + ' (' + HOTKEYS[p.id] + ')', onclick: () => { if (this.trayOpen() && this.cat && panelOf(this.cat)?.id === p.id) { this.finding(false); app.sfx('click'); return; } const open = !!this.cat && panelOf(this.cat)?.id === p.id && !this.panel.hidden && this.panel.offsetHeight > 0; app.sfx(open ? 'close' : 'open'); if (open) app.dock(null); else { app.root.classList.remove('fold'); app.dock(this.last[p.id] ?? p.tabs[0].id); } } },
@@ -463,6 +466,7 @@ export class Dock {
         group:g?groupSize(g):app.tools.opts.group?starterGroup(sp):1,
         choose:color=>app.tools.setOpts({animalColor:color})
       }:undefined),{icon:'eye',cls:'preview-animal'}),
+      this.compare.button(sp.id),
       btn('Animal facts', () => app.book('species', sp.id, true), { kind: 'main', cls: 'det-facts' })):null;
     const picture=sp && adopting ?
       [b.swap(h('span',{class:'adopt-portrait'}),()=>app.tools.opts.family?'young':app.tools.opts.group?'m':app.tools.opts.sex,()=>
@@ -660,7 +664,7 @@ export class Dock {
         const {bad,forecast,care,warn}=r();
         return bad ? null : forecast ? foreCard(forecast,!!warn) : care ? careCard(this.app,care) : null;
       }) : null, folded ? h('div', { class: 'tc-opts' }, this.options(t, b, true)) : null,
-      h('div', { class: 'tc-b' }, T.waiting() && yes, folded && t.kind === 'animal' && iconBtn('info', 'Animal facts', () => this.app.book('species', t.id, true), 'sm'), folded && iconBtn('undo', 'Undo', () => T.undo(), 'sm'), folded && this.cat && btn('More', () => { this.app.sfx('open'); if (!T.planning) T.set(null); this.app.root.classList.remove('fold'); this.grid.scrollTop = this.at; this.drawCard(); }, { icon: 'left', title: 'Back to the list' }), btn(T.invoice ? 'Discard' : 'Done', () => { this.app.sfx('close'); T.set(null); if (folded) this.app.dock(null); }, { title: 'Put it away (Escape)' }))));
+      h('div', { class: 'tc-b' }, T.waiting() && yes, folded && t.kind === 'animal' && this.compare.button(t.id), folded && t.kind === 'animal' && iconBtn('info', 'Animal facts', () => this.app.book('species', t.id, true), 'sm'), folded && iconBtn('undo', 'Undo', () => T.undo(), 'sm'), folded && this.cat && btn('More', () => { this.app.sfx('open'); if (!T.planning) T.set(null); this.app.root.classList.remove('fold'); this.grid.scrollTop = this.at; this.drawCard(); }, { icon: 'left', title: 'Back to the list' }), btn(T.invoice ? 'Discard' : 'Done', () => { this.app.sfx('close'); T.set(null); if (folded) this.app.dock(null); }, { title: 'Put it away (Escape)' }))));
   }
   private syncTool() {
     const t = this.app.tools.tool, it = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined;
@@ -680,6 +684,6 @@ export class Dock {
   }
   private refresh() { for (const k of this.shown.split(',')) this.cards.get(k)?.b.update(); }
   update() { this.b.update(); this.drawCard(); if (!this.cat) return; if (this.cat === 'colors') this.shop.update(); this.detB.update(); if (this.cat === 'clear') return; this.fillLikes(); this.lacksB.update(); if (!this.grid.matches(':hover') && this.shouldQuery()) this.fillGrid(); this.refresh(); this.drawDet(); }
-  reset() { this.cards.clear(); this.last = {}; this.shown = ''; this.detKey = ''; this.open(null); this.mem = {}; this.kept = null; this.at = 0; this.group.value = this.sort.value = ''; }
+  reset() { this.compare.clear(); this.cards.clear(); this.last = {}; this.shown = ''; this.detKey = ''; this.open(null); this.mem = {}; this.kept = null; this.at = 0; this.group.value = this.sort.value = ''; }
 }
 const chip = (app: App, p: Item['pic'], name: string, go: () => void): HTMLElement => h('button', { class: 'chip', title: name, 'aria-label': name, onclick: () => { app.sfx('click'); go(); } }, picOf(app, p));

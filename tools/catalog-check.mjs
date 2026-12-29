@@ -81,6 +81,20 @@ try{
       }
       await press('Escape');await press('b');
       await grid.locator('[data-key="b:moat"]').click();await shot('moat-description');
+      await press('l');
+      await grid.locator('[data-key="a:zebra"]').click();
+      await btn('Compare',page.locator('.det')).click();
+      for(const id of ['giraffe','ostrich','lion']) {
+        await label('Add species').selectOption(id);
+        if(id==='ostrich')assert((await page.locator('.cp p').textContent()).includes('Compatible starter groups'));
+      }
+      assert.equal(await page.locator('.cp-card').count(),4);
+      assert.equal(await page.locator('.cp-pairs li').count(),6);
+      assert.equal(await page.locator('.cp-pairs .cp-together').count(),3);
+      await shot('wildlife-comparison');
+      await btn('Remove Lion').click();
+      assert.equal(await page.locator('.cp-card').count(),3);
+      await btn('Back to catalog').click();
       await press('Control+s');await frame();assert(await page.getByRole('dialog').isVisible());
       await press('Escape');await press('Meta+s');assert(await page.getByRole('dialog').isVisible());
       await press('Escape');await press('/');await search.fill('keyboard');await press('Control+z');

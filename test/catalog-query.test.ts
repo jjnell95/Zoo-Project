@@ -75,3 +75,22 @@ test('every desk shortcut has exactly one help entry and both editing modifiers 
     assert.equal(editCommand({...e,altKey:true}),undefined);
   }
 });
+
+import { compareProfile } from '../src/ui/species-compare.ts';
+import { monthlyBills } from '../src/sim/economy.ts';
+
+test('comparison quotes match a live group purchase and the monthly feed budget',()=>{
+  const s=field({freeBuild:false});
+  yard(s,10,10,9,8,'moat','savanna');
+  const before=saveSim(s), p=compareProfile(s,'zebra');
+  assert(p.unlocked && p.size>1);
+  assert.equal(p.area,starterArea(['zebra']));
+  const command={type:'buyAnimal',species:'zebra',group:true,sex:'m',x:12,y:12} as const;
+  assert.equal(s.preview(command).cost,p.cost);
+  assert.equal(saveSim(s),before);
+  const bought=s.apply(command);
+  assert(bought.ok,bought.reason);
+  assert.equal(bought.created?.length,p.size);
+  assert.equal(bought.cost,p.cost);
+  assert.equal(monthlyBills(s).feed,p.feed);
+});
