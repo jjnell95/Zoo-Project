@@ -9,7 +9,7 @@ import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome, mostParties, people } from './admissions.ts';
-import { shapedVisit } from './shapes.ts';
+import { shapedGroup, shapedVisit } from './shapes.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
@@ -169,12 +169,12 @@ export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
   // They have heard roughly what the gate costs, and bring some more to spend.
   let money = members.length * fairPrice(s);
   for (const m of members) money += m.kind === 'child' ? 0.3 + rand(st) * 0.9 : m.kind === 'senior' ? 1.2 + rand(st) * 3 : 1.5 + rand(st) * 4;
-  const g: GuestGroup = {
+  const g = shapedGroup({
     id: s.id(), name: groupName(st, members), members, x, y, px: x, py: y, heading: Math.atan2(st.entrance.y + 0.5 - y, st.entrance.x + 0.5 - x),
     state: 'arrive', until: 0, goal: { type: 'none', id: 0, tile: gate }, path: [gate],
     hunger: 48 + rand(st) * 50, thirst: 48 + rand(st) * 50, bladder: 52 + rand(st) * 46, energy: 80 + rand(st) * 20, mood: 56 + rand(st) * 14, learning: rand(st) * 8,
     money: cents(money), spent: 0, loves: favourites(s), seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: st.tick,
-  };
+  });
   g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size));
   st.guests.push(g);
   return g;
@@ -238,11 +238,23 @@ function lane(s: Sim, g: GuestGroup, v: Visit, tile: number, next: number): [num
   }
   return [x + 0.5 + clamp(ox, -0.36, 0.36), y + 0.5 + clamp(oy, -0.36, 0.36)];
 }
-const pace = (g: GuestGroup) => {
-  let p = 1;
-  for (const m of g.members) p = Math.min(p, m.kind === 'senior' ? 0.8 : m.kind === 'child' ? 0.92 : 1.06);
-  return p * (0.92 + 0.16 * hash2(g.id, 29));
-};
+// Families stay together for their whole visit. Read the roster once for
+// walking speed, fatigue and which attractions appeal to children.
+interface Family { pace: number; load: number; children: number }
+const families = new WeakMap<GuestGroup['members'], Family>();
+function family(g: GuestGroup): Family {
+  const known = families.get(g.members);
+  if (known) return known;
+  let senior = false, children = 0;
+  for (const m of g.members) {
+    if (m.kind === 'senior') senior = true;
+    if (m.kind === 'child') children++;
+  }
+  const f = { pace: senior ? .8 : children ? .92 : 1, load: senior ? 1.25 : children ? 1.12 : 1, children };
+  families.set(g.members, f);
+  return f;
+}
+const pace = (g: GuestGroup) => family(g).pace * (0.92 + 0.16 * hash2(g.id, 29));
 function face(g: GuestGroup, x: number, y: number, rate = 0.4): void {
   const dx = x - g.x, dy = y - g.y;
   if (dx * dx + dy * dy < 1e-6) return;
@@ -343,7 +355,7 @@ function crossGrass(s: Sim, g: GuestGroup, v: Visit): void {
 }
 
 /* ------------------------------------------------------------------ making up their mind */
-const kids = (g: GuestGroup) => { let n = 0; for (const m of g.members) if (m.kind === 'child') n++; return n; };
+const kids = (g: GuestGroup) => family(g).children;
 
 const packed = (s: Sim) => s.state.guests.length > mostParties(s.state) * 0.85;
 
@@ -736,10 +748,13 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number): bo
   if (!best || !walkTo(s, g, v, best.tile, 'walk')) return false;
   aim(s, g, 'exhibit', e.id, best.tile);
   v.via = lookoutOpen(s, best) ? best.via : 0;
-  const taken = new Set<number>();
-  for (const o of s.state.guests) if (o !== g && o.goal.type === 'exhibit' && o.goal.tile === best.tile && o.visit) taken.add(o.visit.slot);
   v.slot = 0;
-  while (taken.has(v.slot)) v.slot++;
+  // aim has already counted us. Only look for a free slot if we have company.
+  if ((d.spot.get(best.tile) ?? 0) > 1) {
+    const taken = new Set<number>();
+    for (const o of s.state.guests) if (o !== g && o.goal.type === 'exhibit' && o.goal.tile === best.tile && o.visit) taken.add(o.visit.slot);
+    while (taken.has(v.slot)) v.slot++;
+  }
   [v.sx, v.sy] = standAt(s, best, v);
   return true;
 }
@@ -1186,8 +1201,7 @@ export function visitOf(s: Sim, g: GuestGroup): Visit {
 }
 function drain(g: GuestGroup, d: Day): void {
   const walking = g.state === 'walk' || g.state === 'wander' || g.state === 'flee' || g.state === 'leave', hot = d.summer ? 1.35 : d.winter ? 0.8 : 1;
-  let load = 1;
-  for (const m of g.members) if (m.kind === 'senior') load = 1.25; else if (m.kind === 'child') load = Math.max(load, 1.12);
+  let load = family(g).load;
   g.hunger = Math.max(0, g.hunger - 0.06);
   const outside = walking || g.state === 'view';
   const cooled=d.weather==='hot'&&outside&&(g.visit?.cooledUntil??0)>d.tick;
@@ -1207,10 +1221,10 @@ function drain(g: GuestGroup, d: Day): void {
   if (g.bladder < 14) feel(g, -0.05);
   if (g.energy < 14) feel(g, -0.05);
 }
-function act(s: Sim, g: GuestGroup, v: Visit): void {
+function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
   const now = s.state.tick;
   if (g.journey) {
-    const r=ride(s,g,v,transfer(s,v.at,g.path[0]),today(s).seats);
+    const r=ride(s,g,v,transfer(s,v.at,g.path[0]),d.seats);
     if(r==='cut') {
       if(g.state==='leave') goHome(s,g,v); else decide(s,g,v);
       return;
@@ -1219,7 +1233,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
     onTile(s,g,v,v.at);
   }
   if (v.yard) { trespass(s, g, v); return; }
-  if (today(s).loose.length && g.state !== 'flee' && g.state !== 'arrive') { const a = threat(s, g, ALARM); if (a) flee(s, g, v, a); }
+  if (d.loose.length && g.state !== 'flee' && g.state !== 'arrive') { const a = threat(s, g, ALARM); if (a) flee(s, g, v, a); }
   switch (g.state) {
     case 'arrive': if (advance(s, g, v, WALK * pace(g)) !== 'going') atGate(s, g, v); return;
     case 'view':
@@ -1273,7 +1287,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       }
       const r = advance(s, g, v, WALK * pace(g) * 1.1 * PATH_SPEED[s.state.world.path[v.at]]);
       if (r === 'cut' || (r === 'there' && v.off)) { v.off = false; goHome(s, g, v); return; }
-      if (r === 'there') today(s).out.add(g);
+      if (r === 'there') d.out.add(g);
       return;
     }
     default: {                                               // 'walk' and 'wander'
@@ -1321,7 +1335,7 @@ export function tickGuests(s: Sim): void {
     const v = visitOf(s, g);
     g.px = g.x; g.py = g.y;
     drain(g, d);
-    act(s, g, v);
+    act(s, g, v, d);
     // Whatever happened to the paths, nobody lives here.
     if (st.tick - g.arrived > TOO_LONG) d.out.add(g);
   }

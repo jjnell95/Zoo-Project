@@ -23,15 +23,19 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-// Most probes cross a dozen empty tiles. Index the live plant lists once
-// per layout, keeping each tile in id order (the first equal turn wins).
-const beds = perSim(() => ({ version: -1, lists: [] as (Prop[] | undefined)[] }));
+// Only rigid plants and rocks can obstruct a swimmer. Compute the profile
+// once per layout, keeping each tile in id order (the first equal turn wins).
+interface Obstacle { prop: Prop; radius: number; height: number }
+const beds = perSim(() => ({ version: -1, lists: [] as (Obstacle[] | undefined)[] }));
 function plantLists(s: Sim) {
   const bed = beds(s), version = s.d.versions.props;
   if (bed.version !== version) {
     bed.version = version;
     bed.lists = new Array(s.d.exhibitAt.length);
-    for (const [t, plants] of s.d.propsAt) bed.lists[t] = plants;
+    for (const [t, plants] of s.d.propsAt) for (const prop of plants) {
+      const def = PROPS[prop.def], radius = bedRadius(def);
+      if (radius) (bed.lists[t] ??= []).push({ prop, radius, height: def.height });
+    }
   }
   return bed.lists;
 }
@@ -74,10 +78,8 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
     if(d.exhibitAt[t]!==home)continue;
     const list=props[t];
     if(list)for(let k=0;k<list.length;k++){
-      const p=list[k];
-      if(p===food)continue;
-      const def=PROPS[p.def],r=bedRadius(def);
-      if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);
+      const {prop:p,radius,height}=list[k];
+      if(p!==food)sample(p.x-x,p.y-y,radius*p.scale,height*p.scale);
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
     if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,b.def==='kelp_thicket'?.142:BUILDINGS[b.def].height);

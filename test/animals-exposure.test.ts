@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Bench } from './fixture-animals.ts';
 import type { SpeciesId } from '../src/core/types.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
-import { calmAdvice, cast, exposureField, exposureOn, flightOf, isShy, line, sightings } from '../src/sim/exposure.ts';
+import { calmAdvice, cast, exposureField, exposureOn, flightOf, isShy, line, sightings, tickExposure } from '../src/sim/exposure.ts';
 
 const total = (b: Bench) => exposureOn(b, b.state.animals[0]).total;
 /** One animal in the middle of a railed exhibit with a clear run to the south. An okapi, because it is shy, unless the test says otherwise. */
@@ -12,6 +12,27 @@ function scene(id: SpeciesId = 'okapi') {
   a.bold = 0.5; a.habit = 0;
   return { b, ex, a };
 }
+test('busy park sight ranges match a direct count across every edge of a crowd cell', () => {
+  const { b, a } = scene();
+  const list = b.state.animals;
+  const extra = Array.from({length: 50}, (_,i) => ({...a, id:a.id+i+1}));
+  for (const x of [7, 13.99, 14, 14.01, 20.999, 21]) {
+    for (const y of [7, 13.99, 14, 14.01, 21]) b.group(x, y, 3);
+  }
+  b.state.tick = (5 - a.id % 5) % 5;
+  for (const x of [13.95, 14, 14.05, 19]) for (const y of [13.95, 14, 14.05, 19]) {
+    a.x = x; a.y = y;
+    const before = { ...a };
+    tickExposure(b);
+    const after = { ...a };
+    Object.assign(a, before);
+    list.push(...extra);
+    tickExposure(b);
+    assert.deepEqual(a, after);
+    list.length = 1;
+  }
+});
+
 test('exposure falls with distance and is nothing beyond the flight distance', () => {
   const { b } = scene(), g = b.group(14.5, 18.2), seen: number[] = [];
   for (const y of [18.2, 18.7, 19.2, 23.2]) { g.y = y; seen.push(total(b)); }

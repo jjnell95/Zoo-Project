@@ -125,25 +125,31 @@ export function exposureOn(s: Sim, a: Animal): { total: number; flight: number; 
   return { total, flight, sources };
 }
 
-// Each horizontal strip only needs visitors from itself and its two
-// neighbors. Append in arrival order to keep floating-point sums identical.
-function crowdByStrip(s: Sim) {
-  const strips: GuestGroup[][] = [];
+// A square two sight ranges wide can see visitors from at most one
+// extra half-square on each edge. Each visitor belongs to four such
+// neighborhoods. Append in arrival order so pressure sums stay identical.
+const SPAN = SIGHT * 2;
+function nearbyCrowds(s: Sim) {
+  const width = Math.ceil(s.state.world.w / SPAN) + 2; // pad the map edges
+  const cells: GuestGroup[][] = [];
   for (const g of s.state.guests) {
-    const at = Math.floor(g.y / SIGHT);
-    for (let i = at - 1; i <= at + 1; i++) (strips[i] ??= []).push(g);
+    const i = Math.floor((g.y + SIGHT) / SPAN) * width + Math.floor((g.x + SIGHT) / SPAN);
+    (cells[i] ??= []).push(g);
+    (cells[i + 1] ??= []).push(g);
+    (cells[i + width] ??= []).push(g);
+    (cells[i + width + 1] ??= []).push(g);
   }
-  return strips;
+  return (a: Animal) => cells[(Math.floor(a.y / SPAN) + 1) * width + Math.floor(a.x / SPAN) + 1] ?? EMPTY;
 }
 const EMPTY: readonly GuestGroup[] = [];
 
 /** Exposure, composure and habit. Each animal is looked at every fifth tick, a fifth of them per tick. */
 export function tickExposure(s: Sim): void {
   const { tick, animals } = s.state, immersed = s.state.research.done.includes('immersion') ? 1.25 : 1;
-  const strips = animals.length >= 50 && s.state.guests.length >= 20 ? crowdByStrip(s) : undefined;
+  const nearby = animals.length >= 50 && s.state.guests.length >= 20 ? nearbyCrowds(s) : undefined;
   for (const a of animals) {
     if ((tick + a.id) % 5) continue;
-    const groups = strips ? strips[Math.floor(a.y / SIGHT)] ?? EMPTY : s.state.guests;
+    const groups = nearby ? nearby(a) : s.state.guests;
     const now = a.sedated > tick || !groups.length ? 0 : pressureAt(s, a.x, a.y, flightOf(a), groups);
     a.exposure += (now - a.exposure) / SMOOTH;
     if (a.exposure < 0.01) a.exposure = 0;

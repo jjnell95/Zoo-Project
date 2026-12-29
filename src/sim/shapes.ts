@@ -1,4 +1,4 @@
-import type { Animal, Exhibit } from '../core/types.ts';
+import type { Animal, Exhibit, GuestGroup } from '../core/types.ts';
 import type { Visit } from './guest-memory.ts';
 
 /** Every field an animal can have, in one order, so that the browser sees one kind of object and reads it fast. The moves of a big herd
@@ -31,6 +31,17 @@ export function shapedExhibit(e: Exhibit): Exhibit {
   };
   return all;
 }
+export function shapedGroup(g: GuestGroup): GuestGroup {
+  const all: { [K in keyof Required<GuestGroup>]: GuestGroup[K] } = {
+    id: g.id, name: g.name, members: g.members, x: g.x, y: g.y, px: g.px, py: g.py, heading: g.heading,
+    state: g.state, until: g.until, goal: g.goal, path: g.path, hunger: g.hunger, thirst: g.thirst,
+    bladder: g.bladder, energy: g.energy, mood: g.mood, learning: g.learning, money: g.money, spent: g.spent,
+    loves: g.loves, seen: g.seen, visited: g.visited, thought: g.thought, thoughtTone: g.thoughtTone, carry: g.carry,
+    arrived: g.arrived, visit: g.visit, comments: g.comments, trail: g.trail, journey: g.journey,
+  };
+  return all;
+}
+
 export function shapedVisit(v: Visit): Visit {
   const all: { [K in keyof Required<Visit>]: Visit[K] } = {
     at: v.at, parties: v.parties, plan: v.plan, sx: v.sx, sy: v.sy, off: v.off, line: v.line, slot: v.slot,
