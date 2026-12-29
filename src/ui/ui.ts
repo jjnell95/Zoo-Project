@@ -161,8 +161,9 @@ export function createUi(root: HTMLElement, game: Game): Ui {
           live?.resume(spot);
         }
       };
-    }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose:()=>{
+    }), { report:true,cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose:()=>{
       if(origin && origin===live && game.sim===park)origin.resume();
+      if(!origin&&game.sim===park)clock=REFRESH;
       onClose?.();
     } });
   }
@@ -439,7 +440,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   }
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
-    get coversPark() { return !!live || transport.mapVisible; },
+    get coversPark() { return !!live || transport.mapVisible || dialogs.reportOpen(); },
     get liveMap() { return live; },
     simChanged() {
       if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
@@ -459,6 +460,11 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       if (!playing || !game.sim) { title.frame(dt); portraits.pump(share(dt, 6)); return; }
       // The wildlife camera keeps the light it was opened in. Tank tours and trials hold up this frame, and postcards the clock.
       const turned = game.speed() && !wildlife.active ? app.daylight.frame(dt) : null; if (turned) game.view.light(turned, false, SLOW_TURN);
+      // These paused reports own their previews and updates. Leave
+      // the background at the last completed frame until dismissal.
+      if(dialogs.reportOpen()){
+        portraits.pump(share(dt,5));return;
+      }
       if (live) { live.frame(dt); return; }
       if (transport.active) { transport.frame(dt); clock+=dt; if(clock>=REFRESH){clock=0;transport.update();}return; }
       if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }

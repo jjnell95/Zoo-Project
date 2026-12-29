@@ -33,19 +33,20 @@ const SLOTS = 6, slotId = (i: number) => `slot-${i + 1}`;
 const scenarioName = (id: string) => id==='custom'?'Custom zoo':SCENARIOS.find(s => s.id === id)?.name ?? 'Freeform';
 
 export class Dialogs {
-  private stack: { el: HTMLElement; back: HTMLElement | null; close: () => void; locked: boolean; live: boolean }[] = []; private held: Speed | null = null;
+  private stack: { el: HTMLElement; back: HTMLElement | null; close: () => void; locked: boolean; live: boolean; report:boolean }[] = []; private held: Speed | null = null;
   constructor(private app: App) {}
   open() { return this.stack.length > 0; }
+  reportOpen(){return this.stack.some(s=>s.report);}
 
   /** Show a modal sheet. Returns its closer. Only the live map can run the clock. Sheets opened on top of it pause normally. `before` has a last look at the sheet while it still stands. */
-  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean; live?: boolean } = {}): () => void {
+  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean; live?: boolean; report?:boolean } = {}): () => void {
     const game = this.app.game; if (!o.live && this.app.playing() && this.held == null) { this.held = game.speed(); if (this.held) game.setSpeed(0); }
     let gone = false; const back = cameFrom();
     const close = () => { if (gone) return; gone = true; o.before?.(box); this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.some(sheet => !sheet.live) && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } (back?.getClientRects().length === 0 ? this.app.root.querySelector<HTMLElement>('.bar button') : back)?.focus({ preventScroll: true }); o.onClose?.(); };      // the button that opened it may be gone by now, as the way back to a sheet is
     const body = h('div', { class: 'modal-body paper' }), head = h('header', { class: 'head' }, h('h2', { class: 'sign', id: 'mt' + this.stack.length }, title), !o.locked && iconBtn('close', 'Close', () => { this.app.sfx('close'); close(); }, 'head-b'));
     const box = h('div', { class: `modal wood ${o.cls ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mt' + this.stack.length, tabindex: '-1' }, head, body), veil = h('div', { class: 'veil', onpointerdown: (e: PointerEvent) => { if (e.target === veil && !o.locked) close(); } }, box);
     veil.addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...box.querySelectorAll<HTMLElement>('button,input,select,textarea,[tabindex="0"]')].filter(x => x.offsetParent && !(x as HTMLButtonElement).disabled); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === box)) { z.focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === z) { a.focus(); e.preventDefault(); } });
-    this.stack.push({ el: veil, back, close, locked: !!o.locked, live: !!o.live }); this.app.root.append(veil); fill(body, make(close)); (box.querySelector<HTMLElement>('[data-first]') ?? box).focus({ preventScroll: true });
+    this.stack.push({ el: veil, back, close, locked: !!o.locked, live: !!o.live, report:!!o.report }); this.app.root.append(veil); fill(body, make(close)); (box.querySelector<HTMLElement>('[data-first]') ?? box).focus({ preventScroll: true });
     return close;
   }
   /** Escape. True when there was something to close. */
