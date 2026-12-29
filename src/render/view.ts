@@ -760,7 +760,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     snapshot(fullSize = false, light = mood) {
       if (!stage) return '';
       // Another light for this picture alone, or the one the zoo is still on its way to.
-      const { mood: held, rig } = stage, lent = light !== mood; if (lent || held.turning) { held.set(light, true); if (!rig.close) stage.frame(0, last, null, chase); }
+      const { mood: held, rig } = stage, lent = light !== mood || held.turning, back = held.hold(); if (lent) { held.set(light, true); if (!rig.close) stage.frame(0, last, null, chase); }
       // A foreground tree or fence caught half way through its fade would be printed as a ghost. The next frame puts the fade back.
       if (stage.rig.close) { stage.print = true; try { stage.frame(0, last, null, chase); } finally { stage.print = false; } }
       // Render one clean frame and leave a placement in progress exactly as it was.
@@ -783,7 +783,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
         return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
       } finally {
         if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
-        demand.wake(); if (lent) held.set(mood, true);
+        demand.wake(); if (lent) back();
         guides.forEach((o, i) => { o.visible = visible[i]; });
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }

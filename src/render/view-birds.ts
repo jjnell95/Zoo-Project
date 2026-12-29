@@ -182,7 +182,7 @@ export class WildBirds {
   frame(dt: number, rig: Rig, running: boolean, dusk: number): void {
     const near = !rig.still && !rig.close && rig.span <= FAR, out = dusk > 0 || weather(this.sim.state) === 'rain'; if (!running) dt = 0;
     this.sheltered = out ? this.sheltered + dt : 0; const show = near && dusk < 0.13 && !(out && (this.fresh || this.sheltered > 5));
-    if (near && running && dt > 0 && !show) { this.fresh = false; this.skein.on = false; for (const f of this.flocks) if (f.state !== 'away') { f.state = 'away'; f.wait = this.rnd(1, 6); } }
+    if (near && running && dt > 0 && !show) { this.fresh = false; if (this.skein.on) { this.skein.on = false; this.skein.next = this.rnd(60, 120); } for (const f of this.flocks) if (f.state !== 'away') { f.state = 'away'; f.wait = this.rnd(1, 6); } }
     if (!show) { this.mesh.visible = false; this.mesh.count = 0; return; }
     if (running) {
       // A park that has just been opened has its birds in it already.

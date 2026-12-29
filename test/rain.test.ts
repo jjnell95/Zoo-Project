@@ -67,6 +67,10 @@ test('ponchos go on through the crowd when it rains, and come off again afterwar
   c.sky('clear'); c.go(2); assert.equal(c.count('poncho'), all, 'not for a break in the clouds'); c.go(6); assert.equal(c.count('poncho'), 0);
   c.sky('rain'); c.go(2); assert.deepEqual(c.bodies(7).map(b => b.outfit === before[c.bodies(7).indexOf(b)]), [true, true], 'the same clothes, not new ones'); c.r.dispose();
 });
+test('a park opened in the rain has everybody dressed for it, even while it is paused', () => {
+  const c = crowd(Array.from({ length: 200 }, (_, i) => party(i + 1, ['adult', 'adult']))); c.sky('rain'); c.go(0.1, 0); const at = c.count('poncho'); assert.ok(at > 200 && at < 280, `${at} of 400`);
+  c.go(3); assert.equal(c.count('poncho'), at); c.r.dispose();
+});
 test('nobody changes while paused, at top speed, or sitting down', () => {
   const c = crowd([...Array.from({ length: 40 }, (_, i) => party(i + 1, ['adult', 'adult'])), ...Array.from({ length: 40 }, (_, i) => party(i + 61, ['adult'], { state: 'rest' }))]);
   c.go(3, 8); c.sky('rain'); c.go(4, 8); assert.equal(c.count('poncho'), 0);

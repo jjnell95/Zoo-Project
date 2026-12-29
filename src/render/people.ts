@@ -58,7 +58,7 @@ export class PeopleRenderer {
   private readonly taken = new Map<number, Set<number>>();
   onStage?:OnStage;
   /** The rain as the crowd has noticed it, on a clock that stops with the game. */
-  private readonly rain = { on: false, clock: 0, from: 0, tick: -1, pace: 0, quiet: 0, left: 0 };
+  private readonly rain = { on: false, clock: 0, from: 0, tick: -1, pace: 0, quiet: 0, left: 0, first: true };
   private stamp = 0; private last = -1; private rideAngle?: (id: number) => number;
   // Where everyone was drawn last, for picking: x, y, z, height, id (negative for staff).
   private marks: Float64Array = new Float64Array(5 * 256); private drawn = 0;
@@ -94,6 +94,7 @@ export class PeopleRenderer {
     const r = this.rain, on = weather(sim.state) === 'rain', tick = sim.state.tick, went = r.tick < 0 ? 0 : Math.max(0, tick - r.tick); r.tick = tick; r.left = CHANGES;
     r.quiet = went ? 0 : r.quiet + dt; if (r.quiet < 0.35) r.clock += dt; if (dt > 0) r.pace += (went / dt - r.pace) * near(3, dt);
     if (on !== r.on) { r.on = on; r.from = r.clock; }
+    if (r.first) { r.first = false; r.from = -DONNING; r.left = Infinity; }      // a park opened in the rain has everybody dressed for it, even while it is paused
   }
 
   /* ---------------------------------------------------------------- guests */

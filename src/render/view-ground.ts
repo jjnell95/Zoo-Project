@@ -648,12 +648,13 @@ if (uWet > .01 && paint.a < .4) {
     pool = smoothstep(edge, edge + .025, brim);
     paint.rgb *= 1. - .16*soaked*smoothstep(edge - .1, edge, brim);
     if (pool > .01) {
-      vec3 above = vec3(.45,.55,.62);      // a pale sky, in whatever light the park stands
+      vec3 above = vec3(.45,.55,.62) * (1. - .8*uLamps);      // a pale sky, in whatever light the park stands, and a dark one once the lamps are lit
       if (uPlain < .5 && uRain > .02) {
         float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * .6;
         if (fw < .042) above += 1.6*rings(vWorld.xz, fw, uRain).z;
       }
       paint.rgb = mix(paint.rgb, above, pool*(.32 + .3*smoothstep(edge, edge + .22, brim)));
+      pool *= dip.y*dip.y;                 // a lamp glints on some of the water, not on all of it
     }
   }
 }

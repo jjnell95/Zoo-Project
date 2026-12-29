@@ -236,6 +236,8 @@ export class Mood {
     if (id === this.id && !(at_once && this.t < 1)) return;
     this.from = this.now; this.id = id; this.length = length; this.t = at_once ? 1 : 0; if (at_once) this.apply(LOOKS[id]);
   }
+  /** Remember how far a turn has come, for a picture that needs another light or a finished one. Call what comes back to go on from there. */
+  hold(): () => void { const { id, now, from, t, length } = this; return () => { this.id = id; this.from = from; this.t = t; this.length = length; this.apply(now); }; }
   frame(dt: number): void { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / (this.bare ? TURN : this.length)); this.apply(between(this.from, LOOKS[this.id], ease(this.t))); }
   private apply(l: Look): void {
     this.now = l; this.stamp++; const { sky, fill, clear, aim } = this.rigging, u = this.u;

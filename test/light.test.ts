@@ -122,3 +122,8 @@ test('a passing day turns slowly, but not in the plain picture', () => {
   // A light picked afterwards comes as soon as ever.
   s.mood.plain(false); s.mood.set('day'); go(0.1, Math.ceil(TURN / 0.1)); assert.equal(s.mood.now, LOOKS.day); s.dispose();
 });
+test('a picture taken half way through a turn does not finish it', () => {
+  const { s, go } = staged(); s.mood.set('golden', false, 8); go(0.1, 20); const half = s.mood.now, back = s.mood.hold();
+  s.mood.set('evening', true); go(0); assert.equal(s.mood.now, LOOKS.evening); back(); assert.equal(s.mood.id, 'golden'); assert.ok(s.mood.turning); assert.deepEqual(s.mood.now, half);
+  go(0.1); assert.ok(Math.abs(s.mood.now.power - half.power) < 0.05); go(0.1, 62); assert.ok(!s.mood.turning); assert.equal(s.mood.now, LOOKS.golden); s.dispose();
+});
