@@ -88,6 +88,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.world.barrierCond.forEach((_,i,a)=>{if(s.world.barrier[i])a[i]=100;});
   s.entrance={...from.entrance};
   s.seed=from.seed;
+  if(from.explorerMaps)s.explorerMaps=from.explorerMaps;
   if(from.guestLimit)s.guestLimit=from.guestLimit;
   if(from.crowd)s.crowd=from.crowd;
   if(from.growth)s.growth=startGrowth(s,from.growth.target);

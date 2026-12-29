@@ -1188,6 +1188,14 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         else e.viewPlan=plan;
       });
     }
+    case 'explorerMaps': {
+      const offer=cmd.offer;
+      if (offer!=='off' && offer!=='some' && offer!=='many') return no('Choose how often to offer explorer maps.');
+      return act(()=>{
+        if (offer==='off') delete s.explorerMaps;
+        else s.explorerMaps=offer;
+      });
+    }
     case 'growth': {
       const n = cmd.target;
       if (!Number.isSafeInteger(n) || n < 0 || n > MAX_GUEST_LIMIT) return no('Choose a whole number of guests up to 20,000.');

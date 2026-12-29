@@ -99,6 +99,7 @@ function tally(d: Day, g: GuestGroup, by: 1 | -1): void {
 function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number, tile: number): void {
   const d = today(s);
   tally(d, g, -1);
+  if(g.visit?.mapStop)g.visit.mapStop = undefined;
   if(g.visit?.appointment)g.visit.appointment = undefined;
   if(g.visit?.aisle)g.visit.aisle = undefined;
   g.goal = { type, id, tile };
@@ -227,6 +228,7 @@ function atGate(s: Sim, g: GuestGroup, v: Visit): void {
   if (ratio > 1.12) { feel(g, -16 * Math.min(1.5, ratio - 1)); if (chance(st, 0.6)) remark(s, g, v, 'gate_dear', { price }, 4); }
   else if (ratio < 0.62) { feel(g, 5); if (chance(st, 0.35)) remark(s, g, v, 'gate_fair', { price }); }
   if(st.trails?.length)offerTrail(s,g,v,today(s).bound,pace(g));
+  if (st.explorerMaps && !g.trail && offerMap(s,g,v,st.explorerMaps)) return;
   decide(s, g, v);
 }
 
@@ -685,6 +687,44 @@ function seeSights(s: Sim, g: GuestGroup, v: Visit): boolean {
 function visitService(s: Sim, g: GuestGroup, v: Visit, c: Service): boolean {
   if (!walkTo(s, g, v, c.door, 'walk')) return false;
   aim(s, g, 'building', c.b.id, c.door);
+  return true;
+}
+
+/** A printed tip at the gate, after the party has chosen whether to
+ * follow a named trail. Reserve an ordinary viewing space. The animal
+ * still has to be in sight and the party has to get there on the paths. */
+function offerMap(s:Sim, g:GuestGroup, v:Visit, offer:'some'|'many') {
+  if (hash2(g.id,369) >= (offer==='some' ? .28 : .68)) return false;
+  const d=today(s), have=draws(s), steps=field(s,v.at);
+  const speed=WALK*pace(g), load=family(g).load;
+  // Don't send a tired party out to an exhibit it can't enjoy. Leave
+  // enough of the visit to sit down and find refreshments on the way back.
+  const maxWalk=Math.min(810, (g.energy-7)/(.105*load), (g.hunger-9)/.06,
+    (g.thirst-8)/(.073*(d.summer?1.35:1)), (g.bladder-10)/.05);
+  let best:Exhibit|undefined, score=-Infinity;
+  for (const e of s.state.exhibits) {
+    const pace=e.viewPlan?.pace, draw=have.get(e.id);
+    if (!draw || pace==='quiet' || pace==='pause') continue;
+    const list=spots(s,e.id), bound=d.bound.get(e.id)??0;
+    if (bound>=Math.min(6,list.length*2)) continue;
+    let cost=FAR;
+    for (const p of list) {
+      if (steps[p.tile]<cost && (d.spot.get(p.tile)??0)<2 && worth(s,p)>.03) cost=steps[p.tile];
+    }
+    if (cost>maxWalk*speed) continue;
+    const favorite=draw.species.some(id=>g.loves.includes(id));
+    // One incoming party already counts, even before it has arrived.
+    // Otherwise every new group in a big park gets the same tip.
+    const recent=(e.watchingLast?.saw??0)+2*(e.watching?.saw??0)+
+      2*(e.watching?.packed??0)+bound*24;
+    const value=hash2(g.id,e.id,27)*1.45+(favorite?.95:0)+(pace==='featured'?.65:0)
+      +draw.appeal/270-Math.log1p(recent/9);
+    if (value>score) {score=value;best=e;}
+  }
+  if (!best || !takeSpot(s,g,v,best)) return false;
+  v.mapStop=best.id;
+  const there=pathDistance(s,v.at,g.goal.tile)/speed;
+  v.plan=Math.max(v.plan,s.state.tick+Math.min(1900,Math.ceil(there*2+STOP+205)));
   return true;
 }
 
@@ -1444,7 +1484,7 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
       if (shutOut(s, v)) { decide(s, g, v); return; }
       // Some families passing a guide on their way to an exhibit stop
       // for a live talk. Never interrupt a meal, a queue or a walk home.
-      if (g.goal.type === 'exhibit' && !v.off && now + FEEDING_LENGTH < v.plan && listens(s, g) && attendTalk(s, g, v, true)) return;
+      if (g.goal.type === 'exhibit' && !v.mapStop && !v.off && now + FEEDING_LENGTH < v.plan && listens(s, g) && attendTalk(s, g, v, true)) return;
       if (!g.path.length && g.state === 'wander' && v.sx < 0) { if (now >= g.until) decide(s, g, v); return; }
       const r = advance(s, g, v, WALK * pace(g) * PATH_SPEED[s.state.world.path[v.at]] * (g.energy < 25 ? 0.82 : 1));
       if (r === 'going') return;

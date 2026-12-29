@@ -372,6 +372,7 @@ export interface GameState {
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
+  explorerMaps?:'some'|'many';  // optional suggested first stops at the front gate
   guestLimit?:number;            // people on site including parties on the way to the gate
   growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
   crowd?:'busy'|'packed';        // more families out on the paths at once than the usual number (admissions.ts)
@@ -470,6 +471,7 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'explorerMaps'; offer:'off'|'some'|'many' }
   | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }
   | { type:'crowd'; size:'usual'|'busy'|'packed' }
