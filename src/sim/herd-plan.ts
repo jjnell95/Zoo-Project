@@ -6,7 +6,7 @@ import { holds } from './animal-escape.ts';
 import { grown, yearsOld } from './animal-memory.ts';
 import { spoken } from './animal-names.ts';
 import { transferValue } from './animals.ts';
-import { exhibitRoom, forecast } from './suitability.ts';
+import { exhibitRoom, groupFit } from './suitability.ts';
 
 const HUNGRY = 35, OLD = 0.85;
 export const NEEDS = {
@@ -50,12 +50,12 @@ const speciesIn = (l: readonly Animal[]) => [...new Set(l.map(a => a.species))];
 const hunts = (a: SpeciesId, b: SpeciesId) => SPECIES[a].prey.includes(b);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 
-/** Families and chosen pairs that would be split if these left the others behind. */
-export function leftBehind(s: Sim, group: readonly Animal[]): string[] {
+/** Families and chosen pairs that would be split if these left the others behind. Going `to` where a mate lives brings a pair together. */
+export function leftBehind(s: Sim, group: readonly Animal[], to = 0): string[] {
   const going = new Set(group.map(a => a.id)), out: string[] = [];
   for (const a of group) {
     const mate = a.breedWith ? s.d.byId.animal(a.breedWith) : undefined, dam = grown(s, a) ? undefined : s.d.byId.animal(a.dam);
-    if (mate && !going.has(mate.id)) out.push(`${a.name} and ${mate.name} are a pair.`);
+    if (mate && !going.has(mate.id) && !(to && mate.exhibit === to)) out.push(`${a.name} and ${mate.name} are a pair.`);
     if (dam && !going.has(dam.id) && dam.exhibit === a.exhibit) out.push(`${a.name} is still with ${dam.name}, the mother.`);
     for (const b of s.state.animals) if (b.dam === a.id && b.exhibit === a.exhibit && !going.has(b.id) && !grown(s, b)) out.push(`${a.name} would leave a baby, ${b.name}.`);
   }
@@ -82,9 +82,15 @@ export function placesFor(s: Sim, group: readonly Animal[]): Place[] {
       const line = `${cap(spoken(a)[1])} and ${spoken(b)[1]} do not get along.`, other = `${cap(spoken(b)[1])} and ${spoken(a)[1]} do not get along.`;
       if (!warnings.includes(line) && !warnings.includes(other)) warnings.push(line);
     }
-    const need = exhibitRoom(s, e, all).now;
+    for (const id of speciesIn(coming)) {
+      const sp = SPECIES[id], herd = all.filter(a => a.species === id), adults = herd.filter(a => grown(s, a)), many = cap(spoken(id)[1]);
+      const couple = sp.groupMax === 1 && adults.length === 2 && adults[0].sex !== adults[1].sex;
+      if (adults.length > sp.groupMax && !couple) warnings.push(sp.groupMax === 1 ? `${many} like to live alone.` : `Too many ${spoken(id)[1]}: ${adults.length} adults, and they like groups of up to ${sp.groupMax}.`);
+      else if (herd.length < sp.groupMin) warnings.push(`${many} would be lonely. They like groups of at least ${sp.groupMin}.`);
+    }
+    const need = exhibitRoom(s, e, all, false).now;
     if (need > e.tiles.length) warnings.push(`Too small: ${need} tiles needed, and it has ${e.tiles.length}.`);
-    const score = Math.min(...speciesIn(coming).map(id => { const n = coming.filter(a => a.species === id); return forecast(s, e.id, id, n.length, n.filter(a => !grown(s, a)).length, 'live', 0).score; }));
+    const fit = groupFit(s, e, all), score = Math.min(...speciesIn(coming).map(id => fit.get(id)!));
     out.push({ exhibit: e, score, need, danger, warnings });
   }
   const rank = (p: Place) => p.score - 100 * p.warnings.length - 1000 * p.danger.length;

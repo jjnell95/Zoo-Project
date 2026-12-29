@@ -31,7 +31,7 @@ const CONTROL = 'button,input,select,textarea,summary,[tabindex]', nameOf = (e: 
 export function fill(el: Element, ...kids: Child[]) {
   const at = document.activeElement, was = at && at !== el && el.contains(at) ? nameOf(at) : null;
   el.replaceChildren(); append(el, kids);
-  if (was != null) { const all = [...el.querySelectorAll<HTMLElement>(CONTROL)]; (all.find(c => nameOf(c) === was) ?? all[0] ?? el.closest<HTMLElement>('[tabindex]'))?.focus({ preventScroll: true }); }
+  if (was != null) { const all = [...el.querySelectorAll<HTMLElement>(CONTROL)].filter(c => !(c as HTMLButtonElement).disabled); (all.find(c => nameOf(c) === was) ?? all[0] ?? el.closest<HTMLElement>('[tabindex]'))?.focus({ preventScroll: true }); }
 }
 
 /** True while the player is using something inside this box, so moving its children would pull the rug. */

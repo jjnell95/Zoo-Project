@@ -68,3 +68,20 @@ test('a baby or a mate left behind is mentioned', () => {
   assert.match(leftBehind(s, [m]).join(), /are a pair/); assert.match(leftBehind(s, [f]).join(), /leave a baby/); assert.match(leftBehind(s, [calf]).join(), /the mother/);
   assert.deepEqual(leftBehind(s, [m, f, calf]), []);
 });
+
+test('a crowd, a loner, a plan for others and the wrong water are judged as the game judges them', () => {
+  const s = field(), from = yard(s, 4, 4, 12, 12), to = yard(s, 20, 4, 20, 20), tank = yard(s, 4, 30, 14, 14, 'tank_glass'), pool = yard(s, 22, 30, 14, 14, 'tank_glass');
+  const look = (l: Parameters<typeof placesFor>[1], id: number) => placesFor(s, l).find(p => p.exhibit.id === id)!;
+  const tigers = old(herd(s, 'tiger', 7, 7, 4)); assert.match(look(tigers, to.id).warnings.join(), /Too many tigers: 4 adults/); assert.deepEqual(look(tigers.slice(0, 1), to.id).warnings, []);
+  const z = old(herd(s, 'zebra', 7, 9, 4)); assert.match(look(z.slice(0, 1), to.id).warnings.join(), /lonely/);
+  const alone = look(z, to.id).need; to.intended = 'elephant'; assert.equal(look(z, to.id).need, alone); assert.deepEqual(look(z, to.id).warnings, []);
+  const sharks = old(herd(s, 'reef_shark', 10, 36, 2)), { salinity } = pool, fit = () => look(sharks, pool.id).score;
+  pool.salinity = 'fresh'; const fresh = fit(); assert.equal(pool.salinity, 'fresh'); pool.salinity = 'salt'; assert.equal(fresh, fit()); pool.salinity = salinity;
+  assert.ok(from && tank);
+});
+
+test('moving an animal to its mate splits nobody', () => {
+  const s = field(); yard(s, 4, 4, 9, 9); const b = yard(s, 16, 4, 9, 9), [m] = old(herd(s, 'zebra', 7, 7, 1)), [f] = old(herd(s, 'zebra', 19, 7, 1));
+  m.breedWith = f.id; f.breedWith = m.id;
+  assert.equal(leftBehind(s, [m]).length, 1); assert.deepEqual(leftBehind(s, [m], b.id), []);
+});

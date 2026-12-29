@@ -236,9 +236,10 @@ function completePlan(by:Map<SpeciesId,Company>,ex:Exhibit,counts=plannedCounts(
 const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.max(0, c.adults + c.young * 0.5 - 1);
 
 /** Satisfy the most space-demanding group in the exhibit. The designer
- * reserves room for adults. A live assessment uses each animal's age. */
-export function exhibitRoom(s:Sim,ex:Exhibit,herd=s.d.animalsIn(ex.id)){
-  const groups=[...completePlan(company(s,ex,herd),ex).values()];
+ * reserves room for adults. A live assessment uses each animal's age.
+ * Without `planned`, only the animals named count, and not those still to come. */
+export function exhibitRoom(s:Sim,ex:Exhibit,herd=s.d.animalsIn(ex.id),planned=true){
+  const by=company(s,ex,herd),groups=[...(planned?completePlan(by,ex):by).values()];
   function need(grow:boolean){
     let sum=0,largest=0;
     for(const c of groups){
@@ -565,6 +566,12 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
   if (!ex) return NOTHING;
   const by = company(s, ex);
   return judge(caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 }), fine);
+}
+/** How well an exhibit would suit each kind if exactly these animals lived in it. An empty tank is filled for whoever comes first. */
+export function groupFit(s: Sim, ex: Exhibit, herd: Animal[]): Map<SpeciesId, number> {
+  const by = company(s, ex, herd), f = facts(s, ex), waters = new Set([...by.keys()].map(id => SPECIES[id].salinity).filter(w => !!w));
+  const home = ex.tank && waters.size === 1 && !s.d.animalsIn(ex.id).length ? { ...ex, salinity: [...waters][0]! } : ex;
+  return new Map([...by].map(([id, own]) => [id, judge(caseFor(s, home, id, by, own, f), 0).score]));
 }
 /** Explicit additions are relative to live residents. Without a number,
  * use the full plan in an empty exhibit, or the smallest natural group.
