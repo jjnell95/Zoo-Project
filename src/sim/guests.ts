@@ -7,7 +7,7 @@ import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
-import { available, lineOutcome, people } from './admissions.ts';
+import { available, lineOutcome, mostParties, people } from './admissions.ts';
 import { shapedVisit } from './shapes.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
@@ -33,12 +33,11 @@ import { boarding as boardTransit, ride } from './transport.ts';
 import { transfer, entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
 import { groundRoute } from './staff-nav.ts';
 
-const MAX_GROUPS = 170;
 /** A busy zoo is shown by a sample. Once more parties come than the walks hold in comfort, each one on them stands for several like it:
  *  they pay, eat and count, but one is drawn, and one is what an animal has to put up with. More people still look like more people. */
 const PER_TILE = 0.5, OVERRUN = 130, MAX_PARTIES = 12;      // parties to a tile of path, and ticks by which visits run past the plan
 function standsFor(s: Sim, rate: number): number {
-  const load = rate * (outing(draws(s).size) + OVERRUN) / TICKS_PER_DAY / Math.min(MAX_GROUPS, 4 + PER_TILE * allPaths(s).length);
+  const load = rate * (outing(draws(s).size) + OVERRUN) / TICKS_PER_DAY / Math.min(mostParties(s.state), 4 + PER_TILE * allPaths(s).length);
   return load > 1 ? load ** 0.85 : 1;
 }
 const ARRIVAL_EVERY = 5;                       // ticks between looks at the turnstile
@@ -161,7 +160,7 @@ function favourites(s: Sim): SpeciesId[] {
 
 export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
   const st = s.state, gate = entranceTile(s);
-  if (st.guests.length >= MAX_GROUPS || !walkable(s, gate)) return null;
+  if (st.guests.length >= mostParties(st) || !walkable(s, gate)) return null;
   const members=party(s);
   if(members.length>room)return null;
   const from = gatePoint(s), x = from.x + (rand(st) - 0.5) * 0.7, y = from.y;
@@ -193,7 +192,7 @@ function arrivals(s: Sim): void {
   while (due > 0 && chance(st, Math.min(1, due))) {
     const g = spawnGroup(s,room);
     if(!g){if(st.guestLimit)due=0;break;}
-    g.visit!.parties = Math.min(Math.floor(room/g.members.length),MAX_PARTIES, st.guests.length >= MAX_GROUPS ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
+    g.visit!.parties = Math.min(Math.floor(room/g.members.length),MAX_PARTIES, st.guests.length >= mostParties(st) ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
     room-=g.members.length*g.visit!.parties;
     due -= g.visit!.parties;
     if(!room){due=0;break;}
@@ -344,7 +343,7 @@ function crossGrass(s: Sim, g: GuestGroup, v: Visit): void {
 /* ------------------------------------------------------------------ making up their mind */
 const kids = (g: GuestGroup) => { let n = 0; for (const m of g.members) if (m.kind === 'child') n++; return n; };
 
-const packed = (s: Sim) => s.state.guests.length > MAX_GROUPS * 0.85;
+const packed = (s: Sim) => s.state.guests.length > mostParties(s.state) * 0.85;
 
 export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   const st = s.state, now = st.tick;

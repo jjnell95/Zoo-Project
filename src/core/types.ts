@@ -364,6 +364,7 @@ export interface GameState {
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
   guestLimit?:number;            // people on site including parties on the way to the gate
+  crowd?:'busy'|'packed';        // more families out on the paths at once than the usual number (admissions.ts)
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
   research: { done: string[]; active: string | null; progress: number; budget: 0 | 1 | 2 | 3; queue: string[] };
@@ -456,6 +457,7 @@ export type Command =
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
   | { type:'guestLimit'; limit:number }
+  | { type:'crowd'; size:'usual'|'busy'|'packed' }
   | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }

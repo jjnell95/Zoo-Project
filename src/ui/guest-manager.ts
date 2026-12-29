@@ -7,7 +7,7 @@ import { guestSites, type GuestSite } from '../sim/guest-sites.ts';
 import { fromDollars } from '../core/money.ts';
 import { DOLLARS, MAX_GUEST_LIMIT, TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
-import { available, inGrounds } from '../sim/admissions.ts';
+import { available, CROWDS, type CrowdSize, inGrounds } from '../sim/admissions.ts';
 import { SERVICE_REACH, serves } from '../sim/guest-services.ts';
 import { fairPrice } from '../sim/economy.ts';
 import { coveragePercent, impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
@@ -271,7 +271,15 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
       if(!(value>=0&&value<=20)){status.textContent='Choose a price between $0 and $200.';return;}
       app.run({type:'setAdmission',price:value},'click');render();status.textContent='Admission · '+price(st.admission);
     };
-    const here=inGrounds(st);
+    const here=inGrounds(st),now=st.crowd??'usual';
+    const crowds:[CrowdSize,string][]=[['usual','Usual'],['busy','Busy'],['packed','Packed']];
+    const size=h('div',{class:'gm-acts',role:'group','aria-label':'Crowd size'},crowds.map(([id,name])=>{
+      const b=btn(name+' · '+num(CROWDS[id])+' groups',()=>{
+        app.run({type:'crowd',size:id},'click');render();
+        status.textContent=id==='usual'?'The paths go back to the usual crowd as people head home.':'Up to '+num(CROWDS[id])+' groups can now be out at once. They arrive over the next days.';
+      },{kind:id===now?'main':undefined});
+      b.setAttribute('aria-pressed',String(id===now));return b;
+    }));
     return h('div',{class:'gm-admit'},
       h('section',null,h('h3',null,icon('gate'),'Guest capacity'),
         line('Approaching the gate',r.arriving),line('Visiting',r.visiting),line('Leaving',r.leaving),
@@ -290,7 +298,9 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
         line('Fair price today',price(fairPrice(s))),
         h('div',{class:'gm-prices'},h('label',null,'Per person ($)',fee),btn('Apply price',()=>charge(fromDollars(fee.valueAsNumber)),{kind:'main'})),
         btn('Use '+price(fairPrice(s)),()=>charge(fairPrice(s))),
-        h('p',null,'Guests weigh the ticket against your rating and the animals on show. Lower prices leave more money for food, souvenirs and rides.')));
+        h('p',null,'Guests weigh the ticket against your rating and the animals on show. Lower prices leave more money for food, souvenirs and rides.'),
+        h('h3',null,icon('crowd'),'Crowd size'),line('Groups on the paths',num(st.guests.length)+' / '+num(CROWDS[now])),size,
+        h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
   function render(){
     header();

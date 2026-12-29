@@ -112,6 +112,7 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, prepared
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   trails:validTrails,
   guestLimit:whole(1,MAX_GUEST_LIMIT),
+  crowd:of('busy','packed'),
   openingView: shape({x:num(0,MAX_SIDE),y:num(0,MAX_SIDE),span:num(3.2,70),rot:whole(0,3)}),
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
   shows: whole(0), clean: whole(0, 1e5), rareBirths: whole(0), held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
