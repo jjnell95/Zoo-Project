@@ -6,7 +6,7 @@ import { naturalCurrent } from '../core/currents.ts';
 import { shellfish } from '../core/otter.ts';
 import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
-import { crane, displayGround } from '../core/display-ground.ts';
+import { groundDancer, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { feedingBeds, plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
@@ -19,7 +19,7 @@ import { clearLane, lanes, type Course } from '../core/lure.ts';
 import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
 import { exhibitSoils } from './community.ts';
-import { LEAPERS } from '../core/ledge.ts';
+import { LEAPERS, leapsCaves } from '../core/ledge.ts';
 import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType, waterDepth } from '../content/index.ts';
@@ -300,7 +300,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       }
     }else for(const t of possible.slice(0,count))bank.add(t.key);
   }
-  if(drawing&&residents.some(q=>crane(q.id))){
+  if(drawing&&residents.some(q=>groundDancer(q.id))){
     const floor=displayGround(width,new Set(cells.map(t=>t.key)),free,bank);
     for(const t of floor)bank.add(t);
   }
@@ -501,7 +501,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const choices=plantingOptions(s,residents);
   const wantsBranch=drawing&&drawing.stone===undefined&&residents.some(q=>BRANCH_CLIMBERS.has(q.id));
   const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>
-    ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!structures.some(b=>b.def==='rock_den'));
+    ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!(leapsCaves(q.id)&&structures.some(b=>b.def==='rock_den')));
   const otters=tank&&residents.some(q=>q.id==='sea_otter');
   const local = choices.filter(p=>chosenPlant(p,drawing)&&(!otters||kelpCoast(p,drawing))&&
     (p.id!=='clam_bed'||drawing?.undergrowth==='clam_bed')&&

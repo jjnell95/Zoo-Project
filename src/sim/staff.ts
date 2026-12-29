@@ -671,7 +671,7 @@ function bringHome(s: Sim, p: Staff): void {
 }
 function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   const now = s.state.tick, spot = standable(s, tile >= 0 ? tile : e.tiles[0]), c = mid(s, spot >= 0 && s.d.exhibitAt[spot] === e.id ? spot : e.tiles[0]);
-  a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30;
+  a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30; a.groomWith = undefined;
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
   a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
   a.act = 'idle'; a.actUntil = now + 30;

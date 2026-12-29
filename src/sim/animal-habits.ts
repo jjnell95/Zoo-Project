@@ -12,7 +12,7 @@ import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
-import { fishingAt } from '../core/fishing.ts';
+import { fishingAt, plunger } from '../core/fishing.ts';
 import { BEARS,FIELD_ACTIONS } from '../core/wildlife.ts';
 import { bathAt } from '../core/elephants.ts';
 import { ledgeWord } from '../core/ledge.ts';
@@ -97,7 +97,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.flight.hover&&t>.29&&t<.71)return 'Hovering over the grass';
     if(a.flight.circle&&t>.21&&t<.79)return 'Soaring in a thermal';
   }
-  if(a.plan==='fish'&&a.act==='swim')return a.species==='brown_pelican'?'Plunge fishing':'Fishing together';
+  if(a.plan==='fish'&&a.act==='swim')return plunger(a.species)?'Plunge fishing':'Fishing together';
   if(a.plan==='branch')return a.act!=='sit'?'Approaching a branch':a.species==='emerald_boa'?'Coiled on a branch':'Basking on a branch';
   if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
   if(a.plan==='haul')return a.act==='sit'?'Resting on shore':a.act==='sleep'?'Asleep on shore':'Hauling out onto the beach';
@@ -121,6 +121,14 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
       if(a.act==='idle')return 'Waiting for '+b.name;
       if(a.act!=='court')return 'Meeting '+b.name;
       return (isSwan(a.species)?'Bowing with ':'Dancing with ')+b.name;
+    }
+  }
+  if(a.groomWith){
+    const b=s.d.byId.animal(a.groomWith);
+    if(b?.groomWith===a.id){
+      if(a.act==='groom')return 'Grooming '+b.name;
+      if(a.act==='sit')return 'Being groomed by '+b.name;
+      return (a.act==='idle'?'Waiting for ':'Joining ')+b.name;
     }
   }
   if(a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species))return 'Sniffing the air';
@@ -151,6 +159,8 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.act==='roar'&&a.species==='brush_tailed_porcupine')return 'Rattling the tail';
   if(a.act==='court'&&a.sex==='m'&&(a.species==='wild_turkey'||a.species==='peafowl'))return 'Fanning his tail';
   if(a.act==='roar'&&a.species==='elk')return a.sex==='m'?'Bugling':'Calling to the herd';
+  if(a.act==='roar'&&a.species==='hamadryas_baboon')return a.sex==='m'?'Barking':'Grunting';
+  if(a.act==='roar'&&a.species==='elephant_seal')return a.sex==='m'?'Rearing up to bellow':'Calling to the colony';
   if(a.act==='roar'&&a.species==='wild_turkey')return a.sex==='m'?'Gobbling':'Clucking';
   if(a.familyWith&&a.plan==='family'){
     const q=s.d.byId.animal(a.familyWith);

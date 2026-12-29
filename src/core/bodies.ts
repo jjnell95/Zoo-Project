@@ -7,6 +7,10 @@ export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
 // Preserve the size difference while keeping the little male visible.
 export const SEADEVIL_MALE=.36;
+/** A cow elephant seal beside her bull. */
+export const SEAL_COW=.56;
+/** A female hamadryas beside the big caped male. */
+export const BABOON_FEMALE=.76;
 
 /** Fraction of body length ahead and behind the centre used to follow a slope. */
 export const STANCE_SAMPLE = .36;
@@ -93,6 +97,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   pajama_cardinal:[.47,.53,.102], garibaldi:[.47,.53,.104], cleaner_wrasse:[.47,.53,.082], barracuda:[.49,.51,.049],
   discus:[.47,.54,.102], cardinal_tetra:[.47,.53,.082], arapaima:[.47,.53,.098], piranha:[.47,.53,.103],
   arowana:[.54,.53,.067], archerfish:[.47,.53,.084], blue_ram:[.47,.54,.094],
+  blue_footed_booby:[.47,.53,.14], elephant_seal:[.5,.52,.15], hamadryas_baboon:[.53,.5,.17],
   axolotl:[.32,.68,.15], anglerfish:[.47,.55,.21], frogfish:[0.51,0.55,0.22],
   javan_rhino:[.622,.438,.169], sumatran_rhino:[.606,.438,.169], amur_leopard:[.636,.865,.115],
   crab_raccoon:[.582,.832,.157], ground_pangolin:[.474,.617,.118], echidna:[.621,.498,.231], mole_rat:[.56,.721,.118],

@@ -114,7 +114,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   }
   if(species==='axolotl'&&a==='walk')return 'Walking along the bottom';
   if(species==='frogfish'&&a==='walk')return 'Walking on fins';
-  if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican') && a === 'rear') return 'Drying its wings';
+  if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican'||species==='blue_footed_booby') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
@@ -126,6 +126,8 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='trumpeter_swan'||species==='elephant'||species==='asian_elephant')return 'Trumpeting';
     if(species==='bighorn'||species==='blackbuck')return 'Bleating';
     if(species==='gaur')return 'Grunting';
+    if(species==='elephant_seal')return 'Calling'; // only the bulls bellow, and a caption doesn't know the sex
+    if(species==='hamadryas_baboon')return 'Calling'; // only the males bark
     if(species==='painted_stork')return 'Clattering its bill';
     if(species==='lion_tailed_macaque')return 'Hooting';
     if(species==='sloth_bear')return 'Growling';

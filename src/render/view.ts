@@ -233,14 +233,15 @@ export class Stage {
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         let length=f.length,height=f.height;
-        const mateId=watched.familyWith||watched.displayWith||watched.station?.peer||watched.raft?.peer;
+        const mateId=watched.familyWith||watched.displayWith||watched.groomWith||watched.station?.peer||watched.raft?.peer;
         const partner=mateId&&sim.d.byId.animal(mateId);
         const both=partner&&(partner.familyWith===watched.id||partner.displayWith===watched.id)
           &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
         const served=partner&&partner.station?.peer===watched.id&&partner.act==='groom'&&watched.act==='groom'&&partner.exhibit===watched.exhibit;
+        const grooming=partner&&partner.groomWith===watched.id&&(watched.act==='groom'&&partner.act==='sit'||watched.act==='sit'&&partner.act==='groom');
         const rafting=partner&&partner.raft?.peer===watched.id&&watched.raft&&partner.act==='social'&&watched.act==='social';
-        const other=partner&&(both||served||rafting)&&this.where({type:'animal',id:partner.id},alpha);
+        const other=partner&&(both||served||grooming||rafting)&&this.where({type:'animal',id:partner.id},alpha);
         const shelterId=watched.haven?.site??sim.d.buildingAt[Math.floor(watched.y)*sim.state.world.w+Math.floor(watched.x)];
         const place=shelterId?sim.d.byId.building(shelterId):undefined;
         const den=place&&BUILDINGS[place.def].shelter?place:undefined;
@@ -350,7 +351,7 @@ export class Stage {
           spot.x+=dx*.48;spot.y+=dy*.48;spot.up+=(other.y-at.y)*.48;
           const client=watched.species==='cleaner_wrasse'?partner:watched;
           rig.activity('wrasse'+partner.id,client.heading+partner.station!.side*.848,0,length,height);
-        }else if(both&&other){
+        }else if((both||grooming)&&other){
           const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
           const leap=watched.act==='court'&&!isSwan(watched.species)?.21:0;
           const base=Math.min(at.y+f.rise-f.height*.5,other.y+g.rise-g.height*.5);

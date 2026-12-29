@@ -6,6 +6,7 @@ import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
 import type { ShellMotion, RaftMotion } from '../core/otter.ts';
 import type { TwigPose } from './animals-lodge.ts';
+import { treadAt } from './animals-tread.ts';
 import { pondPose, type PondPose } from './animals-dabble.ts';
 import { groundRoll, restOnSlope } from './animals-roll.ts';
 import type { Hunt, ReefMotion, StationMotion } from '../core/reef-life.ts';
@@ -18,6 +19,8 @@ import type { Dust, Wallow } from '../core/wallow.ts';
 import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
+import type { Tending } from '../core/grooming.ts';
+import { tend, tendingHand, type Coat } from './animals-grooming.ts';
 import type { Dive } from '../core/dive.ts';
 import type { Chase } from '../core/lure.ts';
 import type { Fishing } from '../core/fishing.ts';
@@ -108,7 +111,7 @@ export interface Plan {
   skin: 'hair' | 'hide' | 'wet';             // hair or feathers, bare skin or scales, and skin that shines
   swimmer: Swim | null;
   stroke: null | ((j: Joints, c: Cue) => void); // runs after the legs are solved: forefeet that row
-  display?: 'fan'|'dance'|'bow';                  // courtship uses the same easing as the rest of the pose
+  display?: 'fan'|'dance'|'bow'|'tread';                  // courtship uses the same easing as the rest of the pose
   airing: boolean;                           // birds: spreads its wings and holds them out to dry
   shutEyed: boolean;                         // dives with its eyes closed
   palm?: V3;                                // from a separate right wrist to the centre of its grip
@@ -206,6 +209,7 @@ export interface Cue {
   pursuit?:Chase;
   porpoise?:Dive;
   ledge?:LedgePose;
+  tend?:Tending&Coat;   // grooming a companion, or being groomed, and where the fur is
   meal?:Meal;
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young
@@ -641,6 +645,7 @@ function posture(r: Rig, c: Cue): Pose {
     return g;
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
+  if (c.tend) { sit(g, r, c); tend(g, c.tend, s); return g; }
   if (c.meal?.pickup===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
@@ -981,7 +986,10 @@ function posture(r: Rig, c: Cue): Pose {
       if (r.legs.length < 4) { bend(g, r, 0.35 * k); g.head = 0.1; g.wing = 0.9 * k; g.nyaw = 0.5 * wave(t, s); break; }
       g.rear = a * k; g.dh = 0.1 * k; g.hx = hoof ? 0 : 0.12 * k; g.paw = k; bend(g, r, -a * 0.35 * k); g.head = -a * 0.35 * k; g.nyaw = 0.6 * wave(t * 0.9, s) * k; g.ears = -0.1; g.jaw = 0.12 * k; g.trunk = -2.9 * k; g.tail = 0.3 * k; break;
     }
-    case 'court': bend(g, r, 0.22 + 0.06 * Math.sin(t * 2)); g.head = -0.12 + 0.1 * Math.sin(t * 2.2); g.tail = 0.7; g.fan = c.male ? 1 : 0; g.wing = c.male ? 0.75 : 0.15; g.jaw = 0.1; g.nyaw = 0.2 * Math.sin(t * 1.3); g.curl = 1.4; g.trunk = -0.8; break;
+    case 'court':
+      // Upright and still from the shoulders down: the feet do the talking. The neck and wings follow the clock in plan.pose.
+      if (L.display === 'tread') { bend(g, r, 0.14); g.head = -0.05; g.tail = 0.55; break; }
+      bend(g, r, 0.22 + 0.06 * Math.sin(t * 2)); g.head = -0.12 + 0.1 * Math.sin(t * 2.2); g.tail = 0.7; g.fan = c.male ? 1 : 0; g.wing = c.male ? 0.75 : 0.15; g.jaw = 0.1; g.nyaw = 0.2 * Math.sin(t * 1.3); g.curl = 1.4; g.trunk = -0.8; break;
   }
   if (c.shore && (c.act==='walk'||c.act==='idle'||c.act==='swim')) {
     const {stroke,wet,pitch}=c.shore;
@@ -1026,7 +1034,7 @@ function posture(r: Rig, c: Cue): Pose {
   }
   if(c.paddling){g.limp=1;g.rear=L.swimPitch;g.df=g.dh=g.foldF=g.foldH=0;}
   if(L.display==='fan'&&c.male)g.fan=c.act==='idle'?.1+.84*pulse(t,10.4,4.5,s):c.act==='roar'?1:g.fan;
-  if(L.display==='dance'||L.display==='bow')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
+  if(L.display==='dance'||L.display==='bow'||L.display==='tread')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
   if (g.df > .5 && r.trunk.length) { g.trunk = -1; g.curl = .9; }
   if (c.wallow && L.softTrunk) {
     g.trunk=-1.32*c.wallow.front;
@@ -1058,7 +1066,13 @@ function afloat(g: Pose, r: Rig, c: Cue): Pose {
     case 'hide': g.still = 0.95; g.ears = 1; g.head = -0.1; g.hx = 1; break;
     case 'pace': g.head = -0.08; g.ears = 0.5; break;
     case 'show': g.jaw = 0.3 * c.over; g.wing = 0.9 * c.over; break;
-    case 'roar': g.jaw = 0.5 * Math.max(0, Math.sin(t * 2.2)); g.head = 0.25; break;
+    case 'roar':
+      if (r.plan.swimmer!.haul === 'elephant' && c.dry > .15) {
+        // Up first, then a long rattling bellow on each breath. The trunk stays half full between them.
+        const u = (t * .27 + s) % 1, k = smooth(clamp(Math.min(u / .13, (.8 - u) / .12), 0, 1)), bull = c.male && c.grown > .6;
+        g.rear = bull ? 1 : .34; g.trunk = bull ? .45 + .55 * k : 0; g.jaw = k * (bull ? .96 : .42) * (1 + .1 * Math.sin(t * 19)); g.head = .1 * Math.sin(t * .9 + s * 9); break;
+      }
+      g.jaw = 0.5 * Math.max(0, Math.sin(t * 2.2)); g.head = 0.25; break;
     case 'roll': g.roll = 1.6 * Math.sin(t * 1.1 + s * 9); break;
     case 'groom': g.reach = 1; g.hyaw = 0.5 * wave(t, s); g.curl = 0.6; break;
     default: break;
@@ -1109,7 +1123,7 @@ export function settle(r: Rig, c: Cue): void {
     // A rest begins on a different clock from the air arc. Do not
     // cache a transient launch crouch as the usual sitting height.
     if(c.ledge.rest===1)g.up=bed(r,c,g);
-  }else if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
+  }else if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath || c.tend || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
   const p = c.p, slow = c.dust?7.6:c.ledge?18:c.porpoise?13:c.pursuit?9.6:c.fishing?10.8:c.meal?5.8:c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
@@ -1331,6 +1345,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if(L.levelPaws)J.pads=Math.min(p.foldF,p.foldH)*(1-Math.abs(p.nest))*(1-p.limp);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
+  const tread = L.display === 'tread' && p.fan > 0.001 ? treadAt(c) : undefined;
   const knees = p.lap > 0.001;      // hands come to rest on the knees, so those have to be found first
   for (let n = 0; n < r.legs.length; n++) {
     const i = knees ? r.legs.length - 1 - n : n, l = r.legs[i], q = (l.front ? 0 : 2) + (l.side > 0 ? 0 : 1), off = mix(A.at[q], B.at[q], c.run);
@@ -1354,6 +1369,7 @@ export function animate(r: Rig, c: Cue): Joints {
       else sprawl(r,l,J,p,fx,fy,t);
       continue;
     }
+    if(tread&&l.side===tread.side){fx+=h*.66*tread.lift*p.fan;fy+=h*.62*tread.lift*p.fan;}
     if(jump){fx-=jump*h*(l.side>0?.3:.12);fy+=jump*.27;}
     // A forepaw lifts and reaches ahead, then rakes the ground on the
     // return stroke. Solve the elbow after picking the paw target.
@@ -1604,6 +1620,13 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
     dy = mix(dy, H[1] - rebound*.157 - l.hip[1], p.reach);
     dz = mix(dz, (H[2] + rebound*.078)*l.side - l.hip[2], p.reach);
   }
+  if (front && c.tend?.grooming && L.hand) {
+    // The hands are on somebody else, so they are set in the open and not in the frame of the leaning chest.
+    const [gx, gy, gz] = tendingHand(c.tend, l.side), ex = gx - m[3], ey = gy - m[7], ez = gz - m[11], bite = l.side > 0 ? c.tend.taste : 0, k = c.tend.on * (1 - bite);
+    let ux = m[0] * ex + m[4] * ey + m[8] * ez + at0[0] - hx, uy = m[1] * ex + m[5] * ey + m[9] * ez + at0[1] - hy, uz = m[2] * ex + m[6] * ey + m[10] * ez - l.hip[2];
+    const far = Math.min(1, .95 * (a + b) / Math.hypot(ux, uy, uz)); ux *= far; uy *= far; uz *= far;
+    dx = mix(dx, ux, k); dy = mix(dy, uy, k); dz = mix(dz, uz, k);
+  }
   /* two-bone solution */
   const abd = Math.atan2(dz, Math.max(-dy, 0.35 * (a + b))) - l.out;
   if (dy < 0) dy = -Math.sqrt(dy * dy + dz * dz) * Math.cos(l.out);
@@ -1677,6 +1700,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
     const roll = -(J.rz[l.upper] + J.rz[l.lower] + J.rz[0]);
     J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
     if (front && L.hand) J.rz[l.foot] = mix(mix(J.rz[l.foot], -1.75, p.lap * (1 - p.limp)), -0.45, p.reach);      // the hand goes on from the arm, bent over a knee or closed round a fruit
+    if (front && c.tend?.grooming) J.rz[l.foot] = mix(J.rz[l.foot], roll - .5, c.tend.on * (1 - (l.side > 0 ? c.tend.taste : 0)));      // fingers down into the fur
   }
 }
 /** A long metatarsus amplifies even a small change of roll into a lot of

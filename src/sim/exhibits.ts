@@ -329,6 +329,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     if (home && (t < 0 || label[t] !== OPEN)) { step(w, a, home); a.exhibit = home.id; continue; }  // fenced into a corner too small to live in
     const was = a.exhibit;
     a.exhibit = 0; a.escaped = true;
+    if (a.groomWith) { a.groomWith = undefined; a.plan = null; }
     state.counters.escapes++;
     (loose.get(was) ?? loose.set(was, []).get(was)!).push(a);
   }

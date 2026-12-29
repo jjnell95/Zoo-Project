@@ -1,6 +1,6 @@
 import type {Animal,Sim} from '../core/types.ts';
 import {LEVEL_H} from '../core/types.ts';
-import {CAVE_TOP,LEAPERS,ledgeAt,offAt,onTopAt,type Ledge} from '../core/ledge.ts';
+import {CAVE_TOP,LEAPERS,leapsCaves,ledgeAt,offAt,onTopAt,type Ledge} from '../core/ledge.ts';
 import {angDiff,clamp,groundY,vertexLevel} from '../core/grid.ts';
 import {hash2} from '../core/rng.ts';
 import {SPECIES} from '../content/index.ts';
@@ -8,7 +8,7 @@ import {grown} from './animal-memory.ts';
 import {bodyFor,HIDE_BELOW,hungry,setOut} from './animal-mind.ts';
 import {DEN,HARD,ROCK,WATER,maskFor,standable,straight,tileAt,walkTo,wetAt,type Region} from './animal-nav.ts';
 
-export const canScaleCave=(s:Sim,a:Animal)=>LEAPERS.has(a.species)&&grown(s,a);
+export const canScaleCave=(s:Sim,a:Animal)=>leapsCaves(a.species)&&grown(s,a);
 export const hasRoof=(r:Region)=>r.dens.some(b=>b.def==='rock_den'&&b.open&&b.condition>0);
 export const hasSlab=(s:Sim,r:Region)=>r.crags.some(c=>!wetAt(s,c.tile));
 
@@ -63,7 +63,7 @@ export function seekLedge(s:Sim,a:Animal,r:Region,peers:readonly Animal[],kind?:
   if(!LEAPERS.has(a.species))return false;
   const sites:Ledge[]=[];
   const rest={start:0,down:0,fromX:0,fromY:0};
-  if(kind!=='slab'&&grown(s,a)){
+  if(kind!=='slab'&&canScaleCave(s,a)){
     for(const b of r.dens)if(b.def==='rock_den'&&b.open&&b.condition>0){
       const x=b.x+1,y=b.y+1;
       sites.push({...rest,stone:b.id,cave:true,x,y,top:roofHeight(s,x,y),along:b.rot*Math.PI/2});

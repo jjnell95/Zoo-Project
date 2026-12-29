@@ -6,7 +6,7 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'riverbed' | 'submerge' | 'current' | 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
+export type Plan = 'riverbed' | 'submerge' | 'current' | 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'groom' | 'groomed' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
@@ -40,6 +40,8 @@ declare module '../core/types.ts' {
     howledAt?: number;
     /** Both birds track each other for the walk in and the display. */
     displayWith?: number;
+    /** One grooms the other. Their plans say which is which. */
+    groomWith?: number;
     /** Tick of the last message per topic, so nobody hears about the same animal twice in a season. */
     said?: Record<string, number>;
   }

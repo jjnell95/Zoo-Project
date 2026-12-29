@@ -45,6 +45,7 @@ import { combLocks } from './animals-locks.ts';
 import { art } from './asset-registry.ts';
 import { ArtSkin, stillPaint } from './art-skin.ts';
 import { ledgeAt } from '../core/ledge.ts';
+import { ALLOGROOM, groomingFrame, tendingAt } from '../core/grooming.ts';
 import { colorIndex, pigmentIndex } from '../core/animal-colors.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
@@ -88,7 +89,8 @@ import { chaseAt } from '../core/lure.ts';
 import { Lures } from './animals-lure.ts';
 import { FishingPool } from './animals-fishing.ts';
 import { HOWL_TICKS } from '../core/chorus.ts';
-import { fishingAt } from '../core/fishing.ts';
+import { fishingAt, plunger } from '../core/fishing.ts';
+import { coat } from './animals-grooming.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -224,6 +226,7 @@ interface Actor {
   feet?: Float32Array;
   outline?: Float32Array; // centres of the animated chest, neck, head and hips
   wake: number;
+  pair?: number;           // 0..1 how far two that groom are drawn at the size they have on the ground
   wetFeet?: number;
   drag?: number;
   crown?: number; // height of the posed head above the belly on a beach
@@ -400,8 +403,9 @@ export class AnimalRenderer {
       const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*STANCE_SAMPLE;
       // As a bear rises, balance over its back feet instead of leaning
       // with the whole hillside. Keep the same pivot through the turn.
+      // Two that groom sit up straight as well, or a slope would part them.
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
-      const tilt=k.beach?c.dry:c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
+      const tilt=k.beach?c.dry:c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*Math.max(upright,k.pair??0));
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
       if (k.beach && c.dry>0 || !c.pondMeal && !L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
@@ -1064,6 +1068,11 @@ export class AnimalRenderer {
       const close=a.act==='social'?1:clamp(1-Math.hypot(a.x-a.tx,a.y-a.ty)/.76,0,1);
       k.scale/=1+close*(fromAfar(full,this.dots)-1);
     }
+    if(ALLOGROOM.has(a.species)){
+      // The same for two that groom. Drawn larger than their ground they would sit inside each other.
+      k.pair=(k.pair??0)+((a.groomWith&&(act==='groom'||act==='sit')?1:0)-(k.pair??0))*(c.dt===Infinity?1:1-Math.exp(-dt*2.4));
+      k.scale/=1+k.pair*(fromAfar(full,this.dots)-1);
+    }
     if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
@@ -1086,6 +1095,13 @@ export class AnimalRenderer {
       Math.max(0,(sim.state.tick-1+alpha+SCENT_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.howl=act==='roar'&&a.plan==='chorus'?Math.max(0,(sim.state.tick-1+alpha+HOWL_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.ledge=a.ledge?.start&&a.plan==='perch'?ledgeAt(a.ledge,sim.state.tick-1+alpha):undefined;
+    const tending=a.groomWith?tendingAt(a,sim.state.tick-1+alpha):undefined,companion=tending&&sim.d.byId.animal(a.groomWith!);
+    if(tending&&companion?.groomWith===a.id){
+      const age=clamp(this.age(sim,companion)/SPECIES[a.species].maturity,0,1),lord=companion.sex==='m';
+      const size=(this.actors.get(companion.id)?.scale??k.scale*groomingFrame(lord,age)/groomingFrame(c.male,grown))/k.scale;
+      const dx=companion.x-x,dz=companion.y-z,far=Math.hypot(dx,dz)/k.scale,rise=(groundY(w,companion.x,companion.y)-groundY(w,x,z))/k.scale;
+      c.tend={...tending,...coat(far,angDiff(k.heading,Math.atan2(dz,dx)),angDiff(k.heading,companion.heading),size,lord&&age>=.6,rise)};
+    }else c.tend=undefined;
     c.pursuit=a.lure&&a.plan==='toy'?chaseAt(a.lure,sim.state.tick-1+alpha):undefined;
     c.fishing=act==='fish'?fishingAt(a,sim.state.tick-1+alpha):undefined;
     c.waterDrop=(c.fishing||act==='drink'&&a.plan==='drink')&&waterAt(w,a.tx,a.ty)?
@@ -1371,7 +1387,8 @@ export class AnimalRenderer {
     // its resting side, even before the previous frame's turn has eased out.
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
     if(r.plan.swimmer?.haul && !this.cast.has(a.id) && sim.d?.byId.exhibit(a.exhibit)?.tank===false){
-      const dry=actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
+      // A rearing bull keeps his head in the picture even with his hips in the shallows.
+      const dry=a.act==='roar'&&a.species==='elephant_seal'?1:actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
       const lion=a.species==='sea_lion'||a.species==='fur_seal';
       const crown=actor?.crown??r.spec.len*(lion&&!sleeping?.577:.39);
       const h=lerp((b.max.y-b.min.y)*s,crown*s,dry);
@@ -1388,7 +1405,7 @@ export class AnimalRenderer {
       return {wingspan:0,seated,sniff,heading,tucked,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
         rise:-POND_SURFACE+.041*length,length:1.23*length,height:.736*length};
     }
-    if(a.species==='brown_pelican'&&a.act==='swim'&&a.plan==='fish'){
+    if(plunger(a.species)&&a.act==='swim'&&a.plan==='fish'){
       // Keep the landing splash and the top of the rising wings in view.
       const length=r.spec.len*s;
       return {wingspan:(r.spec.wingspan??0)*s,seated,sniff,heading,tucked,

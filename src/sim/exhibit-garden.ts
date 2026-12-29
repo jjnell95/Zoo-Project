@@ -1,4 +1,4 @@
-import { crane, displayGround } from '../core/display-ground.ts';
+import { groundDancer, displayGround } from '../core/display-ground.ts';
 import { forageMenus } from '../core/foraging.ts';
 // Grow into the gaps in an existing enclosure. Work in a local drawing
 // but quote and build ordinary world-space props in a single edit.
@@ -65,7 +65,7 @@ export function exhibitGarden(s:Sim,e:Exhibit){
   },Infinity);
   const drawing={w,h,tiles:new Uint8Array(w*h)},free=new Uint8Array(w*h);
   const skip=reserved(s,e),sites:Site[]=[],paths=[0,0,0,0],surfaces=new Set<Water>();
-  if(residents.some(q=>crane(q.id))){
+  if(residents.some(q=>groundDancer(q.id))){
     const dry=new Set(e.tiles.filter(t=>!waterAt(world,t)&&!s.d.buildingAt[t]&&
       !s.d.propsAt.get(t)?.some(p=>PROPS[p.def].kind==='rock'||PROPS[p.def].height*p.scale>.32)));
     for(const t of displayGround(world.w,new Set(e.tiles),dry))skip.add(t);

@@ -17,7 +17,7 @@ import { schools, inviteSchool } from './school.ts';
 import { lagoonActions, lagoonRoute } from './lagoon-activities.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
-import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
+import { fishTogether, fledged, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
 import {BUILDINGS,SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
@@ -28,19 +28,20 @@ import {followTrail} from './animal-trails.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
 import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
-import {bankHunter} from '../core/fishing.ts';
+import {bankHunter,plunger} from '../core/fishing.ts';
 import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
 import {takeWing} from './animal-flight.ts';
 import {toTreetops} from './animal-treetop.ts';
-import {baskOn,bodyFor,call,calls,goFishing,growth,hungry,setOut,settle,seekShelter} from './animal-mind.ts';
+import {baskOn,bodyFor,call,calls,canCall,goFishing,growth,hungry,setOut,settle,seekShelter} from './animal-mind.ts';
 import {leaveAlone} from './enrichment.ts';
 import {drinkingEdge,drinkingPlaces,drinks} from './waterhole.ts';
 import {maskFor,region,standable,tileAt,wetAt} from './animal-nav.ts';
 import {grown,kinship} from './animal-memory.ts';
 import {canPair,waitingFor} from './breeding.ts';
 import {familyMeeting,greets} from './animal-family.ts';
+import {groomsOthers,groomTogether} from './animal-grooming.ts';
 import {dance,dancers,fanTail} from './animal-display.ts';
 import {browse,larder,shareOf} from './animal-browse.ts';
 import {dig,diggingWeight} from './digging.ts';
@@ -56,7 +57,7 @@ const voices:Partial<Record<SpeciesId,string>>={
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
-  cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
+  elephant_seal:'Rear and bellow',hamadryas_baboon:'Bark',cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
 };
 
 function dependent(s:Sim,a:Animal){
@@ -107,6 +108,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
   if(adult&&dancers(id)&&s.d.animalsIn(a.exhibit).some(b=>b.species===id&&b.sex!==a.sex&&grown(s,b)))
     list.push({key:'dance',label:isSwan(id)?'Paired bows':'Pair dance'});
+  if(groomsOthers(id)&&adult&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))list.push({key:'groom',label:'Groom a companion'});
   if(adult&&a.sex==='m'&&fanTail(id))list.push({key:'fan',label:'Tail display'});
   if(canScaleCave(s,a)&&hasRoof(r))list.push({key:'cave',label:'Leap onto cave'});
   if(FIELD_ACTIONS[id])list.push({key:'observe',label:FIELD_ACTIONS[id]![0]});
@@ -125,18 +127,18 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     list.push({key:'ford',label:pinniped(id)?'Cross the tidal shelf':'Wade in shallows'});
   if(adult&&hippoKind(id))list.push({key:'riverbed',label:'Walk on the riverbed'});
   if(adult&&penguin(id)&&r.sites.open.length>=3)list.push({key:'dive',label:'Dive and leap'});
-  if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
+  if(sp.water==='swim'&&r.wet.length&&fledged(s,a))list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
     id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':WADERS.has(id)?'Wade':r.sites.deep.length?'Visit deep pool':
     !r.sites.open.length?'Cross the shallows':'Go swimming'});
-  if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
-    list.push({key:'drive',label:id==='brown_pelican'?'Plunge for fish':'Fish together'});
+  if(shoreLife(id)?.party&&fledged(s,a)&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id&&fledged(s,b)))
+    list.push({key:'drive',label:plunger(id)?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
     list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
     list.push({key:'climb',label:'Climb into the canopy'});
   if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
   if(adult&&calls(id))
-    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey')&&a.sex==='f'?'Call':voices[id]??'Call'});
+    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey'||id==='elephant_seal'||id==='hamadryas_baboon')&&a.sex==='f'?'Call':voices[id]??'Call'});
   if(SPECIES[id].diet==='browser'){
     const food=larder(s,r,id,shareOf(s,a));
     if(food.some(p=>!wetAt(s,tileAt(s,p.x,p.y))))list.push({key:'browse',label:'Browse leaves'});
@@ -159,7 +161,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.plan==='sticks')return key==='sticks'?'':'Wait until the branch is down.';
   if(a.plan==='dabble'&&key==='dabble')return '';
   if(a.plan==='fruit'&&key==='fruit')return '';
-  if(a.familyWith&&key==='family')return '';
+  if(a.familyWith&&key==='family'||a.groomWith&&key==='groom')return '';
   if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='trail'&&key==='trail'||a.plan==='wallow'&&key==='wallow'||a.plan==='dust'&&key==='dust')return '';
   const start=planActivity(s,a.id,key,true);
   if(typeof start==='string')return start;
@@ -181,7 +183,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   if(!trial){
     const reason=leaveAlone(s,a,true);
     if(reason)return reason;
-  }else if(a.aloft||a.flight||!aquarium&&a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
+  }else if(a.aloft||a.flight||!aquarium&&a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.groomWith||a.invitedTo||
     hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','branch','drink','bank'].includes(a.plan??''))
     return 'Let '+a.name+' finish first.';
 
@@ -223,6 +225,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   if(key==='call'){
     if(packCall(a.species)&&residents.some(b=>b.plan==='chorus'&&b.species===a.species))
       return 'Listen for the rest of the pack.';
+    if(!canCall(s,a))return 'Wait until '+a.name+' comes ashore.';
     return ()=>{a.plan=null;call(s,a,trial?residents:residents.filter(b=>b===a||!leaveAlone(s,b,true)));};
   }
   if(key==='observe'){
@@ -242,7 +245,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   if(!subject)return 'Choose an animal in this exhibit.';
   const reason=route(s,subject,key,peers,site);
   if(reason)return reason;
-  const changed=peers.filter((b,i)=>b===subject||(key==='drive'&&b.plan==='fish'&&(residents[i].plan!=='fish'||residents[i].tx!==b.tx||residents[i].ty!==b.ty))||b.id===subject.familyWith||b.id===subject.displayWith);
+  const changed=peers.filter((b,i)=>b===subject||(key==='drive'&&b.plan==='fish'&&(residents[i].plan!=='fish'||residents[i].tx!==b.tx||residents[i].ty!==b.ty))||b.id===subject.familyWith||b.id===subject.displayWith||b.id===subject.groomWith);
   if(!trial)for(const q of changed){
     const reason=leaveAlone(s,s.d.byId.animal(q.id)!,true);
     if(reason)return reason;
@@ -259,6 +262,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
       if(q.ledge)b.ledge=q.ledge;
       if(q.familyWith)b.familyWith=q.familyWith;
       if(q.displayWith)b.displayWith=q.displayWith;
+      if(q.groomWith)b.groomWith=q.groomWith;
     }
   };
 }
@@ -297,6 +301,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
       if(mates.every(b=>waitingFor(s,b)))return mates[0].name+' · '+waitingFor(s,mates[0]);
       return dance(s,a,peers)?'':'Give the pair time to settle and leave open space to meet.';
     }
+    case 'groom':return groomTogether(s,a,peers,9,4)?'':'Wait for a companion with nothing to do and leave some level ground to sit on.';
     case 'drive':return fishTogether(s,a,sp,r,peers,true)?'':'Leave a clear stretch of water and wait for a second swimmer.';
     case 'flight':
       if(a.energy<=32)return 'Let '+a.name+' rest before flying.';

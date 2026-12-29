@@ -81,6 +81,9 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
+// Life on bare ground, from sea cliffs and shingle beaches to desert outcrops.
+export const OUTCROP_ANIMALS = ['blue_footed_booby','elephant_seal','hamadryas_baboon'] as const;
+
 export const DUCKS = ['mallard','mandarin_duck','wood_duck','shoveler','pintail','ruddy_duck','hooded_merganser'] as const;
 export const GEESE = ['canada_goose','nene','bar_headed_goose'] as const;
 export const LAKE_SWANS = ['black_swan','black_necked_swan'] as const;
@@ -140,6 +143,7 @@ export const SPECIES_IDS = [
   ...LAGOON_ANIMALS,
   ...WATERFOWL_IDS,
   ...REEF_FISH,
+  ...OUTCROP_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

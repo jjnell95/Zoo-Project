@@ -66,7 +66,7 @@ test('Fossil Coast animals can reach every shelter through a clear front door', 
       }
     }
   }
-  assert.equal(shelters, 22);
+  assert.equal(shelters, 24);
 });
 
 test('the opening month brings guests to every fossil feeding and the beluga show', async () => {
@@ -93,4 +93,23 @@ test('the opening month brings guests to every fossil feeding and the beluga sho
   assert.ok(st.shows! >= 2 && stadiums(sim)[0].used > 0);
   assert.equal(st.counters.escapes + st.counters.deaths, 0);
   for (const a of st.animals) assert.ok(suitability(sim, a).score >= 90, a.species);
+});
+
+test('the south walk opens with a troop, a dancing ground and a beach, and all three animals show what they do', async () => {
+  const sim = loadSim(await openStore().unpack(coast)),
+    st = sim.state;
+  const of = (id: string) => st.animals.filter((a) => a.species === id);
+  assert.deepEqual(['hamadryas_baboon', 'blue_footed_booby', 'elephant_seal'].map((id) => of(id).length), [8, 4, 3]);
+  const bull = of('elephant_seal').find((a) => a.sex === 'm')!;
+  assert.equal(sim.d.byId.exhibit(bull.exhibit)!.tank, false, 'a bull needs a beach to rear up on');
+  const seen = { groom: false, dance: false, bellow: false };
+  const all = () => Object.values(seen).every(Boolean);
+  for (let i = 0; i < 3 * TICKS_PER_MONTH && !all(); i++) {
+    sim.step();
+    if (!seen.dance) for (const a of of('blue_footed_booby')) if (!a.displayWith) sim.apply({ type: 'animalActivity', id: a.id, key: 'dance' });
+    seen.dance ||= of('blue_footed_booby').filter((a) => a.act === 'court' && a.displayWith).length === 2;
+    seen.groom ||= of('hamadryas_baboon').some((a) => a.act === 'groom' && a.groomWith);
+    seen.bellow ||= bull.act === 'roar';
+  }
+  assert.deepEqual(seen, { groom: true, dance: true, bellow: true });
 });

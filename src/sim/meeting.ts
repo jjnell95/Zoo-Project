@@ -5,16 +5,16 @@ import {SPECIES,PROPS} from '../content/index.ts';
 import {bodyFor,setOut} from './animal-mind.ts';
 import {fits,maskFor,region,standable,straight,tileAt,walkTo,wetAt,type Body} from './animal-nav.ts';
 
-export const free=(a:Animal)=>!a.gather&&!a.brood&&!a.displayWith&&!a.familyWith&&!a.invitedTo&&!['feed','drink','bank','chorus','leave','toy','bolt','chase','shelter','perch','branch','family','hide','retreat'].includes(a.plan??'')&&
+export const free=(a:Animal)=>!a.gather&&!a.brood&&!a.displayWith&&!a.familyWith&&!a.groomWith&&!a.invitedTo&&!['feed','drink','bank','chorus','leave','toy','bolt','chase','shelter','perch','branch','family','hide','retreat'].includes(a.plan??'')&&
   !['hide','sleep','eat','enrich','drink','roar','roll','show'].includes(a.act);
 
 /** Choose an open place to meet, with room to turn. Swans can bow
- * afloat, cranes and young mammals need solid ground. Test both
+ * afloat, cranes, young mammals and groomers need solid ground. Test both
  * approaches before asking either animal to move. */
-export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:number,plan:'family'|'court'){
+export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:number,plan:'family'|'court'|'groom'){
   const sp=SPECIES[a.species],mask=maskFor(sp,false),w=s.state.world;
   const small=bodyFor(s,a),large=bodyFor(s,b);
-  const family=plan==='family',m=distance/2,angle=Math.atan2(b.y-a.y,b.x-a.x);
+  const family=plan!=='court',m=distance/2,angle=Math.atan2(b.y-a.y,b.x-a.x);
   const ta=tileAt(s,a.x,a.y),tb=tileAt(s,b.x,b.y);
   const swan=isSwan(a.species);
   let fullTurn=true;
@@ -53,8 +53,9 @@ export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:n
         !straight(s,x,y,p,q,mask,0)||Math.abs(groundY(w,x,y)-groundY(w,p,q))>(family?.08:.12)||
         !Number.isFinite(walkTo(s,ta,i,mask))||!Number.isFinite(walkTo(s,tb,j,mask)))return false;
       setOut(s,a,sp,plan,x,y);
-      setOut(s,b,sp,plan,p,q);
-      if(family){a.familyWith=b.id;b.familyWith=a.id;}
+      setOut(s,b,sp,plan==='groom'?'groomed':plan,p,q);
+      if(plan==='groom'){a.groomWith=b.id;b.groomWith=a.id;}
+      else if(family){a.familyWith=b.id;b.familyWith=a.id;}
       else {a.displayWith=b.id;b.displayWith=a.id;}
       a.actUntil=b.actUntil=Math.max(a.actUntil,b.actUntil);
       return true;

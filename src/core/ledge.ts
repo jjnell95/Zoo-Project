@@ -7,8 +7,10 @@ export const LEAPERS=new Set<SpeciesId>([
   'lion','tiger','amur_tiger','jaguar','black_panther','amur_leopard','leopard','snow_leopard',
   'cheetah','cougar','lynx','clouded_leopard','ocelot','caracal','serval','fishing_cat',
   'scottish_wildcat','canada_lynx','sand_cat','sable',
-  'smilodon','pallas_cat','mountain_goat','ibex','bighorn','markhor'
+  'smilodon','pallas_cat','mountain_goat','ibex','bighorn','markhor','hamadryas_baboon'
 ]);
+/** A baboon climbs low rocks to look about and sun itself, and leaves the roof of a den to the cats and goats. */
+export const leapsCaves=(id:SpeciesId)=>LEAPERS.has(id)&&id!=='hamadryas_baboon';
 
 /** The launch spot is kept for the trip back. start=0 while still
  * walking to it. A resting animal can leave early for food or cover. */

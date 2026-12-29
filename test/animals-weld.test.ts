@@ -74,7 +74,7 @@ test('the skin of a leg stays with the flank at the top and meets the shank at t
   }
 });
 
-const APES: SpeciesId[] = ['gorilla', 'chimpanzee', 'orangutan', 'mandrill', 'lemur', 'red_ruffed', 'patas'];
+const APES: SpeciesId[] = ['gorilla', 'chimpanzee', 'orangutan', 'mandrill', 'lemur', 'red_ruffed', 'patas', 'hamadryas_baboon'];
 test('in front of the wildlife camera an animal has more corners, a bounded number, and eyes that still close', () => {
   for (const s of new Set([...APES, ...SPECIES_IDS.filter((_, i) => i % 5 === 0)])) {
     const r = rigOf(s, true, false), near = r.parts.map((_, i) => close(r, i)!); let n = 0, was = 0;

@@ -3,8 +3,10 @@ import { beachAccess } from './coastal.ts';
 // and an open bank brings the catch and the wet wings to where guests can see them.
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { clamp } from '../core/grid.ts';
+import { FLEDGED } from '../core/fishing.ts';
 import { pick, rand } from '../core/rng.ts';
-import type { Plan } from './animal-memory.ts';
+import { yearsOld, type Plan } from './animal-memory.ts';
+import { SPECIES } from '../content/index.ts';
 import { bodyFor, HIDE_BELOW, HUNGRY, setOut } from './animal-mind.ts';
 import { tileAt, wetAt, type Region } from './animal-nav.ts';
 
@@ -17,7 +19,7 @@ interface ShoreLife {
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   walrus:{swim:7,idle:true}, harbor_seal:{swim:9,idle:true}, ribbon_seal:{swim:8,idle:true},
-  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true}, fur_seal:{swim:8.5,idle:true},
+  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true}, fur_seal:{swim:8.5,idle:true}, elephant_seal:{swim:5,idle:true},
   painted_stork: { swim: 3.72 },
   saltwater_crocodile:{swim:6.7}, spectacled_caiman:{swim:5.55}, mata_mata:{swim:8.71,idle:true},
   fishing_cat: { swim: 2.88 },
@@ -29,9 +31,12 @@ const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   platypus: { swim: 7, idle: true },
   river_otter: { swim: 2.6, party: { most: 8, often: 4.6, bow: 0.16 }, ashore: 'catch' },
   brown_pelican:{swim:4,party:{most:3,often:3.8,bow:.12},ashore:'dry'},
+  blue_footed_booby:{swim:3.6,party:{most:4,often:3.9,bow:.1},ashore:'dry'},
   australian_pelican:{swim:2.7,party:{most:7,often:4.5,bow:.35},ashore:'dry'},
   pelican: { swim: 2, party: { most: 8, often: 4.2, bow: 0.34 }, ashore: 'dry' },
 };
+/** A booby chick in down can neither fly nor fish. Until it has its feathers it only paddles across water that is in its way. */
+export const fledged = (s: Sim, a: Animal) => a.species !== 'blue_footed_booby' || yearsOld(s, a) >= SPECIES[a.species].maturity * FLEDGED;
 export const shoreLife = (id: SpeciesId): ShoreLife | undefined => SHORE_LIFE[id];
 
 const centre = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
@@ -45,11 +50,11 @@ const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s
 /** Gather whoever is free into a line across the water and drive the fish to the far side. The two ends swim ahead, so that it closes like a horseshoe.
  *  False when nobody will come, or the pool has no reach long enough. */
 export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], invited=false): boolean {
-  const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party) return false;
+  const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party || !fledged(s, a)) return false;
   // Three tiles of water to each, or they would swim over one another.
   const most = Math.min(party.most, Math.floor(r.wet.length / 3)), far = (b: Animal) => Math.hypot(b.x - a.x, b.y - a.y);
   // Those already out in a line come first. One line is all the water has room for.
-  const out = (b: Animal) => Number(b.plan === 'fish'), kin = peers.filter(b => b !== a && b.species === a.species && free(s, b) && (far(b) < 9 || out(b))).sort((p, q) => out(q) - out(p) || far(p) - far(q) || p.id - q.id);
+  const out = (b: Animal) => Number(b.plan === 'fish'), kin = peers.filter(b => b !== a && b.species === a.species && free(s, b) && fledged(s, b) && (far(b) < 9 || out(b))).sort((p, q) => out(q) - out(p) || far(p) - far(q) || p.id - q.id);
   const crew = [a, ...kin.slice(0, most - 1)]; if (most < 2 || crew.length < 2 || peers.some(b => b.species === a.species && out(b) && !crew.includes(b))) return false;
   const x0 = crew.reduce((n, b) => n + b.x, 0) / crew.length, y0 = crew.reduce((n, b) => n + b.y, 0) / crew.length, gap = bodyFor(s, a).half * 2 + 0.22;
   const slot = (c: { x: number; y: number }, turn: number, i: number, pull = 1) => {

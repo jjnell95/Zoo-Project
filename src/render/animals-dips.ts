@@ -2,6 +2,7 @@
 // It is all read from the clock, so nothing is saved, the simulation never hears of it, and a party that fishes together keeps time.
 import type { Animal, PropId, Sim, SpeciesId } from '../core/types.ts';
 import { clamp } from '../core/grid.ts';
+import { FLEDGED } from '../core/fishing.ts';
 
 export interface Dip {
   under: number;                         // how far it would go down, 0 afloat .. 1 along the bottom
@@ -38,11 +39,18 @@ const DIVERS: Partial<Record<SpeciesId, (a: Pick<Animal, 'id' | 'plan'>, tick: n
     out.up=between((out.beat+.24)%1,.02,.36,.124);
     out.under=between(out.beat,.089,.35,.097)*.77;
   },
+  // A booby goes up quicker, folds its wings and drops in nearly upright. It is down for less than two seconds.
+  blue_footed_booby:(a,tick,out)=>{
+    if(a.plan!=='fish')return;
+    out.beat=clock(tick,56,a.id*.382);
+    out.up=between((out.beat+.27)%1,.02,.35,.075);
+    out.under=.96*between(out.beat,.088,.34,.058);
+  },
 };
 const calm: Dip = { under: 0, up: 0, beat: -1 }, now: Dip = { ...calm };
 /** One shared answer, to be read at once. Children keep their heads up. */
 export function dipOf(a: Animal, tick: number, grown: number): Readonly<Dip> {
-  now.under = now.up = 0; now.beat = -1; const go = a.act === 'swim' && !a.sick ? DIVERS[a.species] : undefined;
+  now.under = now.up = 0; now.beat = -1; const go = a.act === 'swim' && !a.sick && !(a.species === 'blue_footed_booby' && grown < FLEDGED) ? DIVERS[a.species] : undefined;
   if (go) go(a, tick, now); if (grown < 0.35) now.under *= 0.4; return now;
 }
 export const dives = (s: SpeciesId): boolean => !!DIVERS[s];

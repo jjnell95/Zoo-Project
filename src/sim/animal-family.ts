@@ -75,7 +75,7 @@ export function approachMother(s:Sim,child:Animal,sp:SpeciesDef,peers:readonly A
   if(!child.dam||!distances[child.species]||grown(s,child)||
     s.state.tick-(child.greetedAt??-1000)<360||!calm(s,child))return false;
   const dam=peers.find(p=>p.id===child.dam);
-  if(!dam||dam.species!==child.species||dam.exhibit!==child.exhibit||!calm(s,dam)||dam.familyWith||
+  if(!dam||dam.species!==child.species||dam.exhibit!==child.exhibit||!calm(s,dam)||dam.familyWith||dam.groomWith||
     !(dam.act==='idle'||dam.act==='groom'||(dam.act==='sit'&&!dam.plan)))return false;
   const w=s.state.world,d=Math.hypot(child.x-dam.x,child.y-dam.y),space=gap(s,child);
   if(d<space-.09||d>space+4)return false;

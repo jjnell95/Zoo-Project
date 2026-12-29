@@ -999,7 +999,7 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
-    a.flight = undefined; a.aloft = undefined; a.invitedTo = undefined; a.lure = undefined; a.ledge = undefined; a.familyWith = undefined; a.displayWith = undefined;
+    a.flight = undefined; a.aloft = undefined; a.invitedTo = undefined; a.lure = undefined; a.ledge = undefined; a.familyWith = undefined; a.displayWith = undefined; a.groomWith = undefined;
     a.gather = undefined; a.pond = undefined; a.trail = undefined; a.fruit = undefined; a.station = undefined; a.haven = undefined; a.biteHeading = undefined; a.current = undefined; a.plan=null;
     if (!h.ex.tank) a.z=a.pz=a.tz=0;
     a.act = !h.ex.tank && def.water==='swim' && waterAt(c.state.world,tileOf(c.state.world,a)) ? 'swim' : 'idle';

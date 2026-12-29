@@ -45,7 +45,7 @@ const WAY: Record<Means, (fence: string, side: string) => string> = {
 /** Mark an animal as out, tell the world, and send it running. */
 export function setLoose(s: Sim, a: Animal, how: string): void {
   const st = s.state;
-  a.exhibit = 0; a.escaped = true; a.plan = null;
+  a.exhibit = 0; a.escaped = true; a.plan = null; a.groomWith = undefined;
   settle(s, a, 'idle', 4, 14);
   st.counters.escapes++;
   // When a whole herd follows one leader through a gap, one alarm is enough.

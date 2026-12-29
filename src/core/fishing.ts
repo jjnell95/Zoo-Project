@@ -4,6 +4,10 @@ import { clamp } from './grid.ts';
 export const FISHING_TICKS=121;
 export const bankHunter=(id:SpeciesId)=>id==='raccoon'||id==='crab_raccoon'||id==='fishing_cat'||id==='brown_bear'||id==='black_bear'||id==='painted_stork'||id==='shoebill';
 export const longBill=(id:SpeciesId)=>id==='painted_stork'||id==='shoebill';
+/** The share of its growth at which a booby loses its down. */
+export const FLEDGED=.6;
+/** Birds that drop on a shoal from the air, each in its own time. */
+export const plunger=(id:SpeciesId)=>id==='brown_pelican'||id==='blue_footed_booby';
 export const atBank=(a:Animal)=>a.plan==='bank'||a.plan==='drink';
 
 /** Timed to the same clock as the animal, even across a save or a pause.

@@ -23,7 +23,7 @@ npm run build
 | **Zoo tours → Wildwood Reserve** | Shape a blank landscape along the river, edit a staffed park before opening, or visit 49 animals in 15 exhibits. |
 | **Zoo tours → Redwood Bay** | Design a park among redwoods and granite peaks or edit 30 staffed exhibits, including the walrus beach, reef and rhino glades. |
 | **Zoo tours → Willow Bend Zoo** | Cross the lake on a boardwalk, then follow four waterfalls up the hill. Meet 130 animals in 19 exhibits, with siamangs on ropes, macaques in a hot spring, giant otters, pelicans and leafy seadragons. Stop at one of seven feeding talks. |
-| **Zoo tours → Fossil Coast** | Follow 68 animals through 29 habitats from the glacier to the tide pools. Catch a beluga show or one of six guided feedings. |
+| **Zoo tours → Fossil Coast** | Follow 83 animals through 32 habitats from the glacier to the tide pools, then meet the baboons, boobies and elephant seals on the south walk. Catch a beluga show or one of six guided feedings. |
 | **Zoo tours → Wild Shores** | Follow 79 animals through 36 habitats, from mountain goats and wolverines to giant cuttlefish and blue whales. Catch a dolphin show or stop at one of six guided feedings. |
 | **Zoo tours → Canopy Bird Park** | Follow 31 birds in 14 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
 | **Zoo tours → Lakeside Wildlife Park** | Walk the Treetop Walk under swinging siamangs, explore Kingfisher Island, watch 142 animals in 57 exhibits, catch a harbor seal show or follow one of four feeding talks. |
@@ -33,7 +33,7 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The twelve tours cover all 375 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The twelve tours cover all 378 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Lantern Bay Zoo
 
@@ -165,7 +165,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 206 land animals, 56 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
+Choose from 208 land animals, 57 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
 
 ## Fit more exhibits along a path
 
@@ -273,7 +273,7 @@ Leaf eaters go to the plants you give them. A giraffe eats from treetops, a goat
 
 ![Ceratosaurus walking on land and Plesiosaurus swimming in a tank in Zoo Director](docs/fossil-coast.webp)
 
-Choose **Zoo tours → Fossil Coast** to see all 12 new dinosaurs and 12 prehistoric sea creatures. Follow the west bank for the dinosaurs or cross the river for the ocean tanks. Press **Shift + M**, search for **feathered tyrannosaur** and select the camera to follow Yutyrannus. Choose **Dinosaurs**, **Ancient seas** or **Fossil Coast** in the camera and use the arrows to visit one animal of each species on the route.
+Choose **Zoo tours → Fossil Coast** to see all 12 new dinosaurs and 12 prehistoric sea creatures. Follow the west bank for the dinosaurs or cross the river for the ocean tanks. Hamadryas baboons, blue-footed boobies and southern elephant seals live along the walk at the south end. Press **Shift + M**, search for **feathered tyrannosaur** and select the camera to follow Yutyrannus. Choose **Dinosaurs**, **Ancient seas** or **Fossil Coast** in the camera and use the arrows to visit one animal of each species on the route.
 
 To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools**, **Glacier margin**, **Savanna**, **Woodland glade**, **Rainforest floor**, **Desert wash**, **Taiga lakeshore**, **Rainforest ravine**, **Deciduous woodland** or **Desert dunes**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up. Desert wash paints dry sand channels, so it works on slopes too.
 
@@ -391,7 +391,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/reflection-check.mjs` | Check for reflections below the surface of a raised pond with and without a lower pool. |
 | `node tools/device-check.mjs` | Build a separate, offline [field test](docs/HABITAT-REVIEW.md) for a desktop browser. |
 | `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
-| `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
+| `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 32 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |

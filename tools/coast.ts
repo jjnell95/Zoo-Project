@@ -10,6 +10,8 @@ import type { BuildingId, PropId, Rot, SpeciesId, SetupKit, TerrainId } from '..
 import { openStore } from '../src/saves.ts';
 import { inRange } from '../src/sim/exhibits.ts';
 import { LEAD, nearestExhibit, program, stations } from '../src/sim/feedings.ts';
+import { plannedArrival } from '../src/sim/community.ts';
+import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { dimensions, starterGroup } from '../src/sim/habitats.ts';
 import { layout } from '../src/sim/layout.ts';
 import { connected, viewSpots } from '../src/sim/paths.ts';
@@ -58,6 +60,11 @@ const walks: [SpeciesId, number, number, 0 | 2][] = [
   ['citipati', 29, 91, 2],
   ['anomalocaris', 76, 91, 2],
   ['asteroceras', 99, 91, 2],
+
+  // The south walk. A baboon troop to the west, and the boobies' dancing
+  // ground beside the tide pools. The elephant seals follow below.
+  ['hamadryas_baboon', 20, 106, 2],
+  ['blue_footed_booby', 79, 106, 2],
 ];
 
 // The gallery follows the water downstream. The west bank holds the land
@@ -153,6 +160,18 @@ function build(z: SetupKit) {
     z.animals(species, x + 0.5, y + 0.5, 1, starterGroup(def) - 1);
     sites.set(species, e.id);
   }
+  // The planner above would put a seal in a tank. A bull can only rear up
+  // and bellow on a beach.
+  const draft = newEnclosure(s, 'elephant_seal');
+  draft.shore = true;
+  draft.name = 'Bellow Beach';
+  const { print } = habitatPrint(s, draft)!;
+  run({ type: 'stamp', x: 95, y: 107, rot: 2, print });
+  const cove = st.exhibits.at(-1)!,
+    herd = plannedArrival(s, cove, 'elephant_seal');
+  assert.ok(herd.cmd, herd.reason);
+  run(herd.cmd);
+  sites.set('elephant_seal', cove.id);
 
   const stops: Stop[] = [
     ['show_stadium', 77, 20, 2],
@@ -347,7 +366,7 @@ function build(z: SetupKit) {
     const points = viewSpots(s, id).filter((t) => connected(s, t) && !s.d.buildingAt[t]);
     assert.ok(points.length, 'No viewing spot for ' + species);
     const from = (t: number): [number, number] => [t % w.w, Math.floor(t / w.w)];
-    hire(SPECIES[species].water === 'aquatic' ? 'aquarist' : 'keeper', from(points[points.length >> 1]), [id]);
+    hire(s.d.byId.exhibit(id)!.tank ? 'aquarist' : 'keeper', from(points[points.length >> 1]), [id]);
     if (i % 2 === 0) hire('groundskeeper', from(points[0]));
     if (i % 4 === 0) hire('vet', from(points.at(-1)!));
   }
@@ -379,8 +398,8 @@ assert.deepEqual(setupIssues(zoo), []);
 const original = saveSim(zoo),
   restored = loadSim(original);
 const { animals, exhibits, world, buildings, staff } = restored.state;
-assert.deepEqual(new Set(animals.map((a) => a.species)), new Set(walks.map(([species]) => species)));
-assert.equal(exhibits.length, walks.length);
+assert.deepEqual(new Set(animals.map((a) => a.species)), new Set([...walks.map(([species]) => species), 'elephant_seal']));
+assert.equal(exhibits.length, walks.length + 1);
 for (const id of COAST_IDS)
   assert.ok(
     animals.some((a) => a.species === id),
