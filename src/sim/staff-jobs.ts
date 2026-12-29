@@ -8,7 +8,7 @@ import { dist, edgeInfo, edgeMid, edgeTiles, footprint, tx, ty } from '../core/g
 import { barrierDef, stepOpen, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { type Dropping, lies } from './waste.ts';
-import { gateTiles } from './staff-nav.ts';
+import { gateTiles, standable } from './staff-nav.ts';
 import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
 
@@ -276,12 +276,12 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   // A patient can get sick or recover after another worker has already
   // checked the herd this tick. Read current symptoms on a vet's turn.
   if (p.role === 'vet') for (const a of st.animals) {
-    if (!a.exhibit || !needsVet(a,st.tick) || !mine(a.exhibit)) continue;
-    const e = s.d.byId.exhibit(a.exhibit), rim = e?.tank ? gateTiles(s, e).out : -1;
+    if (!a.exhibit || !needsVet(a,st.tick) || !mine(a.exhibit) || taken.heal?.has(a.id)) continue;
+    const tile = treatmentTile(s, a);
     // Critical patients outrank nearby routine visits, even in a large park.
     // A dangerous escape still takes precedence over any visit.
     const urgency = 70 + (100 - a.health) * 0.4 + (a.sick ? 15 : 0) + Math.max(0, 40 - a.health);
-    add('heal', a.id, rim >= 0 ? rim : tileUnder(s, a), urgency, rim >= 0 ? mid(s, rim) : a, 20);
+    add('heal', a.id, tile, urgency, tile === tileUnder(s, a) ? a : mid(s, tile), 20);
   }
   if (p.role === 'groundskeeper') {
     // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.
@@ -380,6 +380,19 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   return limit ? out : out.sort((a, b) => b.score - a.score || a.id - b.id);
 }
 const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+// A sleeping animal can be inside a solid den. Choose a place the vet
+// can actually reach before comparing trips or reserving the call.
+export function treatmentTile(s: Sim, a: Animal): number {
+  const site = s.d.byId.exhibit(a.exhibit), tile = tileUnder(s, a);
+  if (!site) return tile;
+  if (!site.tank && s.d.exhibitAt[tile] === site.id) {
+    const near = standable(s, tile, 1);
+    if (near >= 0) return near;
+  }
+  const gate = gateTiles(s, site).out;
+  return gate >= 0 ? gate : tile;
+}
+
 const tileUnder = (s: Sim, a: Animal) => { const w = s.state.world; return Math.min(w.h - 1, Math.max(0, Math.floor(a.y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(a.x))); };
 
 /** The exhibit an animal belongs in: the one it came from, else one that holds its kind, else the best one that is empty or has company it likes. */

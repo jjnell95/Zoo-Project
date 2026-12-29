@@ -16,7 +16,7 @@ import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
 import { joins } from './population.ts';
-import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, workTile } from './staff-jobs.ts';
+import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, treatmentTile, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
@@ -208,7 +208,7 @@ function sendNearby(s: Sim, p: Staff, job: Job): boolean {
  * least half the remaining steps. Test the route before releasing anyone. */
 function relieve(s: Sim, p: Staff): boolean {
   if (p.role !== 'keeper' && p.role !== 'aquarist' && p.role !== 'groundskeeper' && p.role !== 'vet') return false;
-  const w = s.state.world, maintenance = p.role === 'groundskeeper';
+  const w = s.state.world, longCalls = p.role === 'groundskeeper' || p.role === 'vet';
   let best: Staff | undefined, saving = 0;
   for (const q of s.state.staff) {
     if (p === q || p.role !== q.role || q.state !== 'walk' || q.path.length < 24 || q.duty?.manualCleanup) continue;
@@ -216,7 +216,7 @@ function relieve(s: Sim, p: Staff): boolean {
     if (type !== 'sweep' && type !== 'empty' && type !== 'repair' && type !== 'heal' &&
         type !== 'feed' && type !== 'clean' && type !== 'filter') continue;
     const distance = dist(p.x, p.y, tx(w,tile)+.5, ty(w,tile)+.5);
-    if (distance > (maintenance ? 40 : 16) || distance * 2 > q.path.length) continue;
+    if (distance > (longCalls ? 40 : 16) || distance * 2 > q.path.length) continue;
     // A wrapper is more noticeable than routine wear on the fence.
     const benefit = q.path.length - distance + (type === 'sweep' ? 12 : 0);
     if (benefit <= saving) continue;
@@ -235,7 +235,7 @@ function relieve(s: Sim, p: Staff): boolean {
     best = q;
     saving = benefit;
   }
-  if (!best || !setOut(s, p, best.task, Math.min(maintenance ? 54 : 22, best.path.length / 2))) return false;
+  if (!best || !setOut(s, p, best.task, Math.min(longCalls ? 54 : 22, best.path.length / 2))) return false;
   dutyOf(p).tries = 0;
   drop(s, best, 0);
   return true;
@@ -314,11 +314,11 @@ function stride(s: Sim, p: Staff): number {
     : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
     : p.task.type === 'patrol' ? 0.62
     : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : rush ? 1.55 : 1; // Brisk from heap to heap.
-  // Maintenance can jog on a clear path. Keep the slower footing
+  // Vets and maintenance can jog on a clear path. Keep the slower footing
   // off the path, and never multiply the emergency pace twice.
-  const maintenance = task === 'sweep' || task === 'empty' || task === 'repair';
+  const running = task === 'sweep' || task === 'empty' || task === 'repair' || task === 'heal';
   const nearbyStation = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y);
-  const pace = maintenance ? (ground <= 10 ? 2.15 : 1.6)
+  const pace = running ? (ground <= 10 ? 2.15 : 1.6)
     : site ? (rush ? 2 : ground <= 10 ? 1.65 : 1.3) : urgent;
   const speed = Math.max(urgent, pace) * (nearbyStation ? 1.25 : 1);
   return STRIDE * speed * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
@@ -419,8 +419,10 @@ function arrive(s: Sim, p: Staff): void {
 function followPatient(s: Sim, p: Staff): boolean {
   const a = animalOf(s, p), d = dutyOf(p);
   if (!a || s.d.exhibitAt[p.task.tile] !== a.exhibit || d.tries >= 5 || dist(a.x, a.y, p.x, p.y) <= 1.3) return false;
+  const tile = treatmentTile(s, a);
+  if (tile === p.task.tile) return false; // Already beside the shelter.
   d.tries++;
-  return setOut(s, p, { type: 'heal', id: a.id, tile: under(s, a.x, a.y) });
+  return setOut(s, p, { type: 'heal', id: a.id, tile });
 }
 
 /* ------------------------------------------------------------------ doing it */
