@@ -278,7 +278,15 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
   for (let k = 0; k < Math.max(2, ahead) && f[t] > 0; k++) {
     const x = t % w.w, y = (t / w.w) | 0, inside = open(s, c, t, mask, goal);
     let best = -1, d = f[t];
-    const look = (q: number, e: number) => { if (f[q] < d && passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; } };
+    // A long body pressed into a corner may straddle two tiles. Taking
+    // the first equal route each tick can reverse its turn every time
+    // it crosses the seam. Prefer the exit already closest to its feet.
+    const nearest = ahead === 1 && k === 0;
+    const offset = (q:number) => (q % w.w + .5 - a.x) ** 2 + (((q / w.w) | 0) + .5 - a.y) ** 2;
+    const look = (q: number, e: number) => {
+      if (f[q] > d || f[q] === d && !(nearest && best >= 0 && offset(q) < offset(best))) return;
+      if (passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; }
+    };
     if (y > 0) look(t - w.w, hEdge(w, x, y));
     if (x < w.w - 1) look(t + 1, vEdge(w, x + 1, y));
     if (y < w.h - 1) look(t + w.w, hEdge(w, x, y + 1));
