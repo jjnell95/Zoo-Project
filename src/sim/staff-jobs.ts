@@ -93,7 +93,7 @@ function occupied(layer: Uint8Array, revision: number): number[] {
 
 // The repair threshold depends on the fence and the strongest animal
 // on either side. Re-evaluate it after a layout change or a change of herd.
-interface WornPanel {
+export interface WornPanel {
   edge: number; limit: number; gives: number; tile: number;
   ea: number; eb: number; at: { x: number; y: number };
 }
@@ -124,6 +124,14 @@ function wornEdges(s: Sim, r: Rounds): WornPanel[] {
     worn.push({ edge, limit, gives: givesAt(s,edge), ea, eb, tile, at: edgeMid(w,edge) });
   }
   return worn;
+}
+
+/** So far gone that it could give way at any time. The crew drops routine work for it. */
+const failing = (condition: number, gives: number) => condition <= Math.max(MARGIN, gives + 1);
+/** Every section like that, for a list of what is wrong. It only reads. */
+export function failingFences(s: Sim): WornPanel[] {
+  const r = rounds(s), { barrierCond } = s.state.world;
+  return (r.worn ??= wornEdges(s, r)).filter(p => barrierCond[p.edge] < p.limit && failing(barrierCond[p.edge], p.gives));
 }
 
 /** Meals a keeper likes to leave on hand: enough for everybody and some for tomorrow. */
@@ -304,7 +312,7 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
       const condition = w.barrierCond[edge];
       if (taken.repair?.has(edge) || condition >= limit) continue;
       if (!roams && !p.assigned.includes(ea) && !p.assigned.includes(eb)) continue;
-      const urgent = condition <= Math.max(MARGIN, gives + 1);
+      const urgent = failing(condition, gives);
       const wear = (100 - condition) * .8 + (r.herd.has(ea) || r.herd.has(eb) ? 14 : 0);
       const priority = urgent ? 120 : routine(Math.max(wear, condition < gives + MARGIN ? 70 : 0), fenceBonus);
       add('repair', edge, tile, priority, at, urgent ? URGENT_TRAVEL : Infinity);

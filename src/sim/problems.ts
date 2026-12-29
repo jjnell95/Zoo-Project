@@ -1,0 +1,113 @@
+// What is wrong in the zoo right now, one line per place and cause, worst first. It only reads, so it can be asked about once a second.
+// Dirt and tight space are routine: those stay with Care rounds.
+import type { Animal, Exhibit, Ref, Sim, SpeciesId, Staff } from '../core/types.ts';
+import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { edgeMid, edgeTiles, idx } from '../core/grid.ts';
+import { spoken } from './animal-names.ts';
+import { careNeeds, residentsByExhibit } from './care-plan.ts';
+import { FILTER_REACH, hasFilter } from './exhibits.ts';
+import { doorTile, entranceTile, FAR, pathRevision, serviceField } from './paths.ts';
+import { type Fallen, gaps, priceOf } from './ruins.ts';
+import { failingFences, helpSays, serves, type Need, type Task } from './staff-jobs.ts';
+
+export type Cause = 'loose' | 'down' | 'sick' | 'hungry' | 'water' | 'weak' | 'cut';
+export interface Problem {
+  key: string; cause: Cause;
+  /** It cannot wait, and nobody has set out for it. An escape or a hole in an exhibit always counts. */
+  urgent: boolean;
+  /** What to select, if there is something, and the tile to look at. */
+  ref: Ref | null; tile: number;
+  text: string;
+  /** What the picture beside it shows. */
+  species?: SpeciesId;
+  /** Whom or what somebody has to come for: an animal, an exhibit, or a stretch of fence. */
+  job: { need: Need | 'mend' | 'path'; id: number; name?: string };
+}
+const RANK: Record<Cause, number> = { loose: 900, down: 800, sick: 600, hungry: 500, water: 400, weak: 300, cut: 200 };
+
+export function problems(s: Sim): Problem[] {
+  const st = s.state, w = st.world, out: (Problem & { rank: number })[] = [];
+  if (st.planning) return out;                         // time stands still, and half of it is not built yet
+  const taken = new Set(st.staff.map(p => `${p.task.type}:${p.task.id}`)), onIt = (type: Task, id: number) => taken.has(`${type}:${id}`);
+  const under = (a: Animal) => idx(w, Math.min(w.w - 1, Math.max(0, Math.floor(a.x))), Math.min(w.h - 1, Math.max(0, Math.floor(a.y))));
+  const add = (p: Problem, more = 0) => { out.push({ ...p, rank: RANK[p.cause] + (p.urgent ? 1000 : 0) + Math.max(0, Math.min(99, more)) }); };
+
+  // Animals of a kind that left the same exhibit are one escape.
+  const loose = new Map<string, Animal[]>();
+  for (const a of st.animals) if (a.escaped) { const k = `${a.home ?? 0}:${a.species}`, l = loose.get(k); if (l) l.push(a); else loose.set(k, [a]); }
+  for (const [k, l] of loose) {
+    const a = l[0], [one, many] = spoken(a.species);
+    add({ key: 'loose:' + k, cause: 'loose', urgent: true, ref: { type: 'animal', id: a.id }, tile: under(a), species: a.species,
+      text: l.length > 1 ? `${l.length} ${many} are loose` : `${a.name} the ${one} is loose`, job: { need: 'capture', id: a.id, name: l.length > 1 ? a.name : undefined } }, 25 * SPECIES[a.species].danger);
+  }
+
+  const herds = residentsByExhibit(st.animals);
+  for (const e of st.exhibits) {
+    const herd = herds.get(e.id) ?? [], { sick, low, empty, hungry, foul } = careNeeds(s, e, herd), at = e.tiles[e.tiles.length >> 1] ?? 0, ref: Ref = { type: 'exhibit', id: e.id };
+    if (sick.length) add({ key: 'sick:' + e.id, cause: 'sick', urgent: sick.some(a => !onIt('heal', a.id)), ref: { type: 'animal', id: sick[0].id }, tile: under(sick[0]), species: sick[0].species,
+      text: sick.length > 1 ? `${sick.length} animals are sick in ${e.name}` : `${sick[0].name} is sick in ${e.name}`, job: { need: 'heal', id: sick[0].id, name: sick.length > 1 ? sick[0].name : undefined } }, 99 - sick[0].health);
+    if (low && hungry && empty) add({ key: 'hungry:' + e.id, cause: 'hungry', urgent: !onIt('feed', e.id), ref, tile: at, species: low.species,
+      text: herd.length > 1 ? `The animals in ${e.name} are hungry and have no food` : `${low.name} is hungry and has no food in ${e.name}`, job: { need: 'feed', id: e.id } }, 99 - low.hunger);
+    if (foul && herd.length) add({ key: 'water:' + e.id, cause: 'water', urgent: !onIt('filter', e.id), ref, tile: at, species: herd[0].species,
+      text: `The water in ${e.name} is dirty`, job: { need: 'filter', id: e.id } }, 99 - e.waterQuality);
+  }
+
+  // A fence that fell has opened its exhibit, which is only remembered now.
+  const down = new Map<number, { name: string; list: Fallen[] }>();
+  for (const f of gaps(s)) {
+    const sides = edgeTiles(w, f.edge).filter(t => t >= 0), was = st.ruins?.find(r => !s.d.byId.exhibit(r.exhibit.id) && sides.some(t => r.exhibit.tiles.includes(t)))?.exhibit ?? s.d.byId.exhibit(sides.map(t => s.d.exhibitAt[t]).find(Boolean) ?? 0);
+    const d = down.get(was?.id ?? 0); if (d) d.list.push(f); else down.set(was?.id ?? 0, { name: was?.name ?? '', list: [f] });
+  }
+  for (const [id, { name, list }] of down) add({ key: 'down:' + id, cause: 'down', urgent: !!id, ref: s.d.byId.exhibit(id) ? { type: 'exhibit', id } : null, tile: beside(s, list[0].edge),
+    text: `${list.length > 1 ? `${list.length} sections of fence have` : 'A section of fence has'} fallen${name && ` at ${name}`}`, job: { need: 'mend', id: list[0].edge } });
+
+  const weak = new Map<number, { edge: number; tile: number; n: number }>();
+  for (const p of failingFences(s)) {
+    const id = [p.ea, p.eb].find(x => herds.has(x) && x); if (!id) continue;      // nobody lives behind it: that is routine
+    const o = weak.get(id); if (!o) weak.set(id, { edge: p.edge, tile: p.tile, n: 1 }); else { o.n++; if (w.barrierCond[p.edge] < w.barrierCond[o.edge]) { o.edge = p.edge; o.tile = p.tile; } }
+  }
+  for (const [id, o] of weak) add({ key: 'weak:' + id, cause: 'weak', urgent: false, ref: { type: 'exhibit', id }, tile: o.tile, text: `The fence at ${s.d.byId.exhibit(id)!.name} could give way`, job: { need: 'mend', id: o.edge } }, o.n);
+
+  for (const id of cutOff(s)) {
+    const b = s.d.byId.building(id); if (!b?.open) continue;
+    add({ key: 'cut:' + id, cause: 'cut', urgent: false, ref: { type: 'building', id }, tile: idx(w, b.x, b.y), text: `No guest can reach the ${BUILDINGS[b.def].name.toLowerCase()}`, job: { need: 'path', id } });
+  }
+  return out.sort((a, b) => b.rank - a.rank || (a.key < b.key ? -1 : 1)).map(({ rank: _, ...p }) => p);
+}
+const beside = (s: Sim, edge: number) => { const [a, b] = edgeTiles(s.state.world, edge); return a >= 0 ? a : b; };
+
+/** Facilities with no way to them from the gate. Looked at again only when a path or a building has changed. */
+const reach = new WeakMap<Sim, { key: string; ids: number[] }>();
+function cutOff(s: Sim): number[] {
+  const key = `${pathRevision(s)} ${s.d.versions.buildings} ${s.state.buildings.length}`, had = reach.get(s);
+  if (had?.key === key) return had.ids;
+  const gate = serviceField(s, [entranceTile(s)]), ids: number[] = [];
+  for (const b of s.state.buildings) {
+    const d = BUILDINGS[b.def]; if (!d.serveTicks || d.role === 'bin' || d.role === 'view' || d.role === 'entrance') continue;
+    const door = doorTile(s, b); if (door < 0 || gate[door] === FAR) ids.push(b.id);
+  }
+  reach.set(s, { key, ids }); return ids;
+}
+
+/** Who is coming, or what the player has to do about it. This can look through the work of every free person, so ask it only for a line that is on the screen. */
+export function problemHelp(s: Sim, p: Problem): string {
+  const { need, id, name } = p.job, on = (say: string) => (name && say ? `${name}: ${say}` : say);
+  if (need === 'path') return 'Connect its door to a path from the gate, or close it.';
+  if (need === 'mend') return mending(s, id, p);
+  if (need === 'filter') { const e = s.d.byId.exhibit(id); if (e && !hasFilter(s, e)) return `Build a water filter within ${FILTER_REACH} tiles.`; }
+  return on(helpSays(s, need, id));
+}
+function mending(s: Sim, edge: number, p: Problem): string {
+  const st = s.state, crew = st.staff.filter(q => q.role === 'groundskeeper'), sides = edgeTiles(st.world, edge).map(t => (t < 0 ? 0 : s.d.exhibitAt[t]));
+  if (!crew.length) return 'Hire a maintenance worker.';
+  const near = (e: number) => { const a = edgeMid(st.world, e), b = edgeMid(st.world, edge); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 3; };
+  const on = crew.find(q => q.task.type === 'repair' && near(q.task.id));
+  if (on) return on.state === 'work' ? `${on.name} is fixing it now.` : `${on.name} is on the way.`;
+  const f = p.cause === 'down' ? st.fallen?.find(q => q.edge === edge) : undefined;
+  if (f && !st.freeBuild && st.money < priceOf(f)) return 'There is not enough money to put it back.';
+  const mine: Staff[] = f ? crew : crew.filter(q => !q.assigned.length || sides.some(e => e && serves(q, e)));
+  if (!mine.length) return `No maintenance worker looks after ${place(s, sides)}. Assign one to it.`;
+  if (mine.every(q => q.duty && q.duty.skipTo > st.tick && q.duty.skip.includes('repair:' + edge))) return `${mine[0].name} cannot find a way there.`;
+  return 'Waiting for a maintenance worker.';
+}
+const place = (s: Sim, ids: number[]) => ids.map(id => s.d.byId.exhibit(id)).find((e): e is Exhibit => !!e)?.name ?? 'this fence';

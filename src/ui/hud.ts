@@ -49,7 +49,7 @@ export class Hud {
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
     const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${app.daylight.name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.daylight.passing || app.daylight.light !== 'day'));
-    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'));
+    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'), app.watch.badge(b));
     this.line = new Newsline(); this.news = this.line.el;
     this.legend = h('div', { class: 'legend wood', hidden: true, role: 'status' }, this.legendText, this.ramp, iconBtn('close', 'Back to the plain view', () => { app.sfx('close'); app.setOverlay('none'); }, 'sm'));
     this.keep = new Keepoff(app); this.thoughts = new Bubbles(app, this.keep); this.float = new Floaters(app, this.keep, () => this.thoughts.boxes());
@@ -107,26 +107,40 @@ export class Hud {
 
 /** One line of news at a time. What the player has just done is answered at once. News from the zoo waits its turn, and everything can be read again in the list. */
 interface News { text: string; tone: Tone; go?: () => void; ms: number; mine?: boolean }
-class Newsline {
-  el = h('div', { class: 'news', role: 'status', 'aria-live': 'polite' }); private now: (News & { left: number; shown: number }) | null = null; private wait: News[] = []; private held = false;
+const READ = 5;                                              // seconds that are enough to read a line when another is waiting
+export class Newsline {
+  el = h('div', { class: 'news', role: 'status', 'aria-live': 'polite' }); private now: (News & { left: number; shown: number }) | null = null; private wait: News[] = []; private held = false; private look = 0; private unseen = false;
   constructor() { this.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.held = true; }); this.el.addEventListener('pointerleave', () => { this.held = false; }); }
   say(n: News) {
-    if (this.now?.text === n.text) { this.now.left = n.ms / 1000; return; }
-    if (n.mine || !this.now || (n.tone === 'bad' && !this.now.mine)) { this.put(n); return; } if (this.wait.some(w => w.text === n.text)) return; this.wait.push(n); if (this.wait.length > 4) this.wait.shift();
+    const now = this.now; if (now?.text === n.text) { now.left = n.ms / 1000; return; }
+    if (n.mine || !now || (n.tone === 'bad' && !now.mine)) {
+      this.wait = this.wait.filter(w => w.text !== n.text);
+      // Bad news that was pushed aside before it could be read comes back next.
+      if (now && now.tone === 'bad' && !now.mine && now.shown < READ) this.wait.unshift(now);
+      this.put(n);
+    } else if (!this.wait.some(w => w.text === n.text)) this.wait.push(n);
+    // A full queue loses its oldest small talk first. Bad news only goes when there is far too much of it.
+    while (this.wait.length > 4) { const i = this.wait.findIndex(w => w.tone !== 'bad'); if (i >= 0) this.wait.splice(i, 1); else if (this.wait.length > 8) this.wait.pop(); else break; }
   }
   private put(n: News) {
     this.now = { ...n, left: n.ms / 1000, shown: 0 }; const kids = [icon(n.tone === 'good' ? 'star' : n.tone === 'bad' ? 'alert' : 'chat'), h('span', { class: 'news-t' }, n.text)];
     this.el.replaceChildren(h('div', { class: `line t-${n.tone}` }, n.go ? h('button', { class: 'line-m', title: 'Show me', onclick: () => { const go = n.go!; this.next(); go(); } }, kids, icon('right', 'line-go')) : h('div', { class: 'line-m' }, kids), iconBtn('close', 'Dismiss', () => this.next(), 'line-x')));
   }
   private next() { const n = this.wait.shift(); if (n) this.put(n); else { this.now = null; this.el.replaceChildren(); } }
-  frame(dt: number) { const n = this.now; if (!n || this.held) return; n.left -= dt; n.shown += dt; if (n.left <= 0 || (this.wait.length && n.shown > (n.mine ? 3.5 : 5))) this.next(); }
+  /** A line behind a page or a panel waits there: nobody has read it. Asking the browser takes a layout, so not at every frame. */
+  frame(dt: number) {
+    const n = this.now; if (!n || this.held) return;
+    if ((this.look -= dt) <= 0) { this.look = 0.2; this.unseen = this.el.offsetWidth === 0; }
+    if (this.unseen) return;
+    n.left -= dt; n.shown += dt; if (n.left <= 0 || (this.wait.length && n.shown > (n.mine ? 3.5 : READ))) this.next();
+  }
   clear() { this.now = null; this.wait = []; this.el.replaceChildren(); }
 }
 
 /** Bills that come round by themselves. They are in the accounts, and over the animals they would only be in the way. */
 const ROUTINE = new Set<LedgerKey>(['feed', 'upkeep']);
 const RISE = 34;                                             // pixels a slip climbs in its life
-const PANELS = '.side,.panel,.corner,.bar,.inspect,.news>.line,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
+const PANELS = '.side,.panel,.corner,.watch,.bar,.inspect,.news>.line,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
 
 /** What everything that floats keeps off: the animals first, then the panels. */
 class Keepoff {

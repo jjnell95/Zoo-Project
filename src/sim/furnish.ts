@@ -27,14 +27,14 @@ export function likesFixture(sp:SpeciesDef,id:BuildingId){
   const def=BUILDINGS[id];
   return def.shelter?shelterFor(sp,def):likedToys(sp.id).includes(id);
 }
-const dual=new Set<BuildingId>();
-for(const sp of Object.values(SPECIES))if(sp.water==='aquatic')
-  for(const id of likedToys(sp.id))dual.add(id);
+// Made on the first question: while the modules are still loading, the tastes may not be there yet.
+let dual:Set<BuildingId>|undefined;
+const forSwimmers=(id:BuildingId)=>(dual??=new Set(Object.values(SPECIES).filter(sp=>sp.water==='aquatic').flatMap(sp=>likedToys(sp.id)))).has(id);
 
 export function fixture(id:BuildingId,tank:boolean){
   const b=BUILDINGS[id];
   return (b.role==='shelter'||b.role==='enrich')&&!isPost(id)&&
-    (tank?b.place==='tank'||dual.has(id):b.place==='exhibit');
+    (tank?b.place==='tank'||forSwimmers(id):b.place==='exhibit');
 }
 
 export function furnishingMenu(s:Sim,e:Exhibit){

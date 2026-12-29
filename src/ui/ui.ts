@@ -1,6 +1,7 @@
 import { gardenEditor } from './garden-style.ts';
 import { walkPassage } from './passage-tour.ts';
 import './passage.css';
+import './problems.css';
 import { passageEditor } from './passage.ts';
 import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
@@ -59,6 +60,7 @@ import { Hud } from './hud.ts';
 import { Daylight, SLOW_TURN, turnLight } from './daylight.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
+import { Watch } from './problems.ts';
 import { Wildlife } from './wildlife.ts';
 import { Inspector } from './inspect.ts';
 import { Books } from './books.ts';
@@ -133,7 +135,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   let keyed = false;                                         // what has the focus was reached with the keyboard. Asked when it gets it: any key pressed later makes a button that was only clicked look just the same
 
   const app: App = {
-    game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools,
+    game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools, watch: null as unknown as Watch,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q), nameAnimals: ids => dialogs.nameAnimals(ids, refresh),
     transport(id) { keys.clear(); hud.closePop(); transport.open(id); },
@@ -310,7 +312,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const v = game.view, k = zoom ? zoom / v.center().zoom : 1, dx = px * k, dy = py * k, o = v.project(x, y), a = v.project(x + 1, y), b = v.project(x, y + 1), ux = a.x - o.x, uy = a.y - o.y, wx = b.x - o.x, wy = b.y - o.y, det = ux * wy - wx * uy;
     if (Math.abs(det) < 1e-6) v.focus(x, y, zoom); else v.focus(x + (dx * wy - dy * wx) / det, y + (dy * ux - dx * uy) / det, zoom);
   }
-  app.tools = new Tools(app, world);
+  app.tools = new Tools(app, world); app.watch = new Watch(app);
   function openGuide() {
     keys.clear(); hud.closePop(); app.sfx('open');
     dialogs.show('Park guide', close => parkGuide(app, close), { cls: 'park-guide' });
@@ -445,6 +447,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyL' && e.shiftKey) app.habitat();
     else if (e.code === 'KeyY' && e.shiftKey) app.habitat(undefined,undefined,'walk');
     else if (e.code === 'KeyB' && e.shiftKey) app.habitat(undefined,undefined,true);
+    else if (e.code === 'KeyN' && e.shiftKey) { app.watch.next(); refresh(); }
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }

@@ -12,6 +12,7 @@ import { adviceFor, btn, gauge, iconBtn, readyFor, refLink, speciesName, stars }
 import { goalLink } from './wildlife-goals.ts';
 import { count } from '../sim/suitability.ts';
 import type { App, ListId } from './app.ts';
+import type { Problem } from '../sim/problems.ts';
 import type { Animal, Exhibit, GuestGroup, Letter, Message, Ref, Staff } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { goalText, goalsKey, meanOf, stillToHold } from './hud.ts';
@@ -28,8 +29,9 @@ const ANIMALS: Filter<Animal>[] = [{ id: 'all', name: 'All', on: () => true }, {
 const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => watching(g)&&g.hunger < ACT_ON.hunger }, { id: 'thirsty', name: 'Thirsty', on: g => watching(g)&&g.thirst < ACT_ON.thirst }, { id: 'restroom', name: 'Restroom', on: g => watching(g)&&g.bladder < ACT_ON.bladder }, { id: 'tired', name: 'Tired', on: g => watching(g)&&g.energy < ACT_ON.energy }, { id: 'angry', name: 'Angry', on: g => watching(g)&&g.mood < 40 }];
 const EXHIBITS: Filter<Exhibit>[] = [{ id: 'stars', name: 'Stars', on: () => true }, { id: 'money', name: 'Donations', on: () => true }, { id: 'happy', name: 'Happiness', on: () => true }];
 const STAFF: Filter<Staff>[] = [{ id: 'all', name: 'All', on: () => true }, ...(['keeper', 'aquarist', 'paleontologist', 'vet', 'groundskeeper', 'educator'] as const).map(r => ({ id: r, name: ROLE[r].name, on: (p: Staff) => p.role === r })), { id: 'free', name: 'No exhibit yet', on: p => !p.assigned.length && p.role !== 'groundskeeper' }];
-const NAMES: Record<ListId, string> = { goals: 'Goals', messages: 'Messages', animals: 'Your animals', guests: 'Your guests', exhibits: 'Your exhibits', staff: 'Your staff' };
-const FILTERS: Partial<Record<ListId, { id: string; name: string }[]>> = { animals: ANIMALS, guests: GUESTS, exhibits: EXHIBITS, staff: STAFF };
+const MESSAGES: Filter<Message>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'bad', name: 'Problems', on: m => m.tone === 'bad' }, { id: 'good', name: 'Good news', on: m => m.tone === 'good' }];
+const NAMES: Record<ListId, string> = { goals: 'Goals', messages: 'Messages', problems: 'Problems', animals: 'Your animals', guests: 'Your guests', exhibits: 'Your exhibits', staff: 'Your staff' };
+const FILTERS: Partial<Record<ListId, { id: string; name: string }[]>> = { animals: ANIMALS, guests: GUESTS, exhibits: EXHIBITS, staff: STAFF, messages: MESSAGES };
 
 export class Lists {
   private query = '';
@@ -45,15 +47,15 @@ export class Lists {
   }
   current() { return this.id; }
   open(id: ListId | null, filter?: string) {
-    if (id !== this.id) this.query = this.search.value = '';
+    if (id !== this.id) { this.query = this.search.value = ''; if (id === 'messages') this.by.messages = 'all'; }      // a letter that waits for an answer must not be filtered away
     this.limit = PAGE;
     this.id = id; this.el.hidden = !id; this.app.root.classList.toggle('list-open', !!id); this.b = new Binds(); if (!id) { fill(this.body); return; }
     if (filter) this.by[id] = filter; this.title.textContent = NAMES[id]; this.el.setAttribute('aria-label', NAMES[id]); this.el.dataset.list = id; const defs = FILTERS[id]; this.chips.hidden = !defs; this.by[id] ??= defs?.[0].id;
-    this.searchBar.hidden = !defs;
+    this.searchBar.hidden = !defs || id === 'messages';
     const label = id === 'animals' || id === 'exhibits' ? 'Find by name or species' : id === 'guests' ? 'Find by name or thought' : 'Find by name, job or exhibit';
     this.search.placeholder = label; this.search.setAttribute('aria-label', label);
-    if (defs) fill(this.chips, defs.map(d => { const x = h('button', { class: 'chip-f', role: 'tab', onclick: () => { this.app.sfx('click'); this.open(id, d.id); } }, d.name, id !== 'exhibits' && d.id !== 'all' ? this.b.text(h('em'), () => { const n = this.count(id, d.id); return n ? num(n) : ''; }) : null); x.setAttribute('aria-selected', String(this.by[id] === d.id)); return x; }));
-    fill(this.body, id === 'goals' ? this.goals(this.b) : id === 'messages' ? this.messages(this.b) : id === 'animals' ? this.animals(this.b) : id === 'guests' ? this.guests(this.b) : id === 'exhibits' ? this.exhibits(this.b) : this.staff(this.b)); this.body.scrollTop = 0;
+    if (defs) fill(this.chips, defs.map(d => { const x = h('button', { class: 'chip-f', role: 'tab', onclick: () => { this.app.sfx('click'); this.open(id, d.id); } }, d.name, id !== 'exhibits' && id !== 'messages' && d.id !== 'all' ? this.b.text(h('em'), () => { const n = this.count(id, d.id); return n ? num(n) : ''; }) : null); x.setAttribute('aria-selected', String(this.by[id] === d.id)); return x; }));
+    fill(this.body, id === 'goals' ? this.goals(this.b) : id === 'messages' ? this.messages(this.b) : id === 'problems' ? this.problems(this.b) : id === 'animals' ? this.animals(this.b) : id === 'guests' ? this.guests(this.b) : id === 'exhibits' ? this.exhibits(this.b) : this.staff(this.b)); this.body.scrollTop = 0; if (id === 'problems') this.b.update();      // now that the rows are on the screen, they can say who is coming
   }
   update() { if (this.id) this.b.update(); }
   private count(id: ListId, f: string): number { const s = this.app.sim().state; return id === 'animals' ? s.animals.filter(ANIMALS.find(x => x.id === f)!.on).length : id === 'guests' ? s.guests.filter(GUESTS.find(x => x.id === f)!.on).reduce((n, g) => n + people(g), 0) : id === 'staff' ? s.staff.filter(STAFF.find(x => x.id === f)!.on).length : 0; }
@@ -65,7 +67,7 @@ export class Lists {
     return !this.query || values.some(value => value?.toLowerCase().includes(this.query));
   }
 
-  private browse<T>(b: Binds, all: () => T[], key: (v: T) => number, row: (get: () => T, binds: Binds) => HTMLElement, empty: string) {
+  private browse<T>(b: Binds, all: () => T[], key: (v: T) => string | number, row: (get: () => T, binds: Binds) => HTMLElement, empty: string) {
     let total = 0;
     const list = b.list(h('div', { class: 'rows' }), () => {
       const found = all(); total = found.length;
@@ -153,6 +155,19 @@ export class Lists {
     return [this.careButton(), this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
   }
 
+  /* ---- problems ---- */
+  private problems(b: Binds) {
+    const { app } = this, { watch } = app, sim = app.sim();
+    const shown = (x: HTMLElement) => { const r = x.getBoundingClientRect(), all = this.body.getBoundingClientRect(); return r.height > 0 && r.bottom > all.top && r.top < all.bottom; };
+    const pic = (p: Problem) => p.species ? app.portrait('species', p.species) : p.cause === 'cut' ? app.portrait('building', sim.d.byId.building(p.job.id)?.def ?? '') : icon('wall', 'pic-ic');
+    return [this.browse(b, () => watch.now(), p => p.key, (g, bb) => {
+      let say = ''; const x = h('button', { class: 'row row-problem', onclick: () => watch.visit(g()) });
+      x.append(h('span', { class: 'row-pic' }, bb.swap(h('span', { class: 'row-p' }), () => g().species ?? '', () => pic(g()))),
+        h('span', { class: 'row-t' }, bb.text(h('b'), () => g().text), bb.text(h('small'), () => say = watch.help(g(), () => shown(x)) ?? say)), bb.text(h('span', { class: 'row-e' }), () => g().urgent ? 'Urgent' : 'Soon'));
+      bb.cls(x, 'urgent', () => g().urgent); bb.attr(x, 'aria-current', () => watch.current() === g().key ? 'true' : null); return x;
+    }, 'Nothing needs you right now. Good job!'), h('div', { class: 'list-foot' }, h('span', null, 'Cleaning and space are in Care rounds.'), btn('Care rounds', () => app.manageCare(), { icon: 'heart' }))];
+  }
+
   /* ---- goals ---- */
   private goals(b: Binds) {
     const { app } = this, S = () => app.sim().state;
@@ -186,11 +201,12 @@ export class Lists {
 
   /* ---- messages ---- */
   private messages(b: Binds) {
-    const { app } = this, s = app.sim().state, when = (m: Message) => { const now = Math.floor(s.tick / TICKS_PER_MONTH), at = Math.floor(m.tick / TICKS_PER_MONTH); return dayDate(s, m.tick, now - at < 6); };
+    const { app } = this, s = app.sim().state, f = MESSAGES.find(x => x.id === this.by.messages)!, when = (m: Message) => { const now = Math.floor(s.tick / TICKS_PER_MONTH), at = Math.floor(m.tick / TICKS_PER_MONTH); return dayDate(s, m.tick, now - at < 6); };
     type Entry = { key: string; tick: number; m?: Message; l?: Letter };
-    const all = (): Entry[] => { const old = (s.letters ?? []).filter(l => l.state !== 'open' && l.state !== 'taken'), open = (s.letters ?? []).filter(l => l.state === 'open' || l.state === 'taken'); return [...open.map(l => ({ key: 'l' + l.id, tick: Infinity, l })), ...[...old.slice(-8).map(l => ({ key: 'l' + l.id, tick: l.sent, l })), ...s.messages.filter(m => !POST_LINE.test(m.text)).slice(-80).map(m => ({ key: 'm' + m.id, tick: m.tick, m }))].sort((x, y) => y.tick - x.tick)]; };
-    return b.list(h('div', { class: 'log' }), all, e => e.key, (g, bb) => { const { m, l } = g(); if (l) return offerCard(app, () => g().l!, bb);
-      const kids = [icon(m!.tone === 'good' ? 'star' : m!.tone === 'bad' ? 'alert' : 'chat'), h('span', null, m!.text), h('small', null, when(m!))], cls = `msg t-${m!.tone}`; return m!.desk ? h('button', { class: `ref ${cls}`, onclick: () => app.manageAnimals('all', 0, 'sizes') }, kids) : m!.need ? h('button', { class: `ref ${cls}`, onclick: () => app.list('guests', NEED_FILTER[m!.need!]) }, kids) : m!.ref ? refLink(app, () => m!.ref!, kids, cls) : m!.at ? h('button', { class: `ref ${cls}`, onclick: () => app.go(m!.at!.x, m!.at!.y) }, kids) : h('div', { class: cls }, kids); }, 'No messages yet. News about your zoo shows up here.');
+    const all = (): Entry[] => { const news = s.messages.filter(m => !POST_LINE.test(m.text) && f.on(m)).slice(-80).map(m => ({ key: 'm' + m.id, tick: m.tick, m })); if (f.id !== 'all') return news.reverse(); const old = (s.letters ?? []).filter(l => l.state !== 'open' && l.state !== 'taken'), open = (s.letters ?? []).filter(l => l.state === 'open' || l.state === 'taken'); return [...open.map(l => ({ key: 'l' + l.id, tick: Infinity, l })), ...[...old.slice(-8).map(l => ({ key: 'l' + l.id, tick: l.sent, l })), ...news].sort((x, y) => y.tick - x.tick)]; };
+    const now = () => app.watch.now().length, live = btn(b.text(h('span'), () => `${cap(count(now()))} ${now() === 1 ? 'thing needs' : 'things need'} a look now`), () => app.list('problems'), { icon: 'alert', cls: 'gm-open' });
+    return [f.id === 'bad' && b.show(live, () => now() > 0), b.list(h('div', { class: 'log' }), all, e => e.key, (g, bb) => { const { m, l } = g(); if (l) return offerCard(app, () => g().l!, bb);
+      const kids = [icon(m!.tone === 'good' ? 'star' : m!.tone === 'bad' ? 'alert' : 'chat'), h('span', null, m!.text), h('small', null, when(m!))], cls = `msg t-${m!.tone}`; return m!.desk ? h('button', { class: `ref ${cls}`, onclick: () => app.manageAnimals('all', 0, 'sizes') }, kids) : m!.need ? h('button', { class: `ref ${cls}`, onclick: () => app.list('guests', NEED_FILTER[m!.need!]) }, kids) : m!.ref ? refLink(app, () => m!.ref!, kids, cls) : m!.at ? h('button', { class: `ref ${cls}`, onclick: () => app.go(m!.at!.x, m!.at!.y) }, kids) : h('div', { class: cls }, kids); }, f.id === 'bad' ? 'No bad news. Good job!' : f.id === 'good' ? 'No good news yet.' : 'No messages yet. News about your zoo shows up here.')];
   }
 }
 const moodOf = (b: Binds, get: () => number) => { const spot = h('span', { class: 'row-m' }), bar = gauge(b, get); let was = 9; b.add(() => { const f = faceFor(get()); if (f !== was) { was = f; spot.replaceChildren(face(f), bar); } }); b.attr(spot, 'title', () => `Happiness ${num(get())} out of 100`); return spot; };
