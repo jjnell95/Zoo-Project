@@ -69,7 +69,7 @@ export class Stage {
   readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
-  private sky: WeatherView;
+  readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
   readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; private readonly afar = new THREE.Color();
   backdrop?: Backdrop;
@@ -98,7 +98,7 @@ export class Stage {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.afar; const lights = fillLights(this.scene); this.sun = new Sun(this.scene);
-    this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
+    this.sky = new WeatherView(this.scene, this.sun.light, lights.sky, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
     this.transit = new TransitView(this.scene, this.shade, sim);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
     this.galleries=new Galleries(this.scene,this.shade);
@@ -471,13 +471,14 @@ export class Stage {
     this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
+    this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground
     this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
     // pixels per tile even when a whole reed bed is visible in the park.
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
-    this.water.reflections.u.uRain.value = this.sky.rain;
+    this.water.reflections.u.uRain.value = this.ground.u.uRain.value = this.sky.rain;
     this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt, running);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
@@ -616,7 +617,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       return;
     }
     const v = s.sim.d.versions;
-    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp].join('/');
+    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp, s.sky.damp].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };

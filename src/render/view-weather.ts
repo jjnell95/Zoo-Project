@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hash2 } from '../core/rng.ts';
 import type { Weather } from '../sim/weather.ts';
 import type { Rig } from './view-camera.ts';
+import { KEY } from './view-light.ts';
 import type { Shade } from './view-shade.ts';
 
 // A volume of flakes or drops around the camera, in the same depth buffer
@@ -48,17 +49,45 @@ function precipitation() {
   return points;
 }
 
+// Raindrops start at different times in a pair of offset lattices. Keep
+// each ring inside its cell and retire it before it is smaller than a pixel.
+export const GLSL_RINGS = /* glsl */`
+vec3 rings(vec2 p, float fw, float rain){
+  vec3 drops = vec3(0.);
+  for (int k = 0; k < 2; ++k) {
+    vec2 tile = p * (1.46 + .4*float(k)) + float(k)*17.37;
+    float cycle = uTime * 1.38 + hash1(floor(tile));
+    float age = fract(cycle);
+    vec2 seed = floor(tile) + floor(cycle)*31.21;
+    vec2 d = fract(tile) - .5 - (vec2(hash1(seed), hash1(9.3+seed))-.5)*.28;
+    float wave = length(d)-age*.36;
+    float fade = (1.-age) * (1.-smoothstep(.009,.042,fw)) * rain;
+    float crest = (1.-smoothstep(.001,.018+fw,abs(wave))) * fade;
+    float echo = (1.-smoothstep(.001,.022+fw,abs(wave+.065))) * fade;
+    drops += vec3(d*vec2(.21,.38)*(crest-echo), .32*crest+.13*echo);
+  }
+  return drops;
+}
+`;
+
+/** Seconds the ground takes to get wet and to dry. A shower is short at any
+ * speed of play, so both go by the clock on the wall. */
+export const SOAK = 1.5, DRY = 5;
 const OVERCAST = { clear: 0, cloudy: 0.6, hot: -0.18, rain: 1, snow: 0.8 };
 export class WeatherView {
   private drops?: ReturnType<typeof precipitation>;
   private cloud?: number;
   private intensity = 0;
+  /** How wet the park is, 0 to 1. */
+  wet?: number;
+  /** The same in a few steps, for the kept picture (view-backdrop.ts). */
+  get damp() { const v = this.wet ?? 0; return v <= 0 ? 0 : v < 0.5 ? 1 : v < 1 ? 2 : 3; }
   get rain() { return this.drops?.material.uniforms.flake.value === 0 ? Math.min(1, this.intensity / .49) : 0; }
-  /** The key light under a clear sky and under a grey one. The mood sets them (view-mood.ts). */
-  readonly clear: { warm: THREE.Color; pale: THREE.Color; bright: number; clouds: number };
+  /** The key light under a clear sky and under a grey one, how high it stands, and the light of the sky itself. The mood sets them (view-mood.ts). */
+  readonly clear: { warm: THREE.Color; pale: THREE.Color; bright: number; high: number; dome: number; clouds: number };
 
-  constructor(private scene: THREE.Scene, private key: THREE.DirectionalLight, private shade: Shade) {
-    this.clear = { warm: key.color.clone(), pale: new THREE.Color('#daeaff'), bright: key.intensity, clouds: 1 };
+  constructor(private scene: THREE.Scene, private key: THREE.DirectionalLight, private dome: THREE.HemisphereLight, private shade: Shade) {
+    this.clear = { warm: key.color.clone(), pale: new THREE.Color('#daeaff'), bright: key.intensity, high: KEY.y, dome: dome.intensity, clouds: 1 };
   }
 
   frame(sky: Weather, rig: Rig, dt: number, time: number, density: number, running: boolean) {
@@ -67,8 +96,14 @@ export class WeatherView {
     this.cloud += (target - this.cloud) * (running ? 1 - Math.exp(-2.3 * dt) : 1);
     const q = this.cloud;
     this.key.color.copy(this.clear.warm).lerp(this.clear.pale, Math.max(0, q) * 0.78);
-    this.key.intensity = this.clear.bright * (1 - q * 0.23);
+    // Heavy cloud takes the sun off the park and the whole sky gives most of it back, so that shadows go faint and level ground does not.
+    const flat = 0.22 * Math.max(0, q) * q;
+    this.key.intensity = this.clear.bright * (1 - q * 0.23 - flat);
+    this.dome.intensity = this.clear.dome + 0.9 * flat * this.clear.bright * this.clear.high;
     this.shade.clouds = ((rig.still ? 0.08 : 0.16) + 0.17 * q) * this.clear.clouds;
+    this.wet ??= sky === 'rain' ? 1 : 0;
+    if (rig.still) this.wet = 0;
+    else if (running) this.wet = sky === 'rain' ? Math.min(1, this.wet + dt / SOAK) : Math.max(0, this.wet - dt / DRY);
     const wet = !rig.still && (sky === 'rain' || sky === 'snow');
     if (!wet && !this.drops) return;
     if (!this.drops) { this.drops = precipitation(); this.scene.add(this.drops); }

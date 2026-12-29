@@ -17,7 +17,7 @@ import { hash2 } from '../core/rng.ts';
 import { weather } from '../sim/weather.ts';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
-import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
+import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, hasPoncho, rainwear, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
@@ -33,9 +33,12 @@ import { flowOn } from './view-flow.ts';
 import { PATH_RISE } from './view-relief.ts';
 
 /* ------------------------------------------------------------------ who is where */
-interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; kx: number; kz: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
+interface Wear { outfit: Outfit; cut: Float32Array }
+interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; kx: number; kz: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number; dry: Wear; wet?: Wear }
 const TRAIL = 14, STEP = 0.09, NONE: readonly Piece[] = [];
-interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number; pram: boolean }
+interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number; pram: boolean; poncho: boolean; since: number }
+/** Seconds a crowd takes to get its ponchos on or off, seconds a poncho stays on, how many parties may change in one frame, and ticks a second past which a shower is over before anybody could. */
+const DONNING = 1.5, KEEP_ON = 6, CHANGES = 40, HASTE = 50;
 
 const smooth = (t: number) => t * t * (3 - 2 * t), near = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** How people dressed this morning. */
@@ -54,6 +57,8 @@ export class PeopleRenderer {
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
   private readonly taken = new Map<number, Set<number>>();
   onStage?:OnStage;
+  /** The rain as the crowd has noticed it, on a clock that stops with the game. */
+  private readonly rain = { on: false, clock: 0, from: 0, tick: -1, pace: 0, quiet: 0, left: 0 };
   private stamp = 0; private last = -1; private rideAngle?: (id: number) => number;
   // Where everyone was drawn last, for picking: x, y, z, height, id (negative for staff).
   private marks: Float64Array = new Float64Array(5 * 256); private drawn = 0;
@@ -66,6 +71,7 @@ export class PeopleRenderer {
     const dt = this.last < 0 ? 0 : clamp(time - this.last, 0, 0.1); this.last = time; this.stamp++; this.drawn = 0;
     this.rideAngle = rideAngle;
     this.sight = sight;
+    this.watchSky(sim, dt);
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) if (!g.journey || g.journey.car < 0) this.party(sim, g, alpha, time, dt);
@@ -82,7 +88,13 @@ export class PeopleRenderer {
     return this.sight && this.sight.opacity(b.x, y, b.z, .24, BODY.top * b.outfit.size + .19) < 1;
   }
 
-  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, kx: 0, kz: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
+  private newBody(key: number, outfit: Outfit): Body { const dry = { outfit, cut: tailor(outfit) }; return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, kx: 0, kz: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, ...dry, dry, extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
+  private wear(b: Body, w: Wear): void { b.outfit = w.outfit; b.cut = w.cut; }
+  private watchSky(sim: Sim, dt: number): void {
+    const r = this.rain, on = weather(sim.state) === 'rain', tick = sim.state.tick, went = r.tick < 0 ? 0 : Math.max(0, tick - r.tick); r.tick = tick; r.left = CHANGES;
+    r.quiet = went ? 0 : r.quiet + dt; if (r.quiet < 0.35) r.clock += dt; if (dt > 0) r.pace += (went / dt - r.pace) * near(3, dt);
+    if (on !== r.on) { r.on = on; r.from = r.clock; }
+  }
 
   /* ---------------------------------------------------------------- guests */
   private dress(sim: Sim, g: GuestGroup): Party {
@@ -91,7 +103,7 @@ export class PeopleRenderer {
     if (p) this.leave(p);
     const weather = weatherAt(sim, g.arrived), kids: number[] = [], grown: number[] = []; g.members.forEach((m, i) => (m.kind === 'child' ? kids : grown).push(i));
     const luck = hash2(g.id, 21), small = kids.length > 0 && g.members.some(m => m.kind === 'adult'), lift = small && luck < 0.44, pram = lift && luck < 0.2;      // one child in five rides in a stroller, one in four on somebody's shoulders
-    p = { stamp: 0, weather, size: g.members.length, carry: '', heading: g.heading, still: 1, place: '', slots: [], trail: new Float32Array(TRAIL * 2), seen: -1, bodies: g.members.map((m, i) => this.newBody((g.id * 8 + i) | 0, guestOutfit(m, g.id, weather))), rider: lift ? kids[0] : -1, mount: lift ? g.members.findIndex(m => m.kind === 'adult') : -1, lane: (hash2(g.id, 22) - 0.5) * 0.08, pram };
+    p = { stamp: 0, weather, size: g.members.length, carry: '', heading: g.heading, still: 1, place: '', slots: [], trail: new Float32Array(TRAIL * 2), seen: -1, bodies: g.members.map((m, i) => this.newBody((g.id * 8 + i) | 0, guestOutfit(m, g.id, weather))), rider: lift ? kids[0] : -1, mount: lift ? g.members.findIndex(m => m.kind === 'adult') : -1, lane: (hash2(g.id, 22) - 0.5) * 0.08, pram, poncho: false, since: -KEEP_ON };
     // Two abreast on the move. In front of an exhibit: grown-ups in a row, children ahead of them.
     const afoot = [...grown, ...kids].filter(i => i !== p!.rider), J = (i: number, s: number) => (hash2(g.id * 8 + i, s) - 0.5) * 0.05;
     afoot.forEach((i, k) => { const b = p!.bodies[i], row = k >> 1, alone = k === afoot.length - 1 && k % 2 === 0; b.walkBack = row * 0.25 - 0.03 + J(i, 23); b.walkSide = (alone ? (row ? 0.04 : 0) : (k % 2 ? 1 : -1) * 0.106) + J(i, 24); });
@@ -100,6 +112,29 @@ export class PeopleRenderer {
     if (p.rider >= 0) { const r = p.bodies[p.rider], m = p.bodies[p.mount]; r.walkBack = m.walkBack; r.walkSide = m.walkSide; r.standFwd = m.standFwd; r.standSide = m.standSide; }
     this.parties.set(g.id, p); return p;
   }
+  /** Ponchos go on and come off party by party. Whoever sits, or stands under a roof, stays as they are. */
+  private shelter(g: GuestGroup, p: Party, sim: Sim, x: number, y: number): void {
+    const r = this.rain, here = p.seen >= 0; if (p.poncho === r.on || !r.left || g.state === 'rest' || g.state === 'use') return;
+    if (r.on ? r.pace > HASTE : r.clock - p.since < KEEP_ON) return;
+    if (here && r.clock - r.from < hash2(g.id, 83) * DONNING) return;
+    const w = sim.state.world, t = clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1), b = sim.d.byId.building(sim.d.buildingAt[t]); if (b && !BUILDINGS[b.def].onPath || galleryAt(sim, t)) return;
+    p.poncho = r.on; p.since = r.clock; r.left--; this.clothe(g, p);
+  }
+  /** Who holds an umbrella: a grown-up of the party that bought one, and in a big party now and then a second. */
+  private holders(g: GuestGroup, p: Party): [number, number] {
+    const grown = (from: number) => g.members.findIndex((m, i) => i >= from && m.kind !== 'child' && i !== p.mount), first = Math.max(0, grown(0));
+    return [first, p.size >= 4 && hash2(g.id, 84) < 0.5 ? grown(first + 1) : -1];
+  }
+  private clothe(g: GuestGroup, p: Party): void {
+    const [a, b2] = g.visit?.umbrella ? this.holders(g, p) : [-1, -1];
+    p.bodies.forEach((b, i) => {
+      const look = g.members[i].look | 0;
+      // Nobody can see out from under one with a child on the shoulders, and the child up there holds on with bare hands.
+      if (!p.poncho || i === a || i === b2 || i === p.rider || (i === p.mount && !p.pram) || !hasPoncho(look)) return this.wear(b, b.dry);
+      if (!b.wet) { const outfit = rainwear(b.dry.outfit, look); b.wet = { outfit, cut: tailor(outfit) }; }
+      this.wear(b, b.wet);
+    });
+  }
   /** What the party has picked up since. */
   private load(g: GuestGroup, p: Party, sim: Sim): void {
     const open = g.visit?.umbrella && g.state !== 'rest' && g.state !== 'use' && weather(sim.state) === 'rain';
@@ -107,21 +142,23 @@ export class PeopleRenderer {
     if (p.carry === key) return;
     const hatChange = p.carry.endsWith('+hat') !== !!g.visit?.sunhat;
     p.carry = key;
-    const adult = Math.max(0, g.members.findIndex((m, i) => m.kind !== 'child' && i !== p.mount));
-    const kid = g.members.findIndex(m => m.kind === 'child'), first = kid >= 0 ? kid : 0;
+    const [adult, second] = this.holders(g, p);
+    const kid = g.members.findIndex(m => m.kind === 'child'), child = kid >= 0 ? kid : 0;
     p.bodies.forEach((b, i) => {
       b.extra = [];
       if (i === adult && hatChange) {
-        b.outfit = guestOutfit(g.members[i], g.id, p.weather, !!g.visit?.sunhat);
-        b.cut = tailor(b.outfit);
+        const outfit = guestOutfit(g.members[i], g.id, p.weather, !!g.visit?.sunhat);
+        b.dry = { outfit, cut: tailor(outfit) }; b.wet = undefined; this.wear(b, b.dry);
       }
       if (open && i === adult && i !== p.mount) b.extra.push(umbrellaFor(g.id));
-      else if (g.carry === 'balloon' && i === first) b.extra.push(balloonFor(g.id));
+      else if (open && i === second) b.extra.push(umbrellaFor(g.id + 7919));
+      else if (g.carry === 'balloon' && i === child) b.extra.push(balloonFor(g.id));
       else if (g.carry === 'food' && (i !== p.mount)) b.extra.push(foodFor(g.members[i].look | 0));
       else if (g.carry === 'souvenir' && i === (p.mount === 0 ? Math.min(1, p.size - 1) : 0)) b.extra.push(souvenirFor(g.id));
       if (p.pram && i === p.mount) { b.extra = [strollerFor(p.bodies[p.rider].outfit, g.id)]; return; }
       if (b.outfit.bag && g.carry !== 'food') b.extra.push(handbagFor(g.members[i].look | 0));
     });
+    if (p.poncho) this.clothe(g, p);      // a new hat, or an umbrella, may change who needs one
   }
   private leave(p: Party): void { if (!p.slots.length) return; const set = this.taken.get(Number(p.place.split(':')[1])); if (set) for (const s of p.slots) set.delete(s); p.slots = []; }
 
@@ -156,7 +193,7 @@ export class PeopleRenderer {
     if (!inAudience && this.cull && !this.cull.sees(x, groundY(w, x, y), y, this.cull.figureMargin)) {      // out of the picture: give up the seat and start afresh on the way back in
       if (p.place) { this.leave(p); p.place = ''; p.seen = -1; p.still = afoot ? 0 : 1; for (const b of p.bodies) b.fresh = true; } return;
     }
-    this.load(g, p, sim);
+    this.shelter(g, p, sim, x, y); this.load(g, p, sim);
     // The trail lets the ones behind go round corners instead of across them.
     const k0 = ((p.seen % TRAIL) + TRAIL) % TRAIL, gone = p.seen < 0 ? 9 : Math.sqrt((x - p.trail[k0 * 2]) ** 2 + (y - p.trail[k0 * 2 + 1]) ** 2);
     if (gone > 1.6) { p.heading = g.heading; p.seen = TRAIL - 1; for (let i = 0; i < TRAIL; i++) { const b = (TRAIL - 1 - i) * STEP; p.trail[i * 2] = x - Math.cos(g.heading) * b; p.trail[i * 2 + 1] = y - Math.sin(g.heading) * b; } if (gone < 9) for (const b of p.bodies) b.fresh = true; }

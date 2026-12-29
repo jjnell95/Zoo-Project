@@ -50,7 +50,7 @@ vec3 figure(vec3 p){
 const pack = (d: Float32Array, o: number) => { const q = (v: number) => Math.min(255, Math.round(Math.sqrt(v) * 255)); return q(d[o]) * 65536 + q(d[o + 1]) * 256 + q(d[o + 2]); };
 /** The four colours and four cuts that tell one outfit from another at a distance, worked out once per outfit. */
 export function tailor(o: Outfit): Float32Array {
-  const of = (...parts: string[]) => o.pieces.find(p => parts.includes(p.part)), dye = (d: Float32Array | undefined, i = 0) => (d ? pack(d, i) : 0), skin = of('head')!.dye, leg = of('thigh', 'shorts')!, hat = of('brim', 'cap', 'beanie'), hair = of('hairShort', 'hairLong', 'ponytail', 'curls'), coat = of('coat'), skirt = coat ?? of('skirt'), bib = of('bib'), bare = leg.part === 'shorts' || pack(of('shin')!.dye, 0) === pack(skin, 0);
+  const of = (...parts: string[]) => o.pieces.find(p => parts.includes(p.part)), dye = (d: Float32Array | undefined, i = 0) => (d ? pack(d, i) : 0), skin = of('head')!.dye, leg = of('thigh', 'shorts')!, hat = of('brim', 'cap', 'beanie', 'hood'), hair = of('hairShort', 'hairLong', 'ponytail', 'curls'), coat = of('coat', 'poncho'), skirt = coat ?? of('skirt'), bib = of('bib'), bare = leg.part === 'shorts' || pack(of('shin')!.dye, 0) === pack(skin, 0);
   return new Float32Array([dye(coat?.dye ?? (skirt && !coat ? skirt.dye : bib?.dye) ?? of('torso', 'stripes')!.dye), dye(leg.dye), dye(skin), dye((hat ?? hair)?.dye ?? skin), (skirt ? 1 : 0) + (bare ? 2 : 0), of('brim') ? 1 : 0, o.head, o.girth]);
 }
 

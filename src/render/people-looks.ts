@@ -26,8 +26,8 @@ const JACKET = ['#D83A34', '#2E6FC0', '#F2A32C', '#3C8F4A', '#7A4FA8', '#22A0A6'
 const BRIGHT = ['#E8403A', '#FFC62B', '#2F7FD6', '#3FAE4F', '#F56FA6', '#F0762B', '#FFFFFF', '#8E4FC0'], SHOE = ['#FFFFFF', '#F4F4F4', '#3C3F46', '#E8403A', '#2F7FD6', '#8A5A34', '#F56FA6'];
 const pickOf = <T>(a: readonly T[], look: number, salt: number): T => a[Math.floor(hash2(look, salt, 77) * a.length)];
 
-const HATS: ReadonlySet<PartId> = new Set(['brim', 'cap', 'beanie']);
-const wears = (p: Piece[]) => ({ hatted: p.some(e => HATS.has(e.part)), skirted: p.some(e => e.part === 'skirt' || e.part === 'coat') });
+const HATS: ReadonlySet<PartId> = new Set(['brim', 'cap', 'beanie', 'hood']);
+const wears = (p: Piece[]) => ({ hatted: p.some(e => HATS.has(e.part)), skirted: p.some(e => e.part === 'skirt' || e.part === 'coat' || e.part === 'poncho') });
 const SIDES = ['L', 'R'] as const;
 const trousers = (p: Piece[], cloth: string, shoe: string, cuff = cloth) => { for (const s of SIDES) p.push(piece('thigh', `thigh${s}`, cloth), piece('shin', `shin${s}`, cloth, cuff, shoe)); };
 const shorts = (p: Piece[], cloth: string, skin: string, sock: string, shoe: string) => { for (const s of SIDES) p.push(piece('shorts', `thigh${s}`, cloth, skin), piece('shin', `shin${s}`, skin, sock, shoe)); };
@@ -58,6 +58,15 @@ export function guestOutfit(m: GuestMember, group: number, weather: Weather, saf
   if (weather === 'warm' && !child && h(28) < 0.34) p.push(piece('shades', 'head', '#26262C', pickOf(['#26262C', '#E8403A', '#FFFFFF'], L, 29)));
   if (h(30) < (child ? 0.3 : old ? 0.12 : 0.3)) p.push(piece('backpack', 'back', pickOf(BRIGHT, L, 31) === '#FFFFFF' ? '#2F7FD6' : pickOf(BRIGHT, L, 31), '#3A3F48'));
   return { pieces: p, size, ...wears(p), head: child ? 1.42 - (size / ADULT - 0.56) * 0.7 : 1.14, girth: child ? 1.08 : old ? 1.08 : (she ? 0.92 : 1) * (0.94 + h(32) * 0.22), stoop: old ? 0.12 : 0, camera: !child && h(19) < 0.4, bag: she && !child && h(20) < 0.4 };
+}
+
+const PONCHO = ['#FFD23B', '#2F7FD6', '#E0362E', '#D9EAEE'];
+/** Does this guest have a poncho along for the rain? */
+export const hasPoncho = (look: number) => hash2(look, 81, 77) < 0.6;
+/** The same clothes with a poncho over them. The hood takes the place of a hat, and a backpack stays dry underneath. */
+export function rainwear(o: Outfit, look: number): Outfit {
+  const cloth = pickOf(PONCHO, look, 82), p = o.pieces.filter(e => !HATS.has(e.part) && e.part !== 'backpack').map(e => e.part === 'ponytail' || e.part === 'curls' ? { ...e, part: 'hairShort' as const, kind: PART_IDS.indexOf('hairShort') } : e);
+  p.push(piece('poncho', 'torso', cloth), piece('hood', 'head', cloth)); return { ...o, pieces: p, ...wears(p) };
 }
 
 /** Uniforms read by color first, hat second, tool third. */
