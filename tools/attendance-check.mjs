@@ -66,22 +66,29 @@ try {
       const opening=counts();
       for(let n=0;n<warm;n++)await frame();
       const start=counts(),camera=view.center(),size=[gl.domElement.width,gl.domElement.height];
-      const series=[]; let last=await frame();
+      const series=[],callbacks=[]; let last=await frame(),lastCallback=last;
       game.setSpeed(1);
-      for(let i=0;i<frames;i++){
+      // Unpainted callbacks count toward the next actual frame. A
+      // responsive event loop alone is not an improvement to 3D FPS.
+      while(series.length<frames){
+        if(callbacks.length>frames*300)throw Error('The park stopped drawing');
         const now=await frame(), {triangles,calls}=gl.info.render;
+        callbacks.push(Math.round(100*(now-lastCallback))/100);
+        lastCallback=now;
+        if(!calls)continue;
         series.push([Math.round(100*(now-last))/100,calls,triangles]);
         last=now;
       }
       const end=counts(),speed=game.speed();
       game.setSpeed(0);
-      return {opening,start,end,camera,size,series,speed};
+      return {opening,start,end,camera,size,series,speed,callbacks};
     },{frames,warm});
     const dt=m.series.map(i=>i[0]),calls=m.series.map(i=>i[1]),tri=m.series.map(i=>i[2]);
     const seconds=dt.reduce((a,b)=>a+b)/1000;
     const stats={park,loaded,medianMs:pct(dt,50),p95Ms:pct(dt,95),maxMs:pct(dt,100),over50:dt.filter(t=>t>50).length,
       over250:dt.filter(t=>t>250).length,fps:+(frames/seconds).toFixed(2),ticksPerSecond:+((m.end.tick-m.start.tick)/seconds).toFixed(2),
-      medianCalls:pct(calls,50),medianTriangles:pct(tri,50),noDraw:calls.filter(c=>!c).length,postGC:await memory()};
+      medianCalls:pct(calls,50),medianTriangles:pct(tri,50),noDraw:m.callbacks.length-frames,
+      callbackMedian:pct(m.callbacks,50),callbackP95:pct(m.callbacks,95),postGC:await memory()};
     console.log(JSON.stringify(stats));
     assert.ok(stats.medianCalls>0 && m.end.tick>m.start.tick && m.speed===1 && m.start.tick===m.opening.tick);
     samples.push({...stats,...m,fixture:hash(code)});

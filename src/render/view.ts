@@ -555,14 +555,33 @@ export class Stage {
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
 export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
-export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer): View & Bench {
-  let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
+function softwareGL(chip:WebGL2RenderingContext){
+  const info=chip.getExtension('WEBGL_debug_renderer_info');
+  return !!info&&/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+}
+
+/** The browser fixes multisampling when it creates the drawing buffer.
+ * Check a 1px scratch context before requesting the real one. Preserve
+ * AA on hardware, unrecognised adapters, and explicit Best launches. */
+function defaultAA(canvas:HTMLCanvasElement){
+  const test=canvas.ownerDocument?.createElement('canvas');
+  if(!test)return true;
+  test.width=test.height=1;
+  let gl:WebGL2RenderingContext|null=null;
+  try{
+    gl=test.getContext('webgl2',{powerPreference:'high-performance'});
+    return !gl||!softwareGL(gl);
+  }catch{return true;}
+  finally{gl?.getExtension('WEBGL_lose_context')?.loseContext();}
+}
+
+export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer, best=false): View & Bench {
+  let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: best||defaultAA(canvas), powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   if (!shared) rememberUnpack(gl.getContext() as WebGL2RenderingContext, canvas);
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
   // Software WebGL can spend several seconds compiling and drawing the first
   // shadow maps. Start with the lighter shaders there. Best remains available.
-  const info = chip.getExtension('WEBGL_debug_renderer_info');
-  const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+  const software = softwareGL(chip);
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
@@ -847,6 +866,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }
     },
+    softwareGraphics:software,
     quality(q) { if (quality !== q) { quality = q; coats(!!closePattern()); fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.

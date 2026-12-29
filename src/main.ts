@@ -26,7 +26,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const TILL: Partial<Record<LedgerKey, number>> = { transfers: 20, grants: 20, refunds: 40, animals: 20, construction: 100, loan: 1 };
 
 export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
-  const view = createView(canvas), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
+  const view = createView(canvas,undefined,loadPrefs().quality==='high'), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
   let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', initialEdits = 0, fresh = false, warned = false;
   const clock=new ParkClock();
   let fallback:number|undefined;

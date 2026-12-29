@@ -636,5 +636,6 @@ export interface View {
   /** The light the zoo is shown in. It eases over unless `atOnce`, in so many `seconds` if they are given. */
   light(mood: LightId, atOnce?: boolean, seconds?: number): void;
   snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone
+  readonly softwareGraphics?:boolean;
   quality(q: 'auto' | 'low' | 'high'): void;
 }
