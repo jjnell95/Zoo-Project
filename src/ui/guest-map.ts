@@ -14,6 +14,7 @@ const W=1080,H=818;
 
 export interface GuestLayer {
   label:string;
+  cursor?:{tile:number;move:(tile:number)=>void};
   color(tile:number):string;
   markers?:readonly number[];
   plot?:{pick:(tile:number)=>void;title:(tile:number)=>string;hide:Set<number>};
@@ -221,7 +222,16 @@ export function guestMap(s:Sim,r:{paths:number[];service?:VisitorReport['service
   canvas.onkeydown=e=>{
     const steps:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     const d=steps[e.key];
-    if(d){
+    if(layer?.cursor&&d){
+      const i=layer.cursor.tile;
+      const t=at(col(i)+d[0],row(i)+d[1]);
+      if(t>=0){
+        layer.cursor.move(t);
+        if(Math.abs(col(t)-x)*k>W*.46||Math.abs(row(t)-y)*k>H*.46)center(col(t),row(t));
+      }
+    }else if(layer?.cursor&&layer.plot&&(e.key==='Enter'||e.key===' ')){
+      layer.plot.pick(layer.cursor.tile);
+    }else if(d){
       const i=target>=0?target:entranceTile(s);
       const next=nearestPath(s,col(i)+d[0],row(i)+d[1],.6);
       if(group||layer?.plot)center(x+4*d[0],y+4*d[1]);
@@ -246,6 +256,14 @@ export function guestMap(s:Sim,r:{paths:number[];service?:VisitorReport['service
       const first=!group;
       site=undefined;target=-1;need=n;walk=reach;group={sites,skip,toggle};
       if(first)reset();else draw();
+    },
+    frame(tiles:Iterable<number>){
+      let x=w.w,y=w.h,a=-1,b=-1;
+      for(const t of tiles){
+        x=Math.min(x,col(t));y=Math.min(y,row(t));a=Math.max(a,col(t));b=Math.max(b,row(t));
+      }
+      if(a<0){reset();return;}
+      center((a+x)*.5,(b+y)*.5,Math.min(W/(a-x+6),H/(b-y+6),52));
     },
     focus(door:number){center(col(door),row(door),Math.max(42,k));},
     show(n:GuestNeed,i:number,reach?:Uint16Array,next?:GuestSite){

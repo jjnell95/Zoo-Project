@@ -1,3 +1,4 @@
+import { planDistrict,reconcileDistricts } from './district.ts';
 import { placeOnReef } from './reef-contact.ts';
 import { stylePlants } from './garden-style.ts';
 import { gardenAccess } from './garden-access.ts';
@@ -603,6 +604,12 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
     const b=old&&!moving&&old.def===cmd.def?relocated(old,cmd):finish(freshBuilding(c,cmd),cmd);
     if (moving) {
       carryOver(c, b, moving);
+      if(c.state.districts?.some(d=>d.buildings.includes(moving.id))){
+        ed.movedLinks=new Map([[moving.id,b.id]]);
+        if(!cmd.paint&&moving.paint)b.paint=[...moving.paint];
+        if(!cmd.facade&&moving.facade)b.facade={...moving.facade};
+        if(!cmd.words&&moving.words)b.words=moving.words;
+      }
       if (moving.course) b.course = turnCourse(moving.course, ((rot - moving.rot + 4) % 4) as Building['rot']);
     }
     putBuilding(c, ed, b);
@@ -1378,6 +1385,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'lureCourse': return planCourse(c,cmd);
     case 'standingPlan': return planStanding(c, cmd);
     case 'moveGate': return planGate(c, cmd);
+    case 'district': return planDistrict(c,cmd);
     case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'adoptPlans': return planArrivals(c,cmd);
@@ -1443,7 +1451,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
 /** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
 const kept = (cmd: Command): Command => cmd.type==='transport' ? {...cmd,plan:planOfLine(cmd.plan)} :
-  cmd.type==='standingPlan'||cmd.type==='stylePlants'||cmd.type==='trail'||cmd.type==='gallery'||cmd.type==='aviary'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
+  cmd.type==='district'||cmd.type==='standingPlan'||cmd.type==='stylePlants'||cmd.type==='trail'||cmd.type==='gallery'||cmd.type==='aviary'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);
@@ -1456,6 +1464,7 @@ export function apply(c: SimCore, cmd: Command): Outcome {
     return report(p, made);
   }
   const before = c.free ? [] : ask(c, affected(c, cmd,p)), ed = begin(c), spot = spotOf(c, cmd), made = p.build(ed), was = c.state.money;
+  reconcileDistricts(c.state,ed,cmd);
   settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);

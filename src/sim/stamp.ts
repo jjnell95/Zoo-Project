@@ -16,7 +16,8 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS,
 import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { plantingError } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
-import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
+import { shiftPaving } from './district.ts';
+import { turnPoint,coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
 import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions, settleGates } from './exhibits.ts';
@@ -237,6 +238,14 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     const bytes = (e: number, v: number) => { setByte(ed, w.barrier, e, v); setByte(ed, w.barrierCond, e, v ? 100 : 0); ed.touched.edges.add(e); };
     crew = ed.assigned; shed.clear(ed); if (rails.length || lift.edges.size) clearFallen(c, [...fences.keys(), ...lift.edges]);
     if (taken) {
+      if(c.state.districts&&lift.paths.size){
+        const move=new Map<number,number>();
+        for(const t of lift.paths){
+          const [x,y]=turnPoint(taken.print,cmd.rot,cmd.flip===true,t%w.w-taken.area.x+.5,Math.floor(t/w.w)-taken.area.y+.5);
+          move.set(t,idx(w,x0+Math.floor(x),y0+Math.floor(y)));
+        }
+        shiftPaving(c.state,ed,move);
+      }
       for (const e of lift.edges) if (!fences.has(e)) bytes(e, 0);
       for (const t of lift.paths) if (!(cover[own.get(t) ?? -1] === 2)) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
       takeProps(c, ed, taken.plants); takeBuildings(c, ed, taken.stands);
@@ -252,7 +261,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     for (const { b, k } of stands) {
       const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
-      if (was) carryOver(c, next, was);
+      if (was) {
+        carryOver(c, next, was);
+        if(c.state.districts)(ed.movedLinks??=new Map()).set(was.id,next.id);
+      }
       else {
         if(b.schedule?.inGuide)next.inGuide=true;
         if(b.schedule?.delay){

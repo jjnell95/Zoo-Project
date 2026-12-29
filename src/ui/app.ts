@@ -39,6 +39,7 @@ export interface App {
   transport(id?: number): void;
   livePark(): void;
   plaza(station?: number): void;
+  districts(seed?: import('./districts.ts').DistrictSeed):void;
   habitat(species?:SpeciesId,target?:HabitatTarget,findSpace?:boolean|'walk'):void;
   neighbor(exhibit:number,findSpace?:boolean):void;
   arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;

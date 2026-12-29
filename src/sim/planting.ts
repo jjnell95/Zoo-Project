@@ -1,17 +1,14 @@
 import type { PropId, Sim } from '../core/types.ts';
-import { chooseWeighted, type Blend } from '../core/plant-mix.ts';
+import { chooseWeighted, type GardenMix } from '../core/plant-mix.ts';
 import { hash2 } from '../core/rng.ts';
 import { PROP_IDS, PROPS } from '../content/index.ts';
 import { growsOn, type Water } from '../core/roots.ts';
-import { type Layout } from '../content/wilds.ts';
+export type { Density,GardenMix } from '../core/plant-mix.ts';
 import { waterAt } from './world.ts';
 import { composeMix, isLayout } from './planting-layout.ts';
 
 export const PALETTE_SIZE = 6,
   SHELF_SIZE = 16;
-export type Density = 'light' | 'natural' | 'lush';
-/** Without a layout every tile is planted on its own, as mixes were before there were any. */
-export type GardenMix = { name: string; ids: PropId[]; density: Density; width: 3 | 5 | 7; layout?: Layout; blend?: Blend };
 export const DENSITIES = { light: 0.16, natural: 0.34, lush: 0.64 } as const;
 const catalog = new Set<unknown>(PROP_IDS);
 export type PlantSite = { def: PropId; x: number; y: number };

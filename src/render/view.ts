@@ -10,6 +10,7 @@ import { PROPS } from '../content/props.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
+import { pavingMap } from './district-paving.ts';
 import * as THREE from 'three';
 import type { PassageEye, View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
@@ -141,8 +142,18 @@ export class Stage {
     for (let i = 0; i < tank.length; i++) { if (tank[i] !== this.tankAt[i] || (moats && d.exhibitAt[i] !== this.roomAt[i])) this.land([i]); }
     this.roomAt.set(d.exhibitAt); this.tankAt = tank;
   }
+  private lastPalette?:import('../core/district.ts').District[];
   private refresh(): void {
     const { sim } = this, v = sim.d.versions, s = this.seen;
+    if(this.lastPalette!==sim.state.districts||v.paths!==s.paths&&this.lastPalette){
+      this.lastPalette=sim.state.districts;
+      const r=this.ground.relief,before=r.paving,after=r.paving=pavingMap(sim.state);
+      const changed:number[]=[];
+      for(let i=0,n=sim.state.world.path.length;i<n;i++){
+        if((before?.[i]??0)!==(after?.[i]??0))changed.push(i);
+      }
+      if(changed.length)this.ground.touch(changed,1);
+    }
     // Loading and undo may replace state without a matching event, so versions have the last word.
     if ((v.terrain !== s.terrain || v.paths !== s.paths) && !this.landTiles) this.landTiles = 'all';
     if (v.barriers !== s.barriers) this.fences = true; if (v.exhibits !== s.exhibits) this.rooms = this.fences = true;

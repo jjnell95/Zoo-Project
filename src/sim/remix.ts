@@ -95,6 +95,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.props=structuredClone(from.props);
   s.wild=from.wild;
   s.nextId=from.nextId;
+  if(from.districts)s.districts=structuredClone(from.districts);else delete s.districts;
   if(from.colors)s.colors=structuredClone(from.colors);else delete s.colors;
   s.buildings=from.buildings.map(facility);
   s.exhibits=from.exhibits.map(e=>home(e,e.intended??source.d.animalsIn(e.id)[0]?.species));

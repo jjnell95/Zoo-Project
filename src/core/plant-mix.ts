@@ -2,6 +2,9 @@
 // Only explicitly tuned recipes need this optional record. A brush consumes
 // no simulation random numbers and realized plants remain ordinary props.
 import type {PropId} from './types.ts';
+import type {Layout} from '../content/wilds.ts';
+export type Density = 'light' | 'natural' | 'lush';
+export type GardenMix = { name: string; ids: PropId[]; density: Density; width: 3 | 5 | 7; layout?: Layout; blend?: Blend };
 export const NORMAL_WEIGHT=3;
 export const BREADTHS=[50,75,100,150,200] as const;
 export type Breadth=typeof BREADTHS[number];

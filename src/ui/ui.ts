@@ -44,6 +44,7 @@ import { ParkView } from './park-view.ts';
 import './park-view.css';
 import { buildShortcuts } from './build-shortcuts.ts';
 import { openingSheet } from './build-first.ts';
+import { districts } from './districts.ts';
 import { plaza } from './plaza.ts';
 import './transport.css';
 import './custom-zoo.css';
@@ -173,6 +174,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }, { cls: 'live-park', live: true, onClose: () => { live = undefined; hud.onLiveMap(false); clock = REFRESH; } });
     },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
+    districts(seed) { app.setLeft(null); app.sfx('open'); dialogs.show('District palettes',close=>districts(app,close,seed),{cls:'districts'}); },
     plaza(station) { app.setLeft(null); app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
     left:()=>left,setLeft(id){left=id;if(!id)returnToPark=undefined;if(playing&&game.sim)hud.update();},
     comeBack(){

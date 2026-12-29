@@ -39,3 +39,19 @@ for(let i=0;i<400;i++){
 }
 console.log('Guests',inGrounds(z),'queue high',q,'used',b.used,'income',b.income);
 writeFileSync(join(out,'lunch.zoo.txt'),await store.pack(pose)+'\n');
+
+// Room for a waterside plaza at X=23,Y=42 before mirroring or rotation.
+// The path reaches the southern walk. The staff gate is off to the west.
+import { hEdge } from '../src/core/grid.ts';
+import { must } from '../test/fixture-people.ts';
+const open=field({seed:79,zooName:'Room by the water',money:75000});
+pave(open,27,49,3,5);
+pave(open,19,45,4,2);
+pave(open,21,42,1,3);
+const yardOne=yard(open,19,31,18,11,'glass_wall','woodland');
+yardOne.name='Alder Glade';
+must(open,{type:'moveGate',exhibit:yardOne.id,edge:hEdge(open.state.world,21,42)});
+herd(open,'elk',27,39,6);
+hire(open,'keeper',21.5,44.5);hire(open,'groundskeeper',27.5,49.5);
+open.state.openingView={x:28,y:44.5,span:22,rot:0};
+writeFileSync(join(out,'court.zoo.txt'),await store.pack(saveSim(open))+'\n');

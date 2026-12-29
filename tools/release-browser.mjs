@@ -5,8 +5,13 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-export const launch = (extra={})=>chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,
-  args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--disable-gpu-compositing','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'],...extra});
+const flags={executablePath:process.env.CHROMIUM_PATH||undefined,
+  args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--disable-gpu-compositing','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']};
+export const launch = (extra={})=>chromium.launch({...flags,...extra});
+/** A disposable offline profile for actual shutdown, restart and storage tests. */
+export const restart=(profile,width=1366,height=768)=>chromium.launchPersistentContext(profile,{
+  ...flags,headless:true,viewport:{width,height},reducedMotion:'reduce',offline:true,
+});
 export async function harness({path=process.argv[2]||'dist/zoo-director.html', out=process.argv[3]||'.tmp/evidence',
   browser, context, init, prefs={}, width=1280, height=720, density=1, touch=false}={}) {
   mkdirSync(out,{recursive:true});

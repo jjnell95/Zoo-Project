@@ -4,7 +4,7 @@ import { frontTile, idx } from '../src/core/grid.ts';
 import { BUILDINGS } from '../src/content/buildings.ts';
 import { STYLES } from '../src/content/architecture.ts';
 import { PATH_IDS } from '../src/content/ids.ts';
-import { CENTERS, SHOPS, TREES, ARCHES, newPlaza, plazaPrint, stationPlaza } from '../src/sim/plaza.ts';
+import { CENTERS, SHOPS, TREES, ARCHES, newPlaza,newWaterside, plazaPrint, stationPlaza } from '../src/sim/plaza.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { soundPrint } from '../src/sim/blueprint.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
@@ -62,4 +62,41 @@ test('stamp around a live station, pay once, undo and reload without disturbing 
   assert.equal(restored.state.transport?.[0].name,'Sunrise');
   assert.equal(restored.state.buildings.find(b=>b.def==='snack_kiosk')?.facade?.sign,p.signs[0]);
   assert.ok(!s.preview(stationPlaza(s,plazaPrint({...p,center:'fountain'}),at)).ok);
+});
+
+import {field,pave,must} from './fixture-people.ts';
+import {frontAccess} from '../src/sim/paths.ts';
+import {printCost} from '../src/sim/blueprint.ts';
+test('the waterside drawing can be carried, reflected, built and undone in every direction with live doors',()=>{
+  for(const turn of [0,1,2,3] as const)for(const flip of [false,true]){
+    const s=field(),z=s.state;
+    const q=newWaterside(s);
+    const b=plazaPrint({...q,turn,flip}),seen=new Set([b.path.findIndex(Boolean)]);
+    assert(b.w!==b.h);
+    assert.ok(soundPrint(b));
+    const code=printCode(b),c=readPrintCode(code);
+    if(typeof c==='string')throw Error(c);
+    assert.equal(printCode(c),code);
+    assert.deepEqual(c.stands.map(o=>o.def),b.stands.map(o=>o.def));
+    for(const t of seen){
+      const x=t%c.w,y=Math.floor(t/c.w);
+      for(const [i,j] of [[x,y-1],[x+1,y],[x-1,y],[x,y+1]]){
+        if(i>=0&&i<c.w&&j>=0&&j<c.h&&c.path[j*c.w+i])seen.add(j*c.w+i);
+      }
+    }
+    assert.equal(seen.size,c.path.filter(Boolean).length);
+    const x=21,y=24;
+    pave(s,x-1,y-1,c.w+2,1);pave(s,x-1,y+c.h,c.w+2,1);
+    pave(s,x-1,y,1,c.h);pave(s,x+c.w,y,1,c.h);
+    pave(s,28,y+c.h,1,54-y-c.h);
+    const old=saveSim(s),o=must(s,{type:'stamp',print:c,x,y,rot:0});
+    assert.equal(o.cost,printCost(b));
+    for(const id of o.created!){
+      const item=s.d.byId.building(id)!;
+      if(BUILDINGS[item.def].needsPath||BUILDINGS[item.def].onPath)assert(frontAccess(s,item).open,item.def);
+    }
+    const done=saveSim(s);assert(saveSim(loadSim(done))===done);
+    assert(s.undo().ok);assert(saveSim(s)===old);
+    assert(s.redo().ok);assert(saveSim(s)===done);
+  }
 });

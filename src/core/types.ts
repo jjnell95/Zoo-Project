@@ -391,6 +391,7 @@ export interface GameState {
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
+  districts?:import('./district.ts').District[];
   colors?: ZooColors;                              // what every building wears that has no paint of its own. Absent = as they were built
 }
 
@@ -434,6 +435,7 @@ export type Command =
   | { type: 'transport'; plan: LinePlan; id?: number }  // create, extend or change an existing line
   | { type: 'removeLine'; id: number }
   | { type: 'renovate'; building: number; facade: Facade | null; coat: Coat | null }
+  | import('./district.ts').DistrictOrder
   | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
   | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
   | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit

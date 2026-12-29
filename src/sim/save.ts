@@ -27,6 +27,7 @@ import { DOLLARS, START_YEAR } from '../core/types.ts';
 import { yearOne } from './economy.ts';
 import { modernName } from './exhibit-names.ts';
 import { mendDay } from './guest-day.ts';
+import { validDistricts } from './district.ts';
 import { mendLooks } from './paint.ts';
 import { MAX_LEVEL } from './world.ts';
 
@@ -115,6 +116,7 @@ export function writeState(s: GameState): string {
   const rest: Record<string, unknown> = { ...s };
   // Losing and immediately restoring the last route must not change the
   // byte order relative to optional fields added while it was running.
+  if (s.districts) { delete rest.districts; rest.districts=s.districts; }
   if (s.transport) { delete rest.transport; rest.transport=s.transport; }
   delete rest.world;
   for (const k of LISTS) delete rest[k];
@@ -275,6 +277,7 @@ export function readState(text: string): Loaded {
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }
   mendLooks(state.buildings); mendLines(state);
+  must(validDistricts(state),'invalid linked district');
   if(whole(1,1e12)(r.counters?.rangerPins)) state.counters.rangerPins=r.counters!.rangerPins;
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;

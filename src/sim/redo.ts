@@ -21,7 +21,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     [...trails??[],...s.guests.flatMap(g=>g.trail?[g.trail]:[])].map(t=>[t,t.stops] as const):[];
   // Paint and words change on a building that stays where it is.
   const seats=ed.cmd?.type==='transport' || ed.cmd?.type==='removeLine' ? s.guests.map(g=>[g,{x:g.x,y:g.y,px:g.px,py:g.py},g.journey] as const) : [];
-  const { colors, transport } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.award, b.facade, b.course, b.program, b.inGuide, b.rot] as const);
+  const { colors, transport,districts } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.award, b.facade, b.course, b.program, b.inGuide, b.rot] as const);
   return () => {
     const was = new Map(s.exhibits.map(e => [e.id, { ...e }])), t = ed.touched, known = new Set<number>(), fill = <T>(list: T[], to: T[]) => { list.length = 0; for (const v of to) list.push(v); };
     for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
@@ -47,6 +47,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     for(const [t,stops] of marks)t.stops=stops;
     if (transport) s.transport=transport; else delete s.transport;
     for(const [g,coords,j] of seats) { Object.assign(g,coords); if(j) g.journey=j; else g.journey = undefined; }
+    if(districts)s.districts=districts;else delete s.districts;
     if (colors) s.colors = colors; else delete s.colors;
     if (ruins) s.ruins = ruins; else delete s.ruins;
     if (fallen) s.fallen = fallen; else delete s.fallen;
@@ -74,13 +75,22 @@ export function spotOf(c: SimCore, cmd: Command): number | undefined {
 }
 
 /** The same order for whatever stands there now. What was undone and built again has a new number, and its old one may be somebody else's. */
-function readdress(c: SimCore, { cmd, spot, exhibits, trailName }: Edit): Command {
+function readdress(c: SimCore, ed:Edit): Command {
+  const {cmd,spot,exhibits,trailName}=ed;
   const o = cmd!;
   // The exhibit snapshots from before construction also identify every stop of a trail and a stadium's chosen tank.
   const home = (id: number) => {
     const room = exhibits.find(e => e.id === id);
     return room ? c.d.exhibitAt[room.tiles[0]] : id;
   };
+  if(o.type==='district'&&o.plan&&ed.districtSites){
+    const ids=new Map(ed.districtSites.map(({id,tile,def})=>{
+      const now=c.d.byId.building(c.d.buildingAt[tile]);
+      return [id,now?.def===def?now.id:id];
+    }));
+    const update=(i:number)=>ids.get(i)??i;
+    return {...o,plan:{...o.plan,buildings:o.plan.buildings.map(update),held:o.plan.held.map(update)}};
+  }
   if (o.type === 'trail') {
     const id = trailName === undefined ? undefined : c.state.trails?.find(t => t.name === trailName)?.id ?? 0;
     return { ...o, id, plan: o.plan && { ...o.plan, stops: o.plan.stops.map(home) } };

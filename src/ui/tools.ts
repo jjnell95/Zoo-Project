@@ -23,6 +23,7 @@ import { drawPath, pathGap, type PathMode } from './path-draw.ts';
 import { BENDS, curveEdges, follow, ovalTiles, type Bend } from './curve.ts';
 import { areaTiles, brushShapeOf, shapeTiles, type BrushShape } from './brush-shape.ts';
 import { savePrefs } from './prefs.ts';
+import { turnPrint } from '../sim/blueprint.ts';
 import { ALREADY } from '../sim/stamp.ts';
 import type { PrintPart } from '../core/blueprint.ts';
 import { areaFrom, around, below, lodged, savedHand, showBox, showStamp, takeHand, type Hand } from './print-tool.ts';
@@ -207,7 +208,7 @@ export class Tools {
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
-  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
+  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   /** Something done elsewhere that undo cannot take back. It says so once before it goes on to older work. */
   stays(text: string) { this.done({ stays: text }); }
   private done(d: Deed) { if ('undo' in d) this.undone = []; this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
@@ -820,6 +821,15 @@ export class Tools {
     if (last.ok && once(t)) { this.set(null); if (t.kind === 'building' && last.created?.[0]) this.app.select({ type: 'building', id: last.created[0] }); }
     else { if (last.ok) this.rest = built ? null : this.at; this.changed(); }
     if (this.touch) { this.at = null; this.clearGhost(); }
+    const placed=plan.cmds[0];
+    if(last.ok&&placed?.type==='stamp'&&t.kind==='stamp'&&this.hand?.palette){
+      const p=turnPrint(placed.print,placed.rot,placed.flip),w=sim.state.world.w;
+      const buildings=p.stands.map(b=>sim.d.buildingAt[(placed.y+b.y)*w+placed.x+b.x]).filter(Boolean);
+      const paths=p.path.flatMap((d,t)=>d?[(placed.y+Math.floor(t/p.w))*w+placed.x+t%p.w]:[]);
+      const style=this.hand.palette;
+      this.set(null);this.app.dock(null);
+      this.app.districts({style,name:p.name,buildings,paths});
+    }
     if (last.ok && t.kind==='stamp' && !t.move && this.hand?.adopt) {
       const made=sim.state.exhibits.filter(v=>!yards.has(v.id)&&v.intended&&!sim.d.animalsIn(v.id).length),e=made[0];
       if(made.length>1||e?.community||e?.groups){this.app.dock(null);this.app.arrivals(e.id,made.map(v=>v.id));}

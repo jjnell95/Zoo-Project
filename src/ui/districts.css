@@ -1,0 +1,65 @@
+.modal.districts {width:min(64rem,calc(100vw - .96rem))}
+.districts .modal-body {padding:.8rem 1rem 0}
+.ds-body {display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:1.12rem;color:#153e32}
+.ds-map,.ds-controls {display:flex;flex-direction:column;min-width:0;gap:.55rem}
+.ds-controls {border-left:1px solid #b99556;padding-left:1.1rem}
+.ds-body label {display:grid;min-width:0;gap:.19rem;font-weight:700;font-size:.96rem}
+.ds-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.ds-body :is(select,input[type=text]) {padding:.35rem .4rem;width:100%;min-width:0;font:600 1rem/1.26 var(--text);text-overflow:ellipsis}
+.ds-modes,.ds-legend,.ds-state,.ds-look,.ds-dots,.ds-select,.ds-bar,.ds-summary {display:flex;align-items:center;gap:.4rem;min-width:0}
+.ds-modes .btn,.ds-look label {flex:1;min-width:0}
+.ds-modes .btn[aria-pressed=true] {color:#fff9df;background:linear-gradient(#357357,#1a4635);box-shadow:var(--pressed)}
+.ds-dots {gap:0;align-self:end;height:2.1rem;padding-left:.14rem}
+.ds-dots i {width:1.88rem;height:1.88rem;border-radius:50%;box-shadow:0 0 0 1px #5a523c;border:2px solid #ffefc6}
+.ds-dots i+i {margin-left:-.48rem}
+.ds-body label.ds-check {display:flex;align-items:center;gap:.27rem;cursor:pointer}
+.ds-check input {margin:0}
+.ds-select {gap:.64rem;flex-wrap:wrap}
+.ds-select .btn,.ds-state .btn {font-size:.88rem;padding:.28rem .49rem}
+.ds-select .btn:first-of-type,.ds-state .btn {margin-left:auto}
+.ds-guide {min-height:2.35em;line-height:1.2;font-size:.95rem;font-weight:650}
+.ds-legend {flex-wrap:wrap;color:#414126;font-weight:620;gap:.35rem}
+.ds-legend i {width:.97em;height:.97em;border-radius:.23rem;border:1px solid #555034;background:#78edb1;box-shadow:0 1px 0 #fff}
+.ds-legend i+i {margin-left:.46rem;background:#ffcb65}
+.ds-legend i+i+i {background:#70ccea}
+.ds-legend i+i+i+i {background:#ad8ac4}
+.ds-controls small {font-size:.89rem;color:#554629;line-height:1.24}
+.ds-summary {padding:.42rem .5rem;border:1px solid #a69453;border-radius:.32rem;background:#e1e7bc;color:#2e5038;font-size:.92rem;font-weight:700;flex-wrap:wrap}
+.ds-summary span:last-child {margin-left:auto;overflow-wrap:anywhere;font-weight:560}
+.ds-summary span+span {border-left:1px solid #959267;padding-left:.46rem}
+.ds-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.42rem}
+.ds-pair figure {position:relative;margin:0;min-width:0;border-radius:.5rem;overflow:hidden;border:1px solid #a98851;background:radial-gradient(ellipse at 50% 42%,#fff9dc,#dac394);box-shadow:0 1px 0 #fff9ce}
+.ds-pair img {display:block;aspect-ratio:1;width:100%;height:clamp(7rem,18vh,11rem);object-fit:contain;margin:0 auto .83rem}
+.ds-pair figcaption {position:absolute;bottom:0;left:0;padding:.16rem .5rem;background:#604931;color:#fff9d9;border-radius:0 .5rem 0 0;font-size:.88rem;font-weight:700}
+.ds-pair figure+figure figcaption {background:#245b43}
+.ds-state b {overflow-wrap:anywhere}
+.ds-bar {position:sticky;bottom:0;z-index:3;margin-top:.84rem;border-top:1px solid #bd9756;padding:.52rem 0 .68rem;background:#f5e4ba;flex-wrap:wrap}
+.ds-bar>div {margin-right:auto;display:grid;gap:.14rem;font-size:.95rem}
+.ds-bar b {font-size:1.06rem;color:var(--pine)}
+.ds-bar .btn {min-height:2.44rem}
+@container mm (max-width:55rem){
+  .ds-body {gap:.62rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ds-controls {padding-left:.6rem}
+  .ds-body :is(select,input[type=text]) {font-size:.94rem}
+  .ds-body .btn,.ds-bar .btn {padding-inline:.39rem;font-size:.94rem}
+  .districts .modal-body {padding:.58rem .6rem 0}
+}
+@container mm (max-width:43rem){
+  .ds-body {grid-template-columns:minmax(0,1fr);gap:.85rem}
+  .ds-controls {padding:.7rem 0 0;border:0;border-top:1px solid #b99556}
+  .ds-map .gm-map {width:min(100%,35rem);margin:auto}
+  .ds-map .gm-map canvas {max-height:none}
+  .ds-bar>div {width:100%}
+  .ds-bar .btn {flex:1}
+  .ds-guide {min-height:auto}
+}
+@media (max-height:460px){
+  .ds-bar {position:static}
+  .ds-map .gm-map canvas {max-height:none}
+}
+@container mm (max-width:24rem){
+  .ds-modes {flex-wrap:wrap}
+  .ds-modes .btn {flex:auto}
+  .ds-row {grid-template-columns:minmax(0,1fr)}
+  .ds-bar {position:static}
+}

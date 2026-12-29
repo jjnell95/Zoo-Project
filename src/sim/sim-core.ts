@@ -79,6 +79,8 @@ export interface Edit {
   touched: Touched;
   cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
   spot?: number;                                   // a tile of the building or line the order names, which may have another number by then
+  districtSites?:{id:number;tile:number;def:Building['def']}[];
+  movedLinks?:Map<number,number>;
   trailName?: string;                             // unique name before editing or retiring a trail, for delayed redo
 }
 /** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */

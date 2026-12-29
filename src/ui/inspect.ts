@@ -11,6 +11,8 @@ import { prehistoricSite, published } from '../sim/paleontology.ts';
 import { divingAt, diveIssue } from '../sim/diving.ts';
 import { homeSpecies } from '../sim/coastal.ts';
 // The panel on the right: whatever the player last clicked, in tabs.
+import { linkedTo } from '../sim/district.ts';
+import { paintable } from '../content/paints.ts';
 import { canDesign } from '../content/architecture.ts';
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
 import { face, faceFor, icon } from './icons.ts';
@@ -402,6 +404,11 @@ export class Inspector {
       x.def==='wildlife_studio' ? h('div',{class:'field-trip'},
         btn('Open gallery',()=>app.fieldTrip(id),{icon:'camera',kind:'main'}),
         b.text(h('small'),()=>plural(B().gallery?.length??0,'print')+' on display')) : null,
+      paintable(x.def)?h('div',{class:'edit-shop'},btn('District palette',()=>app.districts({building:id}),{icon:'brush'}),
+        b.text(h('small'),()=>{
+          const d=linkedTo(sim.state,id);
+          return d?d.name+(d.held.includes(id)?' · Local design':''):'Link designs';
+        })):null,
       canDesign(x.def) ? h('div',{class:'edit-shop'},btn('Remodel',()=>app.workshop(x.def,id),{icon:'house',title:'Edit in the building workshop'}),b.text(h('b'),()=>B().facade?.sign||'')) : null,
       d.role==='show'?showPanel(app,b,B):null,
       inside&&b.swap(h('div',{class:'fit-existing'}),()=>String(sim.d.versions.exhibits),()=>{
