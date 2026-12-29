@@ -17,6 +17,7 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Southern Skies** | Meet five Patagonian species, watch three feeding talks or play the four stages of Ranger Days. |
 | **Zoo tours → Lantern Bay Zoo** | Take a glass tunnel through each reef, ride Balloon safari and visit red pandas, giant otters and beavers. |
 | **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
 | **Zoo tours → Millpond Gardens** | Walk between 16 ponds with shared walls. Watch cygnets ride a swan and mergansers dive, or copy a planted wetland for your park. |
@@ -33,11 +34,25 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The twelve tours cover all 378 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The thirteen tours cover all 383 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Southern Skies and Ranger Days
+
+![Visitors cross the river between the Junior ranger club and the Steppe kitchen in Southern Skies](docs/southern-skies.webp)
+
+In **Zoo tours → Southern Skies**, choose **Visit zoo** to explore eight habitats with 29 animals. **Play Ranger Days** opens the same staffed park as a challenge with unlimited funds and no deadline. Keep every occupied exhibit at 94% suitability for a month, help guests collect 100 junior ranger pins, welcome 850 visitors at once and keep guest happiness at 80 for a month. Use **Park office → Try 1,000 → Update target** to give the crowd room to grow.
+
+Bring the same activities to an existing zoo using **Buildings**.
+
+- Select the **Junior ranger club → Play ranger quiz** to identify three animals by silhouette. Visiting families earn pins after seeing three different species.
+- Select the **Wildlife studio → Open gallery** to see the last six different animals visitors chose for their prints. Save a favorite picture as a PNG.
+- Research **Better food** to unlock the **Steppe kitchen**, which serves up to 20 groups at a time. Families can eat empanadas, get a drink and refill water bottles. They leave dishes at their table, so the meal produces no takeout litter.
+
+The awards shelf in **Zoo status** now includes **Southern Crossing** for exhibiting all five Patagonian species, **Field Day** for 100 pins and **High Season** for hosting 10,000 guests together with at least 80% guest happiness.
 
 ## Lantern Bay Zoo
 
-Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with unlimited funds. Choose **Edit this zoo** to change the exhibits, staff or goals first.
+Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the park with unlimited funds. Choose **Edit this zoo** to change the exhibits, staff or goals first.
 
 - Follow **Lantern Reef** through Emperor Passage and Firefish Cove. The two saltwater communities include emperor angelfish, powder blue tangs, foxface rabbitfish, firefish, six-line wrasse and Banggai cardinalfish. Unlock all six through **Coral reef** research.
 - Cross the brook to **Little Paws** for two feeding talks. In **Habitats → Nature plans**, look under **Wetlands** for Otter Creek and Willow Island, and **Deciduous** for Bamboo Ridge.
@@ -59,11 +74,11 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with
 - **Find the exhibits that need work.** Press **Shift + E** and choose **Needs work**, **No guests last month** or **Costs more than donations**. **Lowest first** turns any order around. Each row names the next thing to do and shows last month's donations less running cost. Wages, tickets and rating are not in that figure, so a popular exhibit can be worth more than it says.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals. There, **Crowd size** lets up to 800 groups walk the paths at once instead of 170.
 
-## Build across eight biomes
+## Build across nine biomes
 
-In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands** or **Coast** to set the soil and planting. **Climate** controls the weather. Choose **Mix all eight** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands**, **Coast** or **Patagonia** to set the soil and planting. **Climate** controls the weather. Choose **Mix all nine** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
 
-Select **Build first → Habitats → Nature plans** to compare 40 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+Select **Build first → Habitats → Nature plans** to compare 45 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -77,6 +92,8 @@ Select **Build first → Habitats → Nature plans** to compare 40 editable star
 ![A Scottish wildcat watches from the roof of its stone den](docs/bluebell-brae.webp)
 
 Start with the [editable landscape](docs/Wildwood-Reserve.zoodesign.json) through **Custom zoo → My designs → Import design** or the [staffed park](docs/Wildwood-Reserve.zoo.txt) through **Load game → Open zoo file**. The [individual blueprints](docs/wildwood) work through **C → Open a code → Choose a file**. For a fully editable version, open the same plan inside **Habitats**.
+
+The Patagonia plans include guanacos, Patagonian maras, lesser rheas, southern pudus and culpeos. Try a mixed herd of the first three on the steppe. Give pudus their own woodland cover and keep the foxes separate. Paint Patagonian steppe and lenga woodland, then add lenga trees, calafate and coirón grass.
 
 ## Build mountains, beaches and reefs
 
@@ -329,7 +346,17 @@ A feeding talk needs a tour guide and a spot within five path tiles of a view of
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
 
-### Manage guests
+### Grow a busy zoo
+
+Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 visitors room to grow by 500 at a time.
+
+- **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. The plan resumes as conditions improve.
+- **On duty** shows the current workload. Open **Care rounds** for feeding, cleaning, water and vet visits. Select **View crew** for maintenance workers or **Problems** for urgent repairs. **Plan trash cans** previews up to 12 sites before you build.
+- **Quiet news** keeps warnings and replies to your actions visible. Find other news in **Messages**. The setting applies to this browser.
+- **Stop growth** restores the previous manual gate limit and crowd setting. Editing those settings by hand ends the plan too. A lower limit lets families finish their visit. The plan never hires staff, buys buildings or changes prices.
+- The game represents very large crowds with up to 800 groups. Each can stand for several similar families. Use **On site** for headcount and the group count in **Guest comfort** for the number of groups simulated.
+
+### Guest maps and services
 
 Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps use connected paths, so a restroom across an enclosure can still be a long walk away.
 
@@ -398,6 +425,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 32 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/southern-skies.ts` | Rebuild Southern Skies with both trails, scheduled feedings and the starting growth plan. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |
 | `node tools/run.mjs tools/wildwood.ts` | Rebuild Wildwood Reserve, its landscape and the 15 portable blueprints from the designer settings. |
