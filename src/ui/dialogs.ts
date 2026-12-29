@@ -214,9 +214,17 @@ export class Dialogs {
         let all: SaveMeta[] = []; try { all = await game.saves(); updateContinue?.(all); } catch { note.textContent = 'Saved zoos could not be read in this browser.'; }
         const auto = all.filter(s => s.auto), other = mode === 'save' ? [] : all.filter(s => !s.auto && !/^slot-[1-6]$/.test(s.slot));
         const slots = Array.from({ length: SLOTS }, (_, i) => ({ m: all.find(s => s.slot === slotId(i)), n: String(i + 1) })).filter(s => mode === 'save' || s.m).map(s => line(s.m, slotId(Number(s.n) - 1), s.n));
-        fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet. You can open a zoo file or code below.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
+        fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
       };
-      const load = async (f: () => Promise<{ ok: boolean; reason?: string }>) => { note.textContent = 'Opening your zoo.'; const r = await f(); if (r.ok) { this.release(); loaded?.(); this.closeAll(); app.sfx('open'); } else { app.sfx('deny'); note.textContent = r.reason ?? 'That could not be opened.'; } };
+      const onMap = h('input',{ type: 'checkbox', 'aria-label': 'Start on live map' });
+      const load = async (f: () => Promise<{ ok: boolean; reason?: string }>) => {
+        note.textContent = 'Opening your zoo.';
+        const r = await f();
+        if (!r.ok) { app.sfx('deny'); note.textContent = r.reason ?? 'That could not be opened.'; return; }
+        this.release(); loaded?.(); this.closeAll();
+        if (onMap.checked && app.playing() && !app.sim().state.planning) app.livePark();
+        else app.sfx('open');
+      };
       const picker = h('input', { type: 'file', accept: '.txt,text/plain', hidden: true, 'aria-label': 'Choose a zoo file' });
       picker.addEventListener('change', async () => {
         const file = picker.files?.[0];
@@ -259,13 +267,20 @@ export class Dialogs {
       },{icon:'book',kind:'main'});
       const buttons = mode === 'save'
         ? [download, btn('Export as a code', () => void exporter(), { icon: 'out' })]
-        : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
+        : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into', kind:'main' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
       const samples = mode === 'load' && parks.map(p => h('button', {
         class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code)),
-      }, h('span', { class: 'sample-pic' }, p.highlights.map(id => app.portrait('species', id))),
-      h('span', null, h('b', null, p.name), h('small', null, `Bonus park · ${p.animals} animals · ${p.species} species`),
-        h('small', null, `${p.size} × ${p.size} tiles. ${p.size > 96 ? 'Best on a fast device.' : 'A compact park with flying birds.'}`)), icon('play')));
-      return [keep, list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
+      }, h('img', { src: p.photo, alt: '', loading:'lazy' }),
+      h('span', null, h('b', null, p.name), h('small', null, `${p.animals} animals · ${p.species} species`),
+        h('small', null, `${p.size} × ${p.size} tiles`)), icon('play')));
+      if (mode === 'load') return [
+        h('div',{class:'load-entry'},
+          h('div', { class: 'btns' }, buttons),
+          h('label',{class:'tick'},onMap,h('i',{'aria-hidden':'true'},icon('check')),
+            h('span',null,h('b',null,'Start on live map'),h('small',null,'Open in 2D for a faster start.')))),
+        codeBox, note, list, h('h3',null,'Bonus parks'), h('div',{class:'load-parks'},samples),
+      ];
+      return [keep, list, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
   }
 

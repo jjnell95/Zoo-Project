@@ -46,4 +46,11 @@ export interface Game {
   medals(): Record<string, number>;               // scenario id -> best months to finish
   onChange(cb: () => void): () => void;           // sim replaced, speed changed
 }
-export interface Ui { readonly coversPark: boolean; frame(dt: number): void; simChanged(): void; loaded(): void; toast(text: string, tone?: 'good' | 'bad' | 'info'): void }
+export interface Ui {
+  readonly coversPark: boolean;
+  readonly liveMap: { thumbnail(): string } | undefined;
+  frame(dt: number): void;
+  simChanged(): void;
+  loaded(): void;
+  toast(text: string, tone?: 'good' | 'bad' | 'info'): void;
+}

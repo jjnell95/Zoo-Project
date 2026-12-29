@@ -94,7 +94,8 @@ export function livePark(app: App, close: () => void) {
   const actions = h('div',{class:'lp-actions'},
     shortcut('Park office','chart',()=>app.manageGuests('office')),
     shortcut('Care rounds','paw',()=>app.manageCare()),
-    shortcut('Cleanliness','trash',()=>app.manageGuests('clean')));
+    shortcut('Cleanliness','trash',()=>app.manageGuests('clean')),
+    btn('Save game',()=>app.saveDialog('save'),{icon:'save'}));
   const el = h('div',{class:'lp', 'data-first':'',tabindex:0},
     h('div',{class:'lp-bar'},h('div',null,date,funds),h('div',null,gate,mood),pace),
     h('div',{class:'lp-body'},board,h('div',{class:'lp-controls'},news,focus,deck,pause,actions)));
@@ -237,7 +238,16 @@ export function livePark(app: App, close: () => void) {
   alert=checkAlerts().active[0];
   refresh();
   let tick=st.tick, elapsed=0;
-  return {el,close,frame(dt:number) {
+  // A save made on the map should not force an expensive 3D render.
+  function thumbnail() {
+    const pic = h('canvas',{width:240,height:150});
+    const g = pic.getContext('2d')!;
+    g.fillStyle='#14382e'; g.fillRect(0,0,240,150);
+    const wide = 150*W/H;
+    for (const sheet of [terrain,canvas]) g.drawImage(sheet,(240-wide)/2,0,wide,150);
+    return pic.toDataURL('image/jpeg',.84);
+  }
+  return {el,close,thumbnail,frame(dt:number) {
     elapsed+=dt;
     if (tick===st.tick || (elapsed<.16 && st.tick-tick<TICKS_PER_DAY)) return;
     tick=st.tick;elapsed=0;

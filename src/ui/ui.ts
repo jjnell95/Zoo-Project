@@ -402,6 +402,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
     get coversPark() { return !!live || transport.mapVisible; },
+    get liveMap() { return live; },
     simChanged() {
       if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }

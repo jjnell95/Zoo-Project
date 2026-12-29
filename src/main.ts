@@ -58,6 +58,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
    * readback or image decode must never prevent the park from being saved. */
   async function photo(): Promise<string> {
     try {
+      const map = ui?.liveMap?.thumbnail();
+      if (map) return map;
       const url = titled ? '' : view.snapshot();
       if (!url) return '';
       const image = new Image();
@@ -213,7 +215,15 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   void store.connect().then(host => { if (host.download) game.download = host.download; changed(); });
 
   function frame(now: number) {
-    requestAnimationFrame(frame);                            // first, so one bad frame is not the last
+    // The running map only updates its markers a few times a second.
+    // Keep one clock even when software graphics hold up the next paint.
+    // A hidden tab waits for its next visible frame, just like the 3D view.
+    if (ui?.liveMap && speed && !document.hidden) {
+      setTimeout(() => {
+        if (document.hidden) requestAnimationFrame(frame);
+        else frame(performance.now());
+      }, speed === 1 ? 50 : 16);
+    } else requestAnimationFrame(frame);
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (visiting) { visiting.frame(dt,gap); return; }
     if (sim && speed) {

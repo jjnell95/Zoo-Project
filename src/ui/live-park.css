@@ -70,8 +70,8 @@
 .lp-layers [aria-pressed=true] :is(.ic,b) {color:#ffda8b;}
 .lp-layers [aria-pressed=true] span span {color:#ccf1d4;}
 .lp-stop {align-self:center;}
-.lp-actions {flex-wrap:wrap;}
-.lp-actions .btn {flex:1 1 auto;padding-inline:.4rem;font-size:.89rem;justify-content:center;}
+.lp-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.lp-actions .btn {padding-inline:.4rem;font-size:.89rem;justify-content:center;}
 @container mm (max-height:43rem) {
   .lp-layers button {padding:.38rem .64rem;}
   .lp-layers strong {margin:.08rem 0;}
