@@ -115,8 +115,8 @@ test('a big troop pairs off by itself, and the links always run both ways',()=>{
   assert.ok(busy/2500<6,'most of the troop has other things to do: '+busy/2500);
 });
 
-test('only baboons groom each other on the ground',()=>{
-  assert.deepEqual([...ALLOGROOM],[id]);
+test('only the three supported species groom each other on the ground',()=>{
+  assert.deepEqual([...ALLOGROOM],[id,'tufted_capuchin','black_howler']);
   for(const other of ['mandrill','japanese_macaque','chimpanzee'] as const){
     const s=field({freeBuild:true});yard(s,8,8,14,12,'rampart','jungle');
     const all=herd(s,other,14,14,5);

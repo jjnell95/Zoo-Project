@@ -9,7 +9,7 @@ import type { Region } from './animal-nav.ts';
 export const WADERS = new Set<SpeciesId>(['painted_stork','sandhill_crane','crowned_crane','flamingo','scarlet_ibis','shoebill']);
 export const BATHERS = new Set<SpeciesId>([
   'warthog','red_river_hog','hippo','pygmy_hippo','white_rhino','black_rhino','indian_rhino',
-  'javan_rhino','sumatran_rhino','elephant','asian_elephant','gaur','buffalo','tapir','bairds_tapir',
+  'javan_rhino','sumatran_rhino','elephant','asian_elephant','gaur','buffalo','tapir','bairds_tapir','lowland_tapir',
 ]);
 export const ford=(id:TerrainId)=>id==='fresh_ford'||id==='salt_shelf';
 export const pool=(id:TerrainId)=>id==='fresh_pool'||id==='salt_pool';

@@ -62,7 +62,7 @@ import { dustAt, wallowAt } from '../core/wallow.ts';
 import { Tracks } from './animals-tracks.ts';
 import { Bank } from './animals-bank.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
-import { activeToy, foraging } from '../core/enrichment.ts';
+import { activeToy, foraging, puzzleStep } from '../core/enrichment.ts';
 import { drawnSize, STANCE_SAMPLE } from '../core/bodies.ts';
 import { angDiff, clamp, DIRS, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -145,6 +145,7 @@ function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
   if (s === 'snowshoe_hare') return 246;
   if (BONY_FISH.has(s)) return s === 'moray' || s === 'seahorse' || s === 'leafy_seadragon' ? 84 : 64;
   if (SHARKS_RAYS.has(s)) return 94;
+  if (s === 'atlantic_horseshoe_crab') return 124;
   if (s === 'spider_crab') return 146;
   if (s === 'armadillo' || s === 'pangolin' || s === 'ground_pangolin') return 127;
   if (s === 'marine_iguana' || LAND_REPTILES.has(s) && !SNAKES.has(s)) return 111;
@@ -464,6 +465,12 @@ export class AnimalRenderer {
         const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
       }
       setRoot(k.x, k.floor, k.z, k.heading, a.aloft ? slope : pitch, roll, k.scale);
+      c.barrel=undefined;
+      if(c.puzzle!==undefined){
+        const x=a.tx-root[3],y=groundY(w,a.tx,a.ty)-root[7],z=a.ty-root[11];
+        const local=(i:number)=>(x*root[i]+y*root[i+4]+z*root[i+8])/(k.scale*k.scale);
+        c.barrel=[local(0),local(1),local(2)];
+      }
       c.clams=undefined;
       const dive=clamAt(a,st.tick-1+alpha);
       if(dive){
@@ -1115,9 +1122,9 @@ export class AnimalRenderer {
     const tending=a.groomWith?tendingAt(a,sim.state.tick-1+alpha):undefined,companion=tending&&sim.d.byId.animal(a.groomWith!);
     if(tending&&companion?.groomWith===a.id){
       const age=clamp(this.age(sim,companion)/SPECIES[a.species].maturity,0,1),lord=companion.sex==='m';
-      const size=(this.actors.get(companion.id)?.scale??k.scale*groomingFrame(lord,age)/groomingFrame(c.male,grown))/k.scale;
+      const size=(this.actors.get(companion.id)?.scale??k.scale*groomingFrame(lord,age,a.species)/groomingFrame(c.male,grown,a.species))/k.scale;
       const dx=companion.x-x,dz=companion.y-z,far=Math.hypot(dx,dz)/k.scale,rise=(groundY(w,companion.x,companion.y)-groundY(w,x,z))/k.scale;
-      c.tend={...tending,...coat(far,angDiff(k.heading,Math.atan2(dz,dx)),angDiff(k.heading,companion.heading),size,lord&&age>=.6,rise)};
+      c.tend={...tending,...coat(far,angDiff(k.heading,Math.atan2(dz,dx)),angDiff(k.heading,companion.heading),size*(a.species==='tufted_capuchin'?.81:1),a.species==='hamadryas_baboon'&&lord&&age>=.6,rise)};
     }else c.tend=undefined;
     c.pursuit=a.lure&&a.plan==='toy'?chaseAt(a.lure,sim.state.tick-1+alpha):undefined;
     c.fishing=act==='fish'?fishingAt(a,sim.state.tick-1+alpha):undefined;
@@ -1179,6 +1186,7 @@ export class AnimalRenderer {
       }
     }
     const toy = act === 'enrich' && !star ? activeToy(sim,a) : undefined;
+    c.puzzle=a.species==='tufted_capuchin'&&toy==='puzzle_feeder'?puzzleStep(a.actUntil,sim.state.tick-1+alpha):undefined;
     c.forage = foraging(toy) ? toy : undefined;
     c.bite = act === 'eat' && a.plan === 'browse' ? leavesFor(sim, a)?.z || undefined : undefined;
     if (c.forage === 'browse_rack') {
@@ -1419,7 +1427,11 @@ export class AnimalRenderer {
       // A swimming penguin lies forward of its hips. Follow the middle
       // of the bird, and keep the surface in view throughout the leap.
       const length=r.spec.len*s,forward=.331*length;
-      return {wingspan:0,seated,sniff,heading,tucked,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
+      // The ordinary reflection is nearly opaque over open water. Leave
+      // the portrait's sightline clear during the submerged strokes too,
+      // including the very first paused frame from a saved dive.
+      const dive=actor?.cue.porpoise?.under??diveAt(a,sim.state.tick)?.under??0;
+      return {wingspan:0,seated,sniff,heading,tucked,dive,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
         rise:-POND_SURFACE+.041*length,length:1.23*length,height:.736*length};
     }
     if(plunger(a.species)&&a.act==='swim'&&a.plan==='fish'){

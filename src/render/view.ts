@@ -1,3 +1,5 @@
+import { activeToy } from '../core/enrichment.ts';
+import { penguin } from '../core/dive.ts';
 import { Galleries } from './view-gallery.ts';
 import { Inlays } from './view-trails.ts';
 import { clamAt } from '../core/clams.ts';
@@ -223,6 +225,7 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
+        const puzzle=watched.species==='tufted_capuchin'&&activeToy(sim,watched)==='puzzle_feeder';
         const orchard=watched.plan==='fruit'&&watched.act==='eat'?fruitSource(sim,watched):undefined;
         const sticks=watched.plan==='sticks'?watched.gather:undefined;
         const cutting=sticks?.stage==='gnaw'?branchTree(sim,watched):undefined;
@@ -305,6 +308,12 @@ export class Stage {
           length=f.length+Math.min(reach,Math.max(1.77,2.47*Math.sqrt(spread/mass)));
           height=Math.max(f.height,.223*length);
           rig.activity('school',watched.heading,1.338,length,height);
+        }else if(puzzle&&rig.automaticFrame){
+          const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          spot.x=at.x+dx*.40;spot.y=at.z+dy*.40;
+          spot.up=at.y+.258;
+          length=Math.max(1.316,Math.hypot(dx,dy)+.79);height=.704;
+          rig.activity('barrel',Math.atan2(dy,dx),1.65,length,height);
         }else if(watched.plan==='forage'&&watched.species==='archerfish'&&watched.act==='enrich'&&rig.automaticFrame){
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
           spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.035;
@@ -400,7 +409,7 @@ export class Stage {
           spot.x+=Math.cos(heading)*forward;spot.y+=Math.sin(heading)*forward;
           spot.up+=f.height*(f.seated?.046:-.126);length=f.length*1.14;
           rig.activity('supper',heading,1.36,length,height);
-        }else if(watched.act==='swim'&&(watched.species==='penguin'||watched.species==='emperor_penguin')){
+        }else if(watched.act==='swim'&&penguin(watched.species)){
           const heading=watched.plan==='dive'?Math.atan2(watched.ty-at.z,watched.tx-at.x):watched.heading;
           height=f.length*.93;length=f.length*1.51;
           spot.x+=Math.cos(heading)*f.length*.046;spot.y+=Math.sin(heading)*f.length*.046;
@@ -440,7 +449,8 @@ export class Stage {
         const dip=clamAt(watched,sim.state.tick-1+alpha);
         const depth=dip?.down??f.dive;
         if(depth&&!sim.d.byId.exhibit(watched.exhibit)?.tank){
-          const x=dip?watched.tx:at.x,z=dip?watched.ty:at.z;
+          const bird=penguin(watched.species)&&watched.plan==='dive';
+          const x=dip?watched.tx:bird?at.x+f.dx:at.x,z=dip?watched.ty:bird?at.z+f.dz:at.z;
           const y=soilY(sim.state.world,x,z,this.ground.relief);
           sight.dive={x,y,z,span:Math.max(.547,f.length*.881),depth};
         }
@@ -451,6 +461,7 @@ export class Stage {
             spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
         }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
           sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
+        if(puzzle&&watched.invitedTo)sight.venue=watched.invitedTo;
         if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;

@@ -246,7 +246,7 @@ function ponder(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net
     settle(s, a, a.composure < PACE_BELOW ? 'hide' : 'idle', 40, 90); a.plan = 'hide'; return;
   }
   a.plan = null;
-  const lively = (young ? 1.6 : 1) * (old ? 0.5 : 1) * (a.happiness > 45 ? 1 : 0.6) * (k.style === 'crawl' ? 0.55 : 1), voice = young ? 0 : sp.id === 'siamang' ? 1.5 : sp.id === 'two_toed_sloth' ? 0 : 0.45;
+  const lively = (young ? 1.6 : 1) * (old ? 0.5 : 1) * (a.happiness > 45 ? 1 : 0.6) * (k.style === 'crawl' ? 0.55 : 1), voice = young ? 0 : sp.id==='black_howler' ? 1.8 : sp.id === 'siamang' ? 1.5 : sp.id === 'two_toed_sloth' ? 0 : 0.45;
   const free = at.to.filter(q => clearRope(net, a, at, q, k, on) && !on.some(b => b.aloft!.way === 'rope' && ropeOf(net, b.aloft!.at, b.aloft!.to) === ropeOf(net, at.id, q.id)));
   const options: [number, () => boolean][] = [
     // The more there is to reach, the more they travel. A family keeps together.
@@ -255,7 +255,7 @@ function ponder(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net
       return (!!want && want !== at.id && depart(s, a, net, at, want, k, on)) || depart(s, a, net, at, pick(st, places).id, k, on);
     }],
     [free.length ? k.dangle * (young ? 1.3 : 1) : 0, () => { const q = pick(st, free), len = far(q.x - at.x, q.y - at.y), lo = at.rim + 0.5, hi = len - q.rim - 0.5; return hi > lo && depart(s, a, net, at, q.id, k, on, lo + rand(st) * (hi - lo)); }],
-    [1.5, () => { settle(s, a, 'sit', 70, 190); return true; }],
+    [sp.id==='black_howler'?4.2:1.5, () => { settle(s, a, 'sit', 70, sp.id==='black_howler'?320:190); return true; }],
     [1.3, () => { settle(s, a, 'eat', 60, 130); return true; }],
     [1.1, () => { settle(s, a, 'groom', 50, 120); return true; }],
     [0.7, () => { settle(s, a, 'idle', 25, 70); return true; }],
@@ -271,7 +271,7 @@ function ponder(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net
 /** A pair sings together: whoever is resting within earshot joins in. */
 function sing(s: Sim, a: Animal, kin: readonly Animal[]): void {
   settle(s, a, 'roar', 70, 130);
-  for (const b of kin) if ((b.act === 'idle' || b.act === 'sit' || b.act === 'groom') && b.plan !== 'down' && grown(s, b) && chance(s.state, a.species === 'siamang' ? 0.85 : 0.4)) settle(s, b, 'roar', 60, 120, a.x, a.y);
+  for (const b of kin) if ((b.act === 'idle' || b.act === 'sit' || b.act === 'groom') && b.plan !== 'down' && grown(s, b) && chance(s.state, a.species === 'siamang' ? 0.85 : a.species==='black_howler'?.72:0.4)) settle(s, b, 'roar', 60, 120, a.x, a.y);
 }
 /** The post from which the way to the food is shortest, counting the ropes to it as half a walk. */
 function nearestTable(s: Sim, a: Animal, sp: SpeciesDef, r: Region, net: Net, at: Stop): number {

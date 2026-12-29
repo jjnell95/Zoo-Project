@@ -211,6 +211,8 @@ export class Studio {
     else if (kind === 'species' || kind === 'staff') {
       const [who,sex,young,color]=id.split(':');
       const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(who as SpeciesId,sex==='f'||(!sex&&who==='anglerfish')?'f':'m',young==='young',true,Number(color)||0) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
+      // Show the crescent and hinge of the dorsal shield from above.
+      if(kind==='species'&&who==='atlantic_horseshoe_crab')o.rotation.x=.64;
       o.traverse(c => { if (c instanceof THREE.Mesh) { c.receiveShadow = c.castShadow = true; const g = c.geometry as THREE.BufferGeometry; clear.push(() => g.dispose()); } }); this.holder.add(o);
     } else this.swatch(kind, id, clear);
   }

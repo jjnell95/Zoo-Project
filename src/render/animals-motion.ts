@@ -188,6 +188,8 @@ export interface Cue {
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
+  barrel?:V3;                               // barrel foot, in the animal's current frame
+  puzzle?:number;                          // progress through one manipulation of a real toy
   observing?:number;                       // progress through a short species display
   wallow?:Wallow;
   dust?:Dust;
@@ -646,7 +648,7 @@ function posture(r: Rig, c: Cue): Pose {
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
   if (c.tend) { sit(g, r, c); tend(g, c.tend, s); return g; }
-  if (c.meal?.pickup===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
+  if (c.meal?.pickup===undefined&&c.puzzle===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
     case 'run':
@@ -844,6 +846,17 @@ function posture(r: Rig, c: Cue): Pose {
           g.hyaw=.154*tug;g.tail=.33+.18*sway;g.jaw=.18*pin+.14*tug;
           g.head+=.088*paw*Math.cos(age*.61);
         }
+        break;
+      }
+      if(c.puzzle!==undefined){
+        const u=c.puzzle,pick=smooth(clamp((u-.154)/.24,0,1)),bite=smooth(clamp((u-.634)/.207,0,1)),
+          back=smooth(clamp((u-.903)/.097,0,1)),hold=pick-back;
+        sit(g,r,c);
+        g.reach=.04+.95*hold;
+        g.head=-.47+.24*hold-.082*Math.sin(u*24);
+        g.hyaw=.168*Math.sin(u*13.4)*hold;
+        g.tilt=.16*Math.cos(u*18)*hold;
+        g.jaw=.21*bite*(1-back)*(.57+.43*Math.cos(u*82));
         break;
       }
       if(c.observing!==undefined){
@@ -1425,6 +1438,29 @@ export function animate(r: Rig, c: Cue): Joints {
   else if (c.footing) levelFeet(J, c.footing);
   if(c.clams?.down)probeClam(J,c,c.clams,compose);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
+  if(c.puzzle!==undefined){
+    // Between the barrel and the mouth, turn the morsel over in both
+    // palms. Aim against the live jaw and use the fruit grasp solver.
+    const len=r.spec.len,u=c.puzzle, ready=smooth(clamp(Math.min(u/.17,(1-u)/.094),0,1));
+    const lift=smooth(clamp((u-.139)/.3,0,1)),bite=smooth(clamp((u-.61)/.201,0,1));
+    const turn=Math.sin(u*24)*.031;
+    cupFruit(J,{height:(.045+(.292+turn)*lift)*len,left:32-15*bite},
+      (.397-.065*lift-.5*turn)*len,ready);
+    const kernel=J.at('kernel');
+    if(kernel>=0){
+      compose(J,kernel,kernel+1);
+      // The treat starts below the actual barrel. Roll along the
+      // slope to the palms, then travel with the right hand.
+      if(c.barrel&&u<.265){
+        const [x,y,z]=c.barrel,m=J.m,i=kernel*12;
+        const t=clamp(u/.265,0,1),roll=t*(2-t);
+        const arc=.133*Math.sin(Math.PI*t)*(1-t);
+        m[i+3]=mix(x*.806,m[i+3],roll);
+        m[i+7]=mix(y*.806+.046*len,m[i+7],roll)+arc*len;
+        m[i+11]=mix(z*.806,m[i+11],roll);
+      }
+    }
+  }
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer && !c.pondMeal) {
     const m = J.m, o = r.head * 12, at = r.parts[r.head].at, ux = r.muzzle[0] - at[0], uy = r.muzzle[1] - at[1], dx = m[o] * ux + m[o + 1] * uy, deep = -(m[o + 4] * ux + m[o + 5] * uy + m[o + 7] + c.slope * (dx + m[o + 3]));
@@ -1445,7 +1481,7 @@ export const trick = (c: Cue): 0 | 1 | 2 => { const q = hash2(c.leaps, (c.seed *
 /** Resolve both palms against the live mouth and the actual picking spot.
  * The body rocks back as the fruit comes up, so neither mark is fixed in
  * the frame of the chest. This also handles the siamang's separate arms. */
-function cupFruit(J:Joints,meal:Meal,spot:number,ready:number){
+function cupFruit(J:Joints,meal:Pick<Meal,'height'|'left'>,spot:number,ready:number){
   const r=J.rig,P=r.parts,m=J.m,o=r.head*12,at=P[r.head].at,root=P[0].at,len=r.spec.len;
   const u=r.muzzle[0]-at[0],v=r.muzzle[1]-at[1];
   const lift=smooth(clamp((32-meal.left)/15,0,1)),curve=Math.sin(lift*Math.PI);

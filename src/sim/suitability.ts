@@ -122,6 +122,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   ...Object.fromEntries(AQUARIUM_FISH.map(id=>[id,'school'])),
   spinner_dolphin:'pod',risso:'pod',fur_seal:'colony',hawksbill:'group',blue_ring:'group',sea_nettle:'bloom',
   motoro:'group',epaulette:'group', arapaima:'group',arowana:'group',ribbon_eel:'group',blue_ram:'pair',mandarinfish:'pair',
+  humboldt_penguin:'colony', lowland_tapir:'family', tufted_capuchin:'troop', black_howler:'troop', atlantic_horseshoe_crab:'group', quetzalcoatlus:'flock',
   guanaco:'herd', patagonian_mara:'colony', lesser_rhea:'flock', southern_pudu:'herd', culpeo:'pair',
   blue_footed_booby:'colony', elephant_seal:'colony', hamadryas_baboon:'troop',
   axolotl:'group', anglerfish:'pair', frogfish:'pair',

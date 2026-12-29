@@ -6,14 +6,14 @@ import { depthAt, straight } from './animal-nav.ts';
 
 const bottom:Partial<Record<SpeciesId,string>>={
   epaulette:'Walk on fins',blue_ring:'Crawl across the reef',octopus:'Crawl across the reef',
-  spider_crab:'Walk on the bottom',axolotl:'Walk among plants',frogfish:'Walk on fins',
+  atlantic_horseshoe_crab:'Search the sand',spider_crab:'Walk on the bottom',axolotl:'Walk among plants',frogfish:'Walk on fins',
   eurypterus:'Walk along the bottom',
 };
 
 export function lagoonActions(a:Animal,list:{key:string;label:string}[]){
   const id=a.species,walk=bottom[id];
   if(walk)list.push({key:'walkBed',label:walk});
-  if(walk&&id!=='spider_crab'){
+  if(walk&&id!=='atlantic_horseshoe_crab'&&id!=='spider_crab'){
     const label=id==='axolotl'?'Swim up':id==='blue_ring'||id==='octopus'?'Jet through water':'Swim off the reef';
     list.push({key:'fins',label});
   }

@@ -3,12 +3,18 @@
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { TREETOP_IDS, type TreetopId } from '../content/ids.ts';
 import { BOUGHS } from './canopy.ts';
-import type { BuildingId, Prop, SpeciesId } from './types.ts';
+import type { BuildingId, Prop, PropDef, SpeciesId } from './types.ts';
 
 export type { TreetopId };
 const LIVE = new Set<SpeciesId>(TREETOP_IDS);
 /** Animals that live on the ropes and come down only when they must. */
 export const isTreetop = (id: SpeciesId): id is TreetopId => LIVE.has(id);
+
+/** Provide enough space for a swinging animal. Leaves give way more
+ * readily than rocks or stiff stems. Use finished height, including scale. */
+export const ROPE_CLEARANCE=.62;
+export const belowRope=(p:PropDef,scale:number)=>
+  p.height*scale<(p.kind==='shrub'||p.kind==='grass'?1.05:ROPE_CLEARANCE);
 
 /** The longest rope, from post to post. */
 export const REACH = 5.25;
@@ -64,6 +70,8 @@ export const KNACKS: Record<TreetopId, Knack> = {
   binturong: { style: 'balance', pace: .039, climb: .043, hang: 0, seat: .145, hold: .135, dangle: .95 },
   lion_tailed_macaque: { style: 'run', pace: .085, climb: .068, hang: 0, seat: .135, hold: .122, dangle: .2 },
   siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, hold: 0.13, dangle: 1.6 },
+  tufted_capuchin: { style: 'run', pace: .097, climb: .071, hang: 0, seat: .13, hold: .112, dangle: .6 },
+  black_howler: { style: 'balance', pace: .038, climb: .041, hang: 0, seat: .18, hold: .151, dangle: 1.75 },
   spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, hold: 0.13, dangle: 2.4 },
   golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, hold: 0.09, dangle: 0.7 },
   two_toed_sloth: { style: 'crawl', pace: 0.0145, climb: 0.018, hang: 0.5, seat: 0.16, hold: 0.17, dangle: 5 },

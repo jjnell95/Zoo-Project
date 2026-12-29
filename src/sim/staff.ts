@@ -1,3 +1,4 @@
+import { placeOnReef } from './reef-contact.ts';
 import { patrolFor, pathWalk } from './path-patrol.ts';
 import { fieldSubject, study } from './paleontology.ts';
 import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
@@ -727,6 +728,7 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   joins(s, a, e.id); a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30; a.groomWith = undefined;
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
   a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
+  if(e.tank)placeOnReef(s,a);
   a.act = 'idle'; a.actUntil = now + 30;
   s.say('good', `${p.name} has brought ${a.name} safely back to ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
   p.done++;

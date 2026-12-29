@@ -102,12 +102,17 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if(species==='frogfish'&&a==='walk')return 'Walking on fins';
   if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican'||species==='blue_footed_booby') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
-  if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
+  if ((species === 'atlantic_horseshoe_crab' || species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
   if (a === 'swing' && species === 'binturong') return 'Balancing on the rope';
   if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque')) return 'Running along the ropes';
   if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
+    if(species==='black_howler')return 'Howling to the troop';
+    if(species==='tufted_capuchin')return 'Chattering';
+    if(species==='humboldt_penguin')return 'Calling across the colony';
+    if(species==='lowland_tapir')return 'Whistling';
+    if(species==='quetzalcoatlus')return 'Calling';
     if(species==='coyote'||species==='gray_wolf')return 'Howling';
     if(species==='trumpeter_swan'||species==='elephant'||species==='asian_elephant')return 'Trumpeting';
     if(species==='bighorn'||species==='blackbuck')return 'Bleating';

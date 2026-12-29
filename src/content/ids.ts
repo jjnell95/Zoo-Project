@@ -41,7 +41,7 @@ export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
 export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
-export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
 
 export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
@@ -82,6 +82,7 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
 // Life on bare ground, from sea cliffs and shingle beaches to desert outcrops.
+export const RESERVE_ANIMALS = ['humboldt_penguin','lowland_tapir','tufted_capuchin','black_howler','atlantic_horseshoe_crab','quetzalcoatlus'] as const;
 export const PATAGONIA_ANIMALS = ['guanaco','patagonian_mara','lesser_rhea','southern_pudu','culpeo'] as const;
 export const OUTCROP_ANIMALS = ['blue_footed_booby','elephant_seal','hamadryas_baboon'] as const;
 
@@ -146,6 +147,7 @@ export const SPECIES_IDS = [
   ...REEF_FISH,
   ...OUTCROP_ANIMALS,
   ...PATAGONIA_ANIMALS,
+  ...RESERVE_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

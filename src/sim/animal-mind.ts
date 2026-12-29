@@ -51,7 +51,7 @@ import { habits, keepWatch, seatIn, settleIn, soak, springUnder, warned } from '
 import { atBank, bankHunter, FISHING_TICKS } from '../core/fishing.ts';
 import { isElephant } from '../core/elephants.ts';
 import { drinkingEdge, drinkingPlaces, drinkingWeight } from './waterhole.ts';
-import { foraging } from '../core/enrichment.ts';
+import { foraging, PUZZLE_TICKS } from '../core/enrichment.ts';
 import { likedToys } from './suitability.ts';
 import { canBathe, springAccess } from './spring-access.ts';
 import { season } from './economy.ts';
@@ -60,6 +60,7 @@ export const HIDE_BELOW = 55, PACE_BELOW = 35, SETTLED_AT = 68, REFUGE = 0.4;
 /** What a species is known for, and how often it feels like it against the other things it could do. Everybody does everything now and then. */
 type Fondness = Partial<Record<SpeciesId, number>>;
 const VOICES: Fondness = {
+  humboldt_penguin:.55,lowland_tapir:.29,tufted_capuchin:.47,black_howler:1.37,quetzalcoatlus:.42,
   javan_rhino:.37,sumatran_rhino:.42,amur_leopard:.39,crab_raccoon:.55,raccoon:.51,mole_rat:.37,
   cape_porcupine:.19,brush_tailed_porcupine:.17,scottish_wildcat:.22,sand_cat:.16,canada_lynx:.24,
   great_grey_owl:.63,roadrunner:.37,binturong:.31,fallow_deer:.28,addax:.21,
@@ -75,11 +76,11 @@ const VOICES: Fondness = {
   gaboon_viper:.63,emerald_boa:.4,spectacled_caiman:.59,saltwater_crocodile:.65,
   king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
   lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
-const TIDY: Fondness = { crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,1.12])),sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, hamadryas_baboon:1.6, pallas_cat: .9, gerenuk: .3, blue_footed_booby:1.12,pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries([...SHORES_REPTILES,...HERPS_ANIMALS].map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
+const TIDY: Fondness = { tufted_capuchin:1.5,black_howler:.78,humboldt_penguin:1.18,lowland_tapir:.48, crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,1.12])),sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, hamadryas_baboon:1.6, pallas_cat: .9, gerenuk: .3, blue_footed_booby:1.12,pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries([...SHORES_REPTILES,...HERPS_ANIMALS].map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
   lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
 const TALL: Fondness = { sun_bear:.84,spectacled_bear:.8,sloth_bear:1.1,lion_tailed_macaque:.31,bighorn:.6,whitetail:.38, gerenuk: .35, japanese_macaque: .3, hamadryas_baboon:.27, blue_footed_booby:.28,pelican: .3,brown_pelican:.37,australian_pelican:.35, mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
 /** Always up for a game, grown or not. */
-const PLAYFUL = new Set<SpeciesId>(['hamadryas_baboon','crab_raccoon','amur_leopard','blackbuck','sloth_bear','lion_tailed_macaque','coyote','wild_ass','honey_badger','japanese_macaque','river_otter', 'siamang', 'spider_monkey', 'golden_lion_tamarin', 'dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
+const PLAYFUL = new Set<SpeciesId>(['tufted_capuchin','hamadryas_baboon','crab_raccoon','amur_leopard','blackbuck','sloth_bear','lion_tailed_macaque','coyote','wild_ass','honey_badger','japanese_macaque','river_otter', 'siamang', 'spider_monkey', 'golden_lion_tamarin', 'dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
 /** Likes to lie on top of a flat rock, where it can see and be seen. */
 const MOVING = new Set<AnimalAct>(['walk', 'run', 'pace', 'swim', 'play']);
 
@@ -289,7 +290,10 @@ export function approaches(s: Sim, a: Animal, sp: SpeciesDef, b: Building) {
     if (x < 0 || y < 0 || x >= w.w || y >= w.h || (x >= b.x && x < b.x + fw && y >= b.y && y < b.y + fd)) continue;
     if (s.d.exhibitAt[y * w.w + x] !== a.exhibit || !standable(s, y * w.w + x, mask)) continue;
     const dx = mx - (x + 0.5), dy = my - (y + 0.5), d = Math.hypot(dx, dy), pull = clamp(0.52 - bodyFor(s, a).fore, -0.45, 0.3);
-    if(foraging(b.def)){
+    if(sp.id==='tufted_capuchin'&&b.def==='puzzle_feeder'){
+      // Stand by the fruit scattered just below the drum. Prefer open edges.
+      if(d===1)spots.push({x:x+.5+dx*.416,y:y+.5+dy*.416});
+    }else if(foraging(b.def)){
       // Stand nose-to-bark, leaving the corner approaches for animals
       // that have no room directly in front of a feeding port.
       const fore = bodyFor(s,a).fore;
@@ -545,6 +549,8 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       }else settle(s,a,'rear',40,90,a.x+rand(st)-.5,a.y+rand(st)-.5);
       return true;
     }],
+    [sp.id==='quetzalcoatlus'&&!sick&&!young&&a.energy>40&&a.composure>48&&a.hunger>52?8:0,
+      ()=>takeWing(s,a,r,peers,bodyFor(s,a))],
     [r.boughs.length && CANOPY_BIRDS.has(sp.id) && !sick && a.energy > 32 && (!young || growth(s,a)>.58) ? 14 : 0, () => takeWing(s,a,r,peers,bodyFor(s,a))],
     [isTreetop(sp.id) && !sick ? (cold && dens.length ? 3 : 110) : 0, () => toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit))],
     [limbs.length?7:0,()=>baskOn(s,a,sp,pick(st,limbs),'branch')],
@@ -758,6 +764,11 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       if(a.lure&&toy.def==='lure_reel'){lineUp(s,a,toy);break;}
       const b = middleOf(toy);
       if (a.invitedTo && Math.hypot(b.x-a.x,b.y-a.y)>2.5) { a.plan=null; settle(s,a,'idle',10,25); break; }
+      if(sp.id==='tufted_capuchin'&&toy.def==='puzzle_feeder'){
+        if(Math.hypot(b.x-a.x,b.y-a.y)>.91){a.plan=null;settle(s,a,'idle',8,12);break;}
+        a.invitedTo=toy.id;
+        settle(s,a,'enrich',PUZZLE_TICKS,PUZZLE_TICKS,b.x,b.y);break;
+      }
       settle(s, a, toy.def === 'mud_wallow' && ROLLERS[sp.id] ? 'roll' : toy.def === 'scent_post' && chance(st, 0.5) ? 'rear' : 'enrich', 80, 170, b.x, b.y); break;
     }
     case 'dig': scratch(s,a);break;
@@ -828,7 +839,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   const peers = all.some(b => b.aloft) ? all.filter(b => !b.aloft) : all;
   if (a.act === 'climb' || a.act === 'swing') settle(s, a, 'idle', 2, 5);
   if (a.act === 'fly' || a.act === 'perch') {
-    if (CANOPY_BIRDS.has(sp.id)) { fly(s,a,r,peers,bodyFor(s,a)); return; }
+    if (sp.id==='quetzalcoatlus'||CANOPY_BIRDS.has(sp.id)) { fly(s,a,r,peers,bodyFor(s,a)); return; }
     a.flight = undefined; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
   }
   if(a.plan==='brood'){paddleTogether(s,a,peers,was);return;}

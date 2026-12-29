@@ -56,6 +56,7 @@ const voices:Partial<Record<SpeciesId,string>>={
   mammoth:'Trumpet',trumpeter_swan:'Trumpet',black_swan:'Call',black_necked_swan:'Call',canada_goose:'Honk',bar_headed_goose:'Honk',
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
+  black_howler:'Howl', tufted_capuchin:'Chatter', humboldt_penguin:'Bray', lowland_tapir:'Whistle', quetzalcoatlus:'Rasp',
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
   elephant_seal:'Rear and bellow',hamadryas_baboon:'Bark',cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
 };
@@ -132,6 +133,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     !r.sites.open.length?'Cross the shallows':'Go swimming'});
   if(shoreLife(id)?.party&&fledged(s,a)&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id&&fledged(s,b)))
     list.push({key:'drive',label:plunger(id)?'Plunge for fish':'Fish together'});
+  if(id==='quetzalcoatlus'&&adult)list.push({key:'flight',label:'Fly across the clearing'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
     list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
@@ -305,6 +307,8 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
     case 'drive':return fishTogether(s,a,sp,r,peers,true)?'':'Leave a clear stretch of water and wait for a second swimmer.';
     case 'flight':
       if(a.energy<=32)return 'Let '+a.name+' rest before flying.';
+      if(a.species==='quetzalcoatlus')
+        return takeWing(s,a,r,peers,bodyFor(s,a))?'':'Leave a clear lane at least four tiles long and four wide, with a free, dry landing.';
       return takeWing(s,a,r,peers,bodyFor(s,a),(a.id+s.state.tick)%r.boughs.length)?'':
         'Leave a clear flight path to a tree with an open branch.';
     case 'climb':

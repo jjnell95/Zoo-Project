@@ -61,7 +61,8 @@ export function studyModel(renderer:AnimalRenderer,look:AnimalStudy){
     const box=new THREE.Box3().setFromObject(p);
     const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
     const unit=Math.max(size.x,size.y,size.z);
-    p.position.set(-center.x,-box.min.y+(water?.16*unit:0),-center.z);
+    const restsOnBed=species==='atlantic_horseshoe_crab'||species==='spider_crab';
+    p.position.set(-center.x,-box.min.y+(water&&!restsOnBed?.16*unit:0),-center.z);
     root.add(p);
     return {p,size,unit};
   };

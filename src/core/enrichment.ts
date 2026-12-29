@@ -14,6 +14,14 @@ export type Foraging = 'termite_feeder' | 'browse_rack' | 'scent_log';
 export const foraging = (id?: BuildingId): id is Foraging =>
   id === 'termite_feeder' || id === 'browse_rack' || id === 'scent_log';
 
+// This is play. Neither the barrel nor the visible morsel dispenses an
+// extra keeper ration. Two pick-up, inspection and opening cycles per visit.
+export const PUZZLE_TICKS=126;
+export const puzzleStep=(until:number,tick:number)=>{
+  const t=Math.min(PUZZLE_TICKS,Math.max(0,tick+PUZZLE_TICKS-until));
+  return 2*t/PUZZLE_TICKS-(t>=PUZZLE_TICKS*.5?1:0);
+};
+
 /** Short captions for an animal in the exhibit or the wildlife camera. */
 export function atToy(toy: BuildingId | undefined, animal: SpeciesId) {
   switch (toy) {
@@ -27,7 +35,7 @@ export function atToy(toy: BuildingId | undefined, animal: SpeciesId) {
     case 'lure_reel': return 'Playing with the lure';
     case 'scent_log': return 'Investigating a scent';
     case 'salt_lick': return 'Licking salt';
-    case 'puzzle_feeder': return 'Working out the treat barrel';
+    case 'puzzle_feeder': return animal==='tufted_capuchin'?'Turning a treat in its hands':'Working out the treat barrel';
     case 'tire_swing': return 'Playing on the tire swing';
     case 'toy_ball': return 'Playing with a ball';
     case 'ice_block': return 'Licking an ice treat';

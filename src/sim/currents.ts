@@ -9,7 +9,7 @@ import { likedToys } from './suitability.ts';
 
 export function ridesCurrent(a:Animal,b:Building){
   return current(b.def)&&b.open&&b.condition>0&&likedToys(a.species).includes(b.def)&&
-    !['octopus','spider_crab','blue_ring','axolotl','epaulette','frogfish','eurypterus'].includes(a.species);
+    !['octopus','atlantic_horseshoe_crab','spider_crab','blue_ring','axolotl','epaulette','frogfish','eurypterus'].includes(a.species);
 }
 
 function course(a:Animal,b:Building,key:Current,body:Body){

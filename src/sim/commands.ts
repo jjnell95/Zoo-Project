@@ -1,3 +1,4 @@
+import { placeOnReef } from './reef-contact.ts';
 import { stylePlants } from './garden-style.ts';
 import { plantForm, mixedForm } from '../core/plant-forms.ts';
 import { planGallery } from './gallery.ts';
@@ -1023,6 +1024,7 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     a.actUntil = c.state.tick;
     if (far) a.composure = Math.max(0, a.composure - 15);       // nobody enjoys a crate
     moveIn(c, a, def, h.ex);
+    if(h.ex.tank)placeOnReef(c,a);
   } };
 }
 function planTransfer(c: SimCore, id: number): Plan {

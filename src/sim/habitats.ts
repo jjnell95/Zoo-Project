@@ -33,7 +33,7 @@ import type { Drawing } from './footprint.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 import { hash2 } from '../core/rng.ts';
 import { idealLeaf, leafOf, likedToys, shelterUnits, suits } from './suitability.ts';
-import { isPost, isTreetop, NEAR, REACH } from '../core/treetops.ts';
+import { belowRope, isPost, isTreetop, NEAR, REACH } from '../core/treetops.ts';
 import { springSides } from '../core/springs.ts';
 
 interface Spot { x: number; y: number }
@@ -656,7 +656,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const limit=Math.min(Math.ceil(edges.length*.51),Math.floor(water.length*.38));
     for(const t of edges.sort((a,b)=>rnd(52011+a.key)-rnd(52011+b.key))){
       if(remaining<.052 || used.size>=limit || used.has(t.key+1)||used.has(t.key+width))continue;
-      const suitable=candidates.filter(q=>manualPlant(s,residents,q,t.soil)&&leafOf(q)<=remaining+.021);
+      const suitable=candidates.filter(q=>manualPlant(s,residents,q,t.soil)&&(!roped.has(t.key)||belowRope(q,1.124))&&leafOf(q)<=remaining+.021);
       if(!suitable.length)continue;
       const diet=diets.find(d=>suitable.some(q=>d.has(q.id)));
       const pool=diet?suitable.filter(q=>diet.has(q.id)):suitable;
@@ -746,7 +746,9 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const t = spots.shift()!;
       // Vary the canopy and undergrowth. Avoid a whole tree for a tiny last gap.
       const within = options.filter(p => amount(p) <= goal + (rocks ? 1 : 0.35));
-      const pool = (within.length ? within : options).filter(p => !roped.has(t.key) || (p.kind !== 'tree' && p.height < (p.kind === 'rock' ? 0.5 : 0.85)));
+      const scale=0.85+rnd(980+t.key)*.3;
+      const pool = (within.length ? within : options).filter(p => !roped.has(t.key) ||
+        (p.kind !== 'tree' && p.height < (p.kind === 'rock' ? 0.5 : 0.85) && belowRope(p,scale)));
       if (!pool.length) continue;
       // Put the first perches on the perimeter, reaching into open air.
       const perch = perches.length && n < Math.max(2,plannedNumber(sp.id,drawing?.groups)) ? perches[n % perches.length] : null;
@@ -760,7 +762,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;
       // atan2 may point a perch clockwise. Save the same bearing in
       // the non-negative range used by portable blueprints and rotations.
-      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot:rot<0?rot+2*Math.PI:rot, scale: groups&&p.kind==='tree'?.98+rnd(980+t.key)*.17:0.85+rnd(980+t.key)*.3 });
+      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot:rot<0?rot+2*Math.PI:rot, scale: groups&&p.kind==='tree'?.98+rnd(980+t.key)*.17:scale });
       feeding?.record(p);
       const leaf=amount(p);
       goal-=leaf;

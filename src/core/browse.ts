@@ -39,6 +39,8 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
   southern_pudu:[.46,.421,.471,.46,.363],
+  black_howler:[.445,.279,.321,.343,.309],
+  lowland_tapir:[.53,.699,.754,.811,.774],
   bairds_tapir:[.5,.69,.76,.824,.788],
   nilgai:[.916,.819,.866,.796,.604],
   whitetail: [.731, .663, .703, .648, .533],
@@ -62,7 +64,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
 /** Adult female size relative to the male, used when reaching for food. */
 const COWS: Partial<Record<SpeciesId, number>> = {
   scottish_wildcat:.895,sand_cat:.922,canada_lynx:.91,
-  fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
+  fallow_deer:.845,addax:.923,bairds_tapir:1.025,lowland_tapir:1.064,black_howler:.814,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
   guanaco:.93, lesser_rhea:.92, southern_pudu:.94, culpeo:.94,

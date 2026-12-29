@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { waterness } from '../src/render/view-relief.ts';
-import { drawnLength } from '../src/render/animals.ts';
+import { Scene } from 'three';
+import { drawnLength, AnimalRenderer } from '../src/render/animals.ts';
 import { DIVE_TICKS, SPLASH, diveAt } from '../src/core/dive.ts';
 import { field, yard } from './fixture-people.ts';
 import { box, ok } from './core-util.ts';
@@ -13,9 +14,25 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { poolReach, findPool } from '../src/sim/penguins.ts';
 import { region } from '../src/sim/animal-nav.ts';
 
+test('even the first frame of a saved swim clears only the sightline above a submerged penguin',()=>{
+  const s=field({freeBuild:true});
+  yard(s,10,10,14,14,'glass_wall','sand');
+  ok(s,{type:'terrain',tiles:box(s,11,11,12,8),terrain:'salt'});
+  const a=spawnAnimal(s,'humboldt_penguin','m',15.5,15.5);
+  ok(s,{type:'animalActivity',id:a.id,key:'dive'});
+  for(let i=0;i<300&&(diveAt(a,s.state.tick)?.under??0)<.99;i++)s.step();
+  const copy=loadSim(saveSim(s)),b=copy.d.byId.animal(a.id)!;
+  const camera=new AnimalRenderer(new Scene());
+  assert((camera.framing(copy,b).dive??0)>.98);
+  for(let i=0;i<20&&(diveAt(b,copy.state.tick)?.air??0)<.99;i++)copy.step();
+  assert.equal(diveAt(b,copy.state.tick)?.air,1);
+  assert.equal(camera.framing(copy,b).dive,0);
+  camera.dispose();
+});
+
 test('a penguin has room to porpoise in each pool position and comes up for air',()=>{
   const park=field({freeBuild:true});
-  for(const species of ['penguin','emperor_penguin'] as const)
+  for(const species of ['penguin','emperor_penguin','humboldt_penguin'] as const)
     for(const pool of ['left','right','center'] as const)
       for(let variation=0;variation<7;variation++){
         const p=newEnclosure(park,species);

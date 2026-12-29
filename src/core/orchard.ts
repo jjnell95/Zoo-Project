@@ -29,7 +29,7 @@ menu(['berry','windfall'],[
   'brown_bear','black_bear','spectacled_bear','sloth_bear','sun_bear','red_fox','raccoon','crab_raccoon',
   'coati','skunk','european_badger','coyote','maned_wolf','binturong','lemur','red_ruffed','mandrill',
   'gorilla','orangutan','chimpanzee','japanese_macaque','lion_tailed_macaque','siamang','spider_monkey',
-  'tapir','bairds_tapir','cassowary','red_river_hog','brush_tailed_porcupine','peafowl','whitetail',
+  'tapir','bairds_tapir','lowland_tapir','black_howler','tufted_capuchin','cassowary','red_river_hog','brush_tailed_porcupine','peafowl','whitetail',
   'red_deer','elk','fallow_deer','wild_turkey','box_turtle','dodo','sasquatch'
 ]);
 menu(['berry'],['arctic_fox','sable','red_panda','emu','sandhill_crane','kiwi']);

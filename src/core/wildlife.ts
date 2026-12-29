@@ -1,6 +1,6 @@
 import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
-import { PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
+import { RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LEGENDS_ANIMALS } from '../content/ids.ts';
@@ -33,7 +33,7 @@ export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
 export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
 /** Whole families, as the awards count them. test/awards.test.ts checks them against the Latin names. */
 export const GREAT_APES=new Set<SpeciesId>(['gorilla','orangutan','chimpanzee']);
-export const PENGUINS=new Set<SpeciesId>(['penguin','emperor_penguin']);
+export const PENGUINS=new Set<SpeciesId>(['penguin','emperor_penguin','humboldt_penguin']);
 
 export const SNAKES = new Set<SpeciesId>(['emerald_boa','gaboon_viper','king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
 /** A fork-supported crossbar has room for one small climber. */
@@ -70,7 +70,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   'ostrich',
   'flamingo',
   'peafowl',
-  'penguin',
+  'penguin','humboldt_penguin',
   'emperor_penguin',
   'crowned_crane',
   'cassowary',
@@ -114,10 +114,10 @@ export const BONY_FISH = new Set<SpeciesId>([
   'moorish_idol',
   'triggerfish',
 ]);
-const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
+const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'atlantic_horseshoe_crab', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
 const PATAGONIA = new Set<SpeciesId>(PATAGONIA_ANIMALS);
-const RECENT = new Set<SpeciesId>([...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -126,7 +126,12 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='guanaco'?'llama camelid':
+  const names=id==='quetzalcoatlus'?'pterosaur azhdarchid flying reptile big bend':
+    id==='black_howler'?'black and gold howler southern black howler primate monkey':
+    id==='tufted_capuchin'?'brown capuchin monkey primate black capped capuchin':
+    id==='lowland_tapir'?'south american tapir brazilian tapir anta':
+    id==='atlantic_horseshoe_crab'?'american horseshoe crab chelicerate':
+    id==='humboldt_penguin'?'peruvian penguin south america Chile Peru':id==='guanaco'?'llama camelid':
     id==='patagonian_mara'?'cavy rodent hare':
     id==='lesser_rhea'?"Darwin's rhea nandu flightless bird":
     id==='southern_pudu'?'deer pudú pudu':
