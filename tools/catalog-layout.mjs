@@ -37,10 +37,18 @@ try {
       await shot(id+'-filters');
       if(touch) {
         const client=await page.context().newCDPSession(page);
-        await client.send('Input.synthesizePinchGesture',{x:170,y:410,scaleFactor:2,gestureSourceType:'touch',relativeSpeed:1200});
+        // Dispatch both contacts. A synthesized pinch command can be
+        // acknowledged on a desktop Chromium build without touching the page.
+        for(let r=20;r<=148;r+=5){
+          await client.send('Input.dispatchTouchEvent',{type:r===20?'touchStart':'touchMove',
+            touchPoints:[{id:1,x:170,y:410-r},{id:2,x:170,y:410+r}]});
+          await frame();
+          if(await page.evaluate(()=>visualViewport.scale>=2))break;
+        }
+        await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await frame(2);
         const zoom=await page.evaluate(()=>visualViewport.scale);
-        console.log('Pinch scale',zoom);expect(zoom>1.5,'pinch did not zoom');
+        console.log('Pinch scale',zoom);expect(zoom>=1.9,'pinch did not reach 2x zoom');await shot(id+'-pinch');
         await client.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});
       }
       await btn('Apply',modal).click();await penguin.click();

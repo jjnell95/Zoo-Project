@@ -11,7 +11,7 @@ export async function harness({path=process.argv[2]||'dist/zoo-director.html', o
   browser, context, init, prefs={}, width=1280, height=720, density=1, touch=false}={}) {
   mkdirSync(out,{recursive:true});
   const url='http://127.0.0.1/game',html=readFileSync(path);
-  const options={offline:true,viewport:{width,height},deviceScaleFactor:density,hasTouch:touch,reducedMotion:'reduce'};
+  const options={offline:true,viewport:{width,height},deviceScaleFactor:density,hasTouch:touch,isMobile:touch,reducedMotion:'reduce'};
   const page=context?await context.newPage():await browser.newPage(options);
   const log=[], errors=[];
   page.on('pageerror',e=>{console.log(e.message.slice(0,240));errors.push(e.message);});
