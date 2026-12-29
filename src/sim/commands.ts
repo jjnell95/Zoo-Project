@@ -1188,6 +1188,14 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         else e.viewPlan=plan;
       });
     }
+    case 'reliefPosts': {
+      const {enabled}=cmd;
+      if(typeof enabled!=='boolean')return no('Choose how roaming staff wait for work.');
+      return act(()=>{
+        if(enabled)s.reliefPosts=true;
+        else delete s.reliefPosts;
+      });
+    }
     case 'explorerMaps': {
       const offer=cmd.offer;
       if (offer!=='off' && offer!=='some' && offer!=='many') return no('Choose how often to offer explorer maps.');

@@ -1,5 +1,6 @@
 import { BROWSE_GROUPS, BROWSE_PHASES, BROWSE_REASONS } from '../core/browse-deck.ts';
 import { GALLERY_STYLES } from '../core/gallery.ts';
+import { validWorkMonth } from '../core/work-log.ts';
 import { validResponses } from './guest-feedback.ts';
 import { validCard, validTrails } from '../core/trails.ts';
 import {streamKinds} from '../core/currents.ts';
@@ -119,6 +120,8 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, prepared
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   trails:validTrails,
   guestSurvey:exactly({today:validResponses,month:validResponses,last:validResponses}),
+  workLog:exactly({month:validWorkMonth,last:validWorkMonth}),
+  reliefPosts:of(true),
   explorerMaps:of('some','many'),
   guestLimit:whole(1,MAX_GUEST_LIMIT),
   growth:v => exactly({target:whole(1,MAX_GUEST_LIMIT),limit:whole(1,MAX_GUEST_LIMIT),steady:whole(0,STEADY_DAYS)})(v)

@@ -373,6 +373,8 @@ export interface GameState {
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
   guestSurvey?:import('../sim/guest-feedback.ts').GuestSurvey;
+  workLog?:import('./work-log.ts').WorkLog;
+  reliefPosts?:true;            // idle rovers spread out without restricting who can respond
   explorerMaps?:'some'|'many';  // optional suggested first stops at the front gate
   guestLimit?:number;            // people on site including parties on the way to the gate
   growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
@@ -472,6 +474,7 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'reliefPosts'; enabled:boolean }
   | { type:'explorerMaps'; offer:'off'|'some'|'many' }
   | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }

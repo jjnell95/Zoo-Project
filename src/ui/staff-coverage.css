@@ -1,0 +1,22 @@
+.sc-desk .gm-figure {justify-content:flex-start;}
+.sc-desk .gm-figure>.gm-at {margin:0;flex-wrap:wrap;}
+.sc-desk .gm-map {width:min(100%,63vh);margin:0 auto;}
+.sc-desk .gm-key {justify-content:center;}
+.sc-teams {display:grid;grid-template-columns:1fr 1fr;gap:.31rem;}
+.sc-teams button {cursor:pointer;display:grid;gap:.13rem;text-align:left;padding:.31rem .56rem;border-radius:.4rem;
+  border:1px solid var(--edge);background:#fff9df;color:var(--pine);}
+.sc-teams button:hover {background:#fff;}
+.sc-teams button[aria-pressed=true] {background:var(--pine);color:white;}
+.sc-teams button[aria-pressed=true] small {color:#ffe5ab;}
+.sc-member {display:grid;gap:.31rem;}
+.sc-card .gm-at,.sc-post .gm-at {flex-wrap:wrap;}
+.sc-card select {width:auto;}
+.sc-card table {width:100%;border-collapse:collapse;text-align:right;color:#234939;margin:.23rem auto .4rem;}
+.sc-card th,.sc-card td {font-size:.91rem;padding:.25rem .17rem;border-bottom:1px solid #d7c490;}
+.sc-card th:first-child {text-align:left;}
+.sc-card thead {background:#f5e6c7;}
+.sc-card small,.sc-post small {display:block;line-height:1.24;}
+.sc-card p {margin:.4rem 0;padding:.4rem .5rem;background:#e2eed8;color:#18442f;border-radius:.3rem;}
+.sc-card .gm-acts {margin:.25rem 0 0;}
+@media(max-width:850px),(max-width:54rem){.sc-desk {grid-template-columns:minmax(0,1fr);}.sc-desk .gm-map {width:100%;}}
+@media(max-width:350px){.sc-teams button {padding-inline:.29rem;}.sc-card {padding-inline:.42rem;}.sc-card td,.sc-card th {font-size:.83rem;}}

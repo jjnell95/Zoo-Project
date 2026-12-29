@@ -135,7 +135,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       'Guest mood',()=>show('mood')),
     h('div',{class:'po-actions'},
       !st.planning && btn('Live map',()=>{depart('map');app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
-      cans,btn('Guest routes',()=>show('reach'),{icon:'signpost'}),btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
+      btn('Staff coverage',()=>show('coverage'),{icon:'person'}),cans,btn('Guest routes',()=>show('reach'),{icon:'signpost'}),btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
       affected('gate') ? btn('Open gate settings',()=>show('gate'),{icon:'gate'}) :
         btn('Events',()=>show('events'),{icon:'calendar'})));
   return h('div',{class:'po'},target,board);

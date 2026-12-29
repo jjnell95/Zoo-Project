@@ -1,3 +1,4 @@
+import { staffCoverage } from './staff-coverage.ts';
 import { guestRoutes } from './guest-routes.ts';
 import { guestMood, type OpenReport } from './guest-mood.ts';
 import { parkOffice } from './park-office.ts';
@@ -24,7 +25,7 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage=Tab|'mood'|'reach';
+export type GuestPage=Tab|'mood'|'reach'|'coverage';
 type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
@@ -76,7 +77,7 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         h('strong',null,r.mood===null?'—':r.mood+'/100'),h('span',null,'Mood details'))));
     fill(tabs,(Object.keys(pages) as Tab[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key || page==='reach'&&key==='exhibits' || page==='mood'&&key==='office'),'aria-label':label,onclick:()=>show(key)},
+      return h('button',{'aria-pressed':String(page===key || page==='reach'&&key==='exhibits' || (page==='mood'||page==='coverage')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
@@ -384,6 +385,10 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   function render(){
     if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='coverage'){
+      fill(sheet,staffCoverage(app,depart,r,status,link,m));
+      return;
+    }
     if(page==='reach'){
       fill(sheet,guestRoutes(app,depart,r,status,link,m,exhibit));
       return;

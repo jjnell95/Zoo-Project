@@ -1,4 +1,5 @@
 // Money, guests at the gate, reputation, research and the calendar.
+import { closeWorkLog } from '../core/work-log.ts';
 import { blankResponses, closeFeedback } from './guest-feedback.ts';
 import { people } from './admissions.ts';
 import type { Exhibit, GameState, Ledger, LedgerKey, MonthStat, Sim, SpeciesId } from '../core/types.ts';
@@ -331,6 +332,7 @@ function closeMonth(s: Sim): void {
   st.ledger = {} as Ledger;
   st.counters.explorerBadges = 0;
   closeFeedback(st);
+  closeWorkLog(st);
   st.counters.guestsLastMonth = st.counters.guestsThisMonth; st.counters.guestsThisMonth = 0; st.refused = 0;
   for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0;
     if(b.lines)b.linesLast=b.lines;else delete b.linesLast;
