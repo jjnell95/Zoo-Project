@@ -113,7 +113,7 @@ export class Backdrop {
       this.scene.traverseVisible((o) => {
         if (o.layers.mask !== 1) return;
         if (o instanceof THREE.Light) this.lamps.push(o);
-        else if (o instanceof THREE.Mesh && this.surfaces.has(o.material) && o.userData.stationary!==false && (!(o instanceof THREE.BatchedMesh) || o.userData.stationary)) {
+        else if (o instanceof THREE.Mesh && (this.surfaces.has(o.material)||o.userData.fixedBackdrop) && o.userData.stationary!==false && (!(o instanceof THREE.BatchedMesh) || o.userData.stationary)) {
           o.layers.set(1);
           this.changed.push(o);
         } else return;

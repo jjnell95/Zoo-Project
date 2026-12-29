@@ -209,7 +209,7 @@ export class Stage {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
     this.refresh();
-    this.transit.frame(alpha, rig.close || (this.cutaway && !this.transit.ride));
+    this.transit.frame(alpha, rig.close || (this.cutaway && !this.transit.ride),true);
     const drawn = this.brink.update(alpha,dt);
     let sight: PortraitSight | undefined;
     const at = follow && this.where(follow, alpha);
@@ -505,6 +505,8 @@ export class Stage {
     const animalDots=this.touring?Math.max(640,rig.width/3):rig.width/rig.span;
     const plantPixels=(this.touring?240:animalDots)*this.dense;
     this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    const clip=this.shadows||this.touring||rig.close?undefined:this.cull;
+    this.transit.commit(clip);this.galleries.commit(clip);
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground

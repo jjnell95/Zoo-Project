@@ -11,6 +11,7 @@ import { guideway } from './models-guideway.ts';
 import { passengers, vehicle } from './models-transit.ts';
 import { layout, position, type Layout } from './transit-layout.ts';
 import { hitBox, type Beam } from './view-pick.ts';
+import type { Culler } from './view-batch.ts';
 import { patch, type Shade } from './view-shade.ts';
 
 const point=new THREE.Object3D();
@@ -28,6 +29,7 @@ class Fleet {
   constructor(public layout:Layout,private sim:Sim,private scene:THREE.Scene,mat:THREE.Material,public key:string) {
     const {line}=layout, paint=PAINTS[line.color].hex, n=timetable(sim.state.world,line).cars;
     this.fixed=new THREE.Mesh(guideway(layout,paint),mat);
+    this.fixed.userData.fixedBackdrop=true;
     this.cars=new THREE.InstancedMesh(vehicle(line.kind,paint),mat,n);
     this.riders=new THREE.InstancedMesh(passengers(line.kind),mat,n);
     for(const obj of [this.cars,this.riders]){
@@ -43,20 +45,31 @@ class Fleet {
     const {line}=this.layout, w=this.sim.state.world;
     this.fixed.visible=visible;
     this.cars.visible=visible && line.open;
-    this.riders.visible=this.cars.visible && this.full.size>0;
+    this.riders.visible=false;
     this.riders.count=0;
-    if(!this.cars.visible) return;
-    for(let i=0;i<this.cars.count;i++){
-      const p=position(w,this.layout,i,tick);
-      this.poses[i]=p;
+    if(!this.cars.visible)return;
+    // Follow and picking use the real car number, including off-screen
+    // cars. Only compact the GPU list, after the camera has moved.
+    for(let i=0;i<this.cars.instanceMatrix.count;i++)this.poses[i]=position(w,this.layout,i,tick);
+  }
+  commit(c?:Culler){
+    if(!this.cars.visible)return;
+    this.cars.count=this.riders.count=0;
+    for(let i=0;i<this.poses.length;i++){
+      const p=this.poses[i];
+      if(c&&!c.sees(p.x,p.up+.45,p.z,2))continue;
       point.position.set(p.x,p.up,p.z);
       point.rotation.set(0,-p.angle,p.pitch);
       point.updateMatrix();
-      this.cars.setMatrixAt(i,point.matrix);
+      this.cars.setMatrixAt(this.cars.count++,point.matrix);
       if(this.full.has(i)) this.riders.setMatrixAt(this.riders.count++,point.matrix);
     }
-    this.cars.instanceMatrix.needsUpdate=true;
-    if(this.riders.count) this.riders.instanceMatrix.needsUpdate=true;
+    this.riders.visible=this.riders.count>0;
+    for(const mesh of [this.cars,this.riders])if(mesh.count){
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
+      mesh.instanceMatrix.needsUpdate=true;
+    }
   }
   dispose(){
     for(const obj of [this.fixed,this.cars,this.riders]){
@@ -153,7 +166,7 @@ export class TransitView {
       this.fleets.set(l.id,new Fleet(route,this.sim,this.scene,this.material,key));
     }
   }
-  frame(alpha:number,hidden:boolean){
+  frame(alpha:number,hidden:boolean,defer=false){
     this.prepare(); if(!this.fleets.size) return;
     if(this.hidden!==(hidden&&!this.draft)){this.hidden=!this.hidden;this.lightVersion++;}
     for(const fleet of this.fleets.values()) fleet.full.clear();
@@ -166,7 +179,11 @@ export class TransitView {
     for(const fleet of this.fleets.values()){
       const l=fleet.layout.line;
       fleet.update(Math.max(l.started,now),!hidden || !!this.draft);
+      if(!defer)fleet.commit();
     }
+  }
+  commit(c?:Culler){
+    for(const fleet of this.fleets.values())fleet.commit(c);
   }
   seat(id:number,car:number) {
     const fleet=this.fleets.get(id), p=fleet?.poses[car];

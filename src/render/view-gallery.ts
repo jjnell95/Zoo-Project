@@ -6,6 +6,7 @@ import { doorways } from '../sim/gallery.ts';
 import { birdBay, birdCurtain, birdLodge } from './models-aviary.ts';
 import { galleryBay, galleryGlass, galleryPortal } from './models-gallery.ts';
 import { modelMaterial } from './kit.ts';
+import type { Culler } from './view-batch.ts';
 import { patch, type Shade } from './view-shade.ts';
 
 type Piece={style:GalleryStyle;m:THREE.Matrix4;bird:boolean};
@@ -76,6 +77,8 @@ const film=()=>new THREE.ShaderMaterial({
 
 export class Galleries{
   private meshes:THREE.InstancedMesh[]=[];
+  private parts=new WeakMap<THREE.InstancedMesh,Piece[]>();
+  private version=-2;
   private solid:THREE.MeshLambertMaterial;
   private glass=film();
   private design='';
@@ -95,6 +98,9 @@ export class Galleries{
       if(!parts.length)return;
       const mesh=new THREE.InstancedMesh(geo(),glass?this.glass:this.solid,parts.length);
       mesh.name=name;
+      mesh.frustumCulled=false;
+      if(!glass)mesh.userData.fixedBackdrop=true;
+      this.parts.set(mesh,parts);this.version=-2;
       parts.forEach(({m},i)=>mesh.setMatrixAt(i,m));
       mesh.receiveShadow=!glass;
       if(glass)mesh.renderOrder=.85;
@@ -110,6 +116,31 @@ export class Galleries{
     draw('Aquarium passage',bays.filter(q=>!q.bird),galleryGlass,true);
     draw('Aviary screens',entries.filter(q=>q.bird),birdCurtain,true);
     return true;
+  }
+  /** One material can cover passages at opposite ends of a park. A
+   * single bounding sphere would make every arch appear in every draw. */
+  commit(c?:Culler){
+    const stamp=c?.version??-1;
+    if(stamp===this.version)return;
+    this.version=stamp;
+    const center=new THREE.Vector3();
+    for(const mesh of this.meshes){
+      const geo=mesh.geometry;
+      if(!geo.boundingSphere)geo.computeBoundingSphere();
+      const {center:local,radius}=geo.boundingSphere!;
+      mesh.count=0;
+      for(const {m} of this.parts.get(mesh)!){
+        center.copy(local).applyMatrix4(m);
+        if(c&&!c.sees(center.x,center.y,center.z,radius))continue;
+        mesh.setMatrixAt(mesh.count++,m);
+      }
+      mesh.visible=mesh.count>0;
+      if(mesh.visible){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
+        mesh.instanceMatrix.needsUpdate=true;
+      }
+    }
   }
   private clear(){
     for(const mesh of this.meshes){
