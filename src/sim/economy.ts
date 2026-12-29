@@ -3,6 +3,7 @@ import type { Exhibit, GameState, Ledger, LedgerKey, MonthStat, Sim, SpeciesId }
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SPECIES } from '../content/index.ts';
 import { rand } from '../core/rng.ts';
+import { accounts, accountLines } from './accounts.ts';
 import { animalMonth } from './animals.ts';
 import { HIDE_BELOW } from './animal-mind.ts';
 import { oneOf, spoken, withA } from './animal-names.ts';
@@ -244,15 +245,15 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
 export const byChance = (more: boolean) => (more ? 'Some months are just busier.' : 'Some months are just quieter.');
 /** One line on the month: whatever changed most, and why. */
 function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand): { tone: 'good' | 'bad' | 'info'; text: string } {
-  const k = booksOf(s.state), net = m.income - m.expense, people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
+  const k = booksOf(s.state), people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
   if (s.state.freeBuild) {
     const n = m.explorerBadges ?? 0;
     const extra = n ? ` ${n} ${n === 1 ? 'group earned an explorer badge' : 'groups earned explorer badges'}.` : '';
     return { tone: 'info', text: `${people(m.guests)} visited. Your zoo rating is ${Math.round(m.rating)}.${extra}` };
   }
   // What was built and adopted is told apart from what the zoo costs to run, or every good month of building would read like a loss.
-  const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), running = net + spent;
-  const quiet = { size: 0.12, tone: 'info' as const, text: `${people(m.guests)} came, and your zoo ${Math.abs(running) < 1 ? 'broke even' : `${running > 0 ? 'made' : 'lost'} ${dollars(Math.round(Math.abs(running)))}`}.${spent > 50 ? ` You spent ${dollars(Math.round(spent))} on new things.` : ''}` };
+  const totals=accounts(m.ledger),spent=-totals.investment,running=totals.operating;
+  const quiet = { size: 0.12, tone: 'info' as const, text: `${people(m.guests)} came, and daily operations ${Math.abs(running) < 1 ? 'broke even' : `${running > 0 ? 'made' : 'lost'} ${dollars(Math.round(Math.abs(running)))}`}.${spent > 50 ? ` You spent ${dollars(Math.round(spent))} on new things.` : ''}` };
   if (!last) return { ...quiet, text: `Your first month is done! ${quiet.text}` };
   const news: { size: number; tone: 'good' | 'bad' | 'info'; text: string }[] = [quiet];
   const dg = m.guests - last.guests;
@@ -276,7 +277,7 @@ function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand
     news.push({ size: comparable * Math.abs(dh) / 14, tone: dh > 0 ? 'good' : 'bad', text: `Animal happiness went ${dh > 0 ? 'up' : 'down'} to ${Math.round(m.animalHappiness)}.${homes.length > 1 ? ` ${homes[0].e.name} is doing ${dh > 0 ? 'best' : 'worst'}.` : homes.length ? '' : ' None of them has an exhibit to live in.'}` });
   }
   if (running < 0) {
-    const bill = (Object.entries(m.ledger) as [LedgerKey, number][]).filter(([key, v]) => v < 0 && !['loan', 'construction', 'animals', 'land'].includes(key)).sort((a, b) => a[1] - b[1])[0];
+    const bill = (Object.entries(m.ledger) as [LedgerKey, number][]).filter(([key, v]) => v < 0 && (accountLines.costs as readonly LedgerKey[]).includes(key)).sort((a, b) => a[1] - b[1])[0];
     if (bill) news.push({ size: Math.min(1, -running / 1200), tone: 'bad', text: `It costs ${dollars(Math.round(-running))} more to run your zoo than it makes. The biggest bill was ${dollars(Math.round(-bill[1]))} for ${BILL_WORDS[bill[0]] ?? 'odds and ends'}.` });
   }
   return news.reduce((a, b) => (b.size > a.size ? b : a));
