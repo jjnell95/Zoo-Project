@@ -155,6 +155,28 @@ test('barriers stand on both ends of a slope with upright posts', () => {
 import { Stage } from '../src/render/view.ts'; import { createSim } from '../src/sim/sim.ts'; import { SANDBOX } from '../src/content/index.ts'; import { idx } from '../src/core/grid.ts';
 const zoo = () => createSim({ scenario: { ...SANDBOX, size: [40, 40], seed: 3, setup: z => { z.path(z.entrance.x, z.entrance.y, z.entrance.x, 8, 'brick', 1); z.fence(5, 10, 8, 7, 'moat'); z.terrain(5, 10, 8, 7, 'savanna'); z.animals('zebra', 9, 13, 1, 2); z.fence(24, 10, 6, 5, 'tank_glass'); z.building('snack_kiosk', z.entrance.x + 1, 20, 1); z.scatter(6, 11, 5, 4, ['acacia', 'boulder'], 0.4); } }, zooName: 'Test', allResearch: true, freeBuild: true });
 const shown = (s: Stage) => { let n = 0; s.scene.traverse(o => { if (o instanceof THREE.Mesh && o.visible) n++; }); return n; };
+test('a selected animal clears both sorts of obstruction without invalidating a settled view',()=>{
+  const sim=zoo(),s=new Stage(sim,true),eye=new THREE.Vector3(0,1,1);
+  try{
+    s.rig.resize(1200,800);s.rig.place(20,20,60);s.frame(.1,1,null,null);
+    const tree=sim.state.props.find(q=>q.def==='acacia')!;
+    const shop=sim.state.buildings.find(b=>b.def==='snack_kiosk')!;
+    const door=s.where({type:'building',id:shop.id},1)!;
+    const frame=(selected:boolean)=>{
+      const targets=selected?[{x:tree.x,y:0,z:tree.y-.5},{x:door.x,y:0,z:door.z-1.5}]:[];
+      s.plants.clear(targets,eye,.1);
+      s.houses.tick(sim,.1,false,targets,eye);
+      return [s.plants.fading,s.houses.fading];
+    };
+    assert.deepEqual(frame(false),[false,false]);
+    for(const selected of [true,false]){
+      assert.deepEqual(frame(selected),[true,true]);
+      for(let n=0;n<8;n++)frame(selected);
+      assert.deepEqual(frame(selected),[false,false]);
+    }
+  }finally{s.dispose();}
+});
+
 test('a zoo is staged, edited, undone and cleared away', () => {
   const sim = zoo(), w = sim.state.world, s = new Stage(sim, false), go = (n = 1) => { for (let i = 0; i < n; i++) s.frame(1 / 30, 1, null, null); }; s.rig.resize(1200, 800); s.rig.place(20, 20, 60); go(3);
   assert.equal(s.water.tanks.length, 1); assert.ok(shown(s) > 12); assert.ok(s.houses.get(sim.state.buildings[0].id)); const type = (e: number) => s.barriers.type(e), e = hEdge(w, 6, 10); assert.equal(type(e), MOAT);

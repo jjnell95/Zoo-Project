@@ -475,6 +475,8 @@ export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number,
 }
 
 export class Plants {
+  /** A sightline is changing the rendered canopy this frame. */
+  fading=false;
   private readonly all = new Map<number, Planted>(); private list: Planted[] = []; private tall: Planted[] = [];
   private readonly pools = new Map<THREE.BufferGeometry, Pool>(); private cursor = 0; private version = -1; private stamp = 0;
   private readonly marks = new Map<number, number>();
@@ -535,6 +537,7 @@ export class Plants {
   private photographing = false;
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
   clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
+    this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     // Treetop ropes can pass directly behind a crown, even when the animal
     // itself is on a man-made platform. Cut back leaves, keep its support.
@@ -552,7 +555,9 @@ export class Plants {
       else if (sight?.shares(s.x,s.z)) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
-      if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
+      if (goal === s.op) continue;
+      this.fading=true;
+      s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
     }
   }
   /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
@@ -665,6 +670,8 @@ export class Barriers {
 /* ------------------------------------------------------------------ buildings and small furniture */
 interface House { fronds?:Slot; den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
+  /** Doors, roofs and walls clearing for a moving target. */
+  fading=false;
   private edited = -1;
   restyled = 0;
   roofSeen = (id:number)=>(this.all.get(id)?.op??0)>.64;
@@ -789,6 +796,7 @@ export class Houses {
   commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); this.thickets?.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
+    this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     for (const h of this.all.values()) {
       let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
@@ -808,7 +816,7 @@ export class Houses {
         this.stuff.opening.set(bed,Math.max(.31,sight.height*.751,sight.halfWidth*.79));
       }
       if(!!h.den!==occupied){h.den=occupied;look=true;}
-      if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
+      if (goal !== h.op) { this.fading=true; h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
     if ((this.clock += dt) < 0.6 && (running || this.sweepTick === sim.state.tick)) return;

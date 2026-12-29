@@ -660,7 +660,10 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
     const paint=()=>ground.show(gl,rig.camera,w,h,dt,movingPaint);
     const plain=!!software&&!held&&!!pace.now.bare&&!rig.close&&s.cull.level===2&&w*h<2304000;
-    const cache=plain&&!rig.moving&&ghost?.kind!=='paint'&&overlay==='none'&&!s.cutaway&&!s.marks.selected&&dt>0;
+    // Selection rings stay live. Only a change to a sightline (including
+    // the fade back after deselecting) needs a fresh landscape behind them.
+    const cache=plain&&!rig.moving&&ghost?.kind!=='paint'&&overlay==='none'&&!s.cutaway&&
+      !s.plants.fading&&!s.houses.fading&&dt>0;
     s.water.overview(plain&&dt>0&&overlay==='none'&&w/rig.span<46);
     if(!cache)paint();
     const mirror = s.water.reflections;

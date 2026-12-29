@@ -1,4 +1,6 @@
 // CHROMIUM_PATH=/usr/bin/chromium node tools/attendance-check.mjs HTML FIXTURES RESULT [park ...]
+// Optional SELECT=animal|exhibit|guest|staff|building keeps a selection
+// in the middle of the view throughout the normal running sample.
 // Whole game, real clock. Count actual display intervals and submitted draws,
 // including slow frames. No synthetic interpolation or forced GL completion.
 import assert from 'node:assert/strict';
@@ -14,12 +16,13 @@ const html = readFileSync(path);
 const hash = x => createHash('sha256').update(x).digest('hex');
 const env = process.env, hw = env.BENCH_GPU === '1';
 const viewport = { width: Number(env.W || 1280), height: Number(env.H || 720) };
+const select=env.SELECT;
 const prefs = { quality: env.QUALITY || 'auto', music: 0, effects: 0, still: true };
 const frames = Number(env.FRAMES || 90), warm = Number(env.WARM || 24);
 const args = hw ? ['--enable-gpu','--enable-webgl'] : ['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--disable-gpu-compositing','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'];
 const browser = await chromium.launch({executablePath:env.CHROMIUM_PATH||undefined, args});
 const errors = [], samples = [];
-const report = { sha256:hash(html), browser:browser.version(), viewport, prefs, frames, warm, speed:1, args,
+const report = { sha256:hash(html), browser:browser.version(), viewport, prefs, frames, warm, select, speed:1, args,
   cpu:os.cpus()[0].model, cpus:os.availableParallelism(), platform:os.platform(), release:os.release(), samples, errors };
 const parks = requested.length ? requested : ['crowd-100','crowd-500','crowd-1000'];
 const pct = (a,p) => a.slice().sort((a,b)=>a-b)[Math.ceil(a.length*p/100)-1];
@@ -55,7 +58,7 @@ try {
     } else assert.ok((await page.evaluate(c=>window.menagerie.importCode(c),code)).ok);
     await page.mouse.move(1,1);
     const loaded=Date.now()-at;
-    const m=await page.evaluate(async ({frames,warm})=>{
+    const m=await page.evaluate(async ({frames,warm,select})=>{
       const game=window.menagerie,{view}=game, {gl}=view;
       const counts=()=>{ const s=game.sim.state;
         return {tick:s.tick,animals:s.animals.length,groups:s.guests.length,
@@ -64,6 +67,15 @@ try {
           buildings:s.buildings.length,staff:s.staff.length,props:s.props.length,exhibits:s.exhibits.length}; };
       const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const opening=counts();
+      let focus;
+      if(select){
+        const s=game.sim.state, camera=view.center();
+        const candidates={animal:s.animals,guest:s.guests,staff:s.staff,building:s.buildings,exhibit:s.exhibits}[select];
+        const distance=q=>Math.hypot((q.x??0)-camera.x,(q.y??0)-camera.y);
+        const closest=candidates.slice().sort((a,b)=>distance(a)-distance(b))[0];
+        focus={type:select,id:closest.id};
+        view.select(focus);
+      }
       for(let n=0;n<warm;n++)await frame();
       const start=counts(),camera=view.center(),size=[gl.domElement.width,gl.domElement.height];
       const series=[],callbacks=[]; let last=await frame(),lastCallback=last;
@@ -81,8 +93,8 @@ try {
       }
       const end=counts(),speed=game.speed();
       game.setSpeed(0);
-      return {opening,start,end,camera,size,series,speed,callbacks};
-    },{frames,warm});
+      return {opening,start,end,camera,size,series,speed,callbacks,focus};
+    },{frames,warm,select});
     const dt=m.series.map(i=>i[0]),calls=m.series.map(i=>i[1]),tri=m.series.map(i=>i[2]);
     const seconds=dt.reduce((a,b)=>a+b)/1000;
     const stats={park,loaded,medianMs:pct(dt,50),p95Ms:pct(dt,95),maxMs:pct(dt,100),over50:dt.filter(t=>t>50).length,
