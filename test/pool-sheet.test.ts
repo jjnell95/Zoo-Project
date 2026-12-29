@@ -19,7 +19,7 @@ test('distant banks exclude aquarium beds and track depth, paint and climate', (
   a[tiles[8]].setRGB(.05, .5, .1);
   sheet.sync(image, lights);
   const corner = (k: number) => {
-    const bytes = sheet.map.image.data;
+    const bytes = sheet.map.image.data!;
     return [0, 4, 8, 12].reduce((v, i) => v + bytes[k + i], 0) / 1020;
   };
   assert.equal(corner(0), .5);
