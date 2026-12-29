@@ -6,6 +6,7 @@ import { housePlan, TILES } from './models-workshop.ts';
 import type { BuildingId, Facade, PaintId, Sim, SpeciesId } from '../core/types.ts';
 import { PAINTS } from '../content/paints.ts';
 import { isSign, signFace, type SignFace } from '../sim/signs.ts';
+import { isTrophy } from '../sim/trophies.ts';
 import { ENAMEL, LETTERING, PLAQUE } from './models-signs.ts';
 import { facing, type Houses } from './view-objects.ts';
 import { patch, type Shade } from './view-shade.ts';
@@ -49,7 +50,7 @@ export function shopSign(g: CanvasRenderingContext2D, text: string, paint: Paint
   g.restore();
 }
 export type HeadShot = (id: SpeciesId) => Promise<CanvasImageSource | null>;
-interface Placed { key: string; face: SignFace; def: 'exhibit_sign' | 'welcome_arch' | 'shop'; board?: ReturnType<typeof housePlan>['sign']; twoSided?: boolean; paint: PaintId | null; x: number; y: number; z: number; rot: number }
+interface Placed { key: string; face: SignFace; def: keyof typeof LETTERING | 'shop'; board?: ReturnType<typeof housePlan>['sign']; twoSided?: boolean; paint: PaintId | null; x: number; y: number; z: number; rot: number }
 
 export class Signs {
   private readonly sheet = typeof document === 'undefined' ? null : document.createElement('canvas');
@@ -74,7 +75,7 @@ export class Signs {
   private read(sim: Sim, cull: Culler, transit:TransitView): void {
     const out: Placed[] = [];
     for (const b of sim.state.buildings) {
-      if (!b.facade && !isSign(b.def)) continue;
+      if (!b.facade && !isSign(b.def) && !isTrophy(b.def)) continue;
       const h = this.houses.get(b.id); if (!h || h.op < 0.6) continue;
       if (b.facade) {
         const {x,y,z} = h.spot;
@@ -83,9 +84,9 @@ export class Signs {
         out.push({ key: JSON.stringify([b.def,text,paint]), face: {text}, def: 'shop', board: sign, twoSided:gate, paint, x, y, z, rot:facing(b.rot) });
         continue;
       }
-      if (!isSign(b.def)) continue;
+      if (!isSign(b.def) && !isTrophy(b.def)) continue;
       const face = signFace(sim, b), paint = b.def === 'welcome_arch' ? h.coat[0] : null;
-      out.push({ key: [b.def, face.text, face.over ?? '', face.species ?? '', paint ?? ''].join('|'), face, def: b.def, paint, x: h.spot.x, y: h.spot.y, z: h.spot.z, rot: facing(b.rot) });
+      out.push({ key: [b.def, face.text, face.over ?? '', face.under ?? '', face.species ?? '', paint ?? ''].join('|'), face, def: b.def, paint, x: h.spot.x, y: h.spot.y, z: h.spot.z, rot: facing(b.rot) });
     }
     if(cull.level<2) for(const fleet of transit.fleets.values()){
       if(!fleet.fixed.visible)continue;
@@ -109,7 +110,7 @@ export class Signs {
     const g = this.sheet?.getContext('2d'); if (!g || !this.list.length || this.gone) return;
     if (!this.typed && document.fonts) { this.typed = true; void Promise.all([document.fonts.load(PLATE), document.fonts.load(SHOW)]).then(() => { this.draw(); this.wake(); }, () => {}); }
     const at = new Map<string, { x: number; y: number; w: number }>(), kinds = [...new Map(this.list.map(s => [s.key, s])).values()].sort((a, b) => a.def.length - b.def.length || (a.key < b.key ? -1 : 1)); let x = 0, y = 0;
-    for (const s of kinds) { const w = s.def === 'exhibit_sign' ? ROW / 2 : ROW; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
+    for (const s of kinds) { const w = s.def === 'exhibit_sign' || s.def === 'award_trophy' ? ROW / 2 : ROW; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
     const rows = y + HIGH, k = [1, 0.5, 0.25].find(q => rows * q <= TALLEST) ?? 0.25, W = ROW * k, H = 2 ** Math.ceil(Math.log2(rows * k));
     const c = this.sheet!, fresh = !this.map || c.width !== W || c.height !== H; if (fresh) { c.width = W; c.height = H; }
     g.setTransform(k, 0, 0, k, 0, 0);
@@ -147,7 +148,9 @@ export class Signs {
       g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = sky; g.fill(); g.clip(); if (img) g.drawImage(img, cx - r * 0.96, cy - r * 0.94, r * 1.92, r * 1.92); g.restore();
       g.lineWidth = 9; g.strokeStyle = PINE; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); g.lineWidth = 3; g.strokeStyle = '#E8C56A'; g.beginPath(); g.arc(cx, cy, r - 1, 0, 7); g.stroke(); left = cx + r + 12;
     }
-    g.fillStyle = PINE; const right = W - 24; this.lines(g, s.face.text, PLATE, (left + right) / 2, HIGH / 2, right - left, HIGH - 62, 3, (l, x, y) => g.fillText(l, x, y), 84);
+    g.fillStyle = PINE; const right = W - 24, { under } = s.face;
+    if (under) { this.lines(g, s.face.text, PLATE, W / 2, 104, W - 68, 144, 2, (l, x, y) => g.fillText(l, x, y), 78); g.fillStyle = '#7A5418'; this.lines(g, under, PLATE, W / 2, 210, W - 90, 46, 1, (l, x, y) => g.fillText(l, x, y), 38); return; }
+    this.lines(g, s.face.text, PLATE, (left + right) / 2, HIGH / 2, right - left, HIGH - 62, 3, (l, x, y) => g.fillText(l, x, y), 84);
   }
   /** Big round letters on enamel, light on dark or dark on light, whatever the board is painted. */
   private banner(g: CanvasRenderingContext2D, s: Placed, W: number): void {

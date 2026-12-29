@@ -172,7 +172,7 @@ export function undo(c: SimCore): Outcome {
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
-  const t = ed.touched, back: Touched = { preserve:t.preserve, ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
+  const t = ed.touched, back: Touched = { preserve:t.preserve, ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(ed.cmd?.type === 'showAward' ? t.tiles : []), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
   if (clean) {
     known = new Set();

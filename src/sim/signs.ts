@@ -3,6 +3,8 @@ import type { Building, BuildingId, Exhibit, Sim, SpeciesId } from '../core/type
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { clamp, footprint } from '../core/grid.ts';
+import { dayDate } from '../core/dates.ts';
+import { awardOn, isTrophy } from './trophies.ts';
 
 /** As much as still reads from across the plaza. */
 export const MOST_WORDS = 28;
@@ -29,8 +31,9 @@ function star(s: Sim, e: Exhibit, words: string): SpeciesId | undefined {
   const here = [...new Set(s.d.animalsIn(e.id).map(a => a.species))], said = ` ${words.toLowerCase().replace(/[^a-z0-9]+/g, ' ')}`, named = (id: SpeciesId) => (said.includes(` ${id.replace(/_/g, ' ')}`) ? id.length : 0);
   return here.sort((a, b) => named(b) - named(a) || SPECIES[b].popularity - SPECIES[a].popularity || (a < b ? -1 : 1))[0] ?? e.intended;
 }
-export interface SignFace { text: string; /** A small line over it. */ over?: string; species?: SpeciesId; exhibit?: number }
-export function signFace(s: Sim, b: Spot & Pick<Building, 'words'>): SignFace {
+export interface SignFace { text: string; /** A small line under it. */ under?: string; /** A small line over it. */ over?: string; species?: SpeciesId; exhibit?: number }
+export function signFace(s: Sim, b: Spot & Pick<Building, 'words' | 'award'>): SignFace {
+  if (isTrophy(b.def)) { const on = awardOn(s.state, b); return on ? { text: on.award.name, under: dayDate(s.state, on.tick) } : { text: '' }; }
   if (b.def === 'welcome_arch') return b.words ? { text: b.words } : { over: 'Welcome to', text: s.state.zooName };
   const e = exhibitBeside(s, b), face: SignFace = { text: b.words || e?.name || s.state.zooName };
   if (e) { face.exhibit = e.id; const species = star(s, e, face.text); if (species) face.species = species; }

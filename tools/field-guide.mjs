@@ -220,7 +220,7 @@ sheet('ocean','Wildlife camera','Meet the residents',
   `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
-    <div><h2>Choose a route</h2><p>Use the left and right arrows to change animals. Try Ancient seas in Fossil Coast to follow one animal of each prehistoric marine species.</p></div>
+    <div><h2>Choose a route</h2><p>Use the arrows to switch animals. Back in the zoo, select a lesser rhea tending eggs. Choose Show nest to follow the clutch.</p></div>
     <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or use the wheel to zoom. Press R to frame the animal again. Pause with Space and press P to make a postcard.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
@@ -266,7 +266,7 @@ catalog(facilities, 'building', 'Buildings and amenities',
   'Allow enough room for the footprint in tiles and a path to the door. Compare the purchase price with monthly upkeep before expanding. The entrance comes with the zoo.',
   Object.values(BUILDINGS).sort(AZ), b => [
     b.role === 'entrance' ? 'Included' : money(b.cost) + ' · ' + b.w + ' × ' + b.d,
-    b.role === 'entrance' ? 'Fixed location' : money(b.upkeep) + ' monthly'
+    b.role === 'entrance' ? 'Fixed location' : b.id === 'award_trophy' ? 'Zoo status → Awards' : money(b.upkeep) + ' monthly'
   ]);
 
 const css = `

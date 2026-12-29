@@ -145,7 +145,7 @@ function mail(v: unknown): Letter[] {
   return ok.slice(-LETTER.most);
 }
 /** Awards that still exist, each once. */
-const prizes = (v: unknown): NonNullable<GameState['awards']> => { const seen = new Set<string>(); return (Array.isArray(v) ? v : []).filter((x): x is { id: string; tick: number } => !!x && typeof x === 'object' && AWARDS.some(d => d.id === x.id) && within()(x.tick) && !seen.has(x.id) && !!seen.add(x.id)).map(x => ({ id: x.id, tick: x.tick })); };
+const prizes = (v: unknown): NonNullable<GameState['awards']> => { const seen = new Set<string>(); return (Array.isArray(v) ? v : []).filter((x): x is { id: string; tick: number } => !!x && typeof x === 'object' && AWARDS.some(d => d.id === x.id) && within()(x.tick) && !seen.has(x.id) && !!seen.add(x.id)).map((x: { id: string; tick: number; size?: unknown }) => ({ id: x.id, tick: x.tick, ...(Number.isSafeInteger(x.size) && (x.size as number) > 0 && (x.size as number) <= SPECIES_IDS.length ? { size: x.size as number } : {}) })); };
 /** The books, with what a save from before there was any mail does not know about people talking: that nobody was. */
 function ledgers(v: Partial<Books> | undefined): Books {
   const sum = freshPull().sum, books = { ...mend(freshBooks(), v), demand: v?.demand ? mend({ ...sum, press: 1 }, v.demand) : null, parts: v?.parts ? mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, v.parts) : null };

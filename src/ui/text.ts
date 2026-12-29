@@ -1,10 +1,9 @@
 import { waterfowl } from '../core/waterfowl.ts';
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
-import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { RATIONS, rationFor } from '../content/rations.ts';
 import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
-import type { Animal, SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
+import type { Animal, SpeciesId, AnimalAct, Biome, Diet, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
 import * as M from '../core/money.ts';
@@ -29,20 +28,7 @@ export const lower = (s: string) => /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerC
 export { inline } from '../sim/animal-names.ts';
 export function join(a: readonly string[], word = 'and'): string { return a.length < 2 ? a[0] ?? '' : a.length === 2 ? `${a[0]} ${word} ${a[1]}` : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`; }
 
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const monthName = (m: number) => MONTHS[((m % 12) + 12) % 12];
-/** Games start in Year 1. Saves from before that counted from a real year, and are shown from 1 as well. */
-const yearNo = (startYear: number, on: number) => (startYear > 1900 ? Math.max(1, startYear - 1961) : startYear) + on;
-/** Month index since the zoo opened (startMonth + elapsed) to "April, Year 1". */
-export const monthYear = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t)}, Year ${yearNo(startYear, Math.floor(t / 12))}`; };
-/** The same for the foot of a chart: "Apr, Yr 1". */
-export const monthShort = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t).slice(0, 3)}, Yr ${yearNo(startYear, Math.floor(t / 12))}`; };
-
-/** The day a tick falls on: "April 14, Year 1", or "April 14" when `short`. */
-export function dayDate(s: Pick<GameState, 'startMonth' | 'startYear'>, tick: number, short = false): string {
-  const [m, y] = monthYear(s.startMonth, s.startYear, Math.floor(tick / TICKS_PER_MONTH)).split(', '), d = 1 + (Math.floor(tick / TICKS_PER_DAY) % DAYS_PER_MONTH);
-  return short ? `${m} ${d}` : `${m} ${d}, ${y}`;
-}
+export { MONTHS, monthName, monthYear, monthShort, dayDate } from '../core/dates.ts';
 
 /** What the zoo says when an offer or a request comes in. The offer itself is in the same list, with its buttons. */
 export const POST_LINE = /^(A letter|A message|An offer|A request|New message) from /;

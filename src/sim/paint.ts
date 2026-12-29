@@ -1,15 +1,17 @@
 import { isProgram, tourProgram, type MarineProgram } from '../core/marine.ts';
-// Paint, zoo colors, fence stain and the words on a sign. All of it is free, for show, and one step of undo.
+// Paint, zoo colors, fence stain, the words on a sign and the award on a trophy. All of it is free, for show, and one step of undo.
 import { canDesign, isFacade } from '../content/architecture.ts';
 import type { Building, Coat, Facade, Command, Exhibit, GameState, Outcome } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { isCourse, type Course } from '../core/lure.ts';
 import { isCoat, isColors, isPaint, paintable, stainable, tidyCoat } from '../content/paints.ts';
+import { idx } from '../core/grid.ts';
 import { barrierAt, perimeter } from './exhibits.ts';
 import { cleanText, type Edit, type SimCore } from './sim-core.ts';
 import { isSign, MOST_WORDS } from './signs.ts';
+import { awardIssue, isTrophy } from './trophies.ts';
 
-export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'signWords' | 'renovate' }>;
+export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'signWords' | 'showAward' | 'renovate' }>;
 type LookPlan = Outcome & { build?: (ed: Edit) => void };
 const no = (reason: string): LookPlan => ({ ok: false, cost: 0, reason });
 /** Set a field that may be absent, and remember how it was. `find` looks the thing up again: undo may come long after. */
@@ -53,6 +55,12 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
     const coat = tidyCoat(cmd.coat);
     return same(b.paint, coat) ? no('It is painted that way already.') : dress<Building, 'paint'>(find, 'paint', coat);
   }
+  if (cmd.type === 'showAward') {
+    if (!isTrophy(b.def)) return no('Only a trophy can show an award.');
+    const award = cmd.award ?? undefined, issue = award !== undefined && awardIssue(c.state, award, b.id);
+    if (issue) return no(issue);
+    return b.award === award ? no('It shows that already.') : { ok: true, cost: 0, build: ed => { dress(find, 'award', award).build!(ed); ed.touched.tiles.add(idx(c.state.world, b.x, b.y)); } };      // a blank one is no sight
+  }
   if (!isSign(b.def)) return no('There is no room for words on that.');
   const words = signWords(cmd.words);
   return b.words === words ? no('That is what it says already.') : dress<Building, 'words'>(find, 'words', words);
@@ -60,18 +68,21 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
 /** Plain text, short, or nothing at all. */
 export const signWords = (v: unknown): string | undefined => (typeof v === 'string' && cleanText(v, MOST_WORDS)) || undefined;
 /** What a new building brings along of its own looks, as far as it can wear it. */
-export function finish(b: Building, cmd: { paint?: Coat; words?: string; facade?: Facade; course?:Course; program?:MarineProgram }): Building {
+export function finish(b: Building, cmd: { paint?: Coat; words?: string; facade?: Facade; course?:Course; program?:MarineProgram; award?: string }): Building {
   if(b.def==='show_stadium'&&isProgram(cmd.program))b.program=tourProgram(cmd.program);
   if(b.def==='lure_reel'){
     if(isCourse(cmd.course))b.course=[...cmd.course];else delete b.course;
   }
   const paint = isCoat(cmd.paint) && paintable(b.def) ? tidyCoat(cmd.paint) : undefined, words = isSign(b.def) ? signWords(cmd.words) : undefined;
   if (canDesign(b.def) && isFacade(cmd.facade)) b.facade = { ...cmd.facade };
+  if (cmd.award && isTrophy(b.def)) b.award = cmd.award;
   if (paint) b.paint = paint; if (words) b.words = words; return b;
 }
 /** Paint and words from a save are known to be paint and words. What they are on may still have no use for them. */
 export function mendLooks(all: Building[]): void {
+  const shown = new Set<string>();
   for (const b of all) {
+    if (b.award !== undefined) { if (!isTrophy(b.def) || shown.has(b.award)) delete b.award; else shown.add(b.award); }      // one trophy to an award
     if(b.course&&b.def!=='lure_reel')delete b.course;
     if (b.facade && !canDesign(b.def)) delete b.facade;
     if (b.paint && !(paintable(b.def) && tidyCoat(b.paint))) delete b.paint;

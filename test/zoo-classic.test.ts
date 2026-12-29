@@ -128,7 +128,7 @@ test('lions next to zebras: both hear of it, and it halves the zebras\' opinion 
 });
 
 test('awards: each has a test, a name and a prize, is won once, comes one at a time and survives a save', () => {
-  assert.ok(AWARDS.length >= 16 && AWARDS.length <= 24); assert.equal(new Set(AWARDS.map(a => a.id)).size, AWARDS.length); for (const a of AWARDS) { assert.ok(tested(a.id), a.id); assert.ok(a.cash >= 20 && a.cash <= 1000 && /^[A-Z].*\.$/.test(a.text), a.id); }
+  assert.ok(AWARDS.length >= 16 && AWARDS.length <= 36); assert.equal(new Set(AWARDS.map(a => a.id)).size, AWARDS.length); for (const a of AWARDS) { assert.ok(tested(a.id), a.id); assert.ok(a.cash >= 20 && a.cash <= 1000 && /^[A-Z].*\.$/.test(a.text), a.id); }
   const { s, lions } = pride({ allResearch: false }), won: string[] = []; s.on('award', e => won.push(e.id)); s.state.counters.guestsTotal = 100; s.state.counters.births = 1; const money = s.state.money;
   run(s, TICKS_PER_DAY); assert.deepEqual(won, ['opening']); assert.ok(s.state.money > money); assert.ok(s.state.messages.some(m => /^Your zoo won an award: Grand Opening!/.test(m.text)));
   run(s, 4 * TICKS_PER_DAY); assert.deepEqual(won, ['opening', 'first_baby']); run(s, 10 * TICKS_PER_DAY); assert.equal(won.length, 2); assert.ok(lions.length);

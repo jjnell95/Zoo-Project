@@ -10,6 +10,7 @@ import { AQUASCAPES } from './models-aquascapes.ts';
 import * as THREE from 'three';
 import { art, type BuildingModel } from './asset-registry.ts';
 import type { PropId, BuildingId, BarrierId } from '../core/types.ts';
+import type { Metal } from '../content/awards.ts';
 import { BOUGHS } from '../core/canopy.ts';
 import { PROPS } from '../content/props.ts';
 import { PROP_IDS, RELIC_IDS } from '../content/ids.ts';
@@ -70,11 +71,11 @@ const BUILD: Record<BuildingId, Build> = { ...LAND_SHELTERS, ...MARINE_SHELTERS,
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */
-export function buildingModel(id: BuildingId): BuildingModel {
-  return art.building(id,proceduralBuilding);
+export function buildingModel(id: BuildingId, metal?: Metal): BuildingModel {
+  return metal ? proceduralBuilding(id, metal) : art.building(id,proceduralBuilding);
 }
-function proceduralBuilding(id: BuildingId): BuildingModel {
-  const q = { b: new Kit(), g: new Kit(), t: new Kit(), s: new Kit(), keep: [] as [number, number][] };
+function proceduralBuilding(id: BuildingId, metal?: Metal): BuildingModel {
+  const q = { b: new Kit(), g: new Kit(), t: new Kit(), s: new Kit(), keep: [] as [number, number][], metal };
   BUILD[id](q); const body = q.b.build(); if (q.keep.length) body.userData.marks = q.keep;
   return { body, glow: made(q.g), glass: made(q.t), spin: made(q.s) };
 }

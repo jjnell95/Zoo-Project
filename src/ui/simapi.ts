@@ -10,6 +10,7 @@ import { stageFor } from '../sim/shows.ts';
 import { opinion } from '../sim/guests.ts';
 import { connected, viewSpotInfo, viewSpots } from '../sim/paths.ts';
 import { transferValue, ageYears, holds, isAdult, pairInbreeding } from '../sim/animals.ts';
+import { lookAt, missingFor, progressOf, reached } from '../sim/awards.ts';
 import { WAGES } from '../sim/staff.ts';
 /** `filtered`: whether a filtration plant that is running reaches this tank. `readiness`: the list of what an exhibit still needs before animals move in. */
-export const api = { filtered: hasFilter, readiness, arrivalRate, calendar, fairPrice, goalProgress, season, suitability, forecast, tips: zookeeperTips, stageFor, exposureOn, opinion, viewSpots, viewSpotInfo, connected, holds, transferValue, ageYears, isAdult, pairInbreeding, WAGES, MARKETING_COST, MARKETING_PULL, RESEARCH_COST, RESEARCH_POINTS };
+export const api = { filtered: hasFilter, readiness, arrivalRate, calendar, fairPrice, goalProgress, season, suitability, forecast, tips: zookeeperTips, lookAt, missingFor, progressOf, reached, stageFor, exposureOn, opinion, viewSpots, viewSpotInfo, connected, holds, transferValue, ageYears, isAdult, pairInbreeding, WAGES, MARKETING_COST, MARKETING_PULL, RESEARCH_COST, RESEARCH_POINTS };

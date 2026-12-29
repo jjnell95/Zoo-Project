@@ -45,6 +45,8 @@ import { fledged, haulOut, fishTogether, goAshore, landed, shoreLife } from './a
 import { mount, ride, toTreetops, treetop } from './animal-treetop.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { flightOf, pressureAt } from './exposure.ts';
+import { nestFor } from './nests.ts';
+import { nestingOf } from '../core/nests.ts';
 import { habits, keepWatch, seatIn, settleIn, soak, springUnder, warned } from './animal-habits.ts';
 import { atBank, bankHunter, FISHING_TICKS } from '../core/fishing.ts';
 import { isElephant } from '../core/elephants.ts';
@@ -164,12 +166,16 @@ function taste(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     return v;
   };
 }
+const BROOD = 3;                        // how much a parent wants to be with its eggs, against all the other things it could do taken together
+const REPOSE = 0.08, EARLY = 7;         // energy a tick on the nest, and how much sooner it sets out for a meal it has farther to walk to
+const DROWSY = 52;                      // and below this much energy it sleeps there. Sitting tight must leave it as well fed and rested as any other
 const SEASONING = 1500;                 // ticks a herd favours one part of the yard before it drifts to another
 /** The part of the yard this herd is using at the moment. Worked out from the clock, so there is nothing to remember and all of them agree.
- *  Loners each have their own. */
+ *  Loners each have their own, and a parent with eggs stays near them. */
 function haunt(s: Sim, a: Animal, sp: SpeciesDef, r: Region): { x: number; y: number } {
   const who = sp.groupMin > 1 ? SPECIES_IDS.indexOf(a.species) + r.id * 64 : a.id, list = r.dry.length ? r.dry : r.wet;
   if (!list.length) return a;
+  const nest = nestFor(s, a); if (nest) return centre(s, nest.tile);
   return centre(s, list[Math.floor(hash2(Math.floor((s.state.tick + who * 211) / SEASONING), who, s.state.seed) * list.length)]);
 }
 /** Where its own kind is. The young keep to their mother instead. */
@@ -298,7 +304,7 @@ export function approaches(s: Sim, a: Animal, sp: SpeciesDef, b: Building) {
 /** Which way a building faces, as a step. */
 const FRONT = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const;
 /** A place to lie in a shelter: tail to the back wall and head to the door, side by side. Null when it is full. The longest animals keep their heads outside. */
-function berth(s: Sim, a: Animal, b: Building, nearest=false): { x: number; y: number } | null {
+function berth(s: Sim, a: Animal, b: Building, nearest=false, by=-1): { x: number; y: number } | null {
   const def=BUILDINGS[b.def],[fw,fd]=footprint(def,b.rot),[ox,oy]=FRONT[b.rot];
   const deep=def.d, pad=b.def==='reed_rookery'?.161:b.def==='canopy_nest'?.47:
     def.opening?(def.shelter==='den'||b.def==='earth_lodge'?.22:.16)*def.w:
@@ -307,9 +313,11 @@ function berth(s: Sim, a: Animal, b: Building, nearest=false): { x: number; y: n
   const lanes=b.def==='reed_rookery'?2:Math.max(1,Math.floor((wide-.1)/lane)),taken=new Set<number>();
   const in0=Math.min(Math.max(body.aft+.12,pad?deep*(b.def==='canopy_nest'?.414:.564):0),deep-.25);
   const back=ox?(ox>0?b.x:b.x+fw):oy>0?b.y:b.y+fd,side=(ox?b.y:b.x)+pad;
-  for (const q of s.d.animalsIn(a.exhibit)) { if (q.id === a.id || q.plan !== 'shelter') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
+  for (const q of s.d.animalsIn(a.exhibit)) { if (q.id === a.id || q.plan !== 'shelter' && q.plan !== 'nest') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
   const free = Array.from({ length: lanes }, (_, i) => i).filter(i => !taken.has(i)); if (!free.length) return null;
-  const slot=nearest?free.sort((a,b)=>Math.abs(a+.5-lanes*.5)-Math.abs(b+.5-lanes*.5))[0]:pick(s.state,free);
+  // With eggs in it, the lane nearest to them.
+  const mid=(by<0?wide/2:(ox?Math.floor(by/s.state.world.w):by%s.state.world.w)+.5-side)*lanes/wide;
+  const slot=nearest?free.sort((a,b)=>Math.abs(a+.5-mid)-Math.abs(b+.5-mid))[0]:pick(s.state,free);
   const across = side + (slot + 0.5) * (wide / lanes), along = back + (ox || oy) * in0; return ox ? { x: along, y: across } : { x: across, y: along };
 }
 /** Invitations use a deterministic free place. Merely viewing the menu
@@ -321,6 +329,18 @@ export function seekShelter(s:Sim,a:Animal,sp:SpeciesDef,r:Region,site?:number){
   return choices.some(p=>setOut(s,a,sp,'shelter',p.x,p.y));
 }
 
+/** Where a parent settles down with its eggs: on them, beside them, or in the shelter they lie in. No random number is drawn. */
+function byNest(s: Sim, a: Animal, sp: SpeciesDef, tile: number): { x: number; y: number } | null {
+  const b = s.d.byId.building(s.d.buildingAt[tile]), c = centre(s, tile);
+  if (b) return berth(s, a, b, true, tile);
+  if (nestingOf(sp.id)?.sits) return c;
+  const body = bodyFor(s, a), out = 0.5 + body.half, mask = maskFor(sp, false), l: { x: number; y: number }[] = [];
+  for (let i = 0; i < 8; i++) {
+    const x = c.x + Math.cos(i * Math.PI / 4) * out, y = c.y + Math.sin(i * Math.PI / 4) * out, t = tileAt(s, x, y);
+    if (s.d.exhibitAt[t] === a.exhibit && standable(s, t, mask) && !wetAt(s, t)) l.push({ x, y });
+  }
+  return l.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] ?? null;
+}
 /** Rise along the ramp, including on the return trip, in any rotation. */
 export function sleepFloor(s:Sim,a:Animal){
   if(a.aloft||a.flight||a.ledge)return;
@@ -330,7 +350,7 @@ export function sleepFloor(s:Sim,a:Animal){
   if(b?.def==='canopy_nest'){
     const [dx,dy]=FRONT[b.rot],u=(a.x-b.x-1)*dx+(a.y-b.y-1)*dy;
     a.z=Math.max(a.z,.431*clamp((1.02-u)/.626,0,1));
-  }else if(b?.def==='reed_rookery'&&a.plan==='shelter')a.z=Math.min(.067,a.pz+.031);
+  }else if(b?.def==='reed_rookery'&&(a.plan==='shelter'||a.plan==='nest'))a.z=Math.min(.067,a.pz+.031);
 }
 /** Turn to lie with the head to the door. True while there is still some way to turn. */
 function turnIn(s: Sim, a: Animal): boolean {
@@ -429,7 +449,8 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
   const restedAshore = a.plan === 'haul' && a.act === 'sit';
   a.plan = null;
-  if (hungry(s, a) && toTable(s, a, sp)) return;
+  const nest = nestFor(s, a);
+  if ((hungry(s, a) || nest && a.hunger < HUNGRY + EARLY) && toTable(s, a, sp)) return;
   if(pinniped(sp.id)&&r.shore.length){
     const wet=wetAt(s,tileAt(s,a.x,a.y));
     // A rested bull announces his return to the colony before heading back out.
@@ -453,7 +474,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     if(!wetAt(s,t)&&s.d.cover[t]>=REFUGE){
       a.plan='shelter';settle(s,a,'sleep',180,380);return;
     }
-    if(bed(r.dens.filter(b=>b.open&&b.condition>0&&fitsIn(b,sp))))return;
+    if(tend('shelter')||bed(r.dens.filter(b=>b.open&&b.condition>0&&fitsIn(b,sp))))return;
   }
   if(a.sex==='f'&&waterfowl(sp.id)&&st.tick-(a.paddledAt??-1000)>483&&r.wet.length>=3&&hash2(a.id,47,st.tick)<.62){
     const start=familySwim(s,a,r,peers);
@@ -485,8 +506,8 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     }],
     [r.grass.length ? h.graze : 0, () => go('graze', { list: grazingPlaces(r,sp), near: 0.6 + rand(st) * 3.4 })],
     [r.plants.length || leaves ? h.browse : 0, () => { const near = 1.5 + rand(st) * 3; return (leaves && browse(s, a, sp, r, peers, taste(s, a, sp, r, peers, { near }), (x, y) => setOut(s, a, sp, 'browse', x, y))) || go('browse', { list: sp.diet === 'browser' ? scraps(s, r) : r.plants, near }); }],
-    [h.rest * (hot ? 2 : 1) * (slow ? 2.5 : 1) + (sick ? 6 : 0), () => go('rest', { list: r.shade.length && (hot || chance(st, 0.75)) ? r.shade : r.dry, near: 2, tries: 10 })],
-    [Math.max(0, 70 - a.energy) / 11 + (cold && dens.length ? 6 : 0) + (sick ? 2 : 0), () => bed(dens)],
+    [h.rest * (hot ? 2 : 1) * (slow ? 2.5 : 1) + (sick ? 6 : 0), () => tend('nest') || go('rest', { list: r.shade.length && (hot || chance(st, 0.75)) ? r.shade : r.dry, near: 2, tries: 10 })],
+    [Math.max(0, 70 - a.energy) / 11 + (cold && dens.length ? 6 : 0) + (sick ? 2 : 0), () => !(cold && dens.length) && tend('shelter') || bed(dens)],
     [toys.length ? Math.max(0, 85 - a.stimulation) / 20 : 0, () => {
       const b=pick(st,toys);
       if(b.def==='lure_reel'){
@@ -549,6 +570,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   ];
   let sum = 0;
   for (const o of options) sum += o[0];
+  if (nest) { options.push([sum * BROOD, () => tend(a.energy < DROWSY ? 'shelter' : 'nest')]); sum *= 1 + BROOD; }
   for (let attempt = 0; attempt < 3; attempt++) {
     let roll = rand(st) * sum;
     const o = options.find(q => (roll -= q[0]) < 0) ?? options[options.length - 1];
@@ -561,13 +583,18 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     const p = spot(s, a, sp, r, peers, wish);
     return !!p && setOut(s, a, sp, plan, p.x, p.y, act);
   }
+  /** Back to the eggs. False when there are none to look after, or no way to them. */
+  function tend(plan: 'nest' | 'shelter'): boolean {
+    const p = nest && byNest(s, a, sp, nest.tile);
+    return !!p && setOut(s, a, sp, plan, p.x, p.y);
+  }
   /** A game. With a friend about, one runs and the other goes after it. */
   function romp(): boolean {
     // Don't pull a herd mate away mid-drink (or on the way to the bank).
     const friend = chance(st, 0.75) ? peers.filter(b =>
       b !== a && b.species === a.species && b.act !== 'sleep' && !b.familyWith && !b.displayWith && !b.groomWith && !b.invitedTo &&
       b.plan!=='brood' && b.plan!=='sticks' && b.plan!=='dabble' && b.plan!=='fruit' && b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' && b.plan!=='riverbed' && b.plan!=='submerge' &&
-      b.plan !== 'feed' && b.plan !== 'leave' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
+      b.plan !== 'feed' && b.plan !== 'leave' && b.plan !== 'nest' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
     const side = bodyFor(s, a).half * 2 + 0.25, t = Math.atan2(a.ty - a.y, a.tx - a.x), x = a.tx - Math.sin(t) * side, y = a.ty + Math.cos(t) * side; setOut(s, friend, sp, 'play', s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit ? x : a.tx, s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit ? y : a.ty, 'play'); return true;
@@ -719,6 +746,7 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     }
     case 'catch': case 'dry': { if (wetAt(s, t)) { settle(s, a, 'swim', 15, 40); break; } const f = nextToWater(s, t); settle(s, a, a.plan === 'dry' ? 'rear' : 'eat', 90, 180, f?.x, f?.y); break; }
     case 'rest': settle(s, a, dozesStanding(sp) ? 'idle' : 'sit', Math.round(110 * slow), Math.round(260 * slow)); break;
+    case 'nest': settle(s, a, dozesStanding(sp) && !nestingOf(sp.id)?.sits ? 'idle' : 'sit', 50, 130, a.tx, a.ty); break;     // it gets up as often as it would without eggs, and mostly sits down again
     case 'shelter': settle(s, a, 'sleep', 180, 380); break;
     case 'peer': keepWatch(s, a); break;
     case 'toy': {
@@ -778,6 +806,8 @@ export function live(s: Sim, a: Animal, sheltered: boolean): void {
   if (act === 'climb' || act === 'swing') { a.energy = Math.max(0, a.energy - (a.species === 'two_toed_sloth' ? 0.02 : 0.06)); a.stimulation = Math.min(100, a.stimulation + 0.16); return; }
   if (act === 'eat') a.ateAt = s.state.tick;
   if (act === 'sleep') a.sleptAt = s.state.tick;
+  // Sitting tight must cost a parent nothing that it would have had without eggs, or the next ones would be fewer.
+  if (a.plan === 'nest' && (act === 'sit' || act === 'idle')) { a.energy = Math.min(100, a.energy + REPOSE); a.stimulation = Math.min(100, a.stimulation + 0.02); return; }
   a.energy = clamp(a.energy + (act === 'sleep' ? (sheltered ? 0.26 : 0.17) : act === 'sit' || act === 'perch' || act === 'groom' || (act==='rear' && a.plan==='dry') || (act === 'enrich' && springUnder(s, a)) ? 0.05 : act === 'hide' ? (a.composure<HIDE_BELOW ? 0.005 : 0.03) : act === 'run' || act === 'fly' || act === 'play' ? -0.12 : act === 'pace' ? -0.09 : -0.045), 0, 100);
   a.stimulation = clamp(a.stimulation + (act === 'enrich' ? 0.32 : act === 'fish' ? .143 : act === 'play' || act === 'fly' ? 0.2 : act === 'roll' || act === 'groom' ? 0.1 : act === 'court' || act === 'social' || act === 'roar' || act === 'rear' ? 0.08 : act === 'eat' || act === 'swim' ? 0.012 : act === 'pace' ? -0.03 : 0), 0, 100);
 }

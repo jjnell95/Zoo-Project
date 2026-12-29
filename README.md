@@ -93,7 +93,7 @@ Select **Build first → Habitats → Nature plans** to compare 45 editable star
 
 Start with the [editable landscape](docs/Wildwood-Reserve.zoodesign.json) through **Custom zoo → My designs → Import design** or the [staffed park](docs/Wildwood-Reserve.zoo.txt) through **Load game → Open zoo file**. The [individual blueprints](docs/wildwood) work through **C → Open a code → Choose a file**. For a fully editable version, open the same plan inside **Habitats**.
 
-The Patagonia plans include guanacos, Patagonian maras, lesser rheas, southern pudus and culpeos. Try a mixed herd of the first three on the steppe. Give pudus their own woodland cover and keep the foxes separate. Paint Patagonian steppe and lenga woodland, then add lenga trees, calafate and coirón grass.
+The Patagonia plans include guanacos, Patagonian maras, lesser rheas, southern pudus and culpeos. Try a mixed herd of the first three on the steppe. When the rheas have eggs, select the father and choose **Show nest**. Give pudus their own woodland cover and keep the foxes separate. Paint Patagonian steppe and lenga woodland, then add lenga trees, calafate and coirón grass.
 
 ## Build mountains, beaches and reefs
 
@@ -282,7 +282,7 @@ A gerenuk stands on its hind legs to eat leaves other antelopes cannot reach, an
 
 ## Look after an exhibit
 
-Select an animal to see family links and choose a breeding partner. Some species have inherited coat variations. These use a simplified game model of inheritance. The wildlife camera and the animal status panel offer activities based on the animal’s age, needs and surroundings.
+Select an animal to see family links and choose a breeding partner. Birds, crocodiles, tortoises and dinosaurs that are expecting make a nest part of the way through, in soft ground or cover away from the paths. Click the eggs to select their mother, or choose **Show nest** on her status page. Near the end the eggs rock and crack, and the young hatch in the nest. Parrots, toucans and others that nest in holes need a tree platform or a forest sleeping deck to lay in. For barn owls, kestrels and kingfishers a hollow cedar will do as well. Some species have inherited coat variations. These use a simplified game model of inheritance. The wildlife camera and the animal status panel offer activities based on the animal’s age, needs and surroundings.
 
 Select an exhibit and open **Advice**. The list at the top checks the fence, ground, water, shelter and room, whether the animals get along and have the company they need, who feeds them and where guests can stand. An empty exhibit remembers which animal you are planning for, even after you save and load.
 
@@ -332,7 +332,7 @@ Try photographing two zebras in the same exhibit. Look at the bends in their str
 
 ## Give guests a day out
 
-The 117 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+The 146 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Place a **Bottle refill station** or **Cooling mist arch** on a hot stretch of path. Pair an **Orchard cart** with a **Cedar picnic shelter**. Add a **Quiet garden** or **Trail rest stop** along a long walk. A **Coral nursery** and **Fossil gallery** give guests extra chances to learn near working scientists.
 
@@ -345,6 +345,12 @@ Press **O** for the **Views** layer, which colors the paths by how well guests c
 A feeding talk needs a tour guide and a spot within five path tiles of a view of the animals. Select the station to schedule talks. Open the calendar for the weather forecast. On rainy days guests buy umbrellas and look for a covered table. During a hot spell they seek drinks and safari hats. A sponsorship booth lets guests donate to the exhibit of an animal they have seen.
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
+
+### Win awards
+
+Open **Zoo status** with **Shift + Z** and choose **Awards**. The 33 awards are grouped under Collection, Guests, Animals and Building. Each one still to be won shows how far along you are, such as **Bears: 2 of 7**. Choose **Show missing** to see the animals you still need in the adoption catalog, then **Awards** to return. The largest ask for 200 kinds of animals, 5,000 guests in a month and 100,000 guests altogether. Prizes are handed out a few days apart.
+
+Each award you win comes with a free trophy. Choose **Place trophy** on its card, or **Award trophy** under **Buildings** and **Scenery**. The cup is gold for collections, silver for guests and bronze for the rest, and the plaque gives the name of the award and the day you won it. Select a trophy to change its award. Copies and blueprints place it with a blank plaque.
 
 ### Grow a busy zoo
 
@@ -396,6 +402,8 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Open the Park guide and find an animal or attraction |
+| Shift + P | Park office and gradual growth |
+| Shift + U | Live map with clock controls and emergency pauses |
 | Shift + N | Go to the next problem, worst first |
 | V | Cut away trees and buildings in the way |
 | Alt + click | Sample a placed item |

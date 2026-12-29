@@ -2,7 +2,6 @@
 import { ropeShape } from './view-ropes.ts';
 import { arrivalSex, member } from '../sim/adoption.ts';
 import * as THREE from 'three';
-import { facadeKey } from '../content/architecture.ts';
 import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, StaffRole } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -19,7 +18,7 @@ import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
 import { coatOf } from '../content/paints.ts';
 import { paintedColors } from './models-paint.ts';
-import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, besidePath, propShape } from './view-objects.ts';
+import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, besidePath, propShape, shapeOf, styleOf } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
 import { leafy } from './models-foliage.ts';
 import type { Brink } from './view-brink.ts';
@@ -222,8 +221,8 @@ export class Marks {
       });
     } else if (g.kind === 'building') {
       const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]), ropes = g.ropes ?? [];
-      fresh(`b:${g.def}:${facadeKey(g.facade)}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
-        const s = buildingShape(g.def as BuildingId, g.facade), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
+      fresh(`b:${g.def}:${styleOf(g)}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
+        const s = shapeOf(g), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
         if (dyed) for (const [i, geo] of [s.body, s.glow, s.spin, s.glass].filter(x => !!x).entries()) if (geo === s.body || geo === s.spin) { const m = o.children[i] as THREE.Mesh; m.geometry.setAttribute('color', paintedColors(geo!, coat[0], coat[1])); m.material = this.dyed; }
         if (!g.ok || !ropes.length) return [o];
         const m = new THREE.Mesh(ropeShape(ropes, true), this.good); m.geometry.userData.mine = true; m.renderOrder = ORDER.ghost; return [o, m];

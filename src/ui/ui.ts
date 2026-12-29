@@ -254,7 +254,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     selected: () => inspect.current(),
     select(ref, tab) { app.tools.mark([]); if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal',{species:a.species,sex:a.sex,young:!grown(app.sim(),a)}); } dock.update(); if (ref) uncover(ref); },
     show(ref, span, tab) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref, tab); if (p) aim(p.x, p.y, span); },
-    go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
+    go(x, y, span) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y, span); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref,(ref?.type==='staff'&&game.sim?.d.byId.staff(ref.id)?.role==='aquarist')||
       (ref?.type==='building'&&game.sim?.d.byId.building(ref.id)?.def==='show_stadium')); root.classList.toggle('following', !!ref); }, following: () => following,

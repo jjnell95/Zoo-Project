@@ -347,6 +347,7 @@ export const BUILDING_IDS = [
   ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS, ...BANK_DENS,
   'plankton_spring','bubble_rock','kelp_thicket',
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
+  'award_trophy',
   'wildlife_studio','ranger_club','steppe_kitchen',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];

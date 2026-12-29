@@ -9,6 +9,7 @@ import { animalGroups, wildlifeSearch } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { isPost, isTreetop } from '../core/treetops.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
+import { isTrophy, trophyLock } from '../sim/trophies.ts';
 import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PLACES, PLACE_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { placeBill, placeResearch } from '../sim/places.ts';
 import { api } from './simapi.ts';
@@ -103,7 +104,7 @@ export function allItems(): Item[] {
     out.push({ key: 'r:' + id, cat: garden ? 'scenery' : d.kind === 'rock' ? 'rocks' : 'plants', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'prop', id }, pic: { kind: 'prop', id }, research: d.research, biomes: d.biomes, blurb:id==='sun_ledge'?'A flat perch for cats, mountain goats and basking reptiles.':garden ? 'Guests stop to admire it.' : `From ${join(d.biomes.filter(b => b !== 'garden').map(b => inline(BIOME[b])))}.`,
       facts: [id==='basking_branch'?'A living perch for emerald tree boas, chameleons and green iguanas. Leave room to climb aboard.':id==='sun_ledge'?'Leave dry ground beside it for landing.':'', BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? (d.salinity==='fresh'?'Freshwater tanks only.':'Saltwater tanks only.') : d.needs === 'water' ? (d.salinity==='fresh'?'Freshwater ponds only.':'Place on pond water.') : d.needs==='bank' ? (d.salinity==='fresh'?'Land or a freshwater pond.':'Land or a pond.') : d.needs === 'tidal' ? 'Plant in a saltwater pond or tank.' : d.needs === 'any' ? 'Use on land or in water.' : ''].filter(Boolean) });
   }
-  for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
+  for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: d.cost ? money(d.cost) : 'Free', tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
   for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
   for (const id of Object.keys(ROLE) as StaffRole[]) out.push({ key: 'h:' + id, cat: 'staff', name: ROLE[id].name, price: 0, cost: `${money(api.WAGES[id])} a month`, tool: { kind: 'staff', id }, pic: { kind: 'staff', id }, blurb: ROLE[id].blurb, facts: [`${ROLE[id].does}.`] });
@@ -127,6 +128,7 @@ export function itemOfTool(t: Tool | null): Item | undefined {
 export function lockReason(sim: Sim, it: Item): string {
   if (it.species) { const c = sim.canBuy(it.species); return c.ok ? '' : c.reason ?? (it.research ? `Research ${researchName(it.research)} first.` : 'Not available here.'); }
   if (it.tool.kind === 'barrier' && sim.scenario.noBarriers?.includes(it.tool.id)) return 'Not allowed in this scenario.';
+  if (it.tool.kind === 'building' && isTrophy(it.tool.id)) return trophyLock(sim.state);
   if (it.print) return it.tool.kind === 'stamp' && it.tool.move ? '' : printLock(sim, it.print, researchName);
   return it.research && !sim.unlocked({ research: it.research } as Unlockable) ? `Research ${researchName(it.research)} first.` : '';
 }
@@ -167,7 +169,7 @@ const FENCE_TESTERS: SpeciesId[] = ['zebra', 'giraffe', 'kangaroo', 'gray_wolf',
 export const coverWord = (n: number) => level(n, ['none', 'a little', 'good', 'great']);
 /** What else players call some things that are not said in their names. */
 const ALSO: Record<string, string> = {
-  'u:termite_feeder': 'termite mound ants insect enrichment', 'u:browse_rack': 'branches leaves giraffe enrichment', 'u:scent_log': 'cat smell enrichment', 'u:lure_reel': 'chase run sprint cheetah exercise enrichment', 'u:climbing_pole': 'ropes treetops', 'u:treetop_tower': 'ropes climbing basket', 'u:hot_spring': 'onsen bath', 'u:exhibit_sign': 'signs words', 'u:welcome_arch': 'signs banner words', 'c:paint': 'schemes', 'bc:copy': 'duplicate',
+  'u:termite_feeder': 'termite mound ants insect enrichment', 'u:browse_rack': 'branches leaves giraffe enrichment', 'u:scent_log': 'cat smell enrichment', 'u:lure_reel': 'chase run sprint cheetah exercise enrichment', 'u:climbing_pole': 'ropes treetops', 'u:treetop_tower': 'ropes climbing basket', 'u:hot_spring': 'onsen bath', 'u:exhibit_sign': 'signs words', 'u:welcome_arch': 'signs banner words', 'u:award_trophy': 'awards prize cup plaque statue', 'c:paint': 'schemes', 'bc:copy': 'duplicate',
 };
 function also(it: Item) {
   if (it.print) {

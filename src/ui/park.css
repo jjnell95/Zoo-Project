@@ -137,6 +137,7 @@
 .mm .unfilter { flex: none; min-height: 1.875rem; padding: .1rem .5rem .2rem; font-size: .875rem; }
 .found { display: flex; align-items: center; gap: .375rem; padding: 0 .125rem .35rem; font-size: .875rem; font-weight: 600; color: var(--soft); }
 .found span { flex: 1; min-width: 0; }
+.lacks { flex-wrap: wrap; } .lacks > span { flex: 1 1 8rem; } .lacks > span > * { display: block; line-height: 1.2; } .lacks .btn { flex: none; }
 /* What was in hand when the tab was left: marked, and not in hand. */
 .mm .it.kept { border-color: #7b5a1c; box-shadow: 0 0 0 2px #e0b259, inset 0 0 0 1px #fff5bb; }
 .mm .portrait, .mm .it, .mm .paper { -webkit-user-select: none; }

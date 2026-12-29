@@ -1,10 +1,11 @@
-// The two signs that carry the player's own words. The boards are here, the lettering is laid over them by view-signs.ts.
+// The two signs that carry the player's own words, and the trophies. The boards are here, the lettering is laid over them by view-signs.ts.
 import { Kit } from './kit.ts';
+import type { Metal } from '../content/awards.ts';
 import { circle, decal, lathe, pipe, rect, rod, type V2, type V3 } from './models-util.ts';
 import { type Build, C, SHINGLE, bunting, bush, egg, flag, gable, log, paste, FOLIAGE } from './models-parts.ts';
 
 /** Where the lettering goes, on both sides of the board: width and height of the field, the middle of it, and how far it stands out. In the proportions the letters are drawn in, 2 to 1 and 4 to 1. */
-export const LETTERING = { exhibit_sign: { w: 1.08, h: 0.54, y: 0.62, z: 0.0275 }, welcome_arch: { w: 1.56, h: 0.39, y: 1.6, z: 0.0535 } } as const;
+export const LETTERING = { exhibit_sign: { w: 1.08, h: 0.54, y: 0.62, z: 0.0275 }, welcome_arch: { w: 1.56, h: 0.39, y: 1.6, z: 0.0535 }, award_trophy: { w: 0.66, h: 0.33, y: 0.255, z: 0.298 } } as const;
 export const PLAQUE = '#FFF4D6', FRAME = '#9A6A3C', ENAMEL = '#2F7F4A', RIM = '#F0B93A', INK = '#164937';
 
 /** The same flat shapes on the front and on the back, `z` off the middle of the board. */
@@ -38,4 +39,24 @@ const welcomeArch: Build = ({ b }) => {
   mark(b, 0.051, k => { for (const [w, h, x, y] of [[0.36, 0.05, 0, 1.73], [0.4, 0.14, -0.43, 1.55], [0.26, 0.14, -0.06, 1.55], [0.44, 0.14, 0.33, 1.55]]) decal(k, rect(w, h, x, y), C.cream); });
   bunting(b, [-X + 0.05, 1.32, 0], [X - 0.05, 1.32, 0], 7, [ENAMEL, RIM], 0.06, 0.1);
 };
-export const SIGNS = { exhibit_sign: exhibitSign, welcome_arch: welcomeArch } satisfies Record<string, Build>;
+/** Bright, plain and shaded, for each metal a trophy is cast in. */
+const CAST: Record<Metal, readonly [string, string, string]> = { gold: ['#FFD75E', '#EDB02B', '#B97C14'], silver: ['#EEF3F6', '#C3CED6', '#8B99A4'], bronze: ['#DDA06A', '#B8733B', '#7E4A22'] };
+const star = (r: number): V2[] => Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.44 : r; return [Math.cos(a) * q, Math.sin(a) * q]; });
+/** A two-handled cup on a stone block, with room for a name on the front and on the back. */
+const trophy: Build = ({ b, metal = 'bronze' }) => {
+  const [light, plain, dark] = CAST[metal];
+  b.box(0.92, 0.06, 0.72, C.slabDark, { p: [0, 0.03, 0], top: C.slab }); b.box(0.78, 0.39, 0.56, C.stoneLight, { p: [0, 0.255, 0] }); b.box(0.86, 0.05, 0.64, C.slab, { p: [0, 0.475, 0], top: '#EFE9DC' });
+  b.box(0.7, 0.37, 0.576, dark, { p: [0, 0.255, 0] }); b.box(0.665, 0.335, 0.586, PLAQUE, { p: [0, 0.255, 0] });
+  mark(b, 0.2945, k => { for (const [w, y] of [[0.46, 0.3], [0.28, 0.2]]) decal(k, rect(w, 0.045, 0, y), INK); });
+  b.add(lathe([[0.19, 0.5], [0.19, 0.55], [0.165, 0.57], [0, 0.57]], 24), C.logDark);
+  b.add(lathe([[0.135, 0.57], [0.13, 0.595], [0.06, 0.625], [0.034, 0.67], [0.05, 0.695], [0.034, 0.72], [0.045, 0.745]], 20), dark);
+  b.add(lathe([[0.045, 0.745], [0.13, 0.78], [0.19, 0.86], [0.215, 0.97], [0.225, 1.12]], 28), plain);
+  b.add(lathe([[0.225, 1.12], [0.247, 1.13], [0.25, 1.155], [0.232, 1.165], [0.2, 1.14]], 28), light); b.add(lathe([[0.2, 1.14], [0.18, 0.98], [0, 0.93]], 24), dark);
+  b.add(lathe([[0.217, 0.985], [0.226, 0.995], [0.22, 1.01]], 28), light);
+  for (const s of [-1, 1]) b.add(pipe([[s * 0.215, 1.1, 0], [s * 0.3, 1.13, 0], [s * 0.36, 1.07, 0], [s * 0.34, 0.96, 0], [s * 0.25, 0.88, 0], [s * 0.185, 0.86, 0]], [0.018, 0.02, 0.021, 0.02, 0.018, 0.016], 8), light);
+  mark(b, 0.182, k => k.slab(star(0.075), 0.07, light, { p: [0, 0.93, 0] }));
+  // A laurel twig round either side of the foot.
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const a = s * (0.5 + i * 0.46); egg(b, [Math.sin(a) * 0.225, 0.515 + i * 0.004, Math.cos(a) * 0.225], [0.022, 0.014, 0.046], i % 2 ? '#5FA63F' : C.green, [0, a + s * 1.2, 0], 6, 4); }
+  egg(b, [0, 1.2, 0], 0.04, light, [0, 0, 0], 10, 6); b.add(lathe([[0.2, 1.14], [0.16, 1.165], [0.03, 1.185], [0, 1.185]], 24), plain);
+};
+export const SIGNS = { award_trophy: trophy, exhibit_sign: exhibitSign, welcome_arch: welcomeArch } satisfies Record<string, Build>;

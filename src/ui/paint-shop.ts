@@ -7,6 +7,8 @@ import type { Building, Coat, Exhibit, PaintId, SchemeId } from '../core/types.t
 import { BARRIER_IDS } from '../content/index.ts';
 import { PAINTS, PAINT_IDS, SCHEMES, SCHEME_IDS, coatOf, hasAccent, paintable, stainable, zooCoat } from '../content/paints.ts';
 import { isSign, MOST_WORDS, signFace } from '../sim/signs.ts';
+import { isTrophy } from '../sim/trophies.ts';
+import { metalOf } from '../content/awards.ts';
 import { outline } from './geom.ts';
 
 type Pick = Coat[0];
@@ -61,7 +63,7 @@ export function buildingColors(app: App, b: Binds, B: () => Building): HTMLEleme
   return section('Colors', coatRows(app, b, () => B().paint ?? [null, null], coat => app.run({ type: 'paint', building: id, coat }, 'click'), def));
 }
 /** The picture of a building in the paint it wears. */
-export const dressed = (app: App, b: Binds, B: () => Building) => { const key = () => { const [m, a] = coatOf(app.sim().state, B()); return B().def + (m || a ? `:${m ?? '-'}:${a ?? '-'}` : ''); }; return b.swap(h('span', { class: 'dressed' }), ()=>key()+JSON.stringify(B().facade??null), () => B().facade ? h('img',{class:'portrait',alt:'',src:app.game.view.workshop(B(),.14,128)}) : app.portrait('building', key())); };
+export const dressed = (app: App, b: Binds, B: () => Building) => { const key = () => { if (isTrophy(B().def)) return `${B().def}:${metalOf(B().award)}`; const [m, a] = coatOf(app.sim().state, B()); return B().def + (m || a ? `:${m ?? '-'}:${a ?? '-'}` : ''); }; return b.swap(h('span', { class: 'dressed' }), ()=>key()+JSON.stringify(B().facade??null), () => B().facade ? h('img',{class:'portrait',alt:'',src:app.game.view.workshop(B(),.14,128)}) : app.portrait('building', key())); };
 /** The words on a sign: typed over like any name, and given back to the sign with one button. */
 export function signPanel(app: App, b: Binds, B: () => Building): HTMLElement | null {
   const { id, def } = B(); if (!isSign(def)) return null; const say = () => { const f = signFace(app.sim(), B()); return f.over ? `${f.over} ${f.text}` : f.text; };

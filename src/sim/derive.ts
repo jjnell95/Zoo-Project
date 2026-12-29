@@ -3,6 +3,7 @@
 import type { Derived, GameState, Prop, Building, Animal } from '../core/types.ts';
 import { BUILDINGS, PROPS, PATHS, PATH_IDS } from '../content/index.ts';
 import { footprint, idx, tx, ty } from '../core/grid.ts';
+import { awardOn, isTrophy } from './trophies.ts';
 
 /** Appeal is counted in quarter points, so a path can be worth a fraction of a tree. */
 const UNIT = 4;
@@ -93,10 +94,10 @@ export function retile(state: GameState, d: DerivedCore, tile: number): void {
   if (b) {
     const def = BUILDINGS[b.def];
     if (def.cover) open *= 1 - def.cover;
-    // Benches, blinds and decks are for standing in or beside, toys are see-through. Walls are walls.
+    // A trophy is free, so it is worth looking at only with an award on it. Benches, blinds and decks are for standing in or beside, toys are see-through. Walls are walls.
     const solid = def.onPath || def.role === 'view' || def.role === 'entrance' ? 0 : def.role === 'enrich' ? (def.cover ?? 0) : def.role === 'shelter' ? 0.8 : 0.95;
     clear *= 1 - solid * inTheWay(def.height);
-    if (middle(w, b) === tile) appeal += Math.round(def.appeal * UNIT);
+    if (middle(w, b) === tile && !(isTrophy(b.def) && !awardOn(state, b))) appeal += Math.round(def.appeal * UNIT);
   }
   d.cover[tile] = 1 - open; d.tall[tile] = 1 - clear; d.appeal[tile] = appeal;
 }
