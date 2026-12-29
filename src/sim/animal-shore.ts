@@ -29,6 +29,7 @@ const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   platypus: { swim: 7, idle: true },
   river_otter: { swim: 2.6, party: { most: 8, often: 4.6, bow: 0.16 }, ashore: 'catch' },
   brown_pelican:{swim:4,party:{most:3,often:3.8,bow:.12},ashore:'dry'},
+  blue_footed_booby:{swim:3.6,party:{most:4,often:3.9,bow:.1},ashore:'dry'},
   australian_pelican:{swim:2.7,party:{most:7,often:4.5,bow:.35},ashore:'dry'},
   pelican: { swim: 2, party: { most: 8, often: 4.2, bow: 0.34 }, ashore: 'dry' },
 };

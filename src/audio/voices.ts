@@ -85,6 +85,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   cleaner_wrasse:['bubble',1.71,.38], barracuda:['bubble',1.39,.38], discus:['bubble',1.67,.38],
   cardinal_tetra:['bubble',1.71,.38], arapaima:['bubble',0.80,.38], piranha:['bubble',1.63,.38],
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
+  blue_footed_booby:['whistle',.66,.6],
   axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
   javan_rhino:['snort',0.92], sumatran_rhino:['snort',1.12], amur_leopard:['growl',1.02], crab_raccoon:['squeak',1.17], ground_pangolin:['snort',1.98,0.6], echidna:['snort',2.2,0.57], mole_rat:['squeak',2.03,0.64],
   american_kestrel:['falcon',1.74,0.77], kestrel:['falcon',1.51,0.74], california_condor:['wheeze',0.85,0.78], andean_condor:['wheeze',0.74,0.87], brown_pelican:['grunt',1.14,0.61], australian_pelican:['grunt',0.72,0.68], kiwi:['whistle',1.18,0.7],
@@ -454,11 +455,13 @@ const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
 const DEEP: ReadonlySet<Voice> = new Set(['roar', 'growl', 'rex', 'hum', 'grunt', 'horn', 'snort','wheeze']);
 export type VoiceStage='adult'|'female'|'young';
 const FEMALE:Partial<typeof VOICE>={
+  blue_footed_booby:['honk',.83,.62],        // he whistles, she honks
   mallard:['quack',1,.76],pintail:['quack',.94,.63],wood_duck:['lakeWhistle',.84,.78],mandarin_duck:['quack',1.14,.56],
   shoveler:['quack',.86,.6],ruddy_duck:['drake',1.3,.53],hooded_merganser:['quack',.78,.52],
   gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  blue_footed_booby:['peep',.91,.56],
   mallard:['peep',1.2,.55],pintail:['peep',1.27,.52],shoveler:['peep',1.11,.5],wood_duck:['peep',1.32,.51],
   mandarin_duck:['peep',1.36,.5],ruddy_duck:['peep',1.4,.53],hooded_merganser:['peep',1.14,.54],
   nene:['peep',1.08,.53],canada_goose:['peep',.86,.59],bar_headed_goose:['peep',1,.56],

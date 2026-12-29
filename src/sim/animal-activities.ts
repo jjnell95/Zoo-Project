@@ -28,7 +28,7 @@ import {followTrail} from './animal-trails.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
 import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
-import {bankHunter} from '../core/fishing.ts';
+import {bankHunter,plunger} from '../core/fishing.ts';
 import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
@@ -129,7 +129,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':WADERS.has(id)?'Wade':r.sites.deep.length?'Visit deep pool':
     !r.sites.open.length?'Cross the shallows':'Go swimming'});
   if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
-    list.push({key:'drive',label:id==='brown_pelican'?'Plunge for fish':'Fish together'});
+    list.push({key:'drive',label:plunger(id)?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
     list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))

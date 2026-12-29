@@ -1,6 +1,8 @@
 import type { SpeciesId } from './types.ts';
 
 export const crane=(id:SpeciesId)=>id==='sandhill_crane'||id==='crowned_crane';
+/** Pairs that dance on dry land and need a clearing to do it in. */
+export const groundDancer=(id:SpeciesId)=>crane(id)||id==='blue_footed_booby';
 
 /** A three-tile clearing with space for a pair to turn towards each
  * other and spread their wings. Prefer level, open approaches inside the

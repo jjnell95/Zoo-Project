@@ -6,7 +6,7 @@ import { naturalCurrent } from '../core/currents.ts';
 import { shellfish } from '../core/otter.ts';
 import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
-import { crane, displayGround } from '../core/display-ground.ts';
+import { groundDancer, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { feedingBeds, plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
@@ -300,7 +300,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       }
     }else for(const t of possible.slice(0,count))bank.add(t.key);
   }
-  if(drawing&&residents.some(q=>crane(q.id))){
+  if(drawing&&residents.some(q=>groundDancer(q.id))){
     const floor=displayGround(width,new Set(cells.map(t=>t.key)),free,bank);
     for(const t of floor)bank.add(t);
   }

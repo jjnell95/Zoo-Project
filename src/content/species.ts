@@ -1,3 +1,4 @@
+import { OUTCROP_LIFE } from './species-outcrops.ts';
 import { REEF_LIFE } from './species-reef.ts';
 import { WATERFOWL } from './species-waterfowl.ts';
 import { LAGOON_LIFE } from './species-lagoons.ts';
@@ -28,6 +29,7 @@ const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
+SMALL.push('blue_footed_booby');
 SMALL.push(...DUCKS); MEDIUM.push(...GEESE,...LAKE_SWANS);
 SMALL.push('wild_turkey'); MEDIUM.push('american_badger','sandhill_crane','trumpeter_swan','coyote','whitetail'); LARGE.push('bighorn','elk');
 SMALL.push('guineafowl','aardwolf'); MEDIUM.push('honey_badger'); LARGE.push('wild_ass','eland','waterbuck');
@@ -1811,10 +1813,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...LAGOON_LIFE,
   ...WATERFOWL,
   ...REEF_LIFE,
+  ...OUTCROP_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE),...Object.values(OUTCROP_LIFE)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

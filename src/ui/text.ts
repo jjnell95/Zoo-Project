@@ -114,7 +114,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   }
   if(species==='axolotl'&&a==='walk')return 'Walking along the bottom';
   if(species==='frogfish'&&a==='walk')return 'Walking on fins';
-  if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican') && a === 'rear') return 'Drying its wings';
+  if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican'||species==='blue_footed_booby') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';

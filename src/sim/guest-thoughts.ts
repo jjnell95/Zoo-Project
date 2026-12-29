@@ -191,6 +191,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   kestrel: ['It holds still in the air and looks straight down.'],
   california_condor: ['I can see white triangles under those long wings.'],
   andean_condor: ['Look at the comb on his head and that white collar.'],
+  blue_footed_booby: ['Its feet really are bright blue!', 'They dance by lifting one blue foot and then the other.'],
   brown_pelican: ['Water pours out before the fish goes down.'],
   australian_pelican: ['The pink bill is almost as long as its body.'],
   kiwi: ['A kiwi sniffs for worms with the end of its bill.'],

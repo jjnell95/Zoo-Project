@@ -372,7 +372,7 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-`src/content/species.ts` assembles 330 entries from the species files in `src/content`. The catalog groups them into 206 land animals, 56 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
+`src/content/species.ts` assembles 330 entries from the species files in `src/content`. The catalog groups them into 207 land animals, 56 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.
@@ -421,7 +421,7 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 | id | name | track | tier | needs | unlocks |
 |---|---|---|---|---|---|
 | grasslands | More savanna animals | husbandry | 1 |  | gerenuk, crested_porcupine, warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat, painted_dog, crowned_crane, fennec, aardvark, kudu, scimitar_oryx, grevy, saiga, maned_wolf, secretary_bird, peregrine, ground_pangolin, kestrel |
-| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill, raccoon, tapir, cassowary, bongo, sun_bear, tasmanian_devil, koala, pygmy_hippo, spectacled_bear, wombat, river_otter, shoebill, macaw, hyacinth, cockatoo, lorikeet, toucan, hornbill, kookaburra, kingfisher, bald_eagle, golden_lion_tamarin, two_toed_sloth, platypus, pelican, crab_raccoon, california_condor, australian_pelican, kiwi, sasquatch |
+| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill, raccoon, tapir, cassowary, bongo, sun_bear, tasmanian_devil, koala, pygmy_hippo, spectacled_bear, wombat, river_otter, shoebill, macaw, hyacinth, cockatoo, lorikeet, toucan, hornbill, kookaburra, kingfisher, bald_eagle, golden_lion_tamarin, two_toed_sloth, platypus, pelican, crab_raccoon, california_condor, australian_pelican, kiwi, sasquatch, blue_footed_booby |
 | big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther, cougar, clouded_leopard, caracal, serval, ocelot, amur_leopard |
 | keeper_training | Staff training | husbandry | 1 |  | staff skill grows twice as fast |
 | giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo, asian_elephant, indian_rhino, buffalo, black_rhino, javan_rhino, sumatran_rhino |

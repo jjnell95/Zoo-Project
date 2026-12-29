@@ -88,7 +88,7 @@ import { chaseAt } from '../core/lure.ts';
 import { Lures } from './animals-lure.ts';
 import { FishingPool } from './animals-fishing.ts';
 import { HOWL_TICKS } from '../core/chorus.ts';
-import { fishingAt } from '../core/fishing.ts';
+import { fishingAt, plunger } from '../core/fishing.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -1388,7 +1388,7 @@ export class AnimalRenderer {
       return {wingspan:0,seated,sniff,heading,tucked,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
         rise:-POND_SURFACE+.041*length,length:1.23*length,height:.736*length};
     }
-    if(a.species==='brown_pelican'&&a.act==='swim'&&a.plan==='fish'){
+    if(plunger(a.species)&&a.act==='swim'&&a.plan==='fish'){
       // Keep the landing splash and the top of the rising wings in view.
       const length=r.spec.len*s;
       return {wingspan:(r.spec.wingspan??0)*s,seated,sniff,heading,tucked,

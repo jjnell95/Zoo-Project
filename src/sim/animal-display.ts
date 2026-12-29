@@ -1,5 +1,5 @@
 import { isSwan } from '../core/waterfowl.ts';
-import { crane } from '../core/display-ground.ts';
+import { groundDancer } from '../core/display-ground.ts';
 import type { Animal, Sim, SpeciesId } from '../core/types.ts';
 import { DUET_TICKS } from '../core/wildlife.ts';
 import { free, meet } from './meeting.ts';
@@ -8,9 +8,9 @@ import { canPair, waitingFor } from './breeding.ts';
 import { HIDE_BELOW, HUNGRY } from './animal-mind.ts';
 import { tileAt, wetAt } from './animal-nav.ts';
 
-export const dancers=(id:SpeciesId)=>crane(id)||isSwan(id);
+export const dancers=(id:SpeciesId)=>groundDancer(id)||isSwan(id);
 export const fanTail=(id:SpeciesId)=>id==='peafowl'||id==='wild_turkey';
-const spacing=(id:SpeciesId)=>isSwan(id)?1.54:1.94;
+const spacing=(id:SpeciesId)=>isSwan(id)?1.54:id==='blue_footed_booby'?1.2:1.94;
 
 function ready(s:Sim,a:Animal) {
   return a.composure>=HIDE_BELOW&&a.hunger>=HUNGRY&&a.energy>24&&

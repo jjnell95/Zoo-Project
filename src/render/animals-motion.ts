@@ -6,6 +6,7 @@ import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
 import type { ShellMotion, RaftMotion } from '../core/otter.ts';
 import type { TwigPose } from './animals-lodge.ts';
+import { treadAt } from './animals-tread.ts';
 import { pondPose, type PondPose } from './animals-dabble.ts';
 import { groundRoll, restOnSlope } from './animals-roll.ts';
 import type { Hunt, ReefMotion, StationMotion } from '../core/reef-life.ts';
@@ -108,7 +109,7 @@ export interface Plan {
   skin: 'hair' | 'hide' | 'wet';             // hair or feathers, bare skin or scales, and skin that shines
   swimmer: Swim | null;
   stroke: null | ((j: Joints, c: Cue) => void); // runs after the legs are solved: forefeet that row
-  display?: 'fan'|'dance'|'bow';                  // courtship uses the same easing as the rest of the pose
+  display?: 'fan'|'dance'|'bow'|'tread';                  // courtship uses the same easing as the rest of the pose
   airing: boolean;                           // birds: spreads its wings and holds them out to dry
   shutEyed: boolean;                         // dives with its eyes closed
   palm?: V3;                                // from a separate right wrist to the centre of its grip
@@ -981,7 +982,10 @@ function posture(r: Rig, c: Cue): Pose {
       if (r.legs.length < 4) { bend(g, r, 0.35 * k); g.head = 0.1; g.wing = 0.9 * k; g.nyaw = 0.5 * wave(t, s); break; }
       g.rear = a * k; g.dh = 0.1 * k; g.hx = hoof ? 0 : 0.12 * k; g.paw = k; bend(g, r, -a * 0.35 * k); g.head = -a * 0.35 * k; g.nyaw = 0.6 * wave(t * 0.9, s) * k; g.ears = -0.1; g.jaw = 0.12 * k; g.trunk = -2.9 * k; g.tail = 0.3 * k; break;
     }
-    case 'court': bend(g, r, 0.22 + 0.06 * Math.sin(t * 2)); g.head = -0.12 + 0.1 * Math.sin(t * 2.2); g.tail = 0.7; g.fan = c.male ? 1 : 0; g.wing = c.male ? 0.75 : 0.15; g.jaw = 0.1; g.nyaw = 0.2 * Math.sin(t * 1.3); g.curl = 1.4; g.trunk = -0.8; break;
+    case 'court':
+      // Upright and still from the shoulders down: the feet do the talking. The neck and wings follow the clock in plan.pose.
+      if (L.display === 'tread') { bend(g, r, 0.14); g.head = -0.05; g.tail = 0.55; break; }
+      bend(g, r, 0.22 + 0.06 * Math.sin(t * 2)); g.head = -0.12 + 0.1 * Math.sin(t * 2.2); g.tail = 0.7; g.fan = c.male ? 1 : 0; g.wing = c.male ? 0.75 : 0.15; g.jaw = 0.1; g.nyaw = 0.2 * Math.sin(t * 1.3); g.curl = 1.4; g.trunk = -0.8; break;
   }
   if (c.shore && (c.act==='walk'||c.act==='idle'||c.act==='swim')) {
     const {stroke,wet,pitch}=c.shore;
@@ -1026,7 +1030,7 @@ function posture(r: Rig, c: Cue): Pose {
   }
   if(c.paddling){g.limp=1;g.rear=L.swimPitch;g.df=g.dh=g.foldF=g.foldH=0;}
   if(L.display==='fan'&&c.male)g.fan=c.act==='idle'?.1+.84*pulse(t,10.4,4.5,s):c.act==='roar'?1:g.fan;
-  if(L.display==='dance'||L.display==='bow')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
+  if(L.display==='dance'||L.display==='bow'||L.display==='tread')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
   if (g.df > .5 && r.trunk.length) { g.trunk = -1; g.curl = .9; }
   if (c.wallow && L.softTrunk) {
     g.trunk=-1.32*c.wallow.front;
@@ -1331,6 +1335,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if(L.levelPaws)J.pads=Math.min(p.foldF,p.foldH)*(1-Math.abs(p.nest))*(1-p.limp);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
+  const tread = L.display === 'tread' && p.fan > 0.001 ? treadAt(c) : undefined;
   const knees = p.lap > 0.001;      // hands come to rest on the knees, so those have to be found first
   for (let n = 0; n < r.legs.length; n++) {
     const i = knees ? r.legs.length - 1 - n : n, l = r.legs[i], q = (l.front ? 0 : 2) + (l.side > 0 ? 0 : 1), off = mix(A.at[q], B.at[q], c.run);
@@ -1354,6 +1359,7 @@ export function animate(r: Rig, c: Cue): Joints {
       else sprawl(r,l,J,p,fx,fy,t);
       continue;
     }
+    if(tread&&l.side===tread.side){fx+=h*.66*tread.lift*p.fan;fy+=h*.62*tread.lift*p.fan;}
     if(jump){fx-=jump*h*(l.side>0?.3:.12);fy+=jump*.27;}
     // A forepaw lifts and reaches ahead, then rakes the ground on the
     // return stroke. Solve the elbow after picking the paw target.

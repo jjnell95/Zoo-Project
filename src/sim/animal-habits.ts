@@ -12,7 +12,7 @@ import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
-import { fishingAt } from '../core/fishing.ts';
+import { fishingAt, plunger } from '../core/fishing.ts';
 import { BEARS,FIELD_ACTIONS } from '../core/wildlife.ts';
 import { bathAt } from '../core/elephants.ts';
 import { ledgeWord } from '../core/ledge.ts';
@@ -97,7 +97,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.flight.hover&&t>.29&&t<.71)return 'Hovering over the grass';
     if(a.flight.circle&&t>.21&&t<.79)return 'Soaring in a thermal';
   }
-  if(a.plan==='fish'&&a.act==='swim')return a.species==='brown_pelican'?'Plunge fishing':'Fishing together';
+  if(a.plan==='fish'&&a.act==='swim')return plunger(a.species)?'Plunge fishing':'Fishing together';
   if(a.plan==='branch')return a.act!=='sit'?'Approaching a branch':a.species==='emerald_boa'?'Coiled on a branch':'Basking on a branch';
   if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
   if(a.plan==='haul')return a.act==='sit'?'Resting on shore':a.act==='sleep'?'Asleep on shore':'Hauling out onto the beach';
