@@ -6,7 +6,9 @@ import { TRANSIT, carAt, runAt, timetable, tripTime } from '../core/transport.ts
 import { tx,ty } from '../core/grid.ts';
 
 export interface Transfer { line: TransitLine; tile: number; cost: number; i: number; j: number }
-export type Links = Map<number,Transfer[]>;
+/** A built network stays fixed until the path or line layout changes.
+ * Only platforms need a lookup during a walk across thousands of tiles. */
+export type Links = Map<number,Transfer[]> & { platform?: Uint8Array };
 
 export function links(s:Sim):Links {
   const all:Links=new Map(), w=s.state.world;
@@ -25,6 +27,7 @@ export function links(s:Sim):Links {
       // route() picks the first equal-cost link. Stay aboard as far as
       // possible to avoid extra queues and double-counting passengers.
       routes.sort((a,b)=>b.cost-a.cost);
+      (all.platform ??= new Uint8Array(w.path.length))[tile] = 1;
       all.set(tile,routes);
     });
   }
@@ -40,22 +43,33 @@ export function travelField(f:Uint16Array, target:number|readonly number[], widt
     if(touched&&f[i]===0xffff)touched.push(i);
     f[i]=cost;
     if(!pending[i]) {
-      pending[i]=1; q[tail]=i; tail=(tail+1)%q.length; n++;
+      pending[i]=1; q[tail]=i; if (++tail === q.length) tail=0; n++;
     }
   };
   if(typeof target==='number')reach(target,0);
   else for(const i of target)reach(i,0);
+  const platform = network.platform;
   while(n) {
-    const i=q[head]; pending[i]=0; head=(head+1)%q.length; n--;
+    const i=q[head]; pending[i]=0; if (++head === q.length) head=0; n--;
     const m=open[i], d=f[i]+1;
     if(m&1) reach(i-width,d);
     if(m&2) reach(i+1,d);
     if(m&4) reach(i+width,d);
     if(m&8) reach(i-1,d);
+    if (!network.size || (platform && !platform[i])) continue;
     const rides=network.get(i);
     if(rides) for(const ride of rides) reach(ride.tile,f[i]+ride.cost);
   }
 }
+/** A car holds the individual figures visible in it. Only fare and
+ * ridership totals include the other families they stand for. */
+export type Seats = Map<number, number[]>;
+export function takeSeats(seats: Seats, id: number, car: number, count: number) {
+  let cars = seats.get(id);
+  if (!cars) seats.set(id, cars = []);
+  cars[car] = (cars[car] ?? 0) + count;
+}
+
 const passengers=(s:Sim,id:number,car:number,now:number)=>{
   let n=0;
   for(const g of s.state.guests) {
@@ -67,14 +81,16 @@ const passengers=(s:Sim,id:number,car:number,now:number)=>{
 
 export const passengerRides=(s:Sim)=>s.state.counters.rides ?? (s.state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
 
-export function boarding(s:Sim,g:GuestGroup,v:Visit,link:Transfer) {
+export function boarding(s:Sim,g:GuestGroup,v:Visit,link:Transfer,seats?:Seats) {
   const {line,i,j}=link, now=s.state.tick, w=s.state.world, t=timetable(w,line);
   const journey=g.journey??={line:line.id,from:v.at,to:link.tile,car:-1,since:now,arrive:0};
   for(let car=0; car<t.cars; car++) {
     const {run,clock}=runAt(t,line.started,car,now);
     const via=t.trips[i][j].via;
     if(run.from!==i || via!==-1 && run.to!==via || clock>=run.leave) continue;
-    if(passengers(s,line.id,car,now)+g.members.length>Math.max(t.capacity,g.members.length)) continue;
+    const occupied = seats ? seats.get(line.id)?.[car] ?? 0 : passengers(s,line.id,car,now);
+    if(occupied+g.members.length>Math.max(t.capacity,g.members.length)) continue;
+    if(seats) takeSeats(seats,line.id,car,g.members.length);
     journey.car=car;
     journey.arrive=now+run.leave-clock+tripTime(t,i,j);
     const count=g.members.length*v.parties;
@@ -89,13 +105,14 @@ export function boarding(s:Sim,g:GuestGroup,v:Visit,link:Transfer) {
 /** Keep the party's original goal and the remaining walk on the far side.
  * When a line is removed or diverted, return to a real platform, ready to
  * make a new choice. This also covers undo during a journey. */
-export function ride(s:Sim,g:GuestGroup,v:Visit,link:Transfer|undefined):'waiting'|'aboard'|'there'|'cut' {
+export function ride(s:Sim,g:GuestGroup,v:Visit,link:Transfer|undefined,seats?:Seats):'waiting'|'aboard'|'there'|'cut' {
   const j=g.journey!, {world:w,tick:now}=s.state;
   const line=link?.line, riding=j.car>=0;
   const arrived=riding && now>=j.arrive;
   const closed=!line || line.id!==j.line || j.from!==v.at || j.to!==link.tile || g.path[0]!==j.to ||
     j.car>=timetable(w,line).cars || (riding && line.started>j.since);
   if(closed || arrived) {
+    if(seats && riding && !arrived) takeSeats(seats,j.line,j.car,-g.members.length);
     g.journey = undefined;
     const tile=closed && !arrived ? j.from : j.to;
     v.at=tile;
@@ -107,7 +124,7 @@ export function ride(s:Sim,g:GuestGroup,v:Visit,link:Transfer|undefined):'waitin
     return 'there';
   }
   if(!riding) {
-    boarding(s,g,v,link);
+    boarding(s,g,v,link,seats);
     if(j.car<0) return 'waiting';
   }
   const at=carAt(w,line,j.car,now);

@@ -10,7 +10,7 @@ import { plants } from './suitability.ts';
 import { immerse, type DerivedCore } from './derive.ts';
 import { calmAdvice, whyUnseen } from './exposure.ts';
 import { checkGoals, checkRuin } from './goals.ts';
-import { doorTile, entranceTile, FAR, field, viewSpots } from './paths.ts';
+import { doorTile, entranceTile, FAR, field, viewSpotInfo, viewSpots } from './paths.ts';
 import { inBusiness, stadiums } from './shows.ts';
 import { booksOf, buzzOf, cents, dollars, freshPull, type Demand } from './sim-core.ts';
 export { goalProgress } from './goals.ts';
@@ -59,18 +59,31 @@ export const lookOf = (e: Exhibit): number => e.look ?? WELL_SEEN;
 /** What the zoo has to show. A species counts once, in the best exhibit that somebody can walk to and see it from. A poor exhibit takes something
  *  off, and so does a short herd: one zebra is not the sight that five are. So does a poor look at them, a little. `pull` adds up popularity,
  *  with a crowd-puller near 1. Animal houses and shows add to it without an exhibit. */
-function onShow(s: Sim): { kinds: number; pull: number } {
-  const herds = new Map<string, { id: SpeciesId; yard: number; n: number }>(), best = new Map<SpeciesId, number>(), part = (share: number, least = 0.4) => least + (1 - least) * Math.min(1, share);
-  for (const a of s.state.animals) {
-    if (!a.exhibit) continue;
-    const key = `${a.exhibit}/${a.species}`, h = herds.get(key);
-    if (h) h.n++; else herds.set(key, { id: a.species, yard: a.exhibit, n: 1 });
-  }
+function onShow(s: Sim, quoteOnly = false): { kinds: number; pull: number } {
+  const herds = new Map<string, { weight: number; n: number }>(), best = new Map<SpeciesId, number>();
+  const part = (share: number, least = 0.4) => least + (1 - least) * Math.min(1, share);
   const steps = field(s, entranceTile(s));
-  for (const { id, yard, n } of herds.values()) {
-    if (!SPECIES[id] || !viewSpots(s, yard).some(t => steps[t] < FAR)) continue;
-    const e = s.d.byId.exhibit(yard), worth = e ? part(e.quality / WELL_KEPT) * part(lookOf(e) / WELL_SEEN, GLIMPSE) * part(n / SPECIES[id].groupMin) : 0;
-    if (worth > (best.get(id) ?? 0)) best.set(id, worth);
+  let quoted = 0;
+  for (const a of s.state.animals) {
+    const id = a.species, yard = a.exhibit;
+    if (!yard) continue;
+    const key = `${yard}/${id}`;
+    let h = herds.get(key);
+    if (!h) {
+      const e = s.d.byId.exhibit(yard);
+      const weight = e && SPECIES[id] && viewSpotInfo(s, yard).some(v => steps[v.tile] < FAR)
+        ? part(e.quality / WELL_KEPT) * part(lookOf(e) / WELL_SEEN, GLIMPSE) : 0;
+      herds.set(key, h = { weight, n: 0 });
+    }
+    if (!h.weight || h.n >= SPECIES[id].groupMin) continue;
+    const worth = h.weight * part(++h.n / SPECIES[id].groupMin), prior = best.get(id) ?? 0;
+    if (worth <= prior) continue;
+    best.set(id, worth);
+    // Further animals can only improve this figure. A ticket quote
+    // tops out at twelve, so a large collection need not be recounted
+    // all the way to the last animal for every family at the gate.
+    quoted += worth - prior;
+    if (quoteOnly && quoted >= 12) return { kinds: 12, pull: 0 };
   }
   let kinds = 0, pull = 0;
   for (const [id, worth] of best) { kinds += worth; pull += worth * SPECIES[id].popularity / 100; }
@@ -82,7 +95,8 @@ function onShow(s: Sim): { kinds: number; pull: number } {
 }
 
 /** The admission price guests consider fair today. */
-export const fairPrice = (s: Sim): number => cents(0.9 + s.state.rating / 62 + 0.04 * Math.min(12, onShow(s).kinds));
+const ticketQuote = (s: Sim, kinds: number) => cents(0.9 + s.state.rating / 62 + 0.04 * Math.min(12, kinds));
+export const fairPrice = (s: Sim): number => ticketQuote(s, onShow(s, true).kinds);
 /** Share of would-be visitors who still come at a price. 1 when it is fair, a little more when it is a bargain, and falling away
  *  gently at first past fair, so charging a few cents over costs little. At double the price about a third still turn up, and some
  *  of those turn round at the gate (guests.ts), so the gate takes most at about the fair price. */
@@ -92,9 +106,9 @@ export function priceFactor(price: number, fair: number): number {
 }
 /** The separate reasons people come, multiplied together by arrivalRate. */
 export function demand(s: Sim): Demand {
-  const st = s.state;
+  const st = s.state, show = onShow(s);
   return {
-    show: collection(onShow(s).pull), rating: repute(st.rating), open: st.buildings.some(b => b.def === 'entrance' && !b.open) ? 0 : 1, price: priceFactor(st.admission, fairPrice(s)), season: CROWDS[st.climate][season(s)],
+    show: collection(show.pull), rating: repute(st.rating), open: st.buildings.some(b => b.def === 'entrance' && !b.open) ? 0 : 1, price: priceFactor(st.admission, ticketQuote(s, show.kinds)), season: CROWDS[st.climate][season(s)],
     marketing: MARKETING_PULL[st.marketing], members: st.research.done.includes('members') ? 1.15 : 1, press: buzzOf(st),
   };
 }

@@ -29,7 +29,7 @@ import type { Cause } from './guest-thoughts.ts';
 import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
-import { boarding as boardTransit, ride } from './transport.ts';
+import { boarding as boardTransit, ride, takeSeats, type Seats } from './transport.ts';
 import { transfer, entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
 import { groundRoute } from './staff-nav.ts';
 
@@ -63,6 +63,7 @@ interface Day {
   summer: boolean; winter: boolean; weather: Weather; detours: number; out: Set<GuestGroup>;
   rev: number; walks: number[];
   guide?:ReturnType<typeof listings>;
+  seats?: Seats;
 }
 const days = new WeakMap<Sim, Day>();
 function today(s: Sim): Day {
@@ -257,7 +258,7 @@ function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'the
       if (!v.off && tile !== v.at && !stepOpen(s, v.at, tile)) {
         const service=transfer(s,v.at,tile);
         if(!service || g.state==='flee') return 'cut';
-        boardTransit(s,g,v,service);
+        boardTransit(s,g,v,service,today(s).seats);
         return 'going';
       }
       const w = s.state.world.w, last = g.path.length === 1 && v.sx >= 0 && Math.floor(v.sx) === tile % w && Math.floor(v.sy) === ((tile / w) | 0);
@@ -1194,7 +1195,7 @@ function drain(g: GuestGroup, d: Day): void {
 function act(s: Sim, g: GuestGroup, v: Visit): void {
   const now = s.state.tick;
   if (g.journey) {
-    const r=ride(s,g,v,transfer(s,v.at,g.path[0]));
+    const r=ride(s,g,v,transfer(s,v.at,g.path[0]),today(s).seats);
     if(r==='cut') {
       if(g.state==='leave') goHome(s,g,v); else decide(s,g,v);
       return;
@@ -1289,8 +1290,13 @@ export function tickGuests(s: Sim): void {
   const st = s.state, list = st.guests, book = services(s);
   arrivals(s);
   const d = today(s);
+  // Count occupied seats along with service queues. Keep this table
+  // only for this pass, including departures and new boardings in order.
+  const seats = d.seats = st.transport?.length ? new Map<number, number[]>() : undefined;
   for (const c of book.list) { c.serving.length = 0; c.waiting.length = 0; }
   for (const g of list) {
+    const j = g.journey;
+    if (seats && j && j.car >= 0 && j.arrive > st.tick) takeSeats(seats, j.line, j.car, g.members.length);
     if (g.state !== 'use' && g.state !== 'rest') continue;
     const c = book.byId.get(g.goal.id);
     if (c) { if (visitOf(s, g).line) c.waiting.push(g); else c.serving.push(g); }
@@ -1304,6 +1310,7 @@ export function tickGuests(s: Sim): void {
     // Whatever happened to the paths, nobody lives here.
     if (st.tick - g.arrived > TOO_LONG) d.out.add(g);
   }
+  d.seats = undefined;
   if (d.out.size) {
     let k = 0;
     for (const g of list) if (!d.out.has(g)) list[k++] = g;else if(g.trail)endTrail(s,g,'left');
