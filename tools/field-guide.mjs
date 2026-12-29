@@ -226,7 +226,7 @@ sheet('ocean','Wildlife camera','Meet the residents',
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
 
 sheet('land', 'Park office', 'Growing a zoo',
-  'Press <b>Shift + P</b> to open the Park office. Set a guest target and choose <b>Grow gradually</b>. The gate makes room for new families as demand grows. No staff or equipment are bought for you.',
+  'Press <b>Shift + P</b> to open the Park office. Set a guest target and choose <b>Grow gradually</b>. Press <b>Shift + U</b> to run the zoo on a live map. Watch staff, switch views and pause for new emergencies.',
   `<img class="park" src="${embed('docs/southern-skies.webp','image/webp')}" alt="Guests beside the three bridges in Southern Skies">
   <div class="how">
     <div><h2>Watch the gate</h2><p>At least 85% full? After five steady days, the limit rises. If growth pauses, the office tells you why. Stop growth to restore manual settings.</p></div>
