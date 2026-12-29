@@ -66,7 +66,8 @@ export function guestQueues(app:App,depart:LeaveSheet,r:VisitorReport,status:HTM
         h('div',{class:'gm-side'},h('h3',null,'Facilities · '+num(serviceWaiting)+' waiting'),
           h('div',{class:'gm-detail'},h('div',{class:'gm-acts'},
             btn('All facilities',()=>open('facilities'),{icon:'house'}),
-            btn('Service map',()=>open('map'),{icon:'map'})),
+            btn('Service map',()=>open('map'),{icon:'map'}),
+            btn('Picnic tables',()=>open('picnic'),{icon:'food'})),
             h('p',null,'Full includes places reserved by groups on their way. People already inside or still walking do not count as waiting.'),
             !rows.length?h('small',null,'No queues or full facilities.'):
               h('div',{class:'gm-list'},rows.slice(0,12).map(q=>{

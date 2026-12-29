@@ -147,7 +147,7 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
         case 'ticket':return btn('Gate prices',()=>open('gate'),{icon:'ticket'});
         case 'transit':return btn('Review line',()=>{depart();app.transport(line?.id);},{icon:'map',kind:'main'});
         case 'line':case 'price':return btn('Facilities',()=>open('facilities',building?.id),{icon:'house'});
-        case 'table':return btn('Plan seating',()=>open('map',spot,'energy'),{icon:'map'});
+        case 'table':return btn('Plan seating',()=>open('picnic',cost?.[2]??spot),{icon:'map'});
         case 'litter':return btn('Cleanliness',()=>open('clean',spot),{icon:'trash'});
         case 'care':return btn('Care rounds',()=>{depart('report');app.manageCare(exhibit?.id);},{icon:'paw'});
         case 'danger':return btn('See problems',()=>{depart();app.list('problems');},{icon:'eye'});

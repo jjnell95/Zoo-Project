@@ -471,9 +471,11 @@ function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: num
   return at;
 }
 
+export const judgingDistance=(deck:boolean)=>deck?8:5.5;
+
 /** Quality 0..1 of a standing point, how much it shows, and the middle of that. Leave the planting, the fences or the buildings out to learn what they take away. */
 export function judge(s: Sim, x: number, y: number, tiles: number[], deck: boolean, plants = true, fences = true, roofs = true): { q: number; sum: number; x: number; y: number } {
-  const w = s.state.world, range = deck ? 8 : 5.5;
+  const w = s.state.world, range = judgingDistance(deck);
   let sum = 0, best = 0, wx = 0, wy = 0;
   for (const t of tiles) {
     const bx = tx(w, t) + 0.5, by = ty(w, t) + 0.5, d = dist(x, y, bx, by);

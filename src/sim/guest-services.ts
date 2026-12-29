@@ -8,6 +8,8 @@ import { hash2 } from '../core/rng.ts';
 import { doorTile, pathRevision, stepOpen } from './paths.ts';
 
 export const SERVICE_REACH=80;
+/** A hot meal can be carried at most this far, less as it cools. */
+export const TABLE_REACH=10;
 export function serves(d:BuildingDef,need:GuestNeed){
   // A ride's energy bonus is incidental. Guests don't visit it for a rest.
   return (d.relief?.[need]??0)>0&&d.role!=='ride'&&d.role!=='house'&&d.role!=='show'&&

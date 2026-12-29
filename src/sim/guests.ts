@@ -32,7 +32,7 @@ import { cast, line, sightings, worse } from './exposure.ts';
 import { heard, note, saw, used } from './guest-day.ts';
 import { ACT_ON, attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVisit, outing, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
 import { groupName } from './guest-names.ts';
-import { SERVICE_REACH as FAR_ENOUGH, serves, goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
+import { SERVICE_REACH as FAR_ENOUGH, TABLE_REACH, serves, goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
 import { deckLimit, joinDeck } from './browse-deck.ts';
 import { FEEDING_LENGTH, feedingLength, inviting, stations } from './feedings.ts';
@@ -505,7 +505,7 @@ function weatherStop(s: Sim, g: GuestGroup, v: Visit) {
  * Inbound parties already reserve a place, and nobody queues with a hot meal. */
 function tableForLunch(s: Sim, g: GuestGroup, v: Visit): boolean {
   const d = today(s), steps = field(s, v.at);
-  const limit = Math.min(11, Math.ceil((v.snack - s.state.tick) * WALK * pace(g)));
+  const limit = Math.min(TABLE_REACH+1, Math.ceil((v.snack - s.state.tick) * WALK * pace(g)));
   let best: Service | undefined, distance = limit;
   for (const c of services(s).list) {
     if (c.def.dining !== 'table' || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;

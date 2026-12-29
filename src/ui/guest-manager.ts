@@ -1,3 +1,4 @@
+import { picnicPanel } from './picnic.ts';
 import { guestQueues } from './guest-queues.ts';
 import { gardenWalk } from './garden-walk.ts';
 import { staffCoverage } from './staff-coverage.ts';
@@ -27,7 +28,7 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden'|'queues';
+export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden'|'queues'|'picnic';
 type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
@@ -49,6 +50,7 @@ const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 /** `away` shuts the sheet and leaves a way back to it. */
 export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPage,first?:GuestNeed,exhibit?:number){
   const s=app.sim(),st=s.state,w=st.world;
+  let lunchAt:number|undefined;
   let moodGuest=open==='mood'?exhibit:undefined;
   if(open==='mood')exhibit=undefined;
   let r=visitorReport(s);
@@ -81,7 +83,7 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         h('strong',null,r.mood===null?'—':r.mood+'/100'),h('span',null,'Mood details'))));
     fill(tabs,(Object.keys(pages) as Tab[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key || (page==='reach'||page==='garden')&&key==='exhibits' || (page==='mood'||page==='coverage'||page==='queues')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
+      return h('button',{'aria-pressed':String(page===key || page==='picnic'&&key==='map'|| (page==='reach'||page==='garden')&&key==='exhibits' || (page==='mood'||page==='coverage'||page==='queues')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
@@ -207,7 +209,8 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         line('Guests with this need',num(d.needing)),line('Heading there, in line or served',num(d.seeking)),
         line('Couldn’t find service recently',num(d.missed)),
         h('div',{class:'gp-entry'},h('button',{class:'gm-list-link',onclick:()=>{filter=need;query='';page='facilities';selected=0;render();}},
-          num(d.accessible.length),' open and reachable',icon('right')),several));
+          num(d.accessible.length),' open and reachable',icon('right')),several),
+        (need==='energy'||need==='hunger')&&btn('Picnic tables',()=>link('picnic'),{icon:'food'}));
       choose(pick>=0?pick:suggest(s,r,need));
     }
     update();
@@ -392,7 +395,9 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
   const link:OpenReport=(to,id,category)=>{
-    if(to==='map' && category){
+    if(to==='picnic'){
+      lunchAt=id;
+    }else if(to==='map' && category){
       need=category;pick=id!==undefined&&r.paths.includes(id)?id:-1;
     }else if(to==='facilities'){
       selected=id??0;query='';filter='all';previous=false;
@@ -414,6 +419,10 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   function render(){
     if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='picnic'){
+      fill(sheet,picnicPanel(app,depart,r,status,link,lunchAt,()=>{r=visitorReport(s);header();return r;}));
+      return;
+    }
     if(page==='queues'){
       fill(sheet,guestQueues(app,depart,r,status,link,()=>{r=visitorReport(s);header();return r;}));
       return;
