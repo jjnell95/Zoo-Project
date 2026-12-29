@@ -1,3 +1,4 @@
+import { deckLimit } from './browse-deck.ts';
 import { BUILDINGS } from '../content/index.ts';
 import type { GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
@@ -43,7 +44,9 @@ function position(s:Sim,g:GuestGroup){
   const at=g.visit?.at??-1;
   return walkable(s,at)?at:nearestPath(s,g.x,g.y);
 }
-function desks(s:Sim,gate:Uint16Array){
+export const serviceCapacity=(c:Service)=>deckLimit(c.b,c.def.capacity??1);
+export const queueLimit=(c:Service)=>c.b.feeding?.deck?0:lineLimit(c);
+export function desks(s:Sim,gate=serviceField(s,[entranceTile(s)])){
   const desks=new Map<number,Desk>();
   // Build from saved guest activities, including any that have not yet
   // been ticked on a freshly loaded or paused park.
@@ -64,7 +67,7 @@ function desks(s:Sim,gate:Uint16Array){
   }
   for(const d of desks.values()){
     const c=d.service;
-    d.busy=!d.isolated&&c.b.open&&(d.parties+d.queue+d.due>=(c.def.capacity??1)+lineLimit(c)||c.def.role==='show'&&!roomInStands(s,c.b.id,1));
+    d.busy=!d.isolated&&c.b.open&&(d.parties+d.queue+d.due>=serviceCapacity(c)+queueLimit(c)||c.def.role==='show'&&!roomInStands(s,c.b.id,1));
   }
   return desks;
 }

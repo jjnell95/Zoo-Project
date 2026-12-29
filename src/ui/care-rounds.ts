@@ -169,7 +169,7 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
       },centers.get(r)!);
     }
     // Whoever was looked after in the meantime makes room for the next in need.
-    if (!filters[filter][1](selected)) selected = rows.find(filters[filter][1]) ?? selected;
+    if (!filters[filter][1](selected)&&!m.spot.exhibit) selected = rows.find(filters[filter][1]) ?? selected;
     show(selected);
   }
 

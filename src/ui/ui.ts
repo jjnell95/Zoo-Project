@@ -140,9 +140,18 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   let memory = memories(), left: SheetId | null = null;       // what the big sheets remember of this zoo, and the one the player left to look at something
   root.classList.add('mm'); root.append(world);
   /** One of the big sheets. `make` gets the way out that leaves a way back. */
+  let returnToPark:(()=>void)|undefined;
   function sheet(id: SheetId, make: (away: () => void) => HTMLElement, onClose?: () => void) {
     keys.clear(); hud.closePop(); app.sfx('open'); app.setLeft(null); const m: Memory<unknown, unknown> = memory[id];
-    dialogs.show(SHEET[id], close => make(() => { close(); app.setLeft(id); }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose });
+    const view=game.view.rememberView(),selection=inspect.remember(),list=lists.remember(),layer=overlay,chase=following;
+    dialogs.show(SHEET[id], close => make(() => {
+      close();app.setLeft(id);
+      returnToPark=()=>{
+        if(app.tools.tool)app.tools.set(null);
+        app.follow(null);app.setOverlay(layer);list();selection();view();
+        if(chase&&refPoint(app.sim(),chase))app.follow(chase);
+      };
+    }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose });
   }
 
   let live: ReturnType<typeof livePark> | undefined;
@@ -165,14 +174,14 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
     plaza(station) { app.setLeft(null); app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
-    left:()=>left,setLeft(id){left=id;if(playing&&game.sim)hud.update();},
+    left:()=>left,setLeft(id){left=id;if(!id)returnToPark=undefined;if(playing&&game.sim)hud.update();},
     comeBack(){
       const id=left;if(!id)return;
-      const spot=memory[id];
+      const spot=memory[id];returnToPark?.();returnToPark=undefined;
       if(id==='care')openCare();else if(id==='animals')openAnimals();else openGuests();
       putBack(spot,[...root.querySelectorAll<HTMLElement>('.veil>.modal')].at(-1)!);
     },
-    manageCare(){memory.care=blank(memory.care.look);openCare();},
+    manageCare(exhibit){memory.care=blank(memory.care.look);if(exhibit)memory.care.spot.exhibit=exhibit;openCare();},
     manageAnimals(need,exhibit,tab){
       memory.animals=blank(need||exhibit||tab?{}:memory.animals.look);
       openAnimals(need,exhibit,tab);
@@ -375,7 +384,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const dialogs = new Dialogs(app);
   const dock = new Dock(app, dialogs, [aids[0], aids[1], only('lead', small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo'))), only('lead', goals), lab, mail, only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), only('lead', aids[2]), only('lead', aids[3]), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
   const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }, () => hud.b.update()), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
-  world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
+  world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, inspect.cards.el, books.el, newex.el, coach.el, dock.card, title.el);
 
   const showBuildTools=buildShortcuts(app);
   const parkView=new ParkView(app,()=>dock.searchAll());
@@ -419,7 +428,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     get coversPark() { return !!live || transport.mapVisible; },
     get liveMap() { return live; },
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) {
         wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh();
@@ -441,7 +450,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } if (left && app.tools.tool) left = null; hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
+  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */

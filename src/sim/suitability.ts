@@ -365,11 +365,15 @@ function relief(c: Case): Judged {
   return { score, advice: `${They(c)} would love a ${n > 2 ? 'big' : 'little'} hill to climb. Raise some ground by ${count(n)} level${n === 1 ? '' : 's'}.` };
 }
 
-function room(c: Case): Judged {
-  const { f, sp, own, others } = c;
+function groundNeeded(c:Case){
+  const {sp,own,others}=c;
   // Animals that get along use the same ground, so they only take up half of what they would want alone.
   let need = roomFor(sp, own);
   for (const o of others) need += 0.5 * roomFor(SPECIES[o.species], o);
+  return need;
+}
+function room(c: Case): Judged {
+  const {f,own,sp}=c,need=groundNeeded(c);
   const ratio = f.tiles / Math.max(1, need), short = Math.max(1, Math.ceil(need - f.tiles));
   return { score: 100 * clamp(ratio, 0, 1), advice: ratio >= 1 ? '' : `${They(c)} need${several(c) ? '' : 's'} ${some(short)} more tile${short === 1 ? '' : 's'} of space${own.adults > sp.groupMin ? '. Make the exhibit bigger, or move one out' : ''}.` };
 }
@@ -571,6 +575,16 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
   if (!ex) return NOTHING;
   const by = company(s, ex);
   return judge(caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 }), fine);
+}
+/** Show the same denominators and vegetation credits used by judge().
+ * Shared ground is evaluated from this animal's place in the herd. */
+export function habitatMeasures(s:Sim,a:Animal){
+  const e=s.d.byId.exhibit(a.exhibit);if(!e)return;
+  const by=company(s,e),own=by.get(a.species);if(!own)return;
+  const c=caseFor(s,e,a.species,by,own),sp=c.sp;
+  const g=greenery(c.f,sp);
+  return {area:c.f.tiles,required:Math.ceil(groundNeeded(c)),compatible:g.right,foreign:g.wrong,target:idealLeaf(sp),
+    max:plenty(sp),shelter:sp.shelter.length?berths(c,sp.shelter):undefined};
 }
 /** How well an exhibit would suit each kind if exactly these animals lived in it. An empty tank is filled for whoever comes first. */
 export function groupFit(s: Sim, ex: Exhibit, herd: Animal[]): Map<SpeciesId, number> {

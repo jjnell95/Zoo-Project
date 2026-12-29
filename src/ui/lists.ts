@@ -50,6 +50,15 @@ export class Lists {
     });
   }
   current() { return this.id; }
+  remember(){
+    const id=this.id,filter=id?this.by[id]:undefined,query=this.search.value,limit=this.limit,top=this.body.scrollTop;
+    return ()=>{
+      this.app.list(id,filter);
+      if(!id)return;
+      this.search.value=query;this.query=query.trim().toLowerCase();this.limit=limit;
+      this.b.update();this.body.scrollTop=top;
+    };
+  }
   open(id: ListId | null, filter?: string) {
     if (id !== this.id) { this.query = this.search.value = ''; if (id === 'messages') this.by.messages = 'all'; }      // a letter that waits for an answer must not be filtered away
     this.limit = PAGE;

@@ -11,7 +11,7 @@ import { BUILDINGS } from '../content/index.ts';
 import { available, gateLimit, mostParties, CROWDS, type CrowdSize, inGrounds } from '../sim/admissions.ts';
 import { SERVICE_REACH, serves } from '../sim/guest-services.ts';
 import { fairPrice } from '../sim/economy.ts';
-import { coveragePercent, impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
+import { serviceCapacity, queueLimit, coveragePercent, impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
 import { FAR } from '../sim/paths.ts';
 import type { App } from './app.ts';
 import { itemOf, lockReason } from './catalogue.ts';
@@ -33,10 +33,7 @@ const pages:Record<GuestPage,[string,IconId]>={office:['Park office','chart'],ma
 const shortPage:Record<GuestPage,string>={office:'Office',map:'Map',exhibits:'Exhibits',trails:'Trails',facilities:'Facilities',events:'Events',clean:'Cleanup',gate:'Tickets'};
 const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
 const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
-const problems=(d:Desk)=>d.service.b.lines;
-const lost=(d:Desk)=>(problems(d)?.full??0)+(problems(d)?.left??0);
-const priority=(d:Desk)=>(d.isolated?3000:0)+d.waiting*42+lost(d)*3+(d.busy?40:0)+(problems(d)?.price??0);
-const options=(labels:Record<string,string>,selected:string,change:(key:string)=>void,aria:string)=>{
+ const options=(labels:Record<string,string>,selected:string,change:(key:string)=>void,aria:string)=>{
   const select=h('select',{'aria-label':aria},Object.entries(labels).map(([k,name])=>h('option',{value:k},name)));
   select.value=selected;
   select.onchange=()=>change(select.value);
@@ -51,10 +48,15 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
     const rank=(key:GuestNeed)=>r.service[key].missed*5+r.service[key].longWalk*2+r.service[key].needing-r.service[key].seeking;
     return rank(b)-rank(a);
   });
+  let previous=m.spot.previous??false;
+  const problems=(d:Desk)=>previous?d.service.b.linesLast:d.service.b.lines;
+  const lost=(d:Desk)=>(problems(d)?.full??0)+(problems(d)?.left??0)+(problems(d)?.price??0);
+  const priority=(d:Desk)=>(d.isolated?3000:0)+d.waiting*42+lost(d)*3+(d.busy?40:0);
+  const revenue=(d:Desk)=>previous?d.service.b.incomeLast:d.service.b.income;
   let page:GuestPage=open??m.look.page??'map',need=first??m.spot.need??initial[0],pick=m.spot.pick??-1;
   if(!r.paths.includes(pick))pick=-1;
-  let filter=m.look.filter??'all',sort=m.look.sort??'issue',selected=m.spot.selected??0,query=m.spot.query??'';
-  m.keep=()=>{m.look={page,filter,sort};m.spot={need,pick,selected,query};};
+  let filter=m.look.filter??'all',sort=m.look.sort??'issue',selected=open==='facilities'&&exhibit?exhibit:m.spot.selected??0,query=m.spot.query??'';
+  m.keep=()=>{m.look={page,filter,sort};m.spot={need,pick,selected,query,previous};};
   const info=h('div',{class:'gm-top'}),tabs=h('div',{class:'gm-tabs'});
   const sheet=h('div',{class:'gm-content'}),status=h('small',{role:'status',class:'gm-notice'});
   const metric=(value:Child,label:string)=>h('div',null,h('strong',null,value),h('span',null,label));
@@ -63,7 +65,7 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
     const full=available(st)===0,limit=gateLimit(st);
     const active=gate&&!gate.open?'Closed':st.planning?'Planning':full?'Holding arrivals':'Open';
     fill(info,h('div',{class:'gm-title'},icon('crowd'),h('div',null,h('b',null,st.zooName),
-      h('span',null,active,limit?' · Limit '+num(limit):''))),
+      h('span',null,active,limit?' · Limit '+num(limit):'', ' · '+num(st.guests.length)+' groups'))),
       metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),metric(num(r.waiting),'In line'),
       metric(r.mood===null?'—':r.mood+'%','Happiness'));
     fill(tabs,(Object.keys(pages) as GuestPage[]).map(key=>{
@@ -203,8 +205,23 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
     const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility'});
     const search=h('input',{type:'search',placeholder:'Find a facility',value:query,'aria-label':'Find a facility'});
     search.oninput=()=>{query=search.value;selected=0;refresh();};
+    const layer=h('div',{class:'gm-lossmap',hidden:true});
+    let overlay:ReturnType<typeof guestMap>|undefined;
+    const codes=['full','left','price'] as const;
+    const lossKey=()=>codes.find(k=>k===filter);
+    const loss=(d:Desk,k:typeof codes[number])=>problems(d)?.[k]??0;
     const focus=(d:Desk)=>{
-      const {b,def}=d.service,hist=b.lines;
+      const {b,def}=d.service,hist=problems(d);
+      const chooseLoss=(k:typeof codes[number],name:string)=>{
+        const n=loss(d,k);
+        if(!n)return line(name,'—');
+        return h('button',{class:'gm-loss','aria-pressed':String(filter===k),title:'Map facilities with these reports',
+          onclick:()=>{
+            query='';search.value='';filter=filter===k?'all':k;selected=b.id;
+            controls.value=filter;refresh();
+            if(filter===k){layer.scrollIntoView({block:'nearest'});layer.querySelector('canvas')?.focus({preventScroll:true});}
+          }},icon('map'),h('span',null,name),h('b',null,num(n)));
+      };
       const edit=h('input',{type:'number',min:0,max:10*DOLLARS,step:.1,value:Math.round(b.price*DOLLARS*100)/100,'aria-label':'New price'});
       const same=r.doors.filter(o=>o.service.b.def===b.def);
       const setPrice=(all:boolean)=>{
@@ -225,47 +242,74 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
         d.isolated?h('p',{class:'gm-alert'},'Connect its entrance to a path from the gate.'):
           d.busy||d.waiting>0?h('p',{class:'gm-alert'},d.wait?'Longest current wait is '+time(d.wait)+'.':'All places are taken or spoken for.'):null,
         h('div',{class:'gm-service'},line('Walking here',d.coming),line('Being served',d.using),
-          line('Waiting',d.waiting),line('Groups inside',d.parties+' / '+(def.capacity??1))),
-        h('h4',null,'This month'),line('Turned away when full',hist?.full??0),line('Left the line',hist?.left??0),
+          line('Waiting',d.waiting),line('Groups inside',d.parties+' / '+serviceCapacity(d.service)),
+          line('Groups in line',d.queue+' / '+queueLimit(d.service))),
+        h('h4',null,previous?'Last month · recorded':'This month · recorded'),
+        chooseLoss('full','Turned away when full'),chooseLoss('left','Left the line'),
         line('Average time in line',hist?.count?time(hist.wait/hist.count):'—'),
-        def.price!==undefined?[line('Left without buying',hist?.price??0),line('Earnings',cash(b.income)),
+        def.price!==undefined?[chooseLoss('price','Left without buying'),line('Earnings',price(revenue(d))),
+          previous&&h('small',null,'The queue and price controls show the current facility.'),
           h('div',{class:'gm-prices'},h('label',null,'Price ($)',edit),btn('Set price',()=>setPrice(false))),
           same.length>1?btn('Set for all '+same.length+' of this type',()=>setPrice(true),{cls:'gm-wide'}):null]:null);
     };
-    const location=(d:Desk)=>[d.service.b.x,d.service.b.y].join(', ')+' · '+
+    const location=(d:Desk)=>[d.service.b.x+1,d.service.b.y+1].join(', ')+' · '+
       (!d.service.b.open?'Closed':d.isolated?'No path':d.busy?'Full':d.waiting?time(d.wait)+' waiting':'Open');
-    const filters:Record<string,string>={all:'All facilities',flag:'Full or in line',off:'Closed or cut off',
+    const filters:Record<string,string>={all:'All facilities',full:'Loss · Full',left:'Loss · Left line',price:'Loss · No sale',flag:'Full or in line',off:'Closed or cut off',
       hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest',other:'Shops & attractions'};
-    const sortBy:Record<string,string>={issue:'Needs attention',wait:'Longest wait',out:'Turned away',income:'Earnings',name:'Name'};
+    const sortBy:Record<string,string>={issue:'Needs attention',wait:'Longest wait',out:'Lost visits',income:'Earnings',name:'Name'};
     function refresh(){
       const rows=r.doors.filter(d=>{
         const {def,b}=d.service;
         if(!def.name.toLowerCase().includes(query.trim().toLowerCase()))return false;
         if(filter==='all')return true;
+        const by=lossKey();if(by)return !!loss(d,by);
         if(filter==='flag')return d.busy||d.waiting>0;
         if(filter==='off')return d.isolated||!b.open;
         if(filter==='other')return !needs.some(key=>serves(def,key));
         return serves(def,filter as GuestNeed);
       });
-      const value=(d:Desk)=>sort==='issue'?priority(d):sort==='wait'?d.wait:sort==='out'?lost(d):sort==='income'?d.service.b.income:0;
+      const value=(d:Desk)=>sort==='issue'?priority(d):sort==='wait'?d.wait:sort==='out'?lost(d):sort==='income'?revenue(d):0;
       rows.sort((a,b)=>value(b)-value(a)||a.service.def.name.localeCompare(b.service.def.name)||a.service.b.id-b.service.b.id);
       const active=rows.find(d=>d.service.b.id===selected)??rows[0];
       const y=list.scrollTop;
       fill(list,rows.map(d=>{
         const {def,b}=d.service;
-        const label=sort==='income'?cash(b.income):sort==='out'?lost(d)+' lost':d.waiting?d.waiting+' in line':d.using+' inside';
+        const label=lossKey()?num(loss(d,lossKey()!))+' reports':sort==='income'?cash(revenue(d)):sort==='out'?lost(d)+' lost':d.waiting?d.waiting+' in line':d.using+' inside';
         return h('button',{'aria-pressed':String(active===d),onclick:()=>{selected=b.id;status.textContent='';refresh();}},
           h('span',null,h('b',null,def.name),h('small',null,location(d))),h('strong',null,label),icon('right'));
       }));
-      if(active)focus(active);
+      const reason=lossKey();
+      layer.hidden=!active||!reason;
+      if(active&&reason){
+        const tile=(q:Desk)=>q.service.door>=0?q.service.door:q.service.b.y*w.w+q.service.b.x;
+        const pins=new Map<number,Desk>();
+        for(const q of rows)if(!pins.has(tile(q)))pins.set(tile(q),q);
+        const label=(q:Desk)=>q.service.def.name+' · '+num(loss(q,reason))+' reports · '+location(q);
+        if(!overlay)overlay=guestMap(s,{paths:r.paths},()=>{});
+        overlay.overlay({
+          label:'Loss reports. Select a doorway to check the current queue.',
+          color:()=>TINT.short,
+          plot:{hide:new Set(),pick:i=>{const q=pins.get(i);if(q){selected=q.service.b.id;refresh();}},title:i=>pins.has(i)?label(pins.get(i)!):'Choose a marked doorway'},
+          draw(g,x,y){
+            for(const [t,q] of pins){
+              g.beginPath();g.arc(x(t),y(t),Math.min(16,8+Math.sqrt(loss(q,reason))),0,2*Math.PI);
+              g.fillStyle='#ff8952';g.strokeStyle='#3b240e';g.lineWidth=3;g.fill();g.stroke();
+            }
+          }
+        },tile(active));
+        fill(layer,h('small',null,(previous?'Last month':'This month')+' · '+filters[reason]+' · Locations and queues as of today'),overlay.el);
+      }
+      if(active){selected=active.service.b.id;focus(active);}
       else{fill(card);fill(list,h('p',null,'No matching facilities.'));}
       list.scrollTop=y;
     }
+    const controls=options(filters,filter,x=>{filter=x;selected=0;list.scrollTop=0;refresh();},'Show facilities');
+    const month=options({now:'This month',last:'Last month'},previous?'last':'now',x=>{previous=x==='last';refresh();},'Facility report period');
     refresh();
     return h('div',{class:'gm-facilities'},
       h('div',{class:'gm-counters'},h('div',{class:'gm-toolbar'},search,
-        options(filters,filter,x=>{filter=x;selected=0;list.scrollTop=0;refresh();},'Show facilities'),
-        options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),list),card);
+        controls,
+        options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),month,layer,list),card);
   }
   function entrance(){
     const n=h('input',{type:'number',value:gateLimit(st)??'',placeholder:'No limit',step:1,min:0,max:MAX_GUEST_LIMIT,'aria-label':'Guest limit'});

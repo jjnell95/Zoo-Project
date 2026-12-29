@@ -57,11 +57,12 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     while(shelf().some(t=>t.name.toLowerCase()==='discovery trail '+n))n++;
     return {name:'Discovery trail '+n,color:INKS[shelf().length%INKS.length],stops:anchor?[anchor]:[],offer:'regular'};
   };
+  let stop:number|undefined;
   let saved:Trail|undefined,plan:TrailPlan,mode:'report'|'edit'='edit',previous=false,need:GuestNeed|undefined;
   let theme='near',size=4,filter='',confirm=false;
   function open(t?:Trail,anchor?:number){
     saved=t;plan=t?{name:t.name,offer:t.offer,color:t.color,stops:t.stops.slice(),markers:t.markers??'stops'}:newPlan(anchor);
-    mode=t?'report':'edit';previous=confirm=false;filter='';
+    mode=t?'report':'edit';previous=confirm=false;stop=undefined;need=undefined;filter='';
     draw();
   }
   function save(){
@@ -247,9 +248,23 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
         h('div',{class:'gt-row gt-summary',title:tips},h('b',null,icon('ticket'),offers[t.offer]),
           btn('Edit trail',()=>{mode='edit';draw();},{icon:'pencil'}),
           btn(t.offer==='pause'?'Resume':'Pause',()=>{plan.offer=t.offer==='pause'?(t.resume??'regular'):'pause';save();})),
-        trailReport(t,rows,st.guests.filter(g=>g.trail?.id===t.id),previous,()=>{previous=!previous;draw();},locate,g=>{
+        trailReport(t,rows,st.guests.filter(g=>g.trail?.id===t.id),previous,()=>{previous=!previous;stop=undefined;draw();},q=>{stop=rows.indexOf(q);locate(q);},g=>{
           depart();const ref={type:'guest',id:g.id} as const;
           app.show(ref,undefined,'passport');app.follow(ref);
+        },stop,(index,reason,service)=>{
+          const q=rows[index];stop=index;
+          if(service||reason==='time'||!q.e){
+            need=service;draw();
+            const at=q.tile>=0?q.tile:q.e?marker(s,q.e):-1;
+            if(at>=0)map.focus(at);
+            status.textContent=!q.e?'This exhibit has been removed.':q.issue||
+              (service&&need?services[service]+' coverage now · Stop '+(index+1):'Current walk · Stop '+(index+1));
+            map.el.scrollIntoView({block:'nearest'});
+            return;
+          }
+          depart();
+          if(reason==='money')app.book('zoo','overview');
+          else app.show({type:'exhibit',id:q.e.id},15,'guests');
         }),
       ];
     }else page=editPage(rows,trip);
@@ -258,10 +273,12 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     if(list)list.scrollTop=scroll;
   }
   const was=m?.spot.trail;
-  if(m){m.spot.trail=undefined;m.page=()=>{m.spot.trail={id:saved?.id,plan,mode,previous};};}
+  if(m){m.spot.trail=undefined;m.page=()=>{m.spot.trail={id:saved?.id,plan,mode,previous,layer:need,stop};};}
   if(was){
     saved=shelf().find(t=>t.id===was.id);
-    plan=was.plan;mode=saved?was.mode:'edit';previous=was.previous;draw();
+    plan=was.plan;mode=saved?was.mode:'edit';previous=was.previous;need=was.layer;stop=was.stop;draw();
+    const q=stop!==undefined&&plan.stops[stop]?get(plan.stops[stop]):undefined;
+    if(q?.e)map.focus(q.tile>=0?q.tile:marker(s,q.e));
   }else if(active&&places.has(active))open(undefined,active);
   else open(shelf().find(t=>t.id===active)??shelf()[0]);
   showTrail();

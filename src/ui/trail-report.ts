@@ -1,4 +1,4 @@
-import type { GuestGroup } from '../core/types.ts';
+import type { GuestGroup, GuestNeed } from '../core/types.ts';
 import { blankTrail, EXIT_CAUSES, type TrailExit, stamped, TRAIL_INK, trailTotal, type Trail, type TrailCard } from '../core/trails.ts';
 import { people } from '../sim/admissions.ts';
 import type { TrailStop } from '../sim/trail-planner.ts';
@@ -41,7 +41,8 @@ const reasons:Record<TrailExit,[string,string]>={
 };
 
 export function trailReport(t:Trail,rows:TrailStop[],onSite:GuestGroup[],previous:boolean,
-    switchMonth:()=>void,locate:(q:TrailStop)=>void,follow:(g:GuestGroup)=>void){
+    switchMonth:()=>void,locate:(q:TrailStop)=>void,follow:(g:GuestGroup)=>void,
+    current:number|undefined,investigate:(i:number,reason:TrailExit,service?:GuestNeed)=>void){
   const data=(previous?t.previous:t.current)??blankTrail(t.stops);
   const metric=(n:number,name:string)=>h('div',null,h('b',null,num(n)),h('small',null,name));
   const active=onSite.filter(g=>g.trail?.state==='active');
@@ -55,10 +56,16 @@ export function trailReport(t:Trail,rows:TrailStop[],onSite:GuestGroup[],previou
     const causes=EXIT_CAUSES.filter(k=>here?.[k]).sort((a,b)=>here![b]!-here![a]!);
     rowsOnMap.forEach((el,j)=>el.setAttribute('aria-pressed',String(j===i)));
     fill(exits,h('b',null,'Stop '+(i+1)+' · '+num(lost[i])+' left before finishing this stop'),
-      causes.map(k=>h('small',null,reasons[k][0]+' · '+num(here![k]!))),
+      causes.map(k=>{
+        const action=(label:string,need?:GuestNeed)=>h('button',{class:'gt-loss',onclick:()=>investigate(i,k,need)},icon('map'),label);
+        return h('div',{class:'gt-cause'},h('strong',null,reasons[k][0]+' · '+num(here![k]!)),
+          k==='needs'?[action('Food','hunger'),action('Drinks','thirst'),action('Restrooms','bladder')]:
+          k==='tired'?action('Rest','energy'):action(k==='money'?'Admission':k==='time'?'Walk':rows[i]?.e?'Inspect stop':'Locate'));
+      }),
+      causes.length>0&&h('small',null,'These losses were recorded '+(previous?'last month':'this month')+'. The map shows today’s paths and services.'),
       h('small',null,causes.length?reasons[causes[0]][1]:'Choose any stop to check early departures.'));
   }
-  const selected=lost.indexOf(Math.max(...lost));
+  const selected=current!==undefined&&rows[current]?current:lost.indexOf(Math.max(...lost));
   explain(selected);
   const group=h('select',{'aria-label':'Trail party'},groups.map(g=>h('option',{value:g.id},g.name+' · '+progress(g.trail!))));
   return [

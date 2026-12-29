@@ -35,7 +35,7 @@ try{
       return {...info,image,error:gl.getContext().getError()};
     };
     return {tick:s.tick,name:s.zooName,animals:s.animals.length,staff:s.staff.length,
-      guests:s.guests.reduce((n,g)=>n+g.members.length,0),groups:s.guests.length,detail};
+      guests:s.guests.reduce((n,g)=>n+g.members.length*(g.visit?.parties??1),0),members:s.guests.reduce((n,g)=>n+g.members.length,0),groups:s.guests.length,detail};
   },{code:raw,quality});
   const report={build:sha(readFileSync(path)),input:sha(raw),width,height,quality,...init,frames:[]};
   console.log(init.name,init.tick,init.guests);

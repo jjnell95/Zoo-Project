@@ -2,6 +2,7 @@ import type { Animal, Sim, SpeciesId } from '../core/types.ts';
 import { SPECIES, TERRAIN } from '../content/index.ts';
 import { groundGoals } from '../sim/ground-plan.ts';
 import { homeSpecies } from '../sim/coastal.ts';
+import { habitatMeasures } from '../sim/suitability.ts';
 import { api } from './simapi.ts';
 import { btn, catOf, section } from './parts.ts';
 import type { App } from './app.ts';
@@ -27,10 +28,14 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
   return b.swap(h('div', { class: 'hab-chart' }), () => {
     const id = animal().exhibit;
     return [id, v.exhibits, v.terrain, v.props, v.buildings, v.barriers, sim.state.research.done.length,
-      api.season(sim), sim.d.animalsIn(id).map(a => a.id).join('.')].join('|');
+      api.season(sim), sim.d.animalsIn(id).map(a => a.id+'-'+Number(api.isAdult(sim,a))).join('.')].join('|');
   }, () => {
     const a = animal(), sp = SPECIES[a.species], e = sim.d.byId.exhibit(a.exhibit);
     if (!e) return h('p', null, 'Move this animal into an exhibit to plan its habitat.');
+    const readings=habitatMeasures(sim,a);
+    const pct=(v:number)=>Math.round(v*1000)/10+'%';
+    const measure=(label:string,have:string,want:string,low=false)=>h('div',{class:'kv'},h('span',null,label),
+      h('b',{class:low?'neg':''},have+' / '+want));
     const pals = companions(sim, e.id, sp.id);
     const supplies = favorites(sim, sp).filter(x => x.tool.kind !== 'terrain');
     const adopt = (id: SpeciesId) => app.dock(catOf(SPECIES[id]), 'a:' + id);
@@ -40,6 +45,12 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
     const title = h('div', { class: 'ground-caption' }, h('b', null, species.length > 1 ? 'Shared ground' : 'Ground mix'), h('span', null, 'Tiles / goal'));
     return [
       h('p', { class: 'species-line' }, sp.name, ' · ', plural(e.tiles.length, 'tile')),
+      readings&&section('Now / target',
+        measure('Area',String(readings.area),plural(readings.required,'tile'),readings.area<readings.required),
+        measure('Suitable cover',pct(readings.compatible),pct(readings.target),readings.compatible<readings.target),
+        readings.foreign>0?h('small',null,'Unsuitable cover · '+pct(readings.foreign)):null,
+        readings.shelter&&measure('Shelter capacity',String(readings.shelter.have),String(Math.ceil(readings.shelter.want)),readings.shelter.have<readings.shelter.want),
+        h('small',null,'Cover counts plant size and fit. '+(species.length>1?'Space includes a share for the other species.':''))),
       h('p', { class: 'faint' }, sp.designNote),
       h('div',{class:'ex-management'},
         btn('Edit terrain',()=>app.editTerrain(e.id),{icon:'brush',kind:'main'}),

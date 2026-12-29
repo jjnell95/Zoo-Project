@@ -192,6 +192,7 @@ export interface Facade {
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
+  linesLast?:Building['lines'];
   price: number; open: boolean; condition: number;               // 0..100
   gallery?: { species: SpeciesId; name: string; tick: number; favorite: boolean }[];
   pins?: number; // junior ranger pins earned at this club
@@ -622,6 +623,7 @@ export interface View {
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;
   center(): { x: number; y: number; zoom: number; rot: number };
+  rememberView(): () => void;
   /** The light the zoo is shown in. It eases over unless `atOnce`, in so many `seconds` if they are given. */
   light(mood: LightId, atOnce?: boolean, seconds?: number): void;
   snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone

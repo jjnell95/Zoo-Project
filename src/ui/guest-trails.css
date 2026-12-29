@@ -84,3 +84,8 @@
   .gt-settings {display:flex;flex-wrap:wrap}
   .gt-stats th button {max-width:9rem}
 }
+.gt-cause{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .55rem;font-size:.92rem}
+.gt-cause strong{margin-right:auto}
+.gt-loss{display:inline-flex;align-items:center;gap:.23rem;color:#194d3d;font-weight:600;text-decoration:underline;text-underline-offset:.14rem;padding:.3rem 0}
+.gt-loss .ic{width:1rem;height:1rem}
+.gt-loss:hover{color:#703316}

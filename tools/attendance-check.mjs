@@ -59,6 +59,7 @@ try {
       const game=window.menagerie,{view}=game, {gl}=view;
       const counts=()=>{ const s=game.sim.state;
         return {tick:s.tick,animals:s.animals.length,groups:s.guests.length,
+          members:s.guests.reduce((n,g)=>n+g.members.length,0),parties:s.guests.reduce((n,g)=>n+(g.visit?.parties??1),0),
           visitors:s.guests.reduce((n,g)=>n+g.members.length*(g.visit?.parties??1),0),
           buildings:s.buildings.length,staff:s.staff.length,props:s.props.length,exhibits:s.exhibits.length}; };
       const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));

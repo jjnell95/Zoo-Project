@@ -782,6 +782,16 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     },
     project(x, y, up = 0) { const lines = stage?.ground.relief.flow?.fences; if (lines) [x, y] = lines.at(x, y); return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
+    rememberView() {
+      const scene=stage;
+      if (!scene) return ()=>{};
+      const {x,y,span,rot}=scene.rig;
+      return ()=>{
+        if (stage!==scene) return;
+        scene.rig.place(x,y,span,rot);
+        demand.wake();
+      };
+    },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false, light = mood) {
       if (!stage) return '';

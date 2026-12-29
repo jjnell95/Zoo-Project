@@ -1,3 +1,7 @@
+import { desks,serviceCapacity,queueLimit } from '../sim/guest-report.ts';
+import { careNeeds } from '../sim/care-plan.ts';
+import { FILTER_REACH } from '../sim/exhibits.ts';
+import { exhibitRoom } from '../sim/suitability.ts';
 import { frontAccess } from '../sim/paths.ts';
 import { aviaryReport } from '../sim/aviary.ts';
 import { fixture } from '../sim/furnish.ts';
@@ -58,22 +62,33 @@ const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 's
 type TabDef = { id: string; name: Child; make: (b: Binds) => Child };
 
 import { staffTrip } from './care-trip.ts';
+import { LiveCards } from './live-cards.ts';
 export class Inspector {
   el: HTMLElement; private b = new Binds(); private ref: Ref | null = null; private tab = '';
-  constructor(private app: App) { this.el = h('aside', { class: 'inspect wood', hidden: true, tabindex: '-1', 'aria-label': 'Details' }); }
+  readonly cards:LiveCards;
+  constructor(private app: App) { this.cards=new LiveCards(app);this.el = h('aside', { class: 'inspect wood', hidden: true, tabindex: '-1', 'aria-label': 'Details' }); }
   current() { return this.ref; }
+  remember(){
+    const ref=this.ref,tab=this.tab,tall=this.el.classList.contains('tall');
+    const scroll=[...this.el.querySelectorAll<HTMLElement>('.tab-body')].map(x=>x.scrollTop);
+    return ()=>{
+      this.app.select(ref&&this.alive(ref)?ref:null,tab);
+      this.el.classList.toggle('tall',tall);
+      this.el.querySelectorAll<HTMLElement>('.tab-body').forEach((x,i)=>{x.scrollTop=scroll[i]??0;});
+    };
+  }
   open(ref: Ref | null, tab?: string) {
     const same = !!ref && this.ref?.type === ref.type; this.ref = ref; this.tab = tab ?? (same ? this.tab : ''); this.el.hidden = !ref; this.app.root.classList.toggle('has-inspect', !!ref); this.b = new Binds(); this.el.replaceChildren(); if (!same) this.el.classList.remove('tall'); if (!ref) return;
     const body = ref.type === 'animal' ? this.animal(ref.id) : ref.type === 'exhibit' ? this.exhibit(ref.id) : ref.type === 'building' ? this.building(ref.id) : ref.type === 'guest' ? this.guest(ref.id) : this.staff(ref.id);
     if (!body) { this.app.select(null); return; } this.el.append(...body); this.el.dataset.kind = ref.type;
   }
-  update() { if (!this.ref) return; if (!this.alive(this.ref)) { this.app.select(null); return; } this.b.update(); }
+  update() { this.cards.update();if (!this.ref) return; if (!this.alive(this.ref)) { this.app.select(null); return; } this.b.update(); }
   private alive(r: Ref) { const d = this.app.sim().d.byId; return !!(r.type === 'animal' ? d.animal(r.id) : r.type === 'exhibit' ? d.exhibit(r.id) : r.type === 'building' ? d.building(r.id) : r.type === 'guest' ? d.group(r.id) : d.staff(r.id)); }
 
   /** The sign on top: a picture, the name, and one line under it. Clicking the name lets the player type another. */
   private head(pic: HTMLElement, name: string | (() => string), sub: () => string, rename?: (v: string) => void): HTMLElement {
     const { b, app } = this, n = typeof name === 'string' ? h('h2', { class: 'sign' }, name) : rename ? editable(b, 'Click to rename', name, rename, 'sign') : b.text(h('h2', { class: 'sign' }), name);
-    return h('header', { class: 'head in-head' }, h('span', { class: 'in-pic' }, pic), h('div', { class: 'in-name' }, n, b.text(h('p'), sub)), iconBtn('up', 'Show more', () => { this.el.classList.toggle('tall'); }, 'head-b in-grow'), iconBtn('close', 'Close', () => { app.sfx('close'); app.select(null); }, 'head-b'));
+    return h('header', { class: 'head in-head' }, h('span', { class: 'in-pic' }, pic), h('div', { class: 'in-name' }, n, b.text(h('p'), sub)), this.cards.pin(this.ref,b),iconBtn('up', 'Show more', () => { this.el.classList.toggle('tall'); }, 'head-b in-grow'), iconBtn('close', 'Close', () => { app.sfx('close'); app.select(null); }, 'head-b'));
   }
   private tabbed(label: string, defs: TabDef[]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.turn(id); this.app.sfx('click'); }); }
   /** Ground lit up by the page being left goes dark: nothing on the next one says what it was. */
@@ -119,7 +134,13 @@ export class Inspector {
     const showNest = () => { const n = nest(); if (!n) return; const w = sim.state.world.w; app.sfx('click'); this.el.classList.remove('tall'); app.go(n.tile % w + 0.5, Math.floor(n.tile / w) + 0.5, Math.min(app.game.view.center().zoom, 7.5)); };
     /** What to build for a mother that nests in a hole or a burrow, where there is none. */
     const homeless = () => { const m = A(), n = nestingOf(m.species); return m.pregnant && !m.nest && home() && (n?.place === 'hollow' || n?.place === 'burrow') && !sim.state.buildings.some(q => nestBox(sp, q.def) && sim.d.exhibitAt[q.y * sim.state.world.w + q.x] === m.exhibit) ? BUILDING_IDS.find(q => nestBox(sp, q)) : undefined; };
-    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first), animalPlay(app,bb,A),
+    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Recent fit', () => A().suitability)),
+      bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
+        const now=api.suitability(sim,A()).score;
+        return 'Habitat now '+Math.round(now)+'% · Recent fit adjusts daily. Happiness also depends on care and comfort.';
+      }),()=>!!A().exhibit),
+      bb.show(btn('Trace care',()=>app.manageCare(A().exhibit),{icon:'map'}),()=>!!A().exhibit&&(!!A().sick||A().hunger<35)),
+      this.says(bb, first), animalPlay(app,bb,A),
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => habitWord(sim, A()) ?? doing(A())), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         coatOfAnimal(a) ? row(bb, a.species==='peafowl'?'Plumage':'Coat',()=>coatOfAnimal(A())?.name??'') : null,
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
@@ -128,7 +149,7 @@ export class Inspector {
         bb.show(row(bb, 'Expecting', () => { if (hatches(a.species) && !A().damOfYoung) return clutch(); if (A().damOfYoung) return a.species==='kiwi'?'Incubating a clutch':a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => !!mother()),
         bb.show(btn('Show nest', showNest, { icon: 'crosshair', cls: 'nest-go', title: 'Bring the nest to the middle of the view' }), () => !!nest())),
       bb.swap(h('div'), () => homeless() ?? '', () => { const q = homeless(); return q && this.tip({ key: 'shelter', cat: 'shelters', item: 'u:' + q, text: `${cap(spoken(a.species)[1])} lay their eggs in a ${nestingOf(a.species)!.place === 'burrow' ? 'burrow' : 'hole'}. Build a ${lower(BUILDINGS[q].name)} here and they can nest in it.` }); })];
-    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)),
+    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('Habitat now', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)),
       bb.text(h('small',{class:'hp-nature-text'}),()=>api.suitability(sim,A()).parts.find(q=>q.key==='enrichment')?.activities?.join(' · ')??''))];
     const family = (bb: Binds) => familyPanel(app,bb,A);
     const send = async () => { const v = api.transferValue(sim, A()), n = A().name; if (await app.ask({ title: `Send ${n} to another zoo?`, body: `Another zoo will take good care of ${a.sex === 'm' ? 'him' : 'her'} and pays you ${money(v.fee)}. ${n} will not come back.`, yes: `Send ${n}`, no: 'Keep' }) && sim.d.byId.animal(id)) app.run({ type: 'transferAnimal', id }, 'good'); };
@@ -151,8 +172,37 @@ export class Inspector {
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };
     const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.turn('care'); b.update(); };      // there are people with the job, and all of them are kept to other exhibits
-    const warn = () => leak() || (uncared() ? ready()?.rows.find(r => r.key === 'carer')?.text ?? '' : 'The water is getting dirty. This tank needs a water filter building nearby.');
-    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warn), under(b, warn, b.swap(h('div'), () => leak() ? 'f' : idle() ? 'a' : uncared() ? 's' : 'w', () => leak() ? btn('Fences', () => app.dock('barriers', undefined, true), { icon: 'wall' }) : idle() ? btn('Assign', toStaff, { icon: 'person' }) : uncared() ? btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }) : btn('Build one', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' })))), () => living().length > 0 && (!!leak() || uncared() || (E().tank && !api.filtered(sim, E()))));
+    const assessConcern = () => {
+      const gap = leak();
+      if(gap)return {action:'wall',text:gap};
+      const yard=E(),needs=careNeeds(sim,yard,living());
+      const short=needs.hungry&&needs.empty?needs.low!.name+' is '+Math.round(needs.low!.hunger)+'% full. No meal available. ':
+        needs.foul?'Water quality '+Math.floor(yard.waterQuality)+'% · Below 55%. ':'';
+      if(uncared())return {action:idle()?'assign':'hire',
+        text:short+((short&&needs.foul&&!idle())?'Hire a marine biologist to clean the tank.':
+          ready()?.rows.find(r=>r.key==='carer')?.text??'')};
+      if(yard.tank&&!api.filtered(sim,yard))return {action:'filter',text:short+'Build a water filter within '+FILTER_REACH+' tiles.'};
+      if(short)return {action:'route',text:short+(needs.foul?'Filter in range. Check the cleaning route.':'Check the feeding route.')};
+      return {action:'',text:''};
+    };
+    let last:ReturnType<typeof assessConcern>|undefined,stamp='';
+    const concern=()=>{
+      const now=sim.state.tick+'-'+sim.edits;
+      if(!last||stamp!==now){last=assessConcern();stamp=now;}
+      return last;
+    };
+    const warn=()=>concern().text;
+    const alarm = b.show(h('div',{class:'alarm'},icon('alert'),b.text(h('span'),warn),
+      under(b,warn,b.swap(h('div'),()=>concern().action,()=>{
+        switch(concern().action){
+          case 'wall': return btn('Fences',()=>app.dock('barriers',undefined,true),{icon:'wall'});
+          case 'assign': return btn('Assign',toStaff,{icon:'person'});
+          case 'hire': return btn('Hire',()=>app.dock('staff','h:'+job),{icon:'person'});
+          case 'filter': return btn('Build one',()=>app.dock('buildings','u:filtration_plant'),{icon:'house'});
+          case 'route': return btn('Care map',()=>app.manageCare(id),{icon:'map'});
+          default: return h('span');
+        }
+      }))),()=>living().length>0&&!!concern().action);
     let fenceVersion = -1, fence: number[] = [];
     const weakest = () => {
       if (fenceVersion !== sim.d.versions.barriers) {
@@ -175,7 +225,13 @@ export class Inspector {
     };
     const mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
-      bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, 'Clean', () => careLine('clean'))), () => living().length > 0),
+      bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, e.tank?'Tank floor':'Clean', () => careLine('clean')),
+        e.tank?row(bb,'Water',()=>Math.floor(E().waterQuality)+'% · '+(api.filtered(sim,E())?'Filtered':'No filter')):null), () => living().length > 0),
+      bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
+        const size=E().tiles.length,required=exhibitRoom(sim,E(),living(),false).now;
+        return 'Area · '+size+' tiles / '+required+' needed now'+(required>size?' · Short by '+(required-size):'');
+      }),()=>living().length>0),
+      bb.show(btn('Trace care',()=>app.manageCare(id),{icon:'map'}),()=>living().length>0),
       bb.show(btn('Manage these animals', () => app.manageAnimals('all', id), { icon: 'paw' }), () => living().length > 0),
       bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
         if(!E().aviary)return '';
@@ -223,7 +279,7 @@ export class Inspector {
         bb.show(row(bb, 'Repairs', mending), () => worn() > 0)),
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
       h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' })), fenceColor(app, bb, E)];
-    const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), bb.show(row(bb, 'Droppings', muck), () => heaps() > 0), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
+    const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Recent fit', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), bb.show(row(bb, 'Droppings', muck), () => heaps() > 0), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
       section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), this.layout(bb, id), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     const seen = () => ready()?.rows.find(r => r.key === 'viewing');
@@ -325,7 +381,19 @@ export class Inspector {
     const shut = x.def === 'hot_spring'
       ? b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warning)), () => !!warning())
       : b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'),()=>frontAccess(sim,B()).reason), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
-    const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
+    const service=d.serveTicks&&!inside?b.text(h('small',{class:'pg-note'}),()=>{
+      const q=desks(sim).get(id);if(!q)return '';
+      const cap=serviceCapacity(q.service),limit=queueLimit(q.service);
+      const live=!B().open?'Closed':q.isolated?'No route':q.busy?'Full or reserved':q.parties>=cap?'At capacity':'Connected';
+      const losses=B().lines;
+      return live+' · '+q.parties+'/'+cap+' groups inside'+(limit?' · '+q.queue+'/'+limit+' in line':'')+
+        (q.coming?' · '+q.coming+' walking here':'')+
+        (losses?.full?' · '+losses.full+' turned away this month':'')+
+        (losses?.price?' · '+losses.price+' left without buying this month':'');
+    }):undefined;
+    const body = h('div', { class: 'paper tab-body only' },service,
+      service&&btn('Check facility',()=>app.manageGuests('facilities',undefined,id),{icon:'chart'}),
+      h('p', null, d.blurb),
       x.def==='ranger_club' ? h('div',{class:'field-trip'},
         btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),
         b.text(h('small'),()=>num(B().pins??0)+' pins earned')) : null,

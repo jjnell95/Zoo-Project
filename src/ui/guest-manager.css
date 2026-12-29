@@ -271,3 +271,10 @@
   .vs-rate>span:first-child {flex-wrap:wrap;gap:.09rem}
   .vs-rate {min-width:4.4rem}
 }
+.gm-loss {display:flex;gap:.38rem;align-items:center;color:#794116;font-weight:600;padding:.3rem .15rem;width:100%;text-align:left;border-radius:.38rem}
+.gm-loss .ic{width:1rem;height:1rem}
+.gm-loss span{flex:1;text-decoration:underline;text-underline-offset:.13rem}
+.gm-loss:hover,.gm-loss[aria-pressed=true]{background:#ffdd99}
+.gm-lossmap small{display:block;margin-bottom:.28rem}
+.gm-lossmap .gm-map{width:min(100%,43vh);margin:auto}
+.gm-counters .gm-list{min-height:8rem}
