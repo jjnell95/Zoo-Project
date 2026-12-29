@@ -78,7 +78,7 @@ test('gates, food, paths, rope runs and hand-planted trees survive one paid prot
   const protect=[gate.in,gate.out,food,idx(w,14,14),idx(w,13,27),idx(w,18,24),...path];
   const natural=scatterMix(s,box(s,8,8,24,22),mix(150,{sword_fern:9}),5);
   const items=[...new Set(protect)].map(t=>({x:t%w.w+.5,y:Math.floor(t/w.w)+.5,def:'redwood' as const}));
-  const cmd={type:'prop',garden:true,items:[...items,...natural]} as const;
+  const cmd={type:'prop' as const,garden:true,items:[...items,...natural]};
   const preview=s.preview(cmd);
   for(const t of protect)assert(preview.bad?.includes(t),String(t));
   assert(preview.ok&&preview.planting&&preview.planting.length>10);
