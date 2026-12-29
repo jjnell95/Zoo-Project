@@ -2,7 +2,7 @@ import type { GuestGroup,GuestNeed } from '../core/types.ts';
 import { TICKS_PER_SEC } from '../core/types.ts';
 import { people } from '../sim/admissions.ts';
 import { breakdown, comfort, goingHome, isNeed, longWait, type Problem, type Segment } from '../sim/guest-comfort.ts';
-import { angry, type Responses } from '../sim/guest-feedback.ts';
+import { angry, type Responses, type Cost } from '../sim/guest-feedback.ts';
 import { FAR } from '../sim/paths.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
 import type { App } from './app.ts';
@@ -38,7 +38,7 @@ const guidance:Record<Problem,string>={
 };
 const theme:Record<GuestNeed,string>={hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest'};
 const average=(n:number|null)=>n===null?'—':num(n)+'/100';
-const final=(s?:Responses)=>s?.n?Math.round(s.mood/s.n)+'/100 · '+num(s.n)+' exits':'No exits recorded';
+const final=(s?:Responses)=>s?.n?Math.round(s.mood/s.n)+'/100 · '+num(s.n)+' exits · '+num(s.angry)+' angry':'No exits recorded';
 
 export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenReport,m:GuestMemory,focus?:number){
   const s=app.sim(),st=s.state, summary=comfort(st), saved=m.spot.mood;
@@ -46,7 +46,8 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
   const direct=focus && !saved ? st.guests.find(g=>g.id===focus) : undefined;
   let segment:Segment=saved?.segment??(!focus && summary.upset?'angry':'everyone');
   let reason=saved?.reason,history=saved?.history??false;
-  m.page=()=>{m.spot.mood={id:selected,reason,segment,history};};
+  let past=saved?.past??(!st.guestSurvey?.month.n&&!!st.guestSurvey?.last.n),issue=saved?.issue;
+  m.page=()=>{m.spot.mood={id:selected,reason,segment,history,surveyOpen:totals.open,past,issue};};
   const map=guestMap(s,{paths:r.paths},()=>{});
   const list=h('div',{class:'mc-list'}), info=h('div',{class:'gm-detail mc-info'});
   const audience=h('select',{'aria-label':'Guests to include'},
@@ -62,11 +63,55 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
   const key=h('small'), about=h('small',{class:'mc-about'});
   const bar=h('div',{class:'mc-bar','aria-hidden':'true'},[summary.happy,summary.other,summary.upset].map(n=>h('i',{style:'flex:'+n})));
   const row=(a:string,b:string)=>h('div',{class:'gm-line'},h('span',null,a),h('strong',null,b));
-  const totals=h('details',{class:'gm-detail mc-counts'},
+  const queues=()=>btn('Check waits',()=>open('queues'),{icon:'map',kind:'main'});
+  function remedy(keyId:Problem,spot:number,target:number) {
+    const tile=spot>=0&&spot<st.world.path.length?spot:undefined;
+    const exhibit=s.d.byId.exhibit(target),building=s.d.byId.building(target);
+    if(isNeed(keyId))return btn(theme[keyId]+' map',()=>open('map',tile,keyId),{icon:'map',kind:'main'});
+    switch(keyId){
+      case 'ticket':return btn('Gate prices',()=>open('gate'),{icon:'ticket'});
+      case 'transit':return queues();
+      case 'line':case 'price':return btn('Facilities',()=>open('facilities',building?.id),{icon:'house'});
+      case 'table':return btn('Plan seating',()=>open('picnic',tile),{icon:'map'});
+      case 'litter':return btn('Cleanliness',()=>open('clean',tile),{icon:'trash'});
+      case 'care':return btn('Care rounds',()=>{depart('report');app.manageCare(exhibit?.id);},{icon:'paw'});
+      case 'danger':return btn('See problems',()=>{depart();app.list('problems');},{icon:'eye'});
+      case 'view':return btn('Viewing sides',()=>open('exhibits',exhibit?.id),{icon:'eye'});
+      case 'crowd':case 'variety':case 'scenery':return btn('Guest routes',()=>open('reach',exhibit?.id),{icon:'signpost'});
+    }
+  }
+  const period=h('select',{'aria-label':'Exit month'},
+    h('option',{value:'now'},'This month'),h('option',{value:'last'},'Last month'));
+  period.value=past?'last':'now';
+  const losses=h('select',{'aria-label':'Setbacks before leaving'}),answer=h('div',{'aria-live':'polite'});
+  function survey(){
+    const votes=past?st.guestSurvey?.last:st.guestSurvey?.month;
+    const issues=(votes?.issues??[]).slice().sort((a,b)=>b[2]-a[2]||b[3]-a[3]);
+    const active=issues.find(i=>i[0]===issue)??issues[0];
+    issue=active?.[0];
+    losses.hidden=!active;
+    if(!active){
+      fill(answer,h('p',null,votes?.n?'No setbacks recorded for these exits. Earlier saves begin tracking them when you resume.':'No exits recorded for this month.'));
+      return;
+    }
+    fill(losses,issues.map(([reason,n])=>h('option',{value:reason},PROBLEM[reason]+' · '+num(n))));
+    losses.value=active[0];
+    const [key,n,unhappy,points,tile,source]=active;
+    fill(answer,row('Angry at exit',num(unhappy)+' of '+num(n)+' affected'),
+      row('Points lost per affected guest',(points/n).toFixed(1)),
+      h('p',null,guidance[key]),
+      h('div',{class:'gm-acts'},remedy(key,tile,source)),
+      h('small',null,'Guests can have several setbacks and earn points back. Location links use the last recorded example.'));
+  }
+  period.onchange=()=>{past=period.value==='last';issue=undefined;survey();};
+  losses.onchange=()=>{issue=losses.value as Cost;survey();};
+  survey();
+  const totals=h('details',{class:'gm-detail mc-counts',open:saved?.surveyOpen},
     h('summary',null,'How scores work · Exit surveys'),
     row('On site',average(summary.score)),row('Heading home',average(summary.exit)),
     row('Exits this month',final(st.guestSurvey?.month)),row('Last month',final(st.guestSurvey?.last)),
     row('Reputation survey',average(st.books?Math.round(st.books.mood):null)),
+    h('section',{class:'mc-survey'},h('b',null,'Setbacks before leaving'),period,losses,answer),
     h('p',null,'Mood is a score per person. A group can represent several families. Happy starts at 70, angry is below 40.'),
     h('p',null,'The daily survey counts everyone on site once. A final vote at the exit has eight times the weight. Reputation changes gradually. Earlier saves start collecting exit surveys when you resume.'));
   audience.onchange=()=>{segment=audience.value as Segment;reason=undefined;selected=undefined;render();};
@@ -133,7 +178,6 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
     const currentQueue=keyId==='line'&&group.visit?.line&&st.tick-group.visit.line>=60;
     const target=cost&&(history||!currentQueue)?cost[3]:job;
     const line=group.journey&&st.transport?.find(l=>l.id===group.journey!.line);
-    const exhibit=s.d.byId.exhibit(target), building=s.d.byId.building(target);
     const select=h('select',{'aria-label':'Affected group'},active.groups.map(g=>h('option',{value:g.id},
       g.name+' · '+plural(people(g),'guest')+' · '+average(Math.round(g.mood)))));
     select.value=String(group.id);
@@ -142,7 +186,6 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
     const service=isNeed(keyId)?r.service[keyId]:undefined;
     const steps=service?.distance[spot]??FAR;
     const delayed=service&&!history?active.groups.reduce((n,g)=>n+(longWait(g,st.tick)?people(g):0),0):0;
-    const queues=()=>btn('Check waits',()=>open('queues'),{icon:'map',kind:'main'});
     const advice=()=>{
       if(history||!service)return guidance[keyId];
       if(delayed&&delayed*4>=active.guests)
@@ -153,20 +196,6 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
       return guidance[keyId];
     };
     const urgentQueue=!!delayed&&delayed*4>=active.guests;
-    const action=()=>{
-      if (isNeed(keyId)) return btn(theme[keyId]+' map',()=>open('map',spot,keyId),{icon:'map',kind:'main'});
-      switch(keyId){
-        case 'ticket':return btn('Gate prices',()=>open('gate'),{icon:'ticket'});
-        case 'transit':return queues();
-        case 'line':case 'price':return btn('Facilities',()=>open('facilities',building?.id),{icon:'house'});
-        case 'table':return btn('Plan seating',()=>open('picnic',cost?.[2]??spot),{icon:'map'});
-        case 'litter':return btn('Cleanliness',()=>open('clean',spot),{icon:'trash'});
-        case 'care':return btn('Care rounds',()=>{depart('report');app.manageCare(exhibit?.id);},{icon:'paw'});
-        case 'danger':return btn('See problems',()=>{depart();app.list('problems');},{icon:'eye'});
-        case 'view':return btn('Viewing sides',()=>open('exhibits',exhibit?.id),{icon:'eye'});
-        case 'crowd':case 'variety':case 'scenery':return btn('Guest routes',()=>open('reach',exhibit?.id),{icon:'signpost'});
-      }
-    };
     const check=group.visit?.day?.find(q=>q[0]==='need'&&q[3]===keyId);
     const earlier=check?.[5]==='price'?'Price was too high.':check?.[5]==='line'?'The line was full.':'';
     fill(info,h('div',{class:'gm-at'},h('b',null,PROBLEM[keyId]),h('strong',null,plural(active.guests,'guest'))),
@@ -175,7 +204,7 @@ export function guestMood(app:App,depart:LeaveSheet,r:VisitorReport,open:OpenRep
       !!line&&row(line.name,group.journey!.car<0?num(wait)+' s waiting at 1×':'On board'),
       !!cost&&row('Points lost to this cause',cost[1].toFixed(1)),
       h('p',null,earlier?earlier+' ':'',advice()),
-      h('div',{class:'gm-acts'},urgentQueue&&queues(),action(),!urgentQueue&&line&&group.journey?.car===-1&&btn('Review line',()=>{depart();app.transport(line.id);},{icon:'map'}),
+      h('div',{class:'gm-acts'},urgentQueue&&queues(),remedy(keyId,keyId==='table'&&cost?cost[2]:spot,target),!urgentQueue&&line&&group.journey?.car===-1&&btn('Review line',()=>{depart();app.transport(line.id);},{icon:'map'}),
         btn('Find group',()=>{depart();app.show({type:'guest',id:group.id});},{icon:'crosshair'})));
   }
   render();

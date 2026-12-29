@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnGroup } from '../src/sim/guests.ts';
 import { visitorReport } from '../src/sim/guest-report.ts';
 import { feel } from '../src/sim/guest-memory.ts';
+import { recordExit, closeFeedback, validResponses } from '../src/sim/guest-feedback.ts';
 import { comfort, breakdown } from '../src/sim/guest-comfort.ts';
 import { people, visitorMood } from '../src/sim/admissions.ts';
 import { entranceTile, route } from '../src/sim/paths.ts';
@@ -31,6 +32,29 @@ test('a busy park counts people on their way out, including multiple simultaneou
   assert.ok(Math.abs(record.points/record.guests-(36-b.mood))<1e-7);
   const resumed=loadSim(saveSim(s));
   assert.equal(breakdown(resumed.state,'angry',true).rows[0].points,record.points);
+});
+
+test('exit reports count each person once per setback, preserve points, and roll into last month',()=>{
+  const s=field(),st=s.state;
+  const a=spawnGroup(s)!, b=spawnGroup(s)!;
+  a.state=b.state='walk';
+  a.mood=87; b.mood=47;b.visit!.parties=5;
+  const n=people(a),m=people(b);
+  feel(a,-5,'care');
+  recordExit(st,a);
+  feel(b,-7,'care');feel(b,-2,'care');feel(b,-10,'thirst');
+  recordExit(st,b);
+  const month=st.guestSurvey!.month, old={n:n+m,angry:m,mood:month.mood,learning:month.learning};
+  assert.equal(month.n,n+m);assert.equal(month.angry,m);
+  assert.deepEqual(month.issues!.map(q=>q.slice(0,4)),[['care',n+m,m,n*5+m*9],['thirst',m,m,9.5*m]]);
+  assert.ok(validResponses(old)&&validResponses(month));
+  const care=month.issues![0];
+  for(const issues of [[care,care],[['care',n+m+1,0,5,0,0]],[['other',1,0,1,0,0]],[['care',1,2,1,0,0]]])
+    assert.equal(validResponses({...old,issues}),false);
+  closeFeedback(st);
+  const saved=loadSim(saveSim(s)).state.guestSurvey!;
+  assert.equal(saved.month.n,0);
+  assert.deepEqual(saved.last,month);
 });
 
 test('long walks home can use a real open water tap and still exit, with a single final survey across a reload',()=>{

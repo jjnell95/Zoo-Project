@@ -30,6 +30,8 @@
 .mc-counts summary {cursor:pointer;color:var(--pine);font-weight:bold;}
 .mc-counts[open] summary {margin-bottom:.4rem;}
 .mc-counts p {margin:.42rem 0;}
+.mc-survey {display:grid;gap:.35rem;grid-template-columns:minmax(0,1fr);padding:.55rem .6rem;border-radius:.36rem;background:#e3eedb;margin:.4rem 0;}
+.mc-survey .gm-acts {margin:.4rem 0;}
 .mc-panel .gm-acts {margin:.06rem 0;}
 .mc-panel .gm-line {flex-wrap:wrap;}
 .mc-panel .gm-map canvas {max-height:33vh;width:100%;object-fit:contain;background:#153d34;}
