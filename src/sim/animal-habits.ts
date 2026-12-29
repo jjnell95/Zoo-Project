@@ -1,5 +1,6 @@
 import { riverText } from '../core/hippos.ts';
 import { clamAction, clamFood } from '../core/clams.ts';
+import { nestingOf } from '../core/nests.ts';
 import { huntingText, preyFor } from '../core/bottom-hunt.ts';
 import { swimCaption } from '../core/currents.ts';
 import { shellActivity } from '../core/otter.ts';
@@ -46,6 +47,7 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
+  if(a.plan==='nest')return a.act==='walk'||a.act==='run'?'Going back to the eggs':nestingOf(a.species)?.sits?'Sitting on the eggs':'Watching over the eggs';
   if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
   if(a.plan==='raft'&&a.raft){
     const q=s.d.byId.animal(a.raft.peer);

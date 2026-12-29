@@ -7,7 +7,7 @@ import { TICKS_PER_DAY, TICKS_PER_MONTH, type Animal, type Command, type Sim, ty
 import { hatches } from '../src/sim/animal-names.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { expandZoo } from '../src/sim/expand.ts';
-import { LAID, layEggs, nestFor, nestHolds, sitter } from '../src/sim/nests.ts';
+import { LAID, layEggs, motherOf, nestFor, nestHolds, sitter } from '../src/sim/nests.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { ok } from './core-util.ts';
 import { build, field, pave, yard } from './fixture-people.ts';
@@ -77,6 +77,14 @@ test('a nest the player put there comes first, and hole nesters need one', () =>
   q = lays('macaw', 'nest_platform'); assert.equal(q.on, q.b); birth(q.s, q.mum);
   q = lays('macaw'); assert.equal(q.on, -1, 'no hole, no nest'); assert.equal(q.mum.nest, undefined); birth(q.s, q.mum);
   q = lays('sandhill_crane', 'nest_platform'); assert.equal(q.on, 0, 'a crane nests on the ground');
+});
+
+test('in a reed rookery the parent settles on the side where the eggs are, and a father is told whose they are', () => {
+  for (const x of [16, 20]) {
+    const { s, mum, dad } = pair('flamingo'); mum.x = mum.px = x + 1; build(s, 'reed_rookery', 18, 16); s.state.tick = mum.pregnant - 300; layEggs(s, mum); assert.equal(motherOf(s, dad), mum); let sat = 0;
+    run(s, 280, () => { const who = sitter(s, mum)!; if (who.plan === 'nest' && who.act === 'sit') { sat++; assert.ok(gap(who, mum.nest!.tile) < 0.75, `${gap(who, mum.nest!.tile)}`); } }); assert.ok(sat > 20, `${sat}`);
+  }
+  const { s, mum, dad } = pair('mallard'); s.state.tick = mum.pregnant - 100; layEggs(s, mum); assert.equal(motherOf(s, dad), undefined, 'a drake has no part in it');
 });
 
 test('two mothers do not share a nest', () => {

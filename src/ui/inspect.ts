@@ -12,7 +12,7 @@ import { adviceFor, adviceIn, adviceOf, btn, carers, careProgress, mealsLeft, ca
 import type { App, Category } from './app.ts';
 import type { Animal, Exhibit, GuestGroup, PropId, Ref } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
-import { BARRIERS, BUILDINGS, PROPS, SPECIES, TERRAIN, BARRIER_IDS } from '../content/index.ts';
+import { BARRIERS, BUILDINGS, PROPS, SPECIES, TERRAIN, BARRIER_IDS, BUILDING_IDS } from '../content/index.ts';
 import { outline } from './geom.ts';
 import { meanOf } from './hud.ts';
 import { RATIONS, rationFor } from '../content/rations.ts';
@@ -31,7 +31,9 @@ import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { daySoFar } from './guest-day.ts';
 import { viewLine } from '../sim/views.ts';
-import { spoken, youngWord } from '../sim/animal-names.ts';
+import { hatches, spoken, youngWord } from '../sim/animal-names.ts';
+import { nestingOf } from '../core/nests.ts';
+import { motherOf, nestBox, nestHolds } from '../sim/nests.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
 import { wasteIn } from '../sim/waste.ts';
 import { helpFor, helpSays, mendBelow, type Need } from '../sim/staff-jobs.ts';
@@ -107,13 +109,21 @@ export class Inspector {
     const trouble = () => { if (!amiss()) return ''; const what = A().escaped ? `${A().name} got out!` : A().sick ? `${A().name} is sick: ${lower(A().sick!)}.` : `${A().name} is very hungry!`, say = helpSays(sim, need(), need() === 'feed' ? A().exhibit : id, a.sex === 'm' ? 'him' : 'her', help(), true); return say ? `${what} ${say}` : what; };
     const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), trouble), under(b, trouble, b.swap(h('div'), () => amiss() ? `${need()} ${help().state} ${help().role}` : '', () => { if (!amiss()) return null; const { state, role } = help(); return state === 'none' ? btn(`Hire a ${lower(ROLE[role].name)}`, () => app.dock('staff', `h:${role}`), { icon: 'person' }) : state === 'unassigned' ? btn('Assign', toStaff, { icon: 'person' }) : A().escaped ? btn('Pick up', () => app.tools.lift(me), { icon: 'hand' }) : null; }))), amiss);
     const tips = () => adviceFor(sim, A()), first = () => tips()[0]?.text ?? (A().happiness >= 70 ? `${A().name} is happy here.` : '');
+    // Eggs: on the way, then in a nest that can be looked at. The panel of a father who sits on them says so too.
+    const mother = () => motherOf(sim, A()), nest = () => { const m = mother(); return m && nestHolds(sim, m) ? m.nest : undefined; };
+    const clutch = () => { const m = mother(); if (!m) return ''; const d = Math.ceil((m.pregnant - sim.state.tick) / TICKS_PER_DAY), at = nest() ? 'Eggs in a nest' : 'Eggs on the way'; return d <= 1 ? `${at}, hatching any day now!` : nest() ? `${at}, about ${plural(d, 'day')} left` : `${at}, hatching in about ${plural(d, 'day')}`; };
+    const showNest = () => { const n = nest(); if (!n) return; const w = sim.state.world.w; app.sfx('click'); app.go(n.tile % w + 0.5, Math.floor(n.tile / w) + 0.5, Math.min(app.game.view.center().zoom, 7.5)); };
+    /** What to build for a mother that nests in a hole or a burrow, where there is none. */
+    const homeless = () => { const m = A(), n = nestingOf(m.species); return m.pregnant && !m.nest && home() && (n?.place === 'hollow' || n?.place === 'burrow') && !sim.state.buildings.some(q => nestBox(sp, q.def) && sim.d.exhibitAt[q.y * sim.state.world.w + q.x] === m.exhibit) ? BUILDING_IDS.find(q => nestBox(sp, q)) : undefined; };
     const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first), animalPlay(app,bb,A),
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => habitWord(sim, A()) ?? doing(A())), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         coatOfAnimal(a) ? row(bb, a.species==='peafowl'?'Plumage':'Coat',()=>coatOfAnimal(A())?.name??'') : null,
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
         homeSpecies(a.species,!!home()?.tank).water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
-        bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return a.species==='kiwi'?'Incubating a clutch':a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
+        bb.show(row(bb, 'Expecting', () => { if (hatches(a.species) && !A().damOfYoung) return clutch(); if (A().damOfYoung) return a.species==='kiwi'?'Incubating a clutch':a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => !!mother()),
+        bb.show(btn('Show nest', showNest, { icon: 'crosshair', cls: 'nest-go', title: 'Bring the nest to the middle of the view' }), () => !!nest())),
+      bb.swap(h('div'), () => homeless() ?? '', () => { const q = homeless(); return q && this.tip({ key: 'shelter', cat: 'shelters', item: 'u:' + q, text: `${cap(spoken(a.species)[1])} lay their eggs in a ${nestingOf(a.species)!.place === 'burrow' ? 'burrow' : 'hole'}. Build a ${lower(BUILDINGS[q].name)} here and they can nest in it.` }); })];
     const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)),
       bb.text(h('small',{class:'hp-nature-text'}),()=>api.suitability(sim,A()).parts.find(q=>q.key==='enrichment')?.activities?.join(' · ')??''))];
     const family = (bb: Binds) => familyPanel(app,bb,A);

@@ -74,7 +74,7 @@ export interface App {
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
   /** Select and bring into view. */
   show(ref: Ref, span?: number, tab?: string): void;
-  go(x: number, y: number): void;
+  go(x: number, y: number, span?: number): void;
   closeUp(id: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;
   /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. With `back`, shutting the page returns to the tab of the catalog it was opened from. */

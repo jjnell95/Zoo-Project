@@ -57,6 +57,7 @@ import { Motes } from './view-motes.ts';
 import { WildBirds } from './view-birds.ts';
 import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
+import { Nests } from './view-nests.ts';
 import { alsoCarved, carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
@@ -68,7 +69,7 @@ export class Stage {
   readonly transit: TransitView;
   readonly galleries:Galleries;
   readonly inlays:Inlays;
-  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly nests: Nests; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
@@ -104,7 +105,7 @@ export class Stage {
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
     this.galleries=new Galleries(this.scene,this.shade);
     this.inlays=new Inlays(this.scene,this.shade,this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.herd = new Herd(this.scene, this.shade); this.nests = new Nests(this.scene, this.stuff, this.ground); this.brink = new Brink(sim, () => this.ground.relief, a => this.nests.roost(sim, a)); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime); this.birds = new WildBirds(this.scene, this.shade, sim, (x, z) => this.ground.footing(x, z));
     this.barriers.onMend = (x, y, z) => this.effects.dust(x, y, z, 0.7, 0.7);
     this.offs.push(
@@ -502,7 +503,7 @@ export class Stage {
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
     if(sight?.meal&&watched)sight.brow=this.animals.brow(watched.id);
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
-    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull);
+    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.nests.frame(sim, dt, running, rig.still, this.cull);
     this.ropes.commit(this.cull, rig.width * this.dense / rig.span,
       sight && watched && watched.aloft && (watched.aloft.way==='rope'||watched.act==='swing') ? {
         from:watched.aloft.at, to:watched.aloft.to, eye:rig.toEye, height:sight.height, herd:sim.d.animalsIn(watched.exhibit),
@@ -514,7 +515,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.birds, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.nests, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.birds, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -564,6 +565,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     const s = stage!, st = s.sim.state, w = st.world, px = width / s.rig.span; let best: Ref | null = null, near = 1;
     const test = (type: Ref['type'], id: number, x: number, up: number, y: number, body: number) => { v.set(x, up, y).project(s.rig.camera); const reach = Math.max(11, Math.min(26, body * px * 0.5)), k = Math.hypot((v.x - nx) * width, (v.y - ny) * height) / 2 / reach; if (k < near) { near = k; best = { type, id }; } };
     for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + s.brink.height(a,last) + z * 0.3, y, z); }
+    for (const n of s.nests.spots()) test('animal', n.id, n.x, n.y + n.r * 0.2, n.z, n.r * 2);
     for (const g of st.guests) { if (g.journey && g.journey.car>=0) continue; const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
     for (const p of st.staff) { const at = s.where({ type: 'staff', id: p.id }, last)!; test('staff', p.id, at.x, at.y + 0.3, at.z, 0.42); }
     return best;
@@ -700,9 +702,11 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       s.hover = { x: fx, y: g.up, z: fy };
       if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
-      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05);
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05), eggs = s.nests.pick(b);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
-      if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
+      if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref;
+      // Eggs lead to their mother. In a nest that the player built the eggs are aimed at, and the rest of it is the building.
+      else if (eggs && (!house || eggs.built === house.id || eggs.t < house.t)) ref = { type: 'animal', id: eggs.id }; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
       const line=s.transit.hit(b, Math.min(depth,house?.t??Infinity,who?.at??Infinity));
       return { ...(line ? {line}:{}), tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };

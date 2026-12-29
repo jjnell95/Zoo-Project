@@ -304,7 +304,7 @@ export function approaches(s: Sim, a: Animal, sp: SpeciesDef, b: Building) {
 /** Which way a building faces, as a step. */
 const FRONT = [[0, 1], [-1, 0], [0, -1], [1, 0]] as const;
 /** A place to lie in a shelter: tail to the back wall and head to the door, side by side. Null when it is full. The longest animals keep their heads outside. */
-function berth(s: Sim, a: Animal, b: Building, nearest=false): { x: number; y: number } | null {
+function berth(s: Sim, a: Animal, b: Building, nearest=false, by=-1): { x: number; y: number } | null {
   const def=BUILDINGS[b.def],[fw,fd]=footprint(def,b.rot),[ox,oy]=FRONT[b.rot];
   const deep=def.d, pad=b.def==='reed_rookery'?.161:b.def==='canopy_nest'?.47:
     def.opening?(def.shelter==='den'||b.def==='earth_lodge'?.22:.16)*def.w:
@@ -313,9 +313,11 @@ function berth(s: Sim, a: Animal, b: Building, nearest=false): { x: number; y: n
   const lanes=b.def==='reed_rookery'?2:Math.max(1,Math.floor((wide-.1)/lane)),taken=new Set<number>();
   const in0=Math.min(Math.max(body.aft+.12,pad?deep*(b.def==='canopy_nest'?.414:.564):0),deep-.25);
   const back=ox?(ox>0?b.x:b.x+fw):oy>0?b.y:b.y+fd,side=(ox?b.y:b.x)+pad;
-  for (const q of s.d.animalsIn(a.exhibit)) { if (q.id === a.id || q.plan !== 'shelter') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
+  for (const q of s.d.animalsIn(a.exhibit)) { if (q.id === a.id || q.plan !== 'shelter' && q.plan !== 'nest') continue; const x = MOVING.has(q.act) ? q.tx : q.x, y = MOVING.has(q.act) ? q.ty : q.y; if (x < b.x || y < b.y || x > b.x + fw || y > b.y + fd) continue; const w = bodyFor(s, q).half, m = (ox ? y : x) - side; for (let i = 0; i < lanes; i++) if (Math.abs((i + 0.5) * (wide / lanes) - m) < w + body.half) taken.add(i); }
   const free = Array.from({ length: lanes }, (_, i) => i).filter(i => !taken.has(i)); if (!free.length) return null;
-  const slot=nearest?free.sort((a,b)=>Math.abs(a+.5-lanes*.5)-Math.abs(b+.5-lanes*.5))[0]:pick(s.state,free);
+  // With eggs in it, the lane nearest to them.
+  const mid=(by<0?wide/2:(ox?Math.floor(by/s.state.world.w):by%s.state.world.w)+.5-side)*lanes/wide;
+  const slot=nearest?free.sort((a,b)=>Math.abs(a+.5-mid)-Math.abs(b+.5-mid))[0]:pick(s.state,free);
   const across = side + (slot + 0.5) * (wide / lanes), along = back + (ox || oy) * in0; return ox ? { x: along, y: across } : { x: across, y: along };
 }
 /** Invitations use a deterministic free place. Merely viewing the menu
@@ -330,7 +332,7 @@ export function seekShelter(s:Sim,a:Animal,sp:SpeciesDef,r:Region,site?:number){
 /** Where a parent settles down with its eggs: on them, beside them, or in the shelter they lie in. No random number is drawn. */
 function byNest(s: Sim, a: Animal, sp: SpeciesDef, tile: number): { x: number; y: number } | null {
   const b = s.d.byId.building(s.d.buildingAt[tile]), c = centre(s, tile);
-  if (b) return berth(s, a, b, true);
+  if (b) return berth(s, a, b, true, tile);
   if (nestingOf(sp.id)?.sits) return c;
   const body = bodyFor(s, a), out = 0.5 + body.half, mask = maskFor(sp, false), l: { x: number; y: number }[] = [];
   for (let i = 0; i < 8; i++) {
@@ -348,7 +350,7 @@ export function sleepFloor(s:Sim,a:Animal){
   if(b?.def==='canopy_nest'){
     const [dx,dy]=FRONT[b.rot],u=(a.x-b.x-1)*dx+(a.y-b.y-1)*dy;
     a.z=Math.max(a.z,.431*clamp((1.02-u)/.626,0,1));
-  }else if(b?.def==='reed_rookery'&&a.plan==='shelter')a.z=Math.min(.067,a.pz+.031);
+  }else if(b?.def==='reed_rookery'&&(a.plan==='shelter'||a.plan==='nest'))a.z=Math.min(.067,a.pz+.031);
 }
 /** Turn to lie with the head to the door. True while there is still some way to turn. */
 function turnIn(s: Sim, a: Animal): boolean {

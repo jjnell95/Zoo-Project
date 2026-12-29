@@ -1,7 +1,7 @@
 // Nests. Part of the way through a pregnancy an egg layer on land makes a nest and lays, and the young hatch there. Whether there are young, how many
 // and when is settled where it always was (animals.ts), and so is their health: a nest is a place and nothing more. Should it go, under water or a toy
 // or with a move to another home, the eggs hatch beside the parent all the same, unless there is time for a new nest. Nothing here touches the random stream.
-import type { Animal, Building, Sim, SpeciesDef } from '../core/types.ts';
+import type { Animal, BuildingId, Sim, SpeciesDef } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES, TERRAIN_IDS, soilType } from '../content/index.ts';
 import type { TerrainId } from '../content/ids.ts';
@@ -25,14 +25,14 @@ const middle = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (
 
 /* ------------------------------------------------------------------ where */
 /** A shelter with a bed for the eggs of this species. */
-function nestBox(sp: SpeciesDef, b: Building): boolean {
-  const n = nestingOf(sp.id), def = BUILDINGS[b.def], high = b.def === 'nest_platform' || b.def === 'canopy_nest';
-  return !!n && shelterFor(sp, def) && (n.place === 'burrow' ? def.shelter === 'den' : n.place === 'hollow' ? high || b.def === 'hollow_cedar' : b.def === 'reed_rookery' || n.place === 'tree' && high);
+export function nestBox(sp: SpeciesDef, id: BuildingId): boolean {
+  const n = nestingOf(sp.id), def = BUILDINGS[id], high = id === 'nest_platform' || id === 'canopy_nest';
+  return !!n && shelterFor(sp, def) && (n.place === 'burrow' ? def.shelter === 'den' : n.place === 'hollow' ? high || id === 'hollow_cedar' : id === 'reed_rookery' || n.place === 'tree' && high);
 }
 /** Is there a place for eggs on this tile? */
 function clear(s: Sim, exhibit: number, sp: SpeciesDef, t: number): boolean {
   if (s.d.exhibitAt[t] !== exhibit || wetAt(s, t) || s.state.world.path[t]) return false;
-  const b = s.d.buildingAt[t]; if (b) return nestBox(sp, s.d.byId.building(b)!);
+  const b = s.d.buildingAt[t]; if (b) return nestBox(sp, s.d.byId.building(b)!.def);
   const c = middle(s, t);
   return s.d.byId.exhibit(exhibit)!.foodAt !== t && standable(s, t, maskFor(sp, false)) && !s.d.propsAt.get(t)?.some(p => Math.abs(p.x - c.x) < 0.35 && Math.abs(p.y - c.y) < 0.35);
 }
@@ -53,7 +53,7 @@ function choose(s: Sim, a: Animal, sp: SpeciesDef, r: Region): number {
   const w = s.state.world, n = nestingOf(sp.id)!, others = s.d.animalsIn(a.exhibit).flatMap(b => (b !== a && b.nest ? [b.nest.tile] : [])), here = tileAt(s, a.x, a.y), mask = maskFor(sp, false);
   const far = (t: number) => { const c = middle(s, t); return Math.hypot(c.x - a.x, c.y - a.y); };
   const reached = (l: number[]) => l.find(t => walkTo(s, here, t, mask) < Infinity) ?? -1;
-  const boxes = r.dens.filter(b => b.open && b.condition > 0 && nestBox(sp, b)).flatMap(b => {
+  const boxes = r.dens.filter(b => b.open && b.condition > 0 && nestBox(sp, b.def)).flatMap(b => {
     const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), l: number[] = [];
     for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) l.push(y * w.w + x);
     return l;
@@ -98,6 +98,12 @@ export function sitter(s: Sim, mother: Animal): Animal | undefined {
   if (keeper === 'mother') return mother;
   const dad = s.d.byId.animal(mother.sireOfYoung), near = dad && dad.exhibit === mother.exhibit && !dad.escaped ? dad : undefined;
   return keeper === 'father' ? near : near && Math.floor((s.state.tick - mother.nest.laid) / TURN) % 2 ? near : mother;
+}
+/** The mother of the eggs this animal has a part in: its own, or those of its mate where the father sits too. */
+export function motherOf(s: Sim, a: Animal): Animal | undefined {
+  if (a.pregnant > 0) return a;
+  const keeper = a.sex === 'm' ? nestingOf(a.species)?.keeper : undefined;
+  return keeper === 'father' || keeper === 'pair' ? s.d.animalsIn(a.exhibit).find(b => b.sireOfYoung === a.id && nestHolds(s, b)) : undefined;
 }
 /** The nest this animal is looking after now. */
 export function nestFor(s: Sim, a: Animal): Nest | undefined {
