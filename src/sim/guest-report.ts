@@ -1,3 +1,4 @@
+import { platforms } from './guest-queues.ts';
 import { deckLimit } from './browse-deck.ts';
 import { BUILDINGS } from '../content/index.ts';
 import type { GuestGroup, GuestNeed, Sim } from '../core/types.ts';
@@ -110,7 +111,9 @@ export function visitorReport(s:Sim){
   for(let i=0;i<gate.length;i++)if(gate[i]!==FAR)paths.push(i);
   const byId=desks(s,gate),doors=[...byId.values()];
   const service=Object.fromEntries(needs.map(need=>[need,provision(s,doors,paths,need)])) as Record<GuestNeed,Provision>;
-  const groups=s.state.guests.filter(watching),visiting=amount(groups.filter(g=>!g.visit?.headingOut)),waiting=doors.reduce((sum,d)=>sum+d.waiting,0);
+  const groups=s.state.guests.filter(watching),visiting=amount(groups.filter(g=>!g.visit?.headingOut));
+  const transit=platforms(s.state),serviceWaiting=doors.reduce((sum,d)=>sum+d.waiting,0);
+  const waiting=serviceWaiting+transit.waiting;
   const arriving=amount(s.state.guests.filter(g=>g.state==='arrive'));
   const leaving=amount(s.state.guests)-arriving-visiting;
   const mood=visitorMood(s.state.guests);
@@ -119,7 +122,7 @@ export function visitorReport(s:Sim){
     const at=position(s,g);
     if(at>=0)load[at]+=people(g);
   }
-  return {service,gate,paths,doors,byId,groups,visiting,leaving,arriving,mood,waiting,load};
+  return {service,gate,paths,doors,byId,groups,visiting,leaving,arriving,mood,waiting,serviceWaiting,transit,load};
 }
 export type VisitorReport=ReturnType<typeof visitorReport>&{
   corridor?:{network:number[];tiles:ReadonlySet<number>};

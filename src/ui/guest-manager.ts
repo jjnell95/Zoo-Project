@@ -1,3 +1,4 @@
+import { guestQueues } from './guest-queues.ts';
 import { gardenWalk } from './garden-walk.ts';
 import { staffCoverage } from './staff-coverage.ts';
 import { guestRoutes } from './guest-routes.ts';
@@ -26,7 +27,7 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden';
+export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden'|'queues';
 type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
@@ -73,12 +74,14 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
     const active=gate&&!gate.open?'Closed':st.planning?'Planning':full?'Holding arrivals':'Open';
     fill(info,h('div',{class:'gm-title'},icon('crowd'),h('div',null,h('b',null,st.zooName),
       h('span',null,active,limit?' · Limit '+num(limit):'', ' · '+num(st.guests.length)+' groups'))),
-      metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),metric(num(r.waiting),'In line'),
+      metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),
+      h('div',null,h('button',{class:'mc-open',onclick:()=>show('queues'),'aria-label':'Guest queues'},
+        h('strong',null,num(r.waiting)),h('span',null,'In line'))),
       h('div',null,h('button',{class:'mc-open',onclick:()=>show('mood'),'aria-label':'Guest mood breakdown'},
         h('strong',null,r.mood===null?'—':r.mood+'/100'),h('span',null,'Mood details'))));
     fill(tabs,(Object.keys(pages) as Tab[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key || (page==='reach'||page==='garden')&&key==='exhibits' || (page==='mood'||page==='coverage')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
+      return h('button',{'aria-pressed':String(page===key || (page==='reach'||page==='garden')&&key==='exhibits' || (page==='mood'||page==='coverage'||page==='queues')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
@@ -411,6 +414,10 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   function render(){
     if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='queues'){
+      fill(sheet,guestQueues(app,depart,r,status,link,()=>{r=visitorReport(s);header();return r;}));
+      return;
+    }
     if(page==='garden'){
       fill(sheet,gardenWalk(app,depart,r,status,link,m,exhibit,()=>{r=visitorReport(s);header();return r;}));
       return;

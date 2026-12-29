@@ -257,3 +257,36 @@ test('families can walk out of a long queue, keeping the exit route and leaving 
   assert.equal(route(s,hill,gateStop,true),null);
   assert.deepEqual(route(s,hill,gateStop),[gateStop]);
 });
+
+test('guest queues count every family on platforms, exclude riders and restore the same wait on undo',async()=>{
+  const {visitorReport}=await import('../src/sim/guest-report.ts');
+  const {people}=await import('../src/sim/admissions.ts');
+  const {s,x,y,cmd}=island();
+  yard(s,x-10,y-40,10,8,'moat','savanna');herd(s,'giraffe',x-6,y-36,3);
+  ok(s,cmd);
+  for(let i=0;i<28;i++){
+    const g=spawnGroup(s)!;g.visit!.parties=1+i%4;
+  }
+  for(let n=0;n<200;n++){
+    s.step();
+    const awaiting=s.state.guests.filter(g=>g.journey?.car===-1);
+    const riding=s.state.guests.filter(g=>g.journey&&g.journey.car>=0);
+    if(!awaiting.length||!riding.length)continue;
+    const r=visitorReport(s),q=r.transit.lines[0],size=awaiting.reduce((a,g)=>a+people(g),0);
+    assert.equal(q.waiting,size);
+    assert.equal(q.stops.reduce((a,row)=>a+row.guests,0),size);
+    assert.equal(q.wait,Math.max(...awaiting.map(g=>s.state.tick-g.journey!.since)));
+    assert.equal(q.aboard,riding.reduce((a,g)=>a+people(g),0));
+    assert.equal(r.waiting,size+r.serviceWaiting);
+    assert(q.next>q.cars&&q.cost>0);
+    const trips=s.state.guests.map(g=>g.journey);
+    ok(s,{type:'transport',id:q.line.id,plan:q.extra});
+    assert.equal(visitorReport(s).transit.lines[0].cars,q.next);
+    assert.equal(visitorReport(s).transit.aboard,0);
+    assert(s.undo().ok);
+    assert.deepEqual(s.state.guests.map(g=>g.journey),trips);
+    assert.deepEqual(visitorReport(s).transit,r.transit);
+    return;
+  }
+  assert.fail('expected a mixed queue and passengers');
+});
