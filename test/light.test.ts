@@ -14,8 +14,9 @@ import { BUILDING_IDS } from '../src/content/ids.ts';
 import { SANDBOX } from '../src/content/index.ts';
 import { groundY } from '../src/core/grid.ts';
 import { createSim, saveSim } from '../src/sim/sim.ts';
-import { loadPrefs } from '../src/ui/prefs.ts';
-import { LIGHTS, LIGHT_IDS, isLight } from '../src/ui/daylight.ts';
+import type { App } from '../src/ui/app.ts';
+import { loadPrefs, type Prefs } from '../src/ui/prefs.ts';
+import { Daylight, LIGHTS, LIGHT_IDS, PASSING, SLOW_TURN, isLight, lightAt, turnLight, turnPassing } from '../src/ui/daylight.ts';
 
 const zoo = () => createSim({ scenario: { ...SANDBOX, size: [40, 40], seed: 3, setup: z => { z.path(z.entrance.x, z.entrance.y, z.entrance.x, 8, 'brick', 1); z.fence(5, 10, 8, 7, 'chain_link'); z.terrain(6, 11, 3, 3, 'fresh'); z.fence(24, 10, 6, 5, 'tank_glass'); z.building('snack_kiosk', z.entrance.x + 1, 20, 1); z.building('lamp', z.entrance.x, 14, 0); z.scatter(6, 11, 5, 4, ['acacia'], 0.4); } }, zooName: 'Test', allResearch: true, freeBuild: true });
 const staged = () => { const sim = zoo(), s = new Stage(sim, false); s.rig.resize(1200, 800); s.rig.place(20, 20, 30); const go = (dt = 1 / 30, n = 1) => { for (let i = 0; i < n; i++) s.frame(dt, 1, null, null); }; go(); return { sim, s, go }; };
@@ -83,7 +84,8 @@ test('fireflies come out in the evening, pollen in a low sun, and neither by day
 });
 test('the light is kept in this browser, and a setting that makes no sense is daylight', () => {
   const had = (globalThis as { localStorage?: Storage }).localStorage, hold = (v: string | null) => { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => v, setItem() {} } }); };
-  try { for (const [raw, want] of [[null, 'day'], ['{}', 'day'], ['{"light":"evening"}', 'evening'], ['{"light":"disco"}', 'day'], ['{"light":"toString"}', 'day'], ['{"light":7}', 'day']] as const) { hold(raw); assert.equal(loadPrefs().light, want, String(raw)); } }
+  try { for (const [raw, want] of [[null, 'day'], ['{}', 'day'], ['{"light":"evening"}', 'evening'], ['{"light":"disco"}', 'day'], ['{"light":"toString"}', 'day'], ['{"light":7}', 'day']] as const) { hold(raw); assert.equal(loadPrefs().light, want, String(raw)); } 
+    for (const [raw, want] of [['{}', false], ['{"passing":true}', true], ['{"passing":"yes"}', false]] as const) { hold(raw); assert.equal(loadPrefs().passing, want, String(raw)); } }
   finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: had }); }
   assert.deepEqual(LIGHT_IDS, Object.keys(LOOKS)); assert.ok(!isLight('constructor')); for (const l of Object.values(LIGHTS)) for (const t of [l.name, l.blurb]) assert.ok(!/[\u2013\u2014]/.test(t) && /^[A-Z][^A-Z]*$/.test(t), t);
 });
@@ -98,4 +100,30 @@ test('leaving a daylight exhibit releases the placeholder lamp texture exactly o
     stage.dispose();
     assert.equal(count,1);
   }
+});
+
+test('a passing day goes from a misty morning to evening and round again', () => {
+  const round = PASSING.reduce((n, [, s]) => n + s, 0); assert.deepEqual(PASSING.map(([id]) => id).sort(), [...LIGHT_IDS].sort());
+  for (const [at, want] of [[0, 'misty'], [59.9, 'misty'], [60, 'day'], [269.9, 'day'], [270, 'golden'], [359.9, 'golden'], [360, 'evening'], [479.9, 'evening'], [480, 'misty'], [480 * 7 + 100, 'day']] as const) assert.equal(lightAt(at), want, String(at));
+  const prefs = { light: 'golden', passing: false, still: false } as Prefs, d = new Daylight(prefs); assert.equal(d.frame(1000), null); assert.equal(d.light, 'golden');
+  d.begin(); const turns = []; for (let t = 0; t < round * 2; t++) { const id = d.frame(1); if (id) turns.push(id); } assert.deepEqual(turns, ['day', 'golden', 'evening', 'misty', 'day', 'golden', 'evening', 'misty']);
+  // Less motion keeps the light that was picked.
+  d.frame(100); assert.equal(d.light, 'day'); prefs.still = true; assert.equal(d.light, 'golden'); assert.equal(d.frame(1000), null); prefs.still = false; assert.equal(d.light, 'day');
+});
+test('a light picked by hand ends a passing day and follows on from the light on the screen', () => {
+  const prefs = { light: 'evening', passing: false, still: false } as Prefs, daylight = new Daylight(prefs), app = { prefs, daylight, prefsChanged() {}, sfx() {} } as unknown as App;
+  turnPassing(app); assert.ok(prefs.passing); assert.equal(daylight.light, 'misty'); assert.equal(prefs.light, 'evening');
+  daylight.frame(100); turnLight(app); assert.ok(!prefs.passing); assert.equal(daylight.light, 'golden'); assert.equal(daylight.frame(1000), null);
+  turnPassing(app); daylight.frame(100); turnPassing(app); assert.ok(!prefs.passing); assert.equal(prefs.light, 'day', 'stopped by hand, it stays in the light it had come to');
+});
+test('a passing day turns slowly, but not in the plain picture', () => {
+  const { s, go } = staged(), takes = (plain: boolean) => { s.mood.set('day', true); s.mood.plain(plain); s.mood.set('golden', false, SLOW_TURN); let n = 0; while (s.mood.turning) { go(0.1); n++; } return n / 10; };
+  assert.ok(Math.abs(takes(false) - SLOW_TURN) < 0.21); assert.ok(Math.abs(takes(true) - TURN) < 0.21);
+  // A light picked afterwards comes as soon as ever.
+  s.mood.plain(false); s.mood.set('day'); go(0.1, Math.ceil(TURN / 0.1)); assert.equal(s.mood.now, LOOKS.day); s.dispose();
+});
+test('a picture taken half way through a turn does not finish it', () => {
+  const { s, go } = staged(); s.mood.set('golden', false, 8); go(0.1, 20); const half = s.mood.now, back = s.mood.hold();
+  s.mood.set('evening', true); go(0); assert.equal(s.mood.now, LOOKS.evening); back(); assert.equal(s.mood.id, 'golden'); assert.ok(s.mood.turning); assert.deepEqual(s.mood.now, half);
+  go(0.1); assert.ok(Math.abs(s.mood.now.power - half.power) < 0.05); go(0.1, 62); assert.ok(!s.mood.turning); assert.equal(s.mood.now, LOOKS.golden); s.dispose();
 });

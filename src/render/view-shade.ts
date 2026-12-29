@@ -143,7 +143,7 @@ export class Shade {
     uLamp: { value: new THREE.Vector2(-1, 0) },                                // horizontal direction toward the key light
     uTerA: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) }, uTerB: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) },
     uPathC: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) }, uPathE: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) },
-    uSnow: { value: 0 }, uPlain: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
+    uSnow: { value: 0 }, uWet: { value: 0 }, uPlain: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
     ...hazeUniforms(),                                                         // air behind the subject of the wildlife camera (view-haze.ts)
     ...this.mood,
   };
@@ -258,7 +258,7 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${o.vertexPars ?? ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vertexNormal ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertexBegin ?? ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${WORLD_V}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${GLSL_HAZE_PARS}${GLSL_MOOD_PARS}uniform vec4 uBelow;\n${o.fragmentPars ?? ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${GLSL_HAZE_PARS}${GLSL_MOOD_PARS}uniform vec4 uBelow; uniform float uWet;\n${o.fragmentPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= texture2D(uSky, vWorld.xz * uSkyAt.xy + uSkyAt.zw).r;'}\n${GLSL_MOOD_KEEP}\n${o.light ?? ''}\n${GLSL_MOOD}`)

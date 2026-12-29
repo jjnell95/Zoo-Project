@@ -200,7 +200,7 @@ if (uMood > 0.0) {
 
 /** How much a plan under the cursor shines of itself (view-marks.ts). It has to be read in the evening as well. */
 export const ghostLift = { value: 0.16 };
-/** Seconds a change of light takes. */
+/** Seconds a change of light takes, unless it is asked for more slowly. */
 export const TURN = 2.6;
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** One look on its way to another. Taken in proportion throughout; the sun goes round by way of the sky, never under the ground. */
@@ -214,13 +214,13 @@ export function between(a: Look, b: Look, t: number): Look {
   return out as unknown as Look;
 }
 
-/** The lamps of a scene, for a mood to set. The weather has the last word on the key light, so it is handed what a clear sky would give. */
-export interface Rigging { sky: THREE.HemisphereLight; fill: THREE.DirectionalLight; clear: { warm: THREE.Color; pale: THREE.Color; bright: number; clouds: number }; aim(dir: THREE.Vector3): void;
+/** The lamps of a scene, for a mood to set. The weather has the last word on the key light and the sky, so it is handed what a clear sky would give. */
+export interface Rigging { sky: THREE.HemisphereLight; fill: THREE.DirectionalLight; clear: { warm: THREE.Color; pale: THREE.Color; bright: number; high: number; dome: number; clouds: number }; aim(dir: THREE.Vector3): void;
   /** The air behind an animal in the wildlife camera (view-haze.ts). */
   haze: THREE.Vector4 }
 /** Holds the light a zoo is shown in and turns it from one into another. */
 export class Mood {
-  id: LightId = 'day'; now: Look = LOOKS.day; private from: Look = LOOKS.day; private t = 1; private readonly dir = KEY.clone(); private readonly lit3 = new THREE.Vector3();
+  id: LightId = 'day'; now: Look = LOOKS.day; private from: Look = LOOKS.day; private t = 1; private length = TURN; private readonly dir = KEY.clone(); private readonly lit3 = new THREE.Vector3();
   /** Goes up with every change that can be seen, for pictures that are kept (view-backdrop.ts). */
   stamp = 0;
   private readonly tone = new THREE.Vector3(1, 1, 1);
@@ -231,14 +231,17 @@ export class Mood {
   get turning(): boolean { return this.t < 1; }
   /** Is there anything for the lamps to do, now or in a moment? */
   get lit(): boolean { return this.now.lamps > 0 || this.now.mist > 0 || this.id !== 'day'; }
-  set(id: LightId, at_once = false): void {
+  /** `length` is how many seconds the turn takes. The plain picture makes every turn a short one: each frame of it has a kept backdrop to draw again. */
+  set(id: LightId, at_once = false, length = TURN): void {
     if (id === this.id && !(at_once && this.t < 1)) return;
-    this.from = this.now; this.id = id; this.t = at_once ? 1 : 0; if (at_once) this.apply(LOOKS[id]);
+    this.from = this.now; this.id = id; this.length = length; this.t = at_once ? 1 : 0; if (at_once) this.apply(LOOKS[id]);
   }
-  frame(dt: number): void { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / TURN); this.apply(between(this.from, LOOKS[this.id], ease(this.t))); }
+  /** Remember how far a turn has come, for a picture that needs another light or a finished one. Call what comes back to go on from there. */
+  hold(): () => void { const { id, now, from, t, length } = this; return () => { this.id = id; this.from = from; this.t = t; this.length = length; this.apply(now); }; }
+  frame(dt: number): void { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / (this.bare ? TURN : this.length)); this.apply(between(this.from, LOOKS[this.id], ease(this.t))); }
   private apply(l: Look): void {
     this.now = l; this.stamp++; const { sky, fill, clear, aim } = this.rigging, u = this.u;
-    clear.warm.setRGB(...l.key); clear.bright = l.power * (this.bare ? 1 - 0.85 * Math.max(0, 1 - l.dir[1] / LOOKS.day.dir[1]) : 1); clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = l.skyPower; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
+    clear.warm.setRGB(...l.key); clear.bright = l.power * (this.bare ? 1 - 0.85 * Math.max(0, 1 - l.dir[1] / LOOKS.day.dir[1]) : 1); clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = clear.dome = l.skyPower; clear.high = l.dir[1]; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
     // A cloud over the evening is a dark one.
     clear.pale.copy(this.paleByDay); if (l !== LOOKS.day) clear.pale.lerp(sky.color, 0.75);
     this.dir.set(...l.dir); aim(this.dir); u.uSunward.value.copy(this.dir);

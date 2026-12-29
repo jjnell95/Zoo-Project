@@ -15,6 +15,7 @@ import { GLSL_TILES, type Ground } from './view-ground.ts';
 import { GLSL_BOW_PARS, GLSL_BOW, PondWakes } from './view-wakes.ts';
 import { Reflections } from './view-reflections.ts';
 import { nearWater, WATER_DROP, WATER_ID } from './view-relief.ts';
+import { GLSL_RINGS } from './view-weather.ts';
 import { GLSL_MOOD_PARS, GLSL_POND_MOOD, GLSL_TANK_MOOD } from './view-mood.ts';
 
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
@@ -52,23 +53,8 @@ float ford=waterMix(c,${TERRAIN_IDS.indexOf('fresh_ford')}), shelf=waterMix(c,${
 float hole=waterMix(c,${TERRAIN_IDS.indexOf('fresh_pool')}), sound=waterMix(c,${TERRAIN_IDS.indexOf('salt_pool')});
 float oxbow=waterMix(c,${TERRAIN_IDS.indexOf('oxbow')}), bay=waterMix(c,${TERRAIN_IDS.indexOf('eelgrass_bay')});
 float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole+oxbow;
-// Raindrops start at different times in a pair of offset lattices. Keep
-// each ring inside its cell and retire it before it is smaller than a pixel.
 vec3 drops = vec3(0.);
-if (uRain > .02 && fw < .042) {
-  for (int k = 0; k < 2; ++k) {
-    vec2 tile = p * (1.46 + .4*float(k)) + float(k)*17.37;
-    float cycle = uTime * 1.38 + hash1(floor(tile));
-    float age = fract(cycle);
-    vec2 seed = floor(tile) + floor(cycle)*31.21;
-    vec2 d = fract(tile) - .5 - (vec2(hash1(seed), hash1(9.3+seed))-.5)*.28;
-    float wave = length(d)-age*.36;
-    float fade = (1.-age) * (1.-smoothstep(.009,.042,fw)) * uRain;
-    float crest = (1.-smoothstep(.001,.018+fw,abs(wave))) * fade;
-    float echo = (1.-smoothstep(.001,.022+fw,abs(wave+.065))) * fade;
-    drops += vec3(d*vec2(.21,.38)*(crest-echo), .32*crest+.13*echo);
-  }
-}
+if (uRain > .02 && fw < .042) drops = rings(p,fw,uRain);
 vec3 base = uTerA[c.soils.x]*c.pools.x + uTerA[c.soils.y]*c.pools.y +
   uTerA[c.soils.z]*c.pools.z + uTerA[c.soils.w]*c.pools.w;
 vec3 deep = uTerB[c.soils.x]*c.pools.x + uTerB[c.soils.y]*c.pools.y +
@@ -303,7 +289,7 @@ export class Water {
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
       key: 'pond', uniforms: { ...this.dive, ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
-      fragmentPars: `${GLSL_BOW_PARS}uniform vec4 uDip; uniform float uDepth; uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+      fragmentPars: `${GLSL_BOW_PARS}uniform vec4 uDip; uniform float uDepth; uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_RINGS}${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */

@@ -241,7 +241,7 @@ Save your best designs under **Buildings → Blueprints** and share them as a sh
 
 Open **Buildings → Colors** (**Shift + C**) to dress every building in one of eight schemes or in two colors of your own. Take the paint brush to give a single building or the whole fence of an exhibit its own color. Hold **Alt** and click to copy a color. Painting is free and can be undone. Put up exhibit signs and a welcome arch, and write your own words on them.
 
-Press **K** or the sun key on the map to see your zoo by day, at golden hour, in the evening or on a misty morning. Lamps, shop windows, signs, rides and aquariums glow in the evening in the colors you chose, and fireflies come out near the trees. A postcard can use any light you like. It only changes how your zoo looks: guests come and go as before.
+Press **K** or the sun key on the map to see your zoo by day, at golden hour, in the evening or on a misty morning. Lamps, shop windows, signs, rides and aquariums glow in the evening in the colors you chose, and fireflies come out near the trees. Choose **Passing day** under the sun key and the light changes by itself while you play, from a misty morning through day and golden hour to evening in about eight minutes. It waits while the zoo is paused, and picking a light ends it. A postcard can use any light you like. It only changes how your zoo looks: guests come and go as before.
 
 ![Willow Bend Zoo in the evening, with lamps along a curved boardwalk](docs/willow-evening.webp)
 
@@ -357,7 +357,7 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Shift + J | Plaza designer |
 | Shift + T | Transport |
 | Shift + C | Colors and paint |
-| K / Shift + K | Change the light |
+| K / Shift + K | Change the light, or end a passing day |
 | Space, 1, 2, 3 | Pause or choose a speed |
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |
 | Right-click or Escape | Put away a tool or close a panel |

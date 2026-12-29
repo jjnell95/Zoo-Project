@@ -89,6 +89,7 @@ ${GLSL_TAG}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
 ${MASONRY}
 float code = mod(floor(vInst.a),64.), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
+if (uWet > 0.01 && sunk < 0.5) { ${FACE_UP} diffuseColor.rgb *= 1.0 - 0.24 * uWet * smoothstep(0.35, 0.8, abs(fn.y)); }
 ${DUST.replace('SNOWBIAS', '-0.24').replace('uSnow > 0.03', 'uSnow > 0.03 && sunk < 0.5')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
 if (worn > 0.0) {

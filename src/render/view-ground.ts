@@ -11,6 +11,7 @@ import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
 import { Canopy, woodland } from './view-canopy.ts';
 import { GLSL_DEW } from './view-mood.ts';
+import { GLSL_RINGS } from './view-weather.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
@@ -530,10 +531,11 @@ const sprayCell = (id: 'plume' | 'grass') => 'vec3(' + leafCell(id).join(',') + 
 const VERT_PARS = /* glsl */`
 ${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
 uniform vec3 uCover; uniform vec4 uMonthMix;
-uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn; varying vec2 vSpray;
+uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn; varying vec2 vSpray; varying float vPaved;
 `;
+// Rain runs off between boards. Every other paving holds it where it lies level.
 const VERT = /* glsl */`
-vOwn = vec4(0.0); vSpray = vec2(0.);
+vOwn = vec4(0.0); vSpray = vec2(0.); vPaved = KIND.x == 2 && KIND.y != ${PATH_IDS.indexOf('boardwalk')} ? normal.y : 0.;
 if (KIND.x == 1 || KIND.x == 4) {
   bool blade = KIND.x == 1; vec3 c = (blade ? mix(uTerA[KIND.y], uTerB[KIND.y], 0.5) : uTerB[KIND.y]) * TONE; vec2 p = position.xz;
   if (blade) {
@@ -587,12 +589,18 @@ const LIGHT_PARS = /* glsl */`
 #ifdef SEA
 ${GLSL_RIPPLES}
 #endif
+${GLSL_RINGS}
+varying float vPaved; uniform float uRain, uSnow;
 uniform sampler2D uCanopy; uniform vec4 uCanopyAt; uniform float uPlain;
 uniform vec3 uCover;
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 ${GLSL_CAUSTIC}
 #endif
+`;
+/** Lamps shine back from wet paving, and more from what stands on it. */
+const GLSL_GLEAM = /* glsl */`
+if (soaked > 0. && uMood > 0. && vPaved > .99) totalEmissiveRadiance += uPool * glowHere.r*glowHere.r*soaked * (.45*diffuseColor.rgb + .3*pool);
 `;
 const LIT = /* glsl */`
 vec4 paint = vOwn.a > 0.5 ? vec4(vOwn.rgb, 0.0) : sheetAt();
@@ -629,12 +637,33 @@ if(paint.a>.86 && vOwn.a<.5 && uCover.z>.01){
   paint.rgb+=vec3(.069,.064,.049)*salt*uCover.z;
 }
 #endif
+// Rain soaks the land, but not the bed of a tank nor the open sea. On level paving it gathers in shallow puddles that hold the sky.
+float soaked = 0., pool = 0.;
+if (uWet > .01 && paint.a < .4) {
+  soaked = uWet * (1. - .6*uSnow);
+  paint.rgb = max(vec3(0.), mix(vec3(dot(paint.rgb, vec3(.3,.6,.1))), paint.rgb, 1. + .2*soaked)) * (1. - .28*soaked);
+  if (vPaved > .99 && vOwn.a < .5) {
+    vec4 dip = nzs(vWorld.xz*mat2(1.21,.63,-.55,1.38) + 5.3);
+    float brim = dip.x*.68 + dip.z*.32, edge = mix(.94,.61,soaked);
+    pool = smoothstep(edge, edge + .025, brim);
+    paint.rgb *= 1. - .16*soaked*smoothstep(edge - .1, edge, brim);
+    if (pool > .01) {
+      vec3 above = vec3(.45,.55,.62) * (1. - .8*uLamps);      // a pale sky, in whatever light the park stands, and a dark one once the lamps are lit
+      if (uPlain < .5 && uRain > .02) {
+        float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * .6;
+        if (fw < .042) above += 1.6*rings(vWorld.xz, fw, uRain).z;
+      }
+      paint.rgb = mix(paint.rgb, above, pool*(.32 + .3*smoothstep(edge, edge + .22, brim)));
+      pool *= dip.y*dip.y;                 // a lamp glints on some of the water, not on all of it
+    }
+  }
+}
 // Light passes through the leaves. Retain the blue of the sky in the
 // shadow. The real shadow map, when present, already handles direct sun.
 vec2 soft = texture2D(uCanopy,vWorld.xz*uCanopyAt.xy+uCanopyAt.zw).rg;
 paint.rgb *= (1.0 - soft.x * vec3(.32,.30,.245));
 if(uPlain>.5){
-  float shadow = soft.y * (1. - .79 * uDusk);
+  float shadow = soft.y * (1. - .79 * uDusk) * (1. - .4 * uWet);
   paint.rgb *= 1. - shadow * vec3(.62,.54,.385);
 }
 // An overlay moves by the second, so it is laid over the paint and never kept in it. Lines of the grid go on top: the sheet says how dark in its alpha.
@@ -655,7 +684,7 @@ export const UNDER = { ground: 1 } as const;
 export class Ground {
   readonly cover: GroundCover;
   readonly canopy: Canopy;
-  readonly u = { uCover: { value: new THREE.Vector3() }, uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
+  readonly u = { uCover: { value: new THREE.Vector3() }, uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uRain: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
   /** What is drawn: the sheet under the light. `paint` works out what goes on the sheet. */
   readonly material: THREE.MeshLambertMaterial; private readonly paint: THREE.ShaderMaterial; private readonly depth = shadowOnly('solid'); readonly sheet = new Sheet();
   readonly over: Uint8Array;
@@ -692,7 +721,7 @@ export class Ground {
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
-      light: 'if (uOverOn > 0.0 && paint.a < 0.6) asDrawn = 0.8 * uOverOn;\n#ifdef TANKS\nif (paint.a > 0.75) { float net = caustic(vWorld.xz); reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * net; lampGain.y = .5 + .9 * net; }\n#endif' + GLSL_DEW,
+      light: 'if (uOverOn > 0.0 && paint.a < 0.6) asDrawn = 0.8 * uOverOn;\n#ifdef TANKS\nif (paint.a > 0.75) { float net = caustic(vWorld.xz); reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * net; lampGain.y = .5 + .9 * net; }\n#endif' + GLSL_DEW + GLSL_GLEAM,
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;

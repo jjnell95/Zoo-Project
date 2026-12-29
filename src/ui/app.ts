@@ -2,6 +2,7 @@
 import type { Sim, Ref, Command, Outcome, OverlayId, PropId, BuildingId, SpeciesId, View } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import type { Game, Sfx, SoundOptions } from '../core/game.ts';
+import type { Daylight } from './daylight.ts';
 import type { Prefs } from './prefs.ts';
 import type { Tools } from './tools.ts';
 
@@ -21,7 +22,7 @@ export interface Client { species: SpeciesId[]; exhibit: number }
 
 export interface HabitatTarget { name:string; nextTo?:number; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
-  game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
+  game: Game; root: HTMLElement; prefs: Prefs; daylight: Daylight; tools: Tools;
   /** The running zoo. Only in-play panels call this. */
   sim(): Sim;
   playing(): boolean;
