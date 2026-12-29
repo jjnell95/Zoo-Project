@@ -190,12 +190,12 @@ function nearAssignment(s: Sim, p: Staff, x: number, y: number) {
 
 /** A worker may collect a stray wrapper on the paving stone they are
  * crossing, even while travelling to a fence. Use their usual zone. */
-export function canPickUp(s: Sim, p: Staff, tile: number) {
+export function canPickUp(s: Sim, p: Staff, tile: number, bin = false) {
   const zone = patrolFor(s,p)?.zone;
   if (zone) return zone.has(tile);
   if (!p.assigned.some(id => s.d.byId.exhibit(id))) return true;
   const {x,y} = mid(s,tile);
-  return nearAssignment(s,p,x,y);
+  return nearAssignment(s, p, bin ? x - .5 : x, bin ? y - .5 : y);
 }
 
 const needsVet = (a: Animal, tick: number) => !!a.sick || (a.health < 45 && tick - (a.treated ?? -CHECK_UP) >= CHECK_UP);
@@ -250,7 +250,10 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
       }
       if (clean) {
         const tile = workTile(s, e, door.in);
-        add('clean', e.id, tile >= 0 ? tile : from, e.dirt * (h ? 0.85 : 0.35), at, 30);
+        // Filth accelerates sickness. Leave routine meal top-ups for
+        // later once a lived-in exhibit is in serious trouble.
+        const urgency = h ? e.dirt * .85 + Math.max(0, e.dirt - 45) * .88 : e.dirt * .35;
+        add('clean', e.id, tile >= 0 ? tile : from, urgency, at, 30);
       }
       if (filter) add('filter', e.id, from, (100 - e.waterQuality) * (h ? 1.1 : 0.4), at, 30);
     }

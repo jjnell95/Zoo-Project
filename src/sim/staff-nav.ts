@@ -46,7 +46,7 @@ export function gateTiles(s: Sim, e: Exhibit): { out: number; in: number } {
 
 /** Way from one tile to another over open ground, excluding the start, or null. Barriers block, except the service gates of
  *  the exhibits at either end when `gates` is set. With a `ladder` they can be climbed, which is slow and a last resort. The start may be somewhere solid, so nobody is trapped by new construction. */
-export function groundRoute(s: Sim, from: number, to: number, gates: boolean, ladder = false): number[] | null {
+export function groundRoute(s: Sim, from: number, to: number, gates: boolean, ladder = false, within?: number): number[] | null {
   const w = s.state.world, W = w.w, n = W * w.h;
   if (from < 0 || to < 0 || from >= n || to >= n) return null;
   if (from === to) return [];
@@ -54,7 +54,7 @@ export function groundRoute(s: Sim, from: number, to: number, gates: boolean, la
   if (cost[to] === SOLID) return null;
   const gateA = gates ? s.d.byId.exhibit(s.d.exhibitAt[from])?.gate ?? -1 : -1, gateB = gates ? s.d.byId.exhibit(s.d.exhibitAt[to])?.gate ?? -1 : -1;
   const shut = (e: number) => w.barrier[e] !== 0 && e !== gateA && e !== gateB;
-  const gx = tx(w, to), gy = ty(w, to);
+  const gx = tx(w, to), gy = ty(w, to), fx = tx(w, from), fy = ty(w, from);
   const guess = (i: number) => { const dx = Math.abs(tx(w, i) - gx), dy = Math.abs(ty(w, i) - gy); return PATH * (dx + dy - 0.59 * Math.min(dx, dy)); };
   let size = 0;
   const push = (i: number, p: number) => {
@@ -88,6 +88,10 @@ export function groundRoute(s: Sim, from: number, to: number, gates: boolean, la
     if (p > g[i] + guess(i) + 1e-6) continue;          // superseded entry
     if (size > heap.length - 9) return null;
     const x = i % W, y = (i / W) | 0;
+    // Do not explore a whole park to test a short hand-off across a
+    // wall. Even an all-diagonal shortcut must fit both halves of the walk.
+    if (within !== undefined && Math.max(Math.abs(x - fx), Math.abs(y - fy)) +
+        Math.max(Math.abs(x - gx), Math.abs(y - gy)) > within) continue;
     const N = y > 0 && !shut(hEdge(w, x, y)), S = y < w.h - 1 && !shut(hEdge(w, x, y + 1));
     const E = x < W - 1 && !shut(vEdge(w, x + 1, y)), O = x > 0 && !shut(vEdge(w, x, y));
     if (N) reach(i - W, i, 1); else if (ladder && y > 0) reach(i - W, i, 1, CLIMB);
@@ -110,7 +114,7 @@ export function groundRoute(s: Sim, from: number, to: number, gates: boolean, la
   if (stamp[to] !== run) return null;
   const out: number[] = [];
   for (let i = to; i !== from; i = prev[i]) out.push(i);
-  return out.reverse();
+  return within !== undefined && out.length > within ? null : out.reverse();
 }
 
 /** Closest tile to `tile` that can be stood on without entering another exhibit, or -1. */
