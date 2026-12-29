@@ -85,6 +85,11 @@ const parks = (menu, cards, share, open) => async ({ page, step, frames }) => {
       await map.getByRole('button', {name:'Maintenance'}).click();
       await map.getByRole('button', {name:'Play at 8×'}).click();
       await frames(8);
+      await map.getByRole('button', {name:'Save game'}).click();
+      await page.locator('.slots .slot-row').first().waitFor();
+      assert.equal((await clock())[0], 0);
+      await page.keyboard.press('Escape');
+      assert.equal((await clock())[0], 8);
       await map.getByRole('button', {name:'Pause',exact:true}).click();
       const [speed, after] = await clock();
       assert.equal(speed, 0);

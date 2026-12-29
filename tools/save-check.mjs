@@ -108,12 +108,26 @@ try {
   await page.locator('.load-entry .tick').click();
   assert.equal(await direct.isChecked(), false);
   await direct.check();
+  await page.evaluate(() => {
+    const view = window.menagerie.view, gl = view.gl, compile = gl.compile.bind(gl), frame = view.frame.bind(view);
+    window.parkFrames = 0;
+    gl.compile = (scene, ...args) => {
+      if (scene === view.scene()) window.parkFrames++;
+      return compile(scene, ...args);
+    };
+    view.frame = (...args) => {
+      const result = frame(...args);
+      if (!args[3] && view.scene()) window.parkFrames++;
+      return result;
+    };
+  });
   await page.locator('.sample-zoo').first().click();
   const map = page.locator('.live-park');
   const clock = () => page.evaluate(() => [window.menagerie.speed(), window.menagerie.sim.state.tick]);
   await map.waitFor();
   const [speed, tick] = await clock();
   assert.equal(speed, 0);
+  assert.doesNotMatch(await page.locator('.news-line').textContent(), /Welcome back/);
   await map.getByRole('button', { name: 'Play at 3×' }).click();
   await page.waitForFunction(t => window.menagerie.sim.state.tick > t, tick);
   await map.getByRole('button', { name: 'Save game' }).click();
@@ -131,6 +145,12 @@ try {
   await page.keyboard.press('Escape');
   assert.ok(await map.isVisible());
   assert.equal((await clock())[0], 3);
+  await map.getByRole('button', { name: 'Pause', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.parkFrames), 0, 'Opening and saving the map should not prepare a 3D frame.');
+  await map.getByRole('button', { name: 'Find exhibit' }).click();
+  await map.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => window.parkFrames > 0);
+  assert.equal((await clock())[0], 0);
   assert.deepEqual(errors, []);
   console.log('The live map opened directly and kept running after a save with a map picture.');
 } finally {

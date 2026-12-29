@@ -584,7 +584,7 @@ export interface PassageEye {
 export interface View {
   passageEye?(eye:PassageEye):void;
   passageAnimal?(cx:number,cy:number):number|undefined;
-  setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }): void;
+  setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }, mapFirst?: boolean): void;
   frame(dt: number, alpha: number, paused?: boolean, covered?: boolean): void; // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;
   pick(clientX: number, clientY: number): Pick;

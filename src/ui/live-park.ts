@@ -30,8 +30,11 @@ export function livePark(app: App, close: () => void) {
   let alert: AlertSite | undefined, layer: Layer = 'care', selected = 0, work = mapWork(sim);
   let version = -1;
   const W = 1040, H = 770, canvas = h('canvas', {width: W, height: H, role: 'img', 'aria-label': 'Live zoo map'});
-  const ctx = canvas.getContext('2d')!;
+  // Both layers feed save thumbnails. Keep the tiny moving markers on
+  // the CPU so software WebGL doesn't have to paint hundreds of arcs.
+  const ctx = canvas.getContext('2d', {willReadFrequently:true})!;
   const terrain = h('canvas',{width:W,height:H,'aria-hidden':'true'});
+  const bg = terrain.getContext('2d', {willReadFrequently:true})!;
   const col = (i: number) => i % w.w + .5, row = (i: number) => Math.floor(i / w.w) + .5;
   const at = (i: number) => ({ x: col(i), y: row(i) });
   const points = [st.entrance];
@@ -138,7 +141,6 @@ export function livePark(app: App, close: () => void) {
   function draw() {
     const g=ctx;
     if (version!==sim.d.versions.barriers) {
-      const bg=terrain.getContext('2d')!;
       bg.fillStyle='#184535';bg.fillRect(0,0,W,H);
       bg.drawImage(districtMap(sim),x0,y0,w.w*scale,w.h*scale);
       bg.fillStyle='rgba(14,38,24,.31)';bg.fillRect(0,0,W,H);

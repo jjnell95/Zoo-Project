@@ -154,8 +154,9 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       keys.clear(); hud.closePop(); app.setLeft(null); app.sfx('open');
       dialogs.show('Live park map', close => {
         live = livePark(app, close);
+        hud.onLiveMap(true);
         return live.el;
-      }, { cls: 'live-park', live: true, onClose: () => { live = undefined; clock = REFRESH; } });
+      }, { cls: 'live-park', live: true, onClose: () => { live = undefined; hud.onLiveMap(false); clock = REFRESH; } });
     },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
     plaza(station) { app.setLeft(null); app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
@@ -385,7 +386,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if(s.state.planning) hud.toast('Build for free. Choose Open zoo when the park is ready.', 'info',undefined,6500);
     else if (coach.active()) game.setSpeed(1); else if (read) { game.setSpeed(1); hud.toast(`Welcome to ${n.zooName}! Need time to think? Press pause and build as long as you like.`, 'info', undefined, 9000); } else if (n.scenario.goals.length) dialogs.brief();
   }
-  function loaded() { if (!playing) { wanted = true; ui.simChanged(); } if (!game.speed()) hud.toast(game.sim?.state.planning?'Your building plan is open. Choose Open zoo when ready.':'Welcome back! Press play when you are ready.'); }
+  function loaded(mapFirst = false) {
+    if (!playing) { wanted = true; ui.simChanged(); }
+    if (!mapFirst && !game.speed()) hud.toast(game.sim?.state.planning ? 'Your building plan is open. Choose Open zoo when ready.' : 'Welcome back! Press play when you are ready.');
+  }
   function toTitle(next?: ScenarioDef) { game.quitToTitle(); enter(false, next); }
   /** Where to look first: from the gate towards the nearest exhibit, or over the empty ground beside the path. */
   function opening(s: Sim) {

@@ -84,6 +84,15 @@ export class Hud {
   }
 
   /* ---- news ---- */
+  private onMap = false;
+  /** The live map reports its own numbers. Avoid projecting invisible
+   * price tags and speech bubbles, or queuing months of routine news.
+   * Warnings, replies, the unread count and Messages still work. */
+  onLiveMap(open: boolean) {
+    this.onMap = open;
+    if (open) { this.float.clear(); this.thoughts.clear(); }
+    this.quietNews(this.app.prefs.quietNews);
+  }
   toast(text: string, tone: Tone = 'info', go?: () => void, ms = 6500) { this.line.say({ text, tone, go, ms, mine: true }); }
   /** Listen to a fresh sim. Returns the unsubscriber. */
   attach(sim: Sim): () => void {
@@ -93,8 +102,8 @@ export class Hud {
         if (app.listOpen() !== 'messages') this.unread++; if (MONTH_LINE.test(m.text)) return;
         const go = m.desk ? () => app.manageAnimals('all', 0, 'sizes') : m.need ? () => app.manageGuests('map',m.need!) : POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
       }),
-      sim.on('money', e => { if (!sim.state.freeBuild && e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
-      sim.on('thought', e => { if (app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
+      sim.on('money', e => { if (!this.onMap && !sim.state.freeBuild && e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
+      sim.on('thought', e => { if (!this.onMap && app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
       sim.on('month', m => {
         if (sim.state.freeBuild) {
           this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} visited. ${plural(m.explorerBadges ?? 0, 'explorer badge')} earned.`, tone: 'info', go: () => app.list('guests'), ms: 6000 });
@@ -104,7 +113,7 @@ export class Hud {
     ];
     return () => { for (const f of offs) f(); };
   }
-  quietNews(on: boolean) { this.line.quietNews(on); }
+  quietNews(on: boolean) { this.line.quietNews(this.onMap || on); }
   clear() { this.line.clear(); }
   update() { this.b.update(); this.keep.look(); this.pop?.b.update(); if (this.corner.offsetWidth) this.map.draw(this.app.sim()); }
   frame(dt: number) { this.line.frame(dt); this.float.frame(dt); this.thoughts.frame(dt); }

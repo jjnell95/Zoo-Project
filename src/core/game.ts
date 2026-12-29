@@ -39,9 +39,9 @@ export interface Game {
   /** Create a larger park with its own autosave and keep the clock stopped. */
   expand(size:number, region?:import('../content/regions.ts').RegionId): string | undefined;
   saveScenario(options:CopyOptions):Promise<{slot?:string; reason?:string}>;
-  saves(): Promise<SaveMeta[]>; save(slot?: string): Promise<{ ok: boolean; reason?: string }>; load(slot: string, plan?:PlanAction): Promise<{ ok: boolean; reason?: string }>; erase(slot: string): Promise<void>;
+  saves(): Promise<SaveMeta[]>; save(slot?: string): Promise<{ ok: boolean; reason?: string }>; load(slot: string, plan?:PlanAction, mapFirst?: boolean): Promise<{ ok: boolean; reason?: string }>; erase(slot: string): Promise<void>;
   exportPlan(slot:string): Promise<string>;
-  exportCode(): Promise<string>; importCode(code: string, plan?:PlanAction): Promise<{ ok: boolean; reason?: string }>;
+  exportCode(): Promise<string>; importCode(code: string, plan?:PlanAction, mapFirst?: boolean): Promise<{ ok: boolean; reason?: string }>;
   download?: (name: string, data: string) => Promise<boolean>;  // set only where the host allows it
   medals(): Record<string, number>;               // scenario id -> best months to finish
   onChange(cb: () => void): () => void;           // sim replaced, speed changed

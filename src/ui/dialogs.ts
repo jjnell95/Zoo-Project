@@ -198,13 +198,13 @@ export class Dialogs {
   }
 
   /* ---- saves ---- */
-  saves(mode: 'save' | 'load', loaded?: () => void, updateContinue?: (saves: SaveMeta[]) => void) {
+  saves(mode: 'save' | 'load', loaded?: (mapFirst?: boolean) => void, updateContinue?: (saves: SaveMeta[]) => void) {
     const { app } = this, game = app.game;
     const close = this.show(mode === 'save' ? 'Save game' : 'Load game', () => {
       const list = h('div', { class: 'slots' }, h('p', { class: 'empty' }, 'Looking for your zoos.')), codeBox = h('div', { class: 'code' }), note = h('p', { class: 'form-note', role: 'status' });
       const line = (m: SaveMeta | undefined, slot: string, n: string) => {
         const main = h('button', { class: `slot ${m ? '' : 'slot-none'}`, onclick: async () => {
-          if (mode === 'load') { if (m) await load(() => game.load(slot)); return; }
+          if (mode === 'load') { if (m) await load(() => game.load(slot, undefined, onMap.checked)); return; }
           if (m && !await this.ask({ title: `Replace ${m.zooName}?`, body: `Slot ${n} holds ${m.zooName}, ${m.label}.`, yes: 'Replace it' })) return;
           const r = await game.save(slot); app.sfx(r.ok ? 'good' : 'deny'); note.textContent = r.ok ? `Saved in slot ${n}.` : r.reason ?? 'It could not be saved here.'; await draw();
         } }, m?.thumb ? h('img', { src: m.thumb, alt: '' }) : (m && shotFor({ id: m.scenario, name: '', place: '' })) ?? h('span', { class: 'slot-n' }, n || icon('paw')), h('span', null, h('b', null, m ? m.zooName : 'Empty'), h('small', null, m ? `${scenarioName(m.scenario)}, ${m.label}` : 'Save here')), m && h('small', { class: 'slot-w' }, ago(m.when, Date.now()), m.where === 'account' ? h('i', null, 'In your account') : null));
@@ -221,8 +221,9 @@ export class Dialogs {
         note.textContent = 'Opening your zoo.';
         const r = await f();
         if (!r.ok) { app.sfx('deny'); note.textContent = r.reason ?? 'That could not be opened.'; return; }
-        this.release(); loaded?.(); this.closeAll();
-        if (onMap.checked && app.playing() && !app.sim().state.planning) app.livePark();
+        const mapFirst = onMap.checked && !game.sim?.state.planning;
+        this.release(); loaded?.(mapFirst); this.closeAll();
+        if (mapFirst && app.playing()) app.livePark();
         else app.sfx('open');
       };
       const picker = h('input', { type: 'file', accept: '.txt,text/plain', hidden: true, 'aria-label': 'Choose a zoo file' });
@@ -232,7 +233,7 @@ export class Dialogs {
         if (!file) return;
         try {
           const code = await readZooFile(file);
-          if (picker.isConnected) await load(() => game.importCode(code));
+          if (picker.isConnected) await load(() => game.importCode(code, undefined, onMap.checked));
         } catch (e) {
           app.sfx('deny');
           note.textContent = e instanceof Error ? e.message : 'This file could not be read.';
@@ -251,7 +252,7 @@ export class Dialogs {
         finally { download.disabled = false; }
       }, { icon: 'save' });
       const area = h('textarea', { rows: 4, 'aria-label': 'Zoo code', spellcheck: 'false', placeholder: 'Paste your code here. It begins with MM1.' });
-      const importer = () => fill(codeBox, h('p', null, 'A zoo code holds a whole zoo as text. Paste one to open it.'), area, h('div', { class: 'btns' }, btn('Open this code', () => { const v = area.value.trim(); if (v) void load(() => game.importCode(v)); else note.textContent = 'Paste a code first.'; }, { kind: 'main' })));
+      const importer = () => fill(codeBox, h('p', null, 'A zoo code holds a whole zoo as text. Paste one to open it.'), area, h('div', { class: 'btns' }, btn('Open this code', () => { const v = area.value.trim(); if (v) void load(() => game.importCode(v, undefined, onMap.checked)); else note.textContent = 'Paste a code first.'; }, { kind: 'main' })));
       const exporter = async () => { fill(codeBox, h('p', null, 'Packing your zoo.')); let code = ''; try { code = await game.exportCode(); } catch { /* reported below */ } if (!code) { fill(codeBox, h('p', null, 'This zoo could not be packed.')); return; } const out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Zoo code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
         fill(codeBox, h('p', null, 'Copy all of this and keep it somewhere safe. It opens in any browser.'), out, h('div', { class: 'btns' }, btn('Copy', async () => { out.focus(); out.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* refused: ask the clipboard itself */ } if (!ok) try { await navigator.clipboard.writeText(code); ok = true; } catch { /* the text stays selected */ } note.textContent = ok ? 'Copied.' : 'Selected. Copy it with your keyboard.'; }, { kind: 'main' }))); codeBox.scrollIntoView({ block: 'nearest' }); };
       void draw();
@@ -269,7 +270,7 @@ export class Dialogs {
         ? [download, btn('Export as a code', () => void exporter(), { icon: 'out' })]
         : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into', kind:'main' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
       const samples = mode === 'load' && parks.map(p => h('button', {
-        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code)),
+        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code, undefined, onMap.checked)),
       }, h('img', { src: p.photo, alt: '', loading:'lazy' }),
       h('span', null, h('b', null, p.name), h('small', null, `${p.animals} animals · ${p.species} species`),
         h('small', null, `${p.size} × ${p.size} tiles`)), icon('play')));
