@@ -7,7 +7,7 @@ import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './gue
 import { fromTable,seatedAt } from './terrace.ts';
 import { aislePoint } from '../core/terrace.ts';
 import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
-import { canFor } from './bin-reach.ts';
+import { binAhead,canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
@@ -334,7 +334,7 @@ function tidy(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
   if (b==='full' && chance(s.state, 0.3)) remark(s, g, v, 'fullbin', {}, 3);
   // On a glass passage or a detour, keep the wrapper until a bin or pavement comes within reach.
   if (!w.path[tile]) return;
-  if (s.state.tick < v.snack + 90 && !chance(s.state, 0.07)) return;
+  if (s.state.tick < v.snack + 90 && (!chance(s.state, 0.07) || binAhead(s,tile,g.path))) return;
   w.litter[tile] = Math.min(255, w.litter[tile] + 12 + 9 * g.members.length * Math.min(2, v.parties));
   done();
   function done() { v.snack = 0; if (g.carry === 'food') g.carry = 'none'; }

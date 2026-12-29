@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { idx, vEdge } from '../src/core/grid.ts';
 import { BUILDINGS } from '../src/content/index.ts';
-import { canFor, binRange } from '../src/sim/bin-reach.ts';
+import { binAhead,canFor, binRange } from '../src/sim/bin-reach.ts';
 import { canOrder, cleanPaths } from '../src/sim/clean-paths.ts';
 import { visitorReport } from '../src/sim/guest-report.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
@@ -17,6 +17,20 @@ function promenade(){
   const t=idx(w,x,y-8);
   return {s,w,x,y,t};
 }
+
+test('visitors see an upcoming can on their own path without using it remotely or across a fence',()=>{
+  const {s,w,x,y,t}=promenade(),can=build(s,'bin',x+8,y-8);
+  const way=Array.from({length:8},(_,i)=>t+i+1);
+  assert.equal(canFor(s,t),undefined);
+  assert.ok(binAhead(s,t,way));
+  assert.equal(can.litterLoad,0);
+  assert.equal(binAhead(s,t,[way[6],way[7]]),false);
+  can.open=false;assert.equal(binAhead(s,t,way),false);
+  can.open=true;can.litterLoad=100;assert.equal(binAhead(s,t,way),false);
+  can.litterLoad=0;
+  ok(s,{type:'barrier',edges:[vEdge(w,x+3,y-8)],barrier:'steel_mesh'});
+  assert.equal(binAhead(s,t,way),false);
+});
 
 test('a snack wrapper can reach a can round a corner, never across a fence or a gap',()=>{
   const {s,w,x,y,t}=promenade();
