@@ -109,10 +109,10 @@ const sentLately = (s: Sim, id: SpeciesId) => (s.state.sent?.[id] ?? []).filter(
 export function noteTransfer(s: Sim, id: SpeciesId): void { (s.state.sent ??= {})[id] = [...sentLately(s, id), s.state.tick]; }
 
 /** Fee and conservation points for transferAnimal, and how many of its kind have gone the same way in the past year. A breeding
- *  programme wants animals born here. Ones bought from a dealer and passed on fetch a fee and count for nothing. */
-export function transferValue(s: Sim, a: Animal): { fee: number; points: number; sent: number } {
+ *  programme wants animals born here. Ones bought from a dealer and passed on fetch a fee and count for nothing. `before`: how many more of its kind go ahead of it in the same group. */
+export function transferValue(s: Sim, a: Animal, before = 0): { fee: number; points: number; sent: number } {
   const gift = s.state.letters?.some(l => l.data?.gift && (l.data.animal === a.id || l.data.mate === a.id));   // came by mail for nothing, and nobody pays for it either
-  const sp = SPECIES[a.species], sent = sentLately(s, a.species).length, book = (studbooks(s) ? 1.5 : 1) * GLUT ** Math.max(0, sent - RECENT + 1), age = yearsOld(s, a);
+  const sp = SPECIES[a.species], sent = sentLately(s, a.species).length + before, book = (studbooks(s) ? 1.5 : 1) * GLUT ** Math.max(0, sent - RECENT + 1), age = yearsOld(s, a);
   // Nobody sends for a calf that still needs its mother. The full price is for a grown animal.
   const sound = (0.2 + 0.8 * Math.min(1, age / sp.maturity)) * clamp(a.health / 100, 0, 1) * (a.sick ? 0.5 : 1) * (1 - 2 * Math.min(0.45, a.inbreeding)) * (age > sp.lifespan * 0.8 ? 0.4 : 1), bred = bornHere(a);
   return { fee: gift ? 0 : Math.round(Math.min(sp.cost * 0.5, (sp.release * 12 + sp.popularity * 1.5) * (bred ? 1 : 0.6)) * sound * book), points: bred ? Math.round(sp.release * sound * book * 10) / 10 : 0, sent };

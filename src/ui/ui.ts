@@ -7,6 +7,7 @@ import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
 import './guest-trails.css';
 import { careRounds } from './care-rounds.ts';
+import { herdManager } from './herd-manager.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
@@ -140,6 +141,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     manageCare(){
       keys.clear();hud.closePop();app.sfx('open');
       dialogs.show('Care rounds',close=>careRounds(app,close),{cls:'care-rounds'});
+    },
+    manageAnimals(need,exhibit){
+      keys.clear();hud.closePop();app.sfx('open');
+      dialogs.show('Manage animals',close=>herdManager(app,close,need,exhibit),{cls:'herd-manager'});
     },
     manageGuests(page,need,exhibit){
       keys.clear();hud.closePop();app.sfx('open');

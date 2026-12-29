@@ -162,6 +162,7 @@ export class Inspector {
     const mending = () => `${plural(worn(), 'worn section')}${by('repair', edge => fence.includes(edge))}`;
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
       bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, 'Clean', () => careLine('clean'))), () => living().length > 0),
+      bb.show(btn('Manage these animals', () => app.manageAnimals('all', id), { icon: 'paw' }), () => living().length > 0),
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),

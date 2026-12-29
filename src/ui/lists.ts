@@ -1,5 +1,6 @@
 import { residentsByExhibit } from '../sim/care-plan.ts';
 import { residentSitter } from './animal-study.ts';
+import type { NeedId } from '../sim/herd-plan.ts';
 import { awaiting } from './arrival-review.ts';
 import { plannedSpecies } from '../sim/adoption.ts';
 import { people, watching, inGrounds } from '../sim/admissions.ts';
@@ -85,7 +86,8 @@ export class Lists {
   private animals(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = ANIMALS.find(x => x.id === this.by.animals)!, all = () => S().animals.filter(a => f.on(a) && (!this.query || this.matches(a.name, speciesName(a.species), speciesName(a.species, 2), app.sim().d.byId.exhibit(a.exhibit)?.name))).sort((x, y) => x.happiness - y.happiness);
     const why = (a: Animal) => a.escaped ? 'Out of the exhibit!' : a.sick ? `Sick: ${lower(a.sick)}` : a.hunger < HUNGRY ? 'Hungry' : a.happiness >= 70 ? speciesName(a.species) : adviceFor(app.sim(), a)[0]?.text ?? speciesName(a.species);
-    return [this.careButton(), this.browse(b, all, a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), bb.swap(h('span',{class:'row-p'}),()=>residentSitter(app.sim(),g()),()=>app.portrait('species',residentSitter(app.sim(),g()))), () => g().name, () => this.query ? speciesName(g().species) : why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!')];
+    const manage = btn('Manage animals', () => app.manageAnimals(f.id === 'angry' ? 'unhappy' : f.id as NeedId), { icon: 'paw', kind: 'main', cls: 'gm-open' });
+    return [manage, this.careButton(), this.browse(b, all, a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), bb.swap(h('span',{class:'row-p'}),()=>residentSitter(app.sim(),g()),()=>app.portrait('species',residentSitter(app.sim(),g()))), () => g().name, () => this.query ? speciesName(g().species) : why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!')];
   }
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
