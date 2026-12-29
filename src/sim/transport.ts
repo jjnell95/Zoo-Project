@@ -34,32 +34,50 @@ export function links(s:Sim):Links {
   return all;
 }
 
-/** A small label-correcting queue for the weighted network. A vertex can
- * be in the queue only once. The plain walking field keeps its fast BFS. */
-export function travelField(f:Uint16Array, target:number|readonly number[], width:number, open:Uint8Array, network:Links, q:Int32Array, pending:Uint8Array, limit=0xffff, touched?:number[]) {
-  let head=0,tail=0,n=0;
-  const reach=(i:number,cost:number)=>{
-    if(cost>limit||cost>=f[i])return;
-    if(touched&&f[i]===0xffff)touched.push(i);
-    f[i]=cost;
-    if(!pending[i]) {
-      pending[i]=1; q[tail]=i; if (++tail === q.length) tail=0; n++;
+/** Flood walking paths in order of travel time. Hold the few longer
+ * transit hops until their cost comes due. Each reachable tile enters
+ * the walking queue once, even when several lines share a platform.
+ * The field starts at 0xffff. Scheduled times are positive whole steps. */
+export function travelField(f:Uint16Array,target:number|readonly number[],width:number,open:Uint8Array,
+  network:Links,q:Int32Array,limit=0xffff,touched?:number[]){
+  const far=0xffff,platform=network.platform;
+  let head=0,tail=0,next=far;
+  let rides:Map<number,number>|undefined;
+  if(typeof target==='number'){
+    f[target]=0;q[tail++]=target;
+  }else for(const i of target)if(f[i]===far){f[i]=0;q[tail++]=i;}
+  while(head<tail||next<far){
+    // Insert every arrival for this layer before taking any more steps.
+    // A faster walk may already have reached a scheduled destination.
+    if(rides&&next<far&&(head===tail||next<=f[q[head]])){
+      const due=next;
+      next=far;
+      for(const [tile,cost] of rides){
+        if(f[tile]!==far)rides.delete(tile);
+        else if(cost===due){f[tile]=cost;q[tail++]=tile;rides.delete(tile);}
+        else if(cost<next)next=cost;
+      }
+      if(head===tail)continue;
     }
-  };
-  if(typeof target==='number')reach(target,0);
-  else for(const i of target)reach(i,0);
-  const platform = network.platform;
-  while(n) {
-    const i=q[head]; pending[i]=0; if (++head === q.length) head=0; n--;
-    const m=open[i], d=f[i]+1;
-    if(m&1) reach(i-width,d);
-    if(m&2) reach(i+1,d);
-    if(m&4) reach(i+width,d);
-    if(m&8) reach(i-1,d);
-    if (!network.size || (platform && !platform[i])) continue;
-    const rides=network.get(i);
-    if(rides) for(const ride of rides) reach(ride.tile,f[i]+ride.cost);
+    const end=tail,d=f[q[head]]+1;
+    if(d>limit||d===far)break;
+    while(head<end){
+      const i=q[head++],m=open[i];
+      if(m&1&&f[i-width]===far){f[i-width]=d;q[tail++]=i-width;}
+      if(m&2&&f[i+1]===far){f[i+1]=d;q[tail++]=i+1;}
+      if(m&4&&f[i+width]===far){f[i+width]=d;q[tail++]=i+width;}
+      if(m&8&&f[i-1]===far){f[i-1]=d;q[tail++]=i-1;}
+      if(!network.size||platform&&!platform[i])continue;
+      const stops=network.get(i);
+      if(stops)for(const stop of stops){
+        const t=stop.tile,cost=d-1+stop.cost;
+        if(f[t]!==far||cost>limit||cost>=(rides?.get(t)??far))continue;
+        (rides??=new Map()).set(t,cost);
+        if(cost<next)next=cost;
+      }
+    }
   }
+  if(touched)for(let i=0;i<tail;i++)touched.push(q[i]);
 }
 /** A car holds the individual figures visible in it. Only fare and
  * ridership totals include the other families they stand for. */

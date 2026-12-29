@@ -9,7 +9,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { connected, cutOff, entranceTile, pathDistance, route, stepOpen } from '../src/sim/paths.ts';
 import { checkStop } from '../src/sim/commands.ts';
 import { spawnGroup } from '../src/sim/guests.ts';
-import { passengerRides } from '../src/sim/transport.ts';
+import { passengerRides, travelField, type Links } from '../src/sim/transport.ts';
 
 const plan=(tiles:number[],kind:TransportKind='monorail'):LinePlan=>({
   kind,name:'Forest line',color:'teal',open:true,stops:tiles.map((tile,i)=>({tile,name:'Stop '+(i+1)})),
@@ -20,6 +20,37 @@ function island(kind:TransportKind='gondola') {
   const tiles=[[x,y-5],[x+9,y-18],[x,y-31]].map(([i,j])=>idx(w,i,j));
   return {s,x,y,w,tiles,cmd:{type:'transport' as const,plan:plan(tiles,kind)}};
 }
+
+test('a walked shortcut can beat a scheduled ride and connect to an earlier one on a different line',()=>{
+  // Three strips of path. The second can be reached directly or via
+  // the end of a walk on the first. The third requires changing lines.
+  const width=8,n=width*3,open=new Uint8Array(n);
+  for(let i=0;i<n;i++)open[i]=(i%width===0?0:8)|(i%width===width-1?0:2);
+  const network:Links=new Map();
+  let id=0;
+  function service(a:number,b:number,cost:number){
+    const line={...plan([a,b]),id:++id,started:0,riders:0};
+    for(const [from,tile] of [[a,b],[b,a]]){
+      const i=Number(from===b);
+      network.set(from,[...network.get(from)??[],{tile,line,i,j:1-i,cost}]);
+    }
+  }
+  service(0,4,11); service(0,8,18); service(4,8,3); service(4,10,3);
+  service(9,18,5); service(11,23,2); service(6,16,11);
+  // Independent shortest times, including ties and duplicate sources.
+  const paths=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>
+    (i/width|0)===(j/width|0)?Math.abs(i-j):Infinity));
+  for(const [i,hops] of network)for(const {tile,cost} of hops)paths[i][tile]=Math.min(paths[i][tile],cost);
+  for(let k=0;k<n;k++)for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+    paths[i][j]=Math.min(paths[i][j],paths[i][k]+paths[k][j]);
+  for(const starts of [[0],[8],[23],[10,10,18],[]])for(const limit of [0,6,7,10,16,65535]){
+    const result=new Uint16Array(n).fill(65535),touched:number[]=[];
+    travelField(result,starts,width,open,network,new Int32Array(n),limit,touched);
+    const expected=paths.map(row=>Math.min(...starts.map(t=>row[t]))).map(d=>d>limit?65535:d);
+    assert.deepEqual([...result],expected);
+    assert.deepEqual(touched.sort((a,b)=>a-b),expected.flatMap((d,i)=>d<65535?[i]:[]));
+  }
+});
 
 test('a line can link separate pieces of path, and an interchange can connect a third',()=>{
   const {s,w,tiles:[a,b,c],cmd}=island(), gate=entranceTile(s);

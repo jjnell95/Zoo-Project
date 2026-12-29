@@ -32,7 +32,7 @@ interface Cache {
   fields: Map<number, Uint16Array>;          // by target tile, oldest use first
   views: Map<number, View>; stamp: number;   // spots, and a count of everything built when they were last checked
   queue: Int32Array;
-  lines?: TransitLine[]; rides: Links; pending: Uint8Array;
+  lines?: TransitLine[]; rides: Links;
   rev: number;
 }
 interface View { stamp: number; sign: number; spots: ViewSpot[]; all: ViewSpot[] }
@@ -99,7 +99,7 @@ function cache(s: Sim): Cache {
   if (!c || c.open.length !== n) {
     c = {
       terrain: v.terrain, paths: v.paths, barriers: v.barriers, buildings: v.buildings, open: fresh, fields: new Map(), queue: new Int32Array(n), rev: (c?.rev ?? 0) + 1,
-      views: new Map(), stamp: 0, lines:s.state.transport, rides:links(s), pending:new Uint8Array(n),
+      views: new Map(), stamp: 0, lines:s.state.transport, rides:links(s),
     };
     caches.set(s, c);
     return c;
@@ -140,7 +140,7 @@ export function field(s: Sim, target: number, feetOnly = false): Uint16Array {
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
   f.fill(FAR);
-  if (c.rides.size && !feetOnly && walkable(s,target)) travelField(f,target,w,open,c.rides,q,c.pending);
+  if (c.rides.size && !feetOnly && walkable(s,target)) travelField(f,target,w,open,c.rides,q);
   else if (walkable(s, target)) {
     let head = 0, tail = 0;
     f[target] = 0; q[tail++] = target;
@@ -164,7 +164,7 @@ export function serviceRange(s:Sim,limit:number){
   return (door:number)=>{
     for(const t of tiles)f[t]=FAR;
     tiles.length=0;
-    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,c.pending,limit,tiles);
+    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,limit,tiles);
     return tiles;
   };
 }
@@ -175,7 +175,7 @@ export function serviceRange(s:Sim,limit:number){
 export function serviceField(s:Sim,doors:readonly number[]){
   const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR);
   const targets=doors.filter(i=>walkable(s,i));
-  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue,c.pending);
+  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue);
   return f;
 }
 
