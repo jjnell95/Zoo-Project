@@ -126,9 +126,13 @@ export function stepOpen(s: Sim, a: number, b: number): boolean {
 
 /** Steps to `target` from every tile, FAR where there is no way. Steps are symmetric, so it also gives the way from `target`
  *  to everywhere. Shared and cached: do not modify, and do not keep across ticks. */
-export function field(s: Sim, target: number): Uint16Array {
-  const c = cache(s), hit = c.fields.get(target);
-  if (hit) { c.fields.delete(target); c.fields.set(target, hit); return hit; }
+export function field(s: Sim, target: number, feetOnly = false): Uint16Array {
+  const c = cache(s);
+  // Use the same invalidation and memory budget for walking alternatives.
+  // Keep invalid targets distinct from the negative keys for walking.
+  const key = target < 0 || target >= c.open.length ? c.open.length : feetOnly && c.rides.size ? ~target : target;
+  const hit = c.fields.get(key);
+  if (hit) { c.fields.delete(key); c.fields.set(key, hit); return hit; }
   const w = s.state.world.w, open = c.open, q = c.queue;
   let f: Uint16Array;
   if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(FIELD_WORDS / open.length))) {
@@ -136,7 +140,7 @@ export function field(s: Sim, target: number): Uint16Array {
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
   f.fill(FAR);
-  if (c.rides.size && walkable(s,target)) travelField(f,target,w,open,c.rides,q,c.pending);
+  if (c.rides.size && !feetOnly && walkable(s,target)) travelField(f,target,w,open,c.rides,q,c.pending);
   else if (walkable(s, target)) {
     let head = 0, tail = 0;
     f[target] = 0; q[tail++] = target;
@@ -148,7 +152,7 @@ export function field(s: Sim, target: number): Uint16Array {
       if (m & 8 && f[i - 1] === FAR) { f[i - 1] = g; q[tail++] = i - 1; }
     }
   }
-  c.fields.set(target, f);
+  c.fields.set(key, f);
   return f;
 }
 
@@ -176,9 +180,9 @@ export function serviceField(s:Sim,doors:readonly number[]){
 }
 
 /** Path-tile route from one path tile to another, excluding the start, or null. Cached distance fields per target. */
-export function route(s: Sim, from: number, to: number): number[] | null {
+export function route(s: Sim, from: number, to: number, feetOnly = false): number[] | null {
   if (from < 0 || to < 0) return null;
-  const f = field(s, to);
+  const f = field(s, to, feetOnly);
   if (from >= f.length || f[from] === FAR) return null;
   const out: number[] = [], w = s.state.world.w, {open,rides} = cache(s);
   const step = [-w, 1, w, -1];
@@ -195,6 +199,7 @@ export function route(s: Sim, from: number, to: number): number[] | null {
       if (best < 0) best = d;
     }
     if (best===-1) {
+      if (feetOnly) return null;
       const ride=rides.get(at)?.find(r=>f[r.tile]+r.cost===f[at]);
       if(!ride) return null;
       at=ride.tile;

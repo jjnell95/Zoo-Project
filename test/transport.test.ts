@@ -219,3 +219,41 @@ test('service frequency changes costs and waiting times without selling track or
     }
   }
 });
+
+test('families can walk out of a long queue, keeping the exit route and leaving the remaining seats alone',()=>{
+  const {s,x,y,w,tiles:[gateStop,,hill]}=island();
+  ok(s,{type:'transport',plan:plan([gateStop,hill],'gondola')});
+  const gate=entranceTile(s), line=s.state.transport![0];
+  assert.equal(route(s,hill,gateStop,true),null,'no shortcut between unconnected platforms');
+  const onward=route(s,gateStop,gate)!;
+  const groups=Array.from({length:32},()=>{
+    const g=spawnGroup(s)!;
+    g.x=g.px=x+.5;g.y=g.py=y-31+.5;
+    g.state='leave';g.goal={type:'exit',id:0,tile:gate};
+    g.visit!.at=hill;g.visit!.sx=g.visit!.sy=-1;
+    g.path=[gateStop,...onward];
+    g.journey={line:line.id,car:-1,from:hill,to:gateStop,since:s.state.tick,arrive:0};
+    return g;
+  });
+  const last=groups.at(-1)!;
+  s.step();
+  assert.equal(last.journey?.car,-1);
+  assert.deepEqual(last.path,[gateStop,...onward]);
+  pave(s,x,y-30,1,25);
+  const onFoot=route(s,hill,gateStop,true)!;
+  assert.equal(onFoot.length,26);
+  assert.deepEqual(route(s,hill,gateStop),[gateStop]);
+  const restored=loadSim(saveSim(s));
+  for(let i=0;i<22;i++){s.step();restored.step();}
+  assert.equal(last.journey,undefined);
+  assert.equal(last.visit!.at,hill);
+  assert.deepEqual(last.path,[...onFoot,...onward]);
+  assert.ok(groups.some(g=>g.journey && g.journey.car>=0));
+  assert.equal(passengerRides(s),groups.reduce((n,g)=>n+(g.journey && g.journey.car>=0?g.members.length*g.visit!.parties:0),0));
+  for(let i=0;i<200;i++){s.step();restored.step();}
+  assert.ok(!s.state.guests.includes(last));
+  assert.equal(saveSim(s),saveSim(restored));
+  ok(s,{type:'bulldoze',what:'paths',tiles:[idx(w,x,y-22)]});
+  assert.equal(route(s,hill,gateStop,true),null);
+  assert.deepEqual(route(s,hill,gateStop),[gateStop]);
+});

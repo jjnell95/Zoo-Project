@@ -102,6 +102,27 @@ export function boarding(s:Sim,g:GuestGroup,v:Visit,link:Transfer,seats?:Seats) 
   }
 }
 
+/** Estimate time from this platform to the next, in ticks. The line
+ * can be crowded in just one direction. Use real seat counts in boarding
+ * order and account for cars arriving full of through passengers. */
+export function platformTime(s:Sim, g:GuestGroup, link:Transfer) {
+  const {line,i,j}=link, t=timetable(s.state.world,line), trip=t.trips[i][j];
+  const headway=t.period/t.cars*(t.reverse && trip.via!==-1 ? 2 : 1);
+  const waited=s.state.tick-g.journey!.since;
+  let ahead=0;
+  for (const other of s.state.guests) {
+    if (other===g) break;
+    const q=other.journey;
+    if (!q || q.line!==line.id || q.car>=0 || q.from!==line.stops[i].tile) continue;
+    const dir=t.trips[i][line.stops.findIndex(p=>p.tile===q.to)]?.via;
+    if (dir!=null && (dir===-1 || trip.via===-1 || dir===trip.via)) ahead+=other.members.length;
+  }
+  const missed=Math.floor((ahead+g.members.length-1)/t.capacity);
+  // After missing several vehicles, even the front of the queue
+  // will consider the walk. Never trade a seat already taken.
+  return trip.time+Math.max(headway*(.5+missed),waited-headway);
+}
+
 /** Keep the party's original goal and the remaining walk on the far side.
  * When a line is removed or diverted, return to a real platform, ready to
  * make a new choice. This also covers undo during a journey. */

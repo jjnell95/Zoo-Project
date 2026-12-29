@@ -37,7 +37,7 @@ import { deckLimit, joinDeck } from './browse-deck.ts';
 import { FEEDING_LENGTH, feedingLength, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
-import { boarding as boardTransit, ride, takeSeats, type Seats } from './transport.ts';
+import { boarding as boardTransit, platformTime, ride, takeSeats, type Seats, type Transfer } from './transport.ts';
 import { transfer, entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
 import { groundRoute } from './staff-nav.ts';
 
@@ -1341,11 +1341,31 @@ function drain(g: GuestGroup, d: Day): void {
   if (g.bladder < 14) feel(g, -0.05);
   if (g.energy < 14) feel(g, -0.05);
 }
+/** If the queue is the bottleneck, keep the original stop and onward
+ * journey. Walk every step, including the approach to the far platform. */
+function tryWalking(s: Sim, g: GuestGroup, link: Transfer) {
+  const {from, to, since} = g.journey!, waited = s.state.tick - since;
+  if (waited !== 1 && waited % 23 !== 0) return;
+  const speed = WALK * pace(g) * (g.state === 'leave' ? 1.1 : g.energy < 25 ? .82 : 1);
+  const budget = platformTime(s, g, link) - 5; // allow time to rejoin the path
+  const steps = route(s, from, to, true);
+  if (!steps) return;
+  let cost = 0, tile = from;
+  for (const next of steps) {
+    cost += 1 / (speed * PATH_SPEED[s.state.world.path[tile]]);
+    if (cost > budget) return;
+    tile = next;
+  }
+  g.journey = undefined;
+  g.path = steps.concat(g.path.slice(1));
+}
+
 function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
   const now = s.state.tick;
   if(v.aviary){birdWalk(s,g,v);return;}
   if (g.journey) {
-    const r=ride(s,g,v,transfer(s,v.at,g.path[0]),d.seats);
+    const link=transfer(s,v.at,g.path[0]), r=ride(s,g,v,link,d.seats);
+    if (r==='waiting' && link) tryWalking(s,g,link);
     if(r==='cut') {
       if(g.state==='leave') goHome(s,g,v); else decide(s,g,v);
       return;
