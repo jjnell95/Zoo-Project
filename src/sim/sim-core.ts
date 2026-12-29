@@ -166,11 +166,12 @@ export class SimCore implements Sim {
     f.left = cents(f.left - use);
     return owed + use;
   }
-  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: Message['need']): void {
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: Message['need'], desk?: Message['desk']): void {
     const m: Message = { id: this.id(), tick: this.state.tick, tone, text };
     if (at) m.at = at;
     if (ref) m.ref = ref;
     if (need) m.need = need;
+    if (desk) m.desk = desk;
     this.state.messages.push(m);
     this.emit('message', m);
   }

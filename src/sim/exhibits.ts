@@ -299,6 +299,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     if (old?.intended) fresh.intended = old.intended;
     if (old?.community) fresh.community=[...old.community];
     if (old?.groups) fresh.groups=structuredClone(old.groups);
+    if (old?.standing) fresh.standing = old.standing;
     if (old?.family) fresh.family=true;
     if (old?.feedingSpot!==undefined&&region.tiles.includes(old.feedingSpot))fresh.feedingSpot=old.feedingSpot;
     const stain = old?.stain ?? from?.stain; if (stain) fresh.stain = stain;

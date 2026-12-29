@@ -1,3 +1,4 @@
+import { askingFor } from './population.ts';
 import { plantedForm } from '../core/plant-forms.ts';
 import { galleryCost, galleryFits, mapGallery, onGallery, sameGallery } from '../core/gallery.ts';
 import { moveStops } from './trail-edit.ts';
@@ -258,6 +259,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (r.stain && hasWood(c, e)) e.stain = r.stain; if (r.salinity) e.salinity = r.salinity; if (r.species) e.intended = r.species;
       if (r.community) e.community=[...r.community];
       if (r.groups) e.groups=structuredClone(r.groups);
+      if (was) e.standing = was.standing; else if (r.sizes) e.standing = askingFor(r.sizes);
       if (r.family) e.family=true;
       if(r.gallery){
         e.gallery=mapGallery(r.gallery,on);

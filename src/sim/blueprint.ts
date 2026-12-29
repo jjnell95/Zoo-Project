@@ -8,6 +8,7 @@ import { isProgram, tourProgram } from '../core/marine.ts';
 import type { BarrierDef, Building, Exhibit, Prop, Rot, Sim, SpeciesId, TerrainId, Unlockable } from '../core/types.ts';
 import { isCourse, turnCourse } from '../core/lure.ts';
 import { canAdoptFamily, validGroups } from './adoption.ts';
+import { sizesOf, validSizes } from './population.ts';
 import { isCommunity } from './community.ts';
 import { PRINT_SIDE, type Area, type Blueprint, type PrintPart, type PrintRoom, type PrintStand } from '../core/blueprint.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
@@ -137,6 +138,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
     if (e.gallery) room.gallery=mapGallery(e.gallery,t=>(Math.floor(t/w.w)-y0)*pw+t%w.w-x0);
     if (e.community) { room.community=[...e.community]; room.species=e.community[0]; }
     if (e.groups && room.species && validGroups(e.groups,room.community??[room.species])) room.groups=structuredClone(e.groups);
+    if (e.standing && room.species) { const sizes = sizesOf(e); for (const id of Object.keys(sizes) as SpeciesId[]) if (!(room.community ?? [room.species]).includes(id)) delete sizes[id]; if (Object.keys(sizes).length) room.sizes = sizes; }
     if (e.family && room.species && (room.community??[room.species]).some(canAdoptFamily)) room.family=true;
     if (e.stain) room.stain = e.stain; if (e.tank) room.salinity = e.salinity; if (e.gate >= 0 && e.gateManual) room.gate = i.horizontal ? hEdge(size, i.x - x0, i.y - y0) : vEdge(size, i.x - x0, i.y - y0);
     if(!PLAIN.test(e.name) && !autoName(e.name) && cleanText(e.name,40)) room.name=cleanText(e.name,40);
@@ -262,6 +264,7 @@ export function soundPrint(p: Blueprint): boolean {
     if (!r || !whole(r.at, 0, n - 1) || (r.species !== undefined && !own(SPECIES, r.species)) || ![undefined, 'fresh', 'salt'].includes(r.salinity) || (r.stain !== undefined && !isPaint(r.stain)) || (r.gate !== undefined && !edges.has(r.gate))) return false;
     if(r.community!==undefined&&(!isCommunity(r.community)||r.species!==r.community[0]))return false;
     if(r.groups!==undefined&&(!r.species||!validGroups(r.groups,r.community??[r.species])))return false;
+    if (r.sizes !== undefined && (!r.species || !validSizes(r.sizes) || !Object.keys(r.sizes).every(id => (r.community ?? [r.species]).includes(id as SpeciesId)))) return false;
     if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
     if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
     const floor=roomTiles(p,r);

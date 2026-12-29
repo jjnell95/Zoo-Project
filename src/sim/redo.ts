@@ -86,6 +86,7 @@ function readdress(c: SimCore, { cmd, spot, exhibits, trailName }: Edit): Comman
     return { ...o, id, plan: o.plan && { ...o.plan, stops: o.plan.stops.map(home) } };
   }
   if (o.type === 'shift' && o.from.exhibit !== undefined) return { ...o, from: { ...o.from, exhibit: home(o.from.exhibit) } };
+  if (o.type === 'standingPlan') return { ...o, herds: o.herds.map(q => ({ ...q, exhibit: home(q.exhibit) })) };
   if ('exhibit' in o && o.type !== 'furnish') return { ...o, exhibit: home(o.exhibit) };
   if (spot === undefined) return o;
   const building = c.d.buildingAt[spot];
