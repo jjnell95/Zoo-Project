@@ -278,3 +278,8 @@
 .gm-lossmap small{display:block;margin-bottom:.28rem}
 .gm-lossmap .gm-map{width:min(100%,43vh);margin:auto}
 .gm-counters .gm-list{min-height:8rem}
+
+.gm-pages:not([hidden]) {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.35rem;text-align:center;color:var(--pine);font-size:.91rem}
+.gm-pages>span {font-variant-numeric:tabular-nums;flex:1;white-space:nowrap}
+.gm-pages .btn {min-height:1.85rem}
+@media(max-width:380px){.gm-pages .btn {padding:.2rem .35rem}.gm-pages .btn .ic {display:none}}

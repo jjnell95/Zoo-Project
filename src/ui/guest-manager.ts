@@ -212,8 +212,11 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   }
   function facilities(){
     const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility'});
+    // Keep the live DOM small even in a park with hundreds of doors.
+    // Filter, loss map and bulk actions always use the complete report.
+    const batch=32,nav=h('div',{class:'gm-pages'});
     const search=h('input',{type:'search',placeholder:'Find a facility',value:query,'aria-label':'Find a facility'});
-    search.oninput=()=>{query=search.value;selected=0;refresh();};
+    search.oninput=()=>{query=search.value;selected=0;list.scrollTop=0;refresh();};
     const layer=h('div',{class:'gm-lossmap',hidden:true});
     let overlay:ReturnType<typeof guestMap>|undefined;
     const codes=['full','left','price'] as const;
@@ -267,9 +270,10 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
       hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest',other:'Shops & attractions'};
     const sortBy:Record<string,string>={issue:'Needs attention',wait:'Longest wait',out:'Lost visits',income:'Earnings',name:'Name'};
     function refresh(){
+      const phrase=query.trim().toLowerCase();
       const rows=r.doors.filter(d=>{
         const {def,b}=d.service;
-        if(!def.name.toLowerCase().includes(query.trim().toLowerCase()))return false;
+        if(phrase&&!def.name.toLowerCase().includes(phrase))return false;
         if(filter==='all')return true;
         const by=lossKey();if(by)return !!loss(d,by);
         if(filter==='flag')return d.busy||d.waiting>0;
@@ -279,15 +283,34 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
       });
       const value=(d:Desk)=>sort==='issue'?priority(d):sort==='wait'?d.wait:sort==='out'?lost(d):sort==='income'?revenue(d):0;
       rows.sort((a,b)=>value(b)-value(a)||a.service.def.name.localeCompare(b.service.def.name)||a.service.b.id-b.service.b.id);
-      const active=rows.find(d=>d.service.b.id===selected)??rows[0];
-      const y=list.scrollTop;
-      fill(list,rows.map(d=>{
+      const index=Math.max(0,rows.findIndex(d=>d.service.b.id===selected));
+      const active=rows[index],start=Math.floor(index/batch)*batch;
+      const reason=lossKey(),y=list.scrollTop;
+      const move=(first:number)=>{
+        selected=rows[first].service.b.id;list.scrollTop=0;status.textContent='';refresh();
+      };
+      nav.hidden=rows.length<=batch;
+      if(!nav.hidden){
+        const previous=btn('Previous',()=>move(start-batch),{icon:'left'});
+        const next=btn('Next',()=>move(start+batch),{icon:'right'});
+        previous.disabled=start===0;next.disabled=start+batch>=rows.length;
+        previous.setAttribute('aria-label','Previous facilities');next.setAttribute('aria-label','Next facilities');
+        fill(nav,previous,h('span',{'aria-live':'polite'},num(start+1)+'–'+num(Math.min(start+batch,rows.length))+' of '+num(rows.length)),next);
+      }
+      fill(list,rows.slice(start,start+batch).map(d=>{
         const {def,b}=d.service;
-        const label=lossKey()?num(loss(d,lossKey()!))+' reports':sort==='income'?cash(revenue(d)):sort==='out'?lost(d)+' lost':d.waiting?d.waiting+' in line':d.using+' inside';
-        return h('button',{'aria-pressed':String(active===d),onclick:()=>{selected=b.id;status.textContent='';refresh();}},
-          h('span',null,h('b',null,def.name),h('small',null,location(d))),h('strong',null,label),icon('right'));
+        const label=reason?num(loss(d,reason))+' reports':sort==='income'?cash(revenue(d)):sort==='out'?lost(d)+' lost':d.waiting?d.waiting+' in line':d.using+' inside';
+        const el=h('button',{'aria-pressed':String(active===d),onclick:()=>{
+          if(selected===b.id)return;
+          selected=b.id;status.textContent='';
+          if(reason){refresh();return;}
+          // Only the detail card and two pressed states changed. Preserve
+          // focus on this same row and do not sort or lay out the others.
+          list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+          el.setAttribute('aria-pressed','true');focus(d);
+        }},h('span',null,h('b',null,def.name),h('small',null,location(d))),h('strong',null,label),icon('right'));
+        return el;
       }));
-      const reason=lossKey();
       layer.hidden=!active||!reason;
       if(active&&reason){
         const tile=(q:Desk)=>q.service.door>=0?q.service.door:q.service.b.y*w.w+q.service.b.x;
@@ -319,7 +342,7 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
     return h('div',{class:'gm-facilities'},
       h('div',{class:'gm-counters'},h('div',{class:'gm-toolbar'},search,
         controls,
-        options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),month,layer,list),card);
+        options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),month,layer,nav,list),card);
   }
   function entrance(){
     const n=h('input',{type:'number',value:gateLimit(st)??'',placeholder:'No limit',step:1,min:0,max:MAX_GUEST_LIMIT,'aria-label':'Guest limit'});
