@@ -409,6 +409,29 @@ test('a hadrosaur walks on four feet and runs on two', () => {
   const r = rigOf('parasaurolophus', true, false), hand = (act: AnimalAct) => { const c = cue(act, { mv: 1, run: act === 'run' ? 1 : 0, speed: r.legH }); let low = Infinity; for (let k = 0; k < 12; k++) { c.phase = k / 12; settle(r, c); animate(r, c); low = Math.min(low, lowest(r, /^frontLower/)); } return low; };
   assert.ok(hand('walk') < 0.05 * r.legH); assert.ok(hand('run') > 0.2 * r.legH);
 });
+test('a long pan retires distant poses and returns to current locations without remaking meshes', () => {
+  const a = animal(1, 'zebra', 4, 4), b = animal(2, 'giraffe', 32, 10);
+  const sim = zoo([a, b]), r = renderer();
+  let focus = 4, poses = 0;
+  const view = { sees: (x: number, _y: number, _z: number, radius: number) => Math.abs(x - focus) <= 3 + radius };
+  const draw = () => r.sync(sim, 1, sim.state.tick++ / 10, .1, 100, view);
+  r.age = () => { poses++; return 99; };
+  draw();
+  assert.ok(r.topOf(a.id)); assert.equal(r.topOf(b.id), null);
+  focus = 32;
+  draw();
+  const meshes = r.scene.children.slice();
+  poses = 0;
+  for (let i = 0; i < 10; i++) draw();
+  assert.equal(poses, 10, 'only the visible giraffe needs a pose');
+  assert.equal(r.topOf(a.id), null); assert.ok(r.topOf(b.id));
+  a.x = a.px = focus = 12;
+  draw();
+  assert.ok(Math.abs(r.topOf(a.id)!.x - 12) < 1);
+  assert.equal(r.topOf(b.id), null);
+  assert.deepEqual(r.scene.children, meshes);
+});
+
 test('eighty animals cost little, and drawing them makes no new meshes', () => {
   const L: SpeciesId[] = ['zebra', 'giraffe', 'lion', 'elephant', 'gorilla', 'flamingo', 'kangaroo', 'crocodile', 'dolphin', 'sea_turtle', 'octopus', 'elasmosaurus', 'tyrannosaurus', 'stegosaurus', 'mammoth'], r = renderer();
   const sim = zoo(Array.from({ length: 80 }, (_, i) => animal(i + 1, L[i % 15], 2 + (i % 36), 20, { act: ACTS[i % ACTS.length], z: SPECIES[L[i % 15]].water === 'aquatic' ? 1 : 0 }))); sim.state.guests = Array.from({ length: 170 }, (_, i) => ({ x: i % 40, y: 18 })) as never;

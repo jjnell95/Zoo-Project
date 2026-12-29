@@ -312,11 +312,27 @@ function setRoot(x: number, y: number, z: number, heading: number, slope: number
 function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: number): void {
   const m = J.m, p = i * 12, x = J.sx[i], y = J.sy[i], z = J.sz[i];
   const m0 = m[p] * x, m1 = m[p + 1] * y, m2 = m[p + 2] * z, m3 = m[p + 3], m4 = m[p + 4] * x, m5 = m[p + 5] * y, m6 = m[p + 6] * z, m7 = m[p + 7], m8 = m[p + 8] * x, m9 = m[p + 9] * y, m10 = m[p + 10] * z, m11 = m[p + 11];
-  for (let r = 0; r < 3; r++) {
-    const a = root[r * 4], b = root[r * 4 + 1], c = root[r * 4 + 2];
-    out[o + r] = a * m0 + b * m4 + c * m8; out[o + 4 + r] = a * m1 + b * m5 + c * m9; out[o + 8 + r] = a * m2 + b * m6 + c * m10; out[o + 12 + r] = a * m3 + b * m7 + c * m11 + root[r * 4 + 3];
-  }
-  out[o + 3] = 0; out[o + 7] = 0; out[o + 11] = 0; out[o + 15] = 1;
+  // Store complete columns in sequence. Each world component uses
+  // the same three rows and only the last column adds the origin.
+  const ax = root[0], ay = root[1], az = root[2];
+  const bx = root[4], by = root[5], bz = root[6];
+  const cx = root[8], cy = root[9], cz = root[10];
+  out[o] = ax * m0 + ay * m4 + az * m8;
+  out[o + 1] = bx * m0 + by * m4 + bz * m8;
+  out[o + 2] = cx * m0 + cy * m4 + cz * m8;
+  out[o + 3] = 0;
+  out[o + 4] = ax * m1 + ay * m5 + az * m9;
+  out[o + 5] = bx * m1 + by * m5 + bz * m9;
+  out[o + 6] = cx * m1 + cy * m5 + cz * m9;
+  out[o + 7] = 0;
+  out[o + 8] = ax * m2 + ay * m6 + az * m10;
+  out[o + 9] = bx * m2 + by * m6 + bz * m10;
+  out[o + 10] = cx * m2 + cy * m6 + cz * m10;
+  out[o + 11] = 0;
+  out[o + 12] = ax * m3 + ay * m7 + az * m11 + root[3];
+  out[o + 13] = bx * m3 + by * m7 + bz * m11 + root[7];
+  out[o + 14] = cx * m3 + cy * m7 + cz * m11 + root[11];
+  out[o + 15] = 1;
 }
 /** Put the root of a baby on the body that carries it: chest to chest, along the back, or belly to belly. Two on one back lie side by side. */
 function sitOn(by: Actor, k: Actor, id: number): void {
@@ -386,10 +402,11 @@ export class AnimalRenderer {
     }
     let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
-      // Defer making a new skeleton until the animal approaches the camera.
-      // Include extra space for interpolation and a possible shelter. Show animals
-      // use the stadium coordinates instead of their home tank.
-      if (!k && cull && !this.cast.has(a.id)) {
+      // A long pan should not keep updating the poses of every animal
+      // the camera has ever passed. Retire offscreen actors beyond the
+      // interpolation and shelter margin. Rigs and batches stay cached.
+      // A show animal may be in the stadium, far from its home tank.
+      if ((!k || k.away) && cull && !this.cast.has(a.id)) {
         const len = drawnLength(a.species);
         if (!cull.sees(a.x, groundY(w, a.x, a.y), a.y, 2 + len * fromAfar(len, dots) * 1.25)) continue;
       }
