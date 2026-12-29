@@ -137,6 +137,11 @@ function feebleRooms(s: Sim, edges: readonly number[], force: Map<number, number
 }
 /** So far gone that it could give way at any time. The crew drops routine work for it. */
 const failing = (condition: number, gives: number) => condition <= Math.max(MARGIN, gives + 1);
+/** Count routine work separately from fences in danger of failing. */
+export function dueRepairs(s: Sim): WornPanel[] {
+  const r = rounds(s), { barrierCond } = s.state.world;
+  return (r.worn ??= wornEdges(s, r)).filter(p => barrierCond[p.edge] < p.limit);
+}
 /** Every section like that, for a list of what is wrong. It only reads. */
 export function failingFences(s: Sim): WornPanel[] {
   const r = rounds(s), { barrierCond } = s.state.world;

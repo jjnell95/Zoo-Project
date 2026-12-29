@@ -161,7 +161,7 @@ function favourites(s: Sim): SpeciesId[] {
 
 export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
   const st = s.state, gate = entranceTile(s);
-  if (st.guests.length >= mostParties(st) || !walkable(s, gate)) return null;
+  if (room < 1 || st.guests.length >= mostParties(st) || !walkable(s, gate)) return null;
   const members=party(s);
   if(members.length>room)return null;
   const from = gatePoint(s), x = from.x + (rand(st) - 0.5) * 0.7, y = from.y;
@@ -192,7 +192,7 @@ function arrivals(s: Sim): void {
   let due = Math.min(40, (st.arrivals ?? 0) + rate * ARRIVAL_EVERY / TICKS_PER_DAY);
   while (due > 0 && chance(st, Math.min(1, due))) {
     const g = spawnGroup(s,room);
-    if(!g){if(st.guestLimit)due=0;break;}
+    if(!g){if(room!==Infinity)due=0;break;}
     g.visit!.parties = Math.min(Math.floor(room/g.members.length),MAX_PARTIES, st.guests.length >= mostParties(st) ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
     room-=g.members.length*g.visit!.parties;
     due -= g.visit!.parties;

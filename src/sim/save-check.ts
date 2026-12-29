@@ -2,6 +2,7 @@ import { GALLERY_STYLES } from '../core/gallery.ts';
 import { validCard, validTrails } from '../core/trails.ts';
 import {streamKinds} from '../core/currents.ts';
 import { isViewPlan, isViewingRecord } from '../core/visiting.ts';
+import { STEADY_DAYS } from './park-office.ts';
 import { MAX_GUEST_LIMIT, MAX_SIDE } from '../core/types.ts';
 // What a sound save looks like, field by field. A save may come from a stranger, so nothing in it is taken on trust: a value of the
 // wrong kind in something the game cannot do without is an error, and in something it can do without it is left out.
@@ -113,6 +114,8 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, prepared
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   trails:validTrails,
   guestLimit:whole(1,MAX_GUEST_LIMIT),
+  growth:v => exactly({target:whole(1,MAX_GUEST_LIMIT),limit:whole(1,MAX_GUEST_LIMIT),steady:whole(0,STEADY_DAYS)})(v)
+    && (v as NonNullable<GameState['growth']>).limit <= (v as NonNullable<GameState['growth']>).target,
   crowd:of('busy','packed'),
   openingView: shape({x:num(0,MAX_SIDE),y:num(0,MAX_SIDE),span:num(3.2,70),rot:whole(0,3)}),
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),

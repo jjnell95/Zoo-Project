@@ -464,6 +464,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyL' && e.shiftKey) app.habitat();
     else if (e.code === 'KeyY' && e.shiftKey) app.habitat(undefined,undefined,'walk');
     else if (e.code === 'KeyB' && e.shiftKey) app.habitat(undefined,undefined,true);
+    else if (e.code === 'KeyP' && e.shiftKey) app.manageGuests('office');
     else if (e.code === 'KeyN' && e.shiftKey) { app.watch.next(); refresh(); }
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();

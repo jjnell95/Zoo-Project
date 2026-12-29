@@ -1,3 +1,4 @@
+import { parkOffice } from './park-office.ts';
 import { guestTrails } from './guest-trails.ts';
 import { guestCleaning } from './guest-cleaning.ts';
 import { planServices } from './service-plan.ts';
@@ -7,7 +8,7 @@ import { guestSites, type GuestSite } from '../sim/guest-sites.ts';
 import { fromDollars } from '../core/money.ts';
 import { DOLLARS, MAX_GUEST_LIMIT, TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
-import { available, CROWDS, type CrowdSize, inGrounds } from '../sim/admissions.ts';
+import { available, gateLimit, mostParties, CROWDS, type CrowdSize, inGrounds } from '../sim/admissions.ts';
 import { SERVICE_REACH, serves } from '../sim/guest-services.ts';
 import { fairPrice } from '../sim/economy.ts';
 import { coveragePercent, impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
@@ -21,14 +22,15 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage='trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
+export type GuestPage='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','pizza_stand']},
   thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
   bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
   energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
 };
-const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
+const pages:Record<GuestPage,[string,IconId]>={office:['Park office','chart'],map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
+const shortPage:Record<GuestPage,string>={office:'Office',map:'Map',exhibits:'Exhibits',trails:'Trails',facilities:'Facilities',events:'Events',clean:'Cleanup',gate:'Tickets'};
 const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
 const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 const problems=(d:Desk)=>d.service.b.lines;
@@ -58,15 +60,16 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
   const metric=(value:Child,label:string)=>h('div',null,h('strong',null,value),h('span',null,label));
   const gate=st.buildings.find(b=>b.def==='entrance');
   function header(){
-    const full=available(st)===0;
+    const full=available(st)===0,limit=gateLimit(st);
     const active=gate&&!gate.open?'Closed':st.planning?'Planning':full?'Holding arrivals':'Open';
     fill(info,h('div',{class:'gm-title'},icon('crowd'),h('div',null,h('b',null,st.zooName),
-      h('span',null,active,st.guestLimit?' · Limit '+num(st.guestLimit):''))),
+      h('span',null,active,limit?' · Limit '+num(limit):''))),
       metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),metric(num(r.waiting),'In line'),
       metric(r.mood===null?'—':r.mood+'%','Happiness'));
     fill(tabs,(Object.keys(pages) as GuestPage[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key),onclick:()=>{page=key;status.textContent='';render();}},icon(symbol),label);
+      return h('button',{'aria-pressed':String(page===key),'aria-label':label,onclick:()=>show(key)},
+        icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
   function depart(){
@@ -265,10 +268,10 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
         options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),list),card);
   }
   function entrance(){
-    const n=h('input',{type:'number',value:st.guestLimit??'',placeholder:'No limit',step:1,min:0,max:MAX_GUEST_LIMIT,'aria-label':'Guest limit'});
+    const n=h('input',{type:'number',value:gateLimit(st)??'',placeholder:'No limit',step:1,min:0,max:MAX_GUEST_LIMIT,'aria-label':'Guest limit'});
     const fee=h('input',{type:'number',value:Math.round(st.admission*DOLLARS*100)/100,step:.1,min:0,max:20*DOLLARS,'aria-label':'Admission price'});
     const set=(value:number)=>{
-      if(!app.run({type:'guestLimit',limit:value},'click').ok){status.textContent='Use a whole number from 0 to 10,000.';return;}
+      if(!app.run({type:'guestLimit',limit:value},'click').ok){status.textContent='Use a whole number from 0 to 20,000.';return;}
       render();status.textContent=value?'Guest limit set to '+num(value)+'.':'Guest limit removed.';
     };
     const charge=(value:number)=>{
@@ -287,7 +290,9 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
     return h('div',{class:'gm-admit'},
       h('section',null,h('h3',null,icon('gate'),'Guest capacity'),
         line('Approaching the gate',r.arriving),line('Visiting',r.visiting),line('Leaving',r.leaving),
-        line('Spaces remaining',st.guestLimit?num(available(st)):'Unlimited'),
+        line('Spaces remaining',gateLimit(st)?num(available(st)):'Unlimited'),
+        st.growth && h('p',null,'Gradual growth is on. Setting a limit or changing crowd size ends the plan.'),
+        btn(st.growth?'Review target · '+num(st.growth.target):'Grow gradually',()=>show('office'),{icon:'chart'}),
         h('div',{class:'gm-prices'},h('label',null,'Guest limit',n),btn('Apply limit',()=>set(n.value===''?0:n.valueAsNumber),{kind:'main'})),
         h('div',{class:'gm-acts'},here>0&&btn('Cap at '+num(here),()=>set(here)),btn('Remove limit',()=>set(0))),
         h('p',null,'Count everyone on site, including people approaching the gate. Families enter together. Current guests can finish their day.'),
@@ -303,11 +308,21 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
         h('div',{class:'gm-prices'},h('label',null,'Per person ($)',fee),btn('Apply price',()=>charge(fromDollars(fee.valueAsNumber)),{kind:'main'})),
         btn('Use '+price(fairPrice(s)),()=>charge(fairPrice(s))),
         h('p',null,'Guests weigh the ticket against your rating and the animals on show. Lower prices leave more money for food, souvenirs and rides.'),
-        h('h3',null,icon('crowd'),'Crowd size'),line('Groups on the paths',num(st.guests.length)+' / '+num(CROWDS[now])),size,
+        h('h3',null,icon('crowd'),'Crowd size'),line('Groups on the paths',num(st.guests.length)+' / '+num(mostParties(st))),size,
         h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
+  function show(next:GuestPage,spots?:number[]){
+    if (page!==next) m.page?.();
+    if(spots?.length)m.spot.clean={tile:spots[0],spots};
+    page=next;status.textContent='';render();
+  }
   function render(){
+    if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='office'){
+      fill(sheet,parkOffice(app,r,status,depart,show));
+      return;
+    }
     fill(sheet,page==='trails'?guestTrails(app,depart,status,r,exhibit,need=>layers[need].choices,()=>{r=visitorReport(s);header();return r;},m):page==='clean'?guestCleaning(app,depart,status,r,exhibit,m):page==='events'?guestEvents(app,depart,status,r,exhibit,m):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit,m):page==='gate'?entrance():facilities());
   }
   render();

@@ -83,7 +83,7 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
   const message=(text:string)=>{status.textContent=text;};
   const refresh=(text:string)=>{c=cleanPaths(s,r);message(text);update();};
   const count=h('select',{'aria-label':'Target number of cans'},
-    [1,2,3,4,6,8,12,16].map(n=>h('option',{value:n,selected:n===4},'Up to '+n)));
+    [1,2,3,4,6,8,12,16].map(n=>h('option',{value:n,selected:n===(spots.length>4?12:4)},'Up to '+n)));
   const suggest=btn('Suggest sites',()=>{
     const limit=Number(count.value);
     if(limit<=spots.length){message('Raise the target or clear some sites to add more.');return;}

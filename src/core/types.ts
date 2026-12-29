@@ -9,7 +9,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
  * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
-export const MAX_GUEST_LIMIT=10000;
+export const MAX_GUEST_LIMIT=20000;
 export const MAX_SIDE = 256;         // up to 65,536 tile addresses
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
@@ -367,6 +367,7 @@ export interface GameState {
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
   guestLimit?:number;            // people on site including parties on the way to the gate
+  growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
   crowd?:'busy'|'packed';        // more families out on the paths at once than the usual number (admissions.ts)
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
@@ -460,6 +461,7 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }
   | { type:'crowd'; size:'usual'|'busy'|'packed' }
   | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
