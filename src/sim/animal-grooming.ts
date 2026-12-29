@@ -11,7 +11,7 @@ export const groomsOthers=(id:SpeciesId)=>ALLOGROOM.has(id);
 const frame=(s:Sim,a:Animal)=>groomingFrame(a.sex==='m',Math.min(1,yearsOld(s,a)/SPECIES[a.species].maturity));
 /** Within arm's length: the groomer reaches forward, its partner sits side on. */
 export const groomingSpace=(s:Sim,groomer:Animal,partner:Animal)=>
-  drawnSize(SPECIES[groomer.species].size)*(.35*frame(s,groomer)+.11*frame(s,partner));
+  drawnSize(SPECIES[groomer.species].size)*(.27*frame(s,groomer)+.12*frame(s,partner));
 
 function ready(s:Sim,a:Animal){
   return !a.sick&&!a.escaped&&a.composure>=HIDE_BELOW&&a.hunger>=HUNGRY&&a.energy>24&&
@@ -63,6 +63,10 @@ export function joinGroom(s:Sim,a:Animal){
   a.tx=b.x;a.ty=b.y;a.act='idle';
   if(b.act!=='idle')return;
   const [groomer,partner]=a.plan==='groom'?[a,b]:[b,a];
+  // Each stops within a step of its place. As they settle both shuffle to where the hands reach the fur.
+  const apart=Math.hypot(partner.x-groomer.x,partner.y-groomer.y),step=apart>.01?(groomingSpace(s,groomer,partner)/apart-1)/2:0;
+  const dx=(partner.x-groomer.x)*step,dy=(partner.y-groomer.y)*step;
+  groomer.x-=dx;groomer.y-=dy;partner.x+=dx;partner.y+=dy;
   groomer.act='groom';partner.act='sit';
   groomer.tx=partner.x;groomer.ty=partner.y;
   const away=Math.atan2(partner.y-groomer.y,partner.x-groomer.x),turn=away+(partner.id%2?1:-1)*1.35;

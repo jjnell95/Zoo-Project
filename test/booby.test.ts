@@ -8,8 +8,10 @@ import { rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue } from '../src/render/animals-motion.ts';
 import { ANSWER, TREAD, treadAt } from '../src/render/animals-tread.ts';
 import { dipOf } from '../src/render/animals-dips.ts';
+import { activitiesFor } from '../src/sim/animal-activities.ts';
 import { habitWord } from '../src/sim/animal-habits.ts';
 import { hatches, youngWord } from '../src/sim/animal-names.ts';
+import { TICKS_PER_YEAR } from '../src/sim/animal-memory.ts';
 import { tileAt, wetAt } from '../src/sim/animal-nav.ts';
 import { moveAnimals } from '../src/sim/animals.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
@@ -116,6 +118,28 @@ test('the party plunges for fish, each bird in its own time, and boobies stay of
   assert.ok(plunge);assert.ok(down/2<20,'back up within two seconds');
   const beat=(q:number)=>dipOf({...a,id:q,act:'swim',plan:'fish',sick:null},0,1).beat;
   assert.notEqual(beat(1),beat(2));
+});
+
+test('a chick in down stays out of the water and out of the plunge',()=>{
+  const s=field({freeBuild:true});yard(s,8,8,16,14,'moat');
+  ok(s,{type:'terrain',terrain:'salt',tiles:Array.from({length:40},(_,i)=>(11+Math.floor(i/8))*s.state.world.w+12+i%8)});
+  const all=herd(s,id,17,18,5),chicks=all.slice(3);
+  for(const q of all.slice(0,3))q.born=-SPECIES[id].maturity*2*TICKS_PER_YEAR;
+  let fished=0;
+  for(let t=0;t<2500;t++){
+    s.state.exhibits[0].food=20;for(const q of all){q.composure=90;q.hunger=90;q.sick=null;}
+    for(const q of chicks)q.born=s.state.tick-20;
+    s.step();
+    fished+=Number(all.some(q=>q.plan==='fish'));
+    for(const q of chicks)assert.ok(q.plan!=='fish'&&q.plan!=='dip',q.act+' '+q.plan);
+  }
+  assert.ok(fished>50,'the grown birds still fish: '+fished);
+  assert.ok(!activitiesFor(s,chicks[0]).some(q=>q.key==='drive'||q.key==='dip'));
+  assert.ok(activitiesFor(s,all[0]).some(q=>q.key==='drive'));
+  for(let t=0;t<112;t++){
+    const {up,under}=dipOf({...chicks[0],act:'swim',plan:'fish',sick:null},t,.59);
+    assert.ok(!up&&!under);
+  }
 });
 
 test('a booby pair raises chicks, he whistles and she honks',()=>{

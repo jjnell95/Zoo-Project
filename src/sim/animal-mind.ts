@@ -41,7 +41,7 @@ import { advance, bodyOf, face, fits, keepIn, keepOff, nudge, maskFor, region, r
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { browse, larder, mealAt, scraps, shareOf, shuffle, stance } from './animal-browse.ts';
 import { fly, takeWing } from './animal-flight.ts';
-import { haulOut, fishTogether, goAshore, landed, shoreLife } from './animal-shore.ts';
+import { fledged, haulOut, fishTogether, goAshore, landed, shoreLife } from './animal-shore.ts';
 import { mount, ride, toTreetops, treetop } from './animal-treetop.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { flightOf, pressureAt } from './exposure.ts';
@@ -471,7 +471,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const limbs=BRANCH_CLIMBERS.has(sp.id)&&!sick?r.limbs.filter(c=>!wetAt(s,c.tile)&&
     !peers.some(b=>b!==a&&b.plan==='branch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)):[];
   const dam = young ? peers.find(b => b.id === a.dam) : undefined, behind = dam ? Math.hypot(dam.x - a.x, dam.y - a.y) - bodyFor(s, dam).fore - 0.4 : 0, crags = ROCK_BASKERS.has(sp.id) && !sick ? r.crags.filter(c => !peers.some(b => b !== a && b.plan === 'perch' && Math.hypot(b.tx - c.x, b.ty - c.y) < 1.1)) : [];
-  const swims = sp.water === 'swim' && r.wet.length > 0, leaves = sp.diet === 'browser' && larder(s, r, sp.id, shareOf(s, a)).length > 0;
+  const swims = sp.water === 'swim' && r.wet.length > 0 && fledged(s, a), leaves = sp.diet === 'browser' && larder(s, r, sp.id, shareOf(s, a)).length > 0;
   const options: [number, () => boolean][] = [
     [FIELD_ACTIONS[sp.id]&&!sick&&!wetAt(s,tileAt(s,a.x,a.y))?3.7:0,()=>{
       a.plan='observe';settle(s,a,'enrich',WATCH_TICKS,WATCH_TICKS);return true;

@@ -20,7 +20,7 @@ import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
 import type { Tending } from '../core/grooming.ts';
-import { tend, tendingHand } from './animals-grooming.ts';
+import { tend, tendingHand, type Coat } from './animals-grooming.ts';
 import type { Dive } from '../core/dive.ts';
 import type { Chase } from '../core/lure.ts';
 import type { Fishing } from '../core/fishing.ts';
@@ -209,7 +209,7 @@ export interface Cue {
   pursuit?:Chase;
   porpoise?:Dive;
   ledge?:LedgePose;
-  tend?:Tending&{near:number;high:number;side:number};   // grooming a companion, or being groomed. The fur is so far ahead, so high and so far to the right, in drawing units
+  tend?:Tending&Coat;   // grooming a companion, or being groomed, and where the fur is
   meal?:Meal;
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young

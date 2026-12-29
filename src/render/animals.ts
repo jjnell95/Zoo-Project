@@ -90,6 +90,7 @@ import { Lures } from './animals-lure.ts';
 import { FishingPool } from './animals-fishing.ts';
 import { HOWL_TICKS } from '../core/chorus.ts';
 import { fishingAt, plunger } from '../core/fishing.ts';
+import { coat } from './animals-grooming.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -402,8 +403,9 @@ export class AnimalRenderer {
       const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*STANCE_SAMPLE;
       // As a bear rises, balance over its back feet instead of leaning
       // with the whole hillside. Keep the same pivot through the turn.
+      // Two that groom sit up straight as well, or a slope would part them.
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
-      const tilt=k.beach?c.dry:c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
+      const tilt=k.beach?c.dry:c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*Math.max(upright,k.pair??0));
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
       if (k.beach && c.dry>0 || !c.pondMeal && !L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
@@ -1095,10 +1097,10 @@ export class AnimalRenderer {
     c.ledge=a.ledge?.start&&a.plan==='perch'?ledgeAt(a.ledge,sim.state.tick-1+alpha):undefined;
     const tending=a.groomWith?tendingAt(a,sim.state.tick-1+alpha):undefined,companion=tending&&sim.d.byId.animal(a.groomWith!);
     if(tending&&companion?.groomWith===a.id){
-      // Sitting, its companion's shoulder is a little behind the middle it stands on.
-      const size=k.scale*groomingFrame(companion.sex==='m',clamp(this.age(sim,companion)/SPECIES[a.species].maturity,0,1))/groomingFrame(c.male,grown);
-      const dx=companion.x-x,dz=companion.y-z,turned=angDiff(k.heading,companion.heading),way=angDiff(k.heading,Math.atan2(dz,dx)),far=Math.hypot(dx,dz);
-      c.tend={...tending,near:(far*Math.cos(way)-size*(.11+.05*Math.cos(turned)))/k.scale,high:.41*size/k.scale,side:(far*Math.sin(way)-size*.05*Math.sin(turned))/k.scale};
+      const age=clamp(this.age(sim,companion)/SPECIES[a.species].maturity,0,1),lord=companion.sex==='m';
+      const size=(this.actors.get(companion.id)?.scale??k.scale*groomingFrame(lord,age)/groomingFrame(c.male,grown))/k.scale;
+      const dx=companion.x-x,dz=companion.y-z,far=Math.hypot(dx,dz)/k.scale,rise=(groundY(w,companion.x,companion.y)-groundY(w,x,z))/k.scale;
+      c.tend={...tending,...coat(far,angDiff(k.heading,Math.atan2(dz,dx)),angDiff(k.heading,companion.heading),size,lord&&age>=.6,rise)};
     }else c.tend=undefined;
     c.pursuit=a.lure&&a.plan==='toy'?chaseAt(a.lure,sim.state.tick-1+alpha):undefined;
     c.fishing=act==='fish'?fishingAt(a,sim.state.tick-1+alpha):undefined;

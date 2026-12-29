@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import type { Animal, Sim, SpeciesId } from '../src/core/types.ts';
 import { SPECIES, SPECIES_IDS } from '../src/content/index.ts';
 import { ALLOGROOM, BABY, GROOM_TICKS, groomingFrame, tendingAt } from '../src/core/grooming.ts';
-import { BABOON_FEMALE } from '../src/core/bodies.ts';
+import { BABOON_FEMALE, drawnSize } from '../src/core/bodies.ts';
 import { angDiff } from '../src/core/grid.ts';
 import { voiceStage } from '../src/audio/voices.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 import { rigOf } from '../src/render/animals.ts';
-import { animate, newPose, settle, type Cue } from '../src/render/animals-motion.ts';
+import { animate, newPose, settle, type Cue, type Joints, type Rig } from '../src/render/animals-motion.ts';
+import { coat } from '../src/render/animals-grooming.ts';
+import { TICKS_PER_YEAR } from '../src/sim/animal-memory.ts';
 import { activitiesFor } from '../src/sim/animal-activities.ts';
 import { groomingSpace } from '../src/sim/animal-grooming.ts';
 import { habitWord } from '../src/sim/animal-habits.ts';
@@ -59,7 +62,7 @@ test('in a designed rocky home one baboon sits side on while another grooms it, 
     assert.equal(habitWord(s,a),'Grooming '+b.name);assert.equal(habitWord(s,b),'Being groomed by '+a.name);
     assert.equal(trial.perform(a.id,'groom'),'');
     for(let k=0;k<30;k++)trial.step();
-    assert.ok(Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-groomingSpace(s,a,b))<.17);
+    assert.ok(Math.abs(Math.hypot(a.x-b.x,a.y-b.y)-groomingSpace(s,a,b))<.004,'exactly within reach');
     const way=Math.atan2(b.y-a.y,b.x-a.x);
     assert.ok(Math.abs(angDiff(a.heading,way))<.12,'she faces the fur');
     const side=Math.abs(angDiff(b.heading,way));
@@ -138,19 +141,44 @@ test('a baboon climbs flat rocks but stays off the roof of a den',()=>{
 
 const cue=(o:Partial<Cue>):Cue=>({act:'groom',t:5,dt:1e6,seed:.4,style:.2,phase:0,speed:0,mv:0,run:0,reach:1,turn:0,climb:0,air:0,dry:1,
   over:0,leaps:0,spin:0,look:0,grown:1,male:true,slope:0,bank:0,droop:0,p:newPose(),...o});
+/** The parts of an animal in their places. */
+function drawn(r:Rig,J:Joints){
+  const g=new THREE.Group(),m=J.m;
+  r.geo.forEach((geo,q)=>{
+    const w=q*12,x=J.sx[q],y=J.sy[q],z=J.sz[q],part=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    part.matrixAutoUpdate=false;
+    part.matrix.set(m[w]*x,m[w+1]*y,m[w+2]*z,m[w+3],m[w+4]*x,m[w+5]*y,m[w+6]*z,m[w+7],m[w+8]*x,m[w+9]*y,m[w+10]*z,m[w+11],0,0,0,1);
+    g.add(part);
+  });
+  g.updateMatrixWorld(true);
+  return g;
+}
 test('the hands of the groomer reach the fur, and now and then one goes to the mouth',()=>{
   const rig=RIGS[id]!;
   assert.equal(rig.young,BABY);assert.equal(rig.female,BABOON_FEMALE);
   assert.equal(groomingFrame(true,1),1);assert.equal(groomingFrame(false,1),BABOON_FEMALE);
-  for(const male of [true,false]){
-    const r=rigOf(id,male,false),at={near:.38,high:.42,side:0};
-    const hands=(taste:number)=>{
-      const c=cue({male,tend:{grooming:true,on:1,t:3,taste,...at}});settle(r,c);
-      const m=animate(r,c).m;
-      return r.legs.filter(l=>l.front).map(l=>[m[l.foot*12+3],m[l.foot*12+7],l.side]);
+  const long=drawnSize(SPECIES[id].size)/rig.len;
+  // Every pairing, on either side of the partner, against its body as it is drawn.
+  for(const [male,lord,age] of [[true,false,1],[false,false,1],[false,true,1],[true,true,1],[false,false,.7],[false,false,.3]] as const)for(const turned of [1.35,-1.35]){
+    const mine=groomingFrame(male,1),size=groomingFrame(lord,age)/mine;
+    const s={state:{tick:0}} as Sim,one=(sex:'m'|'f',grown:number)=>({species:id,sex,born:-grown*SPECIES[id].maturity*TICKS_PER_YEAR}) as Animal;
+    const far=groomingSpace(s,one(male?'m':'f',1),one(lord?'m':'f',age))/(long*mine);
+    const at=coat(far,0,turned,size,lord),r=rigOf(id,male,false),q=rigOf(id,lord,age<.6);
+    const pose=(taste:number,t:number)=>{
+      const c=cue({male,t,tend:{grooming:true,on:1,t,taste,...at}});settle(r,c);return drawn(r,animate(r,c));
     };
-    for(const [x,y] of hands(0))assert.ok(at.near-x>0&&at.near-x<.13&&Math.abs(y-at.high)<.13,`${x} ${y}`);
-    const [[,mouth]]=hands(1).filter(h=>h[2]>0),[[,fur]]=hands(0).filter(h=>h[2]>0);
+    for(const t of [2,3,4,5.7,7,9,12,15]){
+      const c=cue({act:'sit',male:lord,t,grown:age,tend:{grooming:false,on:1,t,taste:0,...at}});settle(q,c);
+      const body=drawn(q,animate(q,c));body.scale.setScalar(size);body.position.x=far;body.rotation.y=-turned;body.updateMatrixWorld(true);
+      const me=pose(0,t);
+      for(const l of r.legs.filter(l=>l.front)){
+        const hand=new THREE.Box3().setFromObject(me.children[l.foot],true),mid=hand.getCenter(new THREE.Vector3());
+        const [fur]=new THREE.Raycaster(new THREE.Vector3(0,mid.y,mid.z),new THREE.Vector3(1,0,0)).intersectObject(body);
+        const gap=(fur?.point.x??9)-hand.max.x;
+        assert.ok(gap>-.075&&gap<.045,`${male} on ${lord} ${age}, side ${turned} at ${t}: ${gap}`);
+      }
+    }
+    const [mouth,fur]=[1,0].map(taste=>new THREE.Box3().setFromObject(pose(taste,3).children[r.legs.find(l=>l.front&&l.side>0)!.foot],true).max.y);
     assert.ok(mouth>fur+.04,`${mouth} ${fur}`);
   }
   const a={groomWith:2,plan:'groom',act:'groom',actUntil:1000} as Animal;

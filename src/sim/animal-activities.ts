@@ -17,7 +17,7 @@ import { schools, inviteSchool } from './school.ts';
 import { lagoonActions, lagoonRoute } from './lagoon-activities.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
-import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
+import { fishTogether, fledged, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
 import {BUILDINGS,SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
@@ -127,10 +127,10 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     list.push({key:'ford',label:pinniped(id)?'Cross the tidal shelf':'Wade in shallows'});
   if(adult&&hippoKind(id))list.push({key:'riverbed',label:'Walk on the riverbed'});
   if(adult&&penguin(id)&&r.sites.open.length>=3)list.push({key:'dive',label:'Dive and leap'});
-  if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
+  if(sp.water==='swim'&&r.wet.length&&fledged(s,a))list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
     id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':WADERS.has(id)?'Wade':r.sites.deep.length?'Visit deep pool':
     !r.sites.open.length?'Cross the shallows':'Go swimming'});
-  if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
+  if(shoreLife(id)?.party&&fledged(s,a)&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id&&fledged(s,b)))
     list.push({key:'drive',label:plunger(id)?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
     list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
