@@ -38,14 +38,14 @@ The thirteen tours cover all 383 catalog entries. Each tour opens a fresh, playa
 
 ## Southern Skies and Ranger Days
 
-![Visitors cross the river between the Junior ranger club and the Steppe kitchen in Southern Skies](docs/southern-skies.webp)
+![Guests cross the river between the Junior ranger club and the Steppe kitchen in Southern Skies](docs/southern-skies.webp)
 
-In **Zoo tours → Southern Skies**, choose **Visit zoo** to explore eight habitats with 29 animals. **Play Ranger Days** opens the same staffed park as a challenge with unlimited funds and no deadline. Keep every occupied exhibit at 94% suitability for a month, help guests collect 100 junior ranger pins, welcome 850 visitors at once and keep guest happiness at 80 for a month. Use **Park office → Try 1,000 → Update target** to give the crowd room to grow.
+In **Zoo tours → Southern Skies**, choose **Visit zoo** to explore eight habitats with 29 animals. **Play Ranger Days** opens the same staffed park as a challenge with unlimited funds and no deadline. Keep every occupied exhibit at 94% suitability for a month, help guests collect 100 junior ranger pins, welcome 850 guests at once and keep guest happiness at 80 for a month. Use **Park office → Try 1,000 → Update target** to give the crowd room to grow.
 
 Bring the same activities to an existing zoo using **Buildings**.
 
 - Select the **Junior ranger club → Play ranger quiz** to identify three animals by silhouette. Visiting families earn pins after seeing three different species.
-- Select the **Wildlife studio → Open gallery** to see the last six different animals visitors chose for their prints. Save a favorite picture as a PNG.
+- Select the **Wildlife studio → Open gallery** to see the last six different animals guests chose for their prints. Save a favorite picture as a PNG.
 - Research **Better food** to unlock the **Steppe kitchen**, which serves up to 20 groups at a time. Families can eat empanadas, get a drink and refill water bottles. They leave dishes at their table, so the meal produces no takeout litter.
 
 The awards shelf in **Zoo status** now includes **Southern Crossing** for exhibiting all five Patagonian species, **Field Day** for 100 pins and **High Season** for hosting 10,000 guests together with at least 80% guest happiness.
@@ -348,7 +348,7 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 
 ### Grow a busy zoo
 
-Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 visitors room to grow by 500 at a time.
+Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 guests room to grow by 500 at a time.
 
 - **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. The plan resumes as conditions improve.
 - **On duty** shows the current workload. Open **Care rounds** for feeding, cleaning, water and vet visits. Select **View crew** for maintenance workers or **Problems** for urgent repairs. **Plan trash cans** previews up to 12 sites before you build.
