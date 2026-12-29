@@ -16,6 +16,12 @@
 .cr-team {padding:.46rem 0;color:var(--pine);font-size:.94rem}
 .cr-team small {display:block}
 .cr-team .gm-list-link {text-align:left;font-size:.93rem;overflow-wrap:anywhere}
+.cr-count {padding:.04rem .39rem;border-radius:1rem;background:#fdd579;color:#553414;font-weight:700}
+.cr-vacant {background:#fff3cd;border:1px solid #c49947;border-radius:.5rem;padding:.62rem .72rem;overflow-wrap:anywhere}
+.cr-vacant p {margin:.22rem 0 .52rem}
+.cr-vacant > div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.4rem;max-height:12rem;overflow:auto}
+.cr-vacant .btn {text-align:left;justify-content:flex-start;white-space:normal}
+.cr-vacant .btn small {display:block;font-weight:500}
 .cr-tools {justify-content:space-between;flex-wrap:wrap;margin:.45rem 0;color:var(--pine)}
 .cr-posts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.41rem;max-height:46vh;overflow:auto;padding:.16rem .38rem .16rem .16rem}
 .cr-posts label {display:grid;grid-template-columns:auto minmax(0,1.2fr) minmax(0,1fr);align-items:center;gap:.58rem;cursor:pointer;padding:.52rem .62rem;background:#f7ecd6;border:1px solid var(--edge);border-radius:.47rem;overflow-wrap:anywhere}
@@ -45,6 +51,11 @@
   .cr-card .gm-line {padding:0}
   .cr-team {padding:.25rem 0}
   .cr-card .gm-acts {margin:.23rem 0 0;gap:.25rem}
+}
+@container mm (max-width:35rem) {
+  .care-rounds .gm-tabs {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);padding-bottom:.3rem}
+  .care-rounds .gm-tabs>button {padding-inline:.25rem;border-bottom:1px solid var(--edge);border-radius:.35rem;overflow-wrap:anywhere}
+  .care-rounds .gm-tabs>button:last-child {grid-column:1/-1}
 }
 @media(max-width:490px) {
   .care-rounds .gm-tabs>button {font-size:.88rem;padding:.48rem .29rem}

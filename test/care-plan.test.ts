@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canUndoCare, carePlan, careSnapshot, postCare, undoCare } from '../src/sim/care-plan.ts';
+import { canUndoCare, carePlan, careSnapshot, postCare, undoCare, vacantPosts } from '../src/sim/care-plan.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { field, herd, hire, must, yard } from './fixture-people.ts';
 
@@ -47,6 +47,29 @@ test('suggestions keep a reserve per role, skip vacant exhibits, manual assignme
   assert.deepEqual(near.assigned,[]);
   assert.deepEqual(fixed.assigned,[home.id]);
   assert.ok(!undoCare(s));
+});
+
+test('review empty-only assignments without changing a route or overriding a booked dive', () => {
+  const s = field(), idle = yard(s,8,8,7,7), busy = yard(s,20,8,7,7);
+  const tank = yard(s,30,8,8,8,'tank_glass'), fish = yard(s,8,22,7,7,'tank_glass');
+  const fixed = hire(s,'keeper'), mixed = hire(s,'keeper'), vet = hire(s,'vet'), marine = hire(s,'aquarist');
+  hire(s,'keeper');
+  must(s,{type:'assign',staff:fixed.id,exhibits:[idle.id]});
+  must(s,{type:'assign',staff:mixed.id,exhibits:[idle.id,busy.id]});
+  must(s,{type:'assign',staff:vet.id,exhibits:[idle.id,tank.id]});
+  must(s,{type:'assign',staff:marine.id,exhibits:[tank.id]});
+  assert.deepEqual(vacantPosts(s),[]);
+  herd(s,'warthog',22,10,2);
+  assert.deepEqual(vacantPosts(s),[fixed,vet]);
+  herd(s,'clownfish',10,23,2);
+  const before = saveSim(s);
+  assert.deepEqual(vacantPosts(s),[fixed,vet,marine]);
+  assert.ok(!carePlan(s).some(o => o.staff === fixed.id || o.staff === marine.id));
+  assert.equal(saveSim(s),before);
+  marine.diveFor = fish.id;
+  assert.deepEqual(vacantPosts(s),[fixed,vet]);
+  herd(s,'warthog',10,10,2);
+  assert.deepEqual(vacantPosts(s),[]);
 });
 
 test('partial plans and undo never overwrite intervening changes', () => {

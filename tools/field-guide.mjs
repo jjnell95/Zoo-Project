@@ -226,11 +226,11 @@ sheet('ocean','Wildlife camera','Meet the residents',
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
 
 sheet('land', 'Park office', 'Growing a zoo',
-  'Press <b>Shift + P</b> to open the Park office. Set a guest target and choose <b>Grow gradually</b>. Press <b>Shift + U</b> to run the zoo on a live map. Watch staff, switch views and pause for new emergencies.',
+  'In <b>Load game</b>, check <b>Start on live map</b> or press <b>Shift + U</b> in 3D. Watch staff, save and pause for emergencies. In <b>Park office</b> (<b>Shift + P</b> in 3D), set a guest target and choose <b>Grow gradually</b>.',
   `<img class="park" src="${embed('docs/southern-skies.webp','image/webp')}" alt="Guests beside the three bridges in Southern Skies">
   <div class="how">
     <div><h2>Watch the gate</h2><p>At least 85% full? After five steady days, the limit rises. If growth pauses, the office tells you why. Stop growth to restore manual settings.</p></div>
-    <div><h2>Help the crew</h2><p>Use Care rounds to check food, cleaning and vet visits. Put trash cans near food stalls so maintenance workers have time to repair fences.</p></div>
+    <div><h2>Help the crew</h2><p>Use Care rounds for food, cleaning and vet visits. Choose <b>Local assignments</b> to find staff who cover only empty exhibits. Preview trash cans in the Park office.</p></div>
     <div><h2>Play Ranger Days</h2><p>Open Southern Skies under Zoo tours. Raise the target to 1,000. Guests who spot three species can earn a pin at the Junior ranger club. Try the quiz yourself.</p></div>
     <div><h2>Make it a day out</h2><p>Pick up a print of an animal a guest saw. Select the Wildlife studio, then Open gallery. Stop at the Steppe kitchen for a meal with no wrappers to drop.</p></div>
   </div><aside>Turn on <b>Quiet news</b> for warnings and replies. Read routine updates in Messages.</aside>`);

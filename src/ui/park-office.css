@@ -100,7 +100,7 @@
 .po .po-jump,.gm-tabs .gm-tab-small {display:none}
 @container mm (max-width:45rem) {
   .po .po-jump {display:flex;justify-content:flex-start;margin:-.42rem 0;align-self:flex-start}
-  .gm-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem;padding-bottom:.38rem}
+  .guest-manager .gm-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem;padding-bottom:.38rem}
   .gm-tabs>button {min-height:2.42rem;padding:.22rem .16rem}
   .gm-tab-wide {display:none}
   .gm-tabs .gm-tab-small {display:inline}
