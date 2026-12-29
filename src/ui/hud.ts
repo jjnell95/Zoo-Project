@@ -87,7 +87,7 @@ export class Hud {
     const offs = [
       sim.on('message', m => {
         if (app.listOpen() !== 'messages') this.unread++; if (MONTH_LINE.test(m.text)) return;
-        const go = m.need ? () => app.manageGuests('map',m.need!) : POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
+        const go = m.desk ? () => app.manageAnimals('all', 0, 'sizes') : m.need ? () => app.manageGuests('map',m.need!) : POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
       }),
       sim.on('money', e => { if (!sim.state.freeBuild && e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
       sim.on('thought', e => { if (app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),

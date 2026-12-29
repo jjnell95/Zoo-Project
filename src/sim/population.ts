@@ -53,7 +53,7 @@ function spokenFor(s: Sim, a: Animal): boolean {
 const mayGo = (s: Sim, a: Animal) => !a.escaped && !a.sick && !a.pregnant && a.health >= 50 && bornHere(a) && grown(s, a) && !spokenFor(s, a) && !leftBehind(s, [a]).length;
 /** Who would leave a herd that is over its size, the first to go first: those most closely related to all the others. The last one of
  *  either sex who can still breed stays, unless one animal is all that was asked for. Sorting this out takes a while, so it is left alone for herds within their size. */
-function extrasOf(s: Sim, e: Exhibit, id: SpeciesId, keep: number): Animal[] {
+export function extrasOf(s: Sim, e: Exhibit, id: SpeciesId, keep: number): Animal[] {
   const herd = herdOf(s, e.id, id).sort((a, b) => a.id - b.id), out: Animal[] = []; if (herd.length <= keep) return out;
   const may = new Set(herd.filter(a => mayGo(s, a))); if (!may.size) return out;
   const kin = new Map(herd.map(a => [a, 0])), bond = new Map<string, number>(), left = new Set(herd);
@@ -79,8 +79,8 @@ export function signOver(s: Sim, a: Animal, points: number): void { s.state.cons
 /* ------------------------------------------------------------------ what is missing */
 export type Gap = 'empty' | 'male' | 'female' | 'old' | 'litter';
 /** Why a herd with a size will not carry on by itself. `litter`: a pair and its largest litter come to more than its size, so it breeds only late in life. */
-export function gapsOf(s: Sim, e: Exhibit, id: SpeciesId): Gap[] {
-  const keep = e.standing?.[id]?.keep, herd = herdOf(s, e.id, id); if (!keep) return [];
+export function gapsOf(s: Sim, e: Exhibit, id: SpeciesId, keep = e.standing?.[id]?.keep): Gap[] {
+  const herd = herdOf(s, e.id, id); if (!keep) return [];
   if (!herd.length) return ['empty'];
   if (keep < 2) return [];
   const out: Gap[] = [];

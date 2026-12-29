@@ -6,18 +6,21 @@ import type { App } from './app.ts';
 import { fill, h, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, speciesName } from './parts.ts';
+import { herdSizes } from './herd-sizes.ts';
 import { api } from './simapi.ts';
 import { join, lower, mark, money, num, plural } from './text.ts';
 import './herd-manager.css';
 
 const PAGE = 60;
+export type HerdTab = 'animals' | 'sizes';
 const some = (l: string[], most = 3) => l.length > most ? [...l.slice(0, most), `And ${l.length - most} more.`] : l;
 
 /** The whole collection at one desk: find the animals, tick them, and do one thing for all of them. The clock stands still meanwhile. */
-export function herdManager(app: App, close: () => void, need: NeedId = 'all', exhibit = 0) {
+export function herdManager(app: App, close: () => void, need: NeedId = 'all', exhibit = 0, tab: HerdTab = 'animals') {
   const s = app.sim(), st = s.state, q: Query = { need, sort: 'happiness', species: '', exhibit, text: '' }, chosen = new Set<number>();
-  let limit = PAGE, target: Place | undefined, shown: HTMLOptionElement[] = [];
+  let limit = PAGE, only: Set<number> | null = null, target: Place | undefined, shown: HTMLOptionElement[] = [];
   const status = h('div', { role: 'status', class: 'cr-status' }), tools = h('div', { class: 'hm-tools' }), body = h('div'), bar = h('div', { class: 'hm-bar' });
+  const find = (o: Partial<Query> = {}) => { const l = findAnimals(s, { ...q, ...o }); return only ? l.filter(a => only!.has(a.id)) : l; };   // `only`: those a herd has too many of
   const group = () => [...chosen].map(id => s.d.byId.animal(id)).filter((a): a is Animal => !!a);
   const say = (text: string) => { status.textContent = text; };
   const told = (r: Result, did: string) => { app.sfx(r.done ? 'good' : 'deny'); say([r.done ? did : '', ...some([...new Set(r.refused)])].filter(Boolean).join(' ')); };
@@ -45,13 +48,14 @@ export function herdManager(app: App, close: () => void, need: NeedId = 'all', e
   const score = (label: string, v: number) => h('span', { class: `hm-score m-${mark(v)}`, title: label }, h('small', null, label), h('b', null, `${Math.round(v)}%`));
 
   function list() {
-    tools.hidden = false;
+    tools.hidden = false; if (only && !st.animals.some(a => only!.has(a.id))) only = null;
     // Counted among the animals the other filters leave.
-    (Object.keys(NEEDS) as NeedId[]).forEach((id, i) => { shown[i].textContent = `${NEEDS[id].name} (${num(findAnimals(s, { ...q, need: id }).length)})`; });
-    const found = findAnimals(s, q), rows = found.slice(0, limit), all = found.length > 0 && found.every(a => chosen.has(a.id));
+    (Object.keys(NEEDS) as NeedId[]).forEach((id, i) => { shown[i].textContent = `${NEEDS[id].name} (${num(find({ need: id }).length)})`; });
+    const found = find(), rows = found.slice(0, limit), all = found.length > 0 && found.every(a => chosen.has(a.id));
     const every = btn(all ? 'Clear these' : `Select all ${num(found.length)}`, () => { for (const a of found) if (all) chosen.delete(a.id); else chosen.add(a.id); say(''); list(); }, { icon: 'check' });
     every.disabled = !found.length;
-    fill(body, h('div', { class: 'hm-count' }, h('b', null, plural(found.length, 'animal')), every),
+    fill(body, only && h('div', { class: 'hs-note' }, h('span', null, 'These animals are over the herd sizes you set and could go to other zoos. They stay until you choose Send away.'), btn('Show every animal', () => { only = null; limit = PAGE; say(''); list(); })),
+      h('div', { class: 'hm-count' }, h('b', null, plural(found.length, 'animal')), every),
       found.length ? h('div', { class: 'hm-rows' }, rows.map(a => {
         const tick = h('input', { type: 'checkbox', checked: chosen.has(a.id), 'aria-label': `Select ${a.name}` }), row = h('div', { class: 'hm-row' });
         tick.checked = chosen.has(a.id); tick.onchange = () => { if (tick.checked) chosen.add(a.id); else chosen.delete(a.id); say(''); act(); };
@@ -68,7 +72,7 @@ export function herdManager(app: App, close: () => void, need: NeedId = 'all', e
     const g = group(), n = g.length;
     if (!n) { fill(bar, h('p', null, 'Tick the animals you want to look after together.')); return; }
     // What is ticked stays ticked under another filter. Nobody goes anywhere unseen.
-    const seen = new Set(findAnimals(s, q).slice(0, limit)), unseen = g.filter(a => !seen.has(a)).length;
+    const seen = new Set(find().slice(0, limit)), unseen = g.filter(a => !seen.has(a)).length;
     const free = g.filter(a => a.breedWith !== 0).length, paused = n - free;
     const move = btn('Move', () => places(), { icon: 'hand', kind: 'main' }); move.disabled = g.some(a => a.escaped); if (move.disabled) move.title = 'Your staff have to catch the escaped animals first.';
     const stop = btn('Pause breeding', () => { const r = setBreeding(s, g.map(a => a.id), 'pause'); told(r, 'Breeding is paused. Animals already expecting will still have their young.'); filters(); list(); }, { icon: 'pause' }); stop.disabled = !free;
@@ -110,6 +114,14 @@ export function herdManager(app: App, close: () => void, need: NeedId = 'all', e
     told(r, `${plural(r.done, 'animal')} went to new homes for ${money(o.fee)}.`); if (r.done) app.tools.stays(n === 1 ? `${who} has moved to another zoo.` : `${plural(r.done, 'animal')} have moved to other zoos.`); filters(); list();
   }
 
-  filters(); list();
-  return h('div', { class: 'gm-sheet hm-sheet' }, tools, body, h('div', { class: 'hm-foot' }, status, bar));
+  const sizes = herdSizes(app, { tools, body, bar, say, exhibit, visit: (id, then) => { close(); app.show({ type: 'exhibit', id }); then?.(); },
+    choose(ids) { only = new Set(ids); chosen.clear(); for (const id of ids) chosen.add(id); Object.assign(q, { need: 'all', species: '', exhibit: 0, text: search.value = '' }); limit = PAGE; show('animals'); } });
+  const pages: [HerdTab, HTMLButtonElement][] = [['animals', h('button', { onclick: () => { only = null; show('animals'); } }, icon('paw'), 'Animals')], ['sizes', h('button', { onclick: () => show('sizes') }, icon('family'), 'Herd sizes')]];
+  function show(id: HerdTab) {
+    for (const [t, b] of pages) b.setAttribute('aria-pressed', String(t === id));
+    say(''); tools.hidden = false; tools.classList.toggle('hs-tools', id === 'sizes');
+    if (id === 'sizes') sizes(); else { filters(); list(); }
+  }
+  show(tab);
+  return h('div', { class: 'gm-sheet hm-sheet' }, h('div', { class: 'gm-tabs' }, pages.map(p => p[1])), tools, body, h('div', { class: 'hm-foot' }, status, bar));
 }

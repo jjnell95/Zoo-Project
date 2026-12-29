@@ -8,6 +8,7 @@ import './guest-manager.css';
 import './guest-trails.css';
 import { careRounds } from './care-rounds.ts';
 import { herdManager } from './herd-manager.ts';
+import { unsavedSizes } from './herd-sizes.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
@@ -142,9 +143,11 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       keys.clear();hud.closePop();app.sfx('open');
       dialogs.show('Care rounds',close=>careRounds(app,close),{cls:'care-rounds'});
     },
-    manageAnimals(need,exhibit){
+    manageAnimals(need,exhibit,tab){
       keys.clear();hud.closePop();app.sfx('open');
-      dialogs.show('Manage animals',close=>herdManager(app,close,need,exhibit),{cls:'herd-manager'});
+      dialogs.show('Manage animals',close=>herdManager(app,close,need,exhibit,tab),{cls:'herd-manager',onClose:()=>{
+        if(app.playing()&&unsavedSizes(app.sim()))app.toast('Your new herd sizes are not saved yet.','info',()=>app.manageAnimals('all',0,'sizes'));
+      }});
     },
     manageGuests(page,need,exhibit){
       keys.clear();hud.closePop();app.sfx('open');

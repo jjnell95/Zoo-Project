@@ -50,7 +50,7 @@ export interface App {
   editCourse(building:number):void;
   editShow(building:number):void;
   manageCare():void;
-  manageAnimals(need?:import('../sim/herd-plan.ts').NeedId,exhibit?:number):void;
+  manageAnimals(need?:import('../sim/herd-plan.ts').NeedId,exhibit?:number,tab?:import('./herd-manager.ts').HerdTab):void;
   manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
   rehearse(model:import('../sim/rehearsal.ts').Rehearsal):void;
   feedingSpot(exhibit:number):void;
