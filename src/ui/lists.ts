@@ -107,7 +107,7 @@ export class Lists {
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
     const remedies: Record<string, string[]> = {
-      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
+      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'cedar_terrace', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
       restroom: ['restroom', 'family_room', 'trail_lodge'], tired: ['bench', 'quiet_garden', 'forest_table', 'gazebo', 'picnic_table'],
       angry: ['carousel', 'playground', 'butterfly_dome'],
     };

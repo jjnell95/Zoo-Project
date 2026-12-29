@@ -350,7 +350,7 @@ export const BUILDING_IDS = [
   'plankton_spring','bubble_rock','kelp_thicket',
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
   'award_trophy',
-  'wildlife_studio','ranger_club','steppe_kitchen',
+  'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

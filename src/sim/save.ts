@@ -3,6 +3,7 @@ import { buildingTiles, tileOf } from './derive.ts';
 import { walkSize, WALK_SHORT, WALK_LONG } from '../core/aviary.ts';
 import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
 import { PATROL_REACH } from './path-patrol.ts';
+import { TABLE_X } from '../core/terrace.ts';
 import { SHOW_SEATS } from '../core/stands.ts';
 import { validDelay } from '../core/events.ts';
 import { isProgram } from '../core/marine.ts';
@@ -240,9 +241,16 @@ export function readState(text: string): Loaded {
   if(!state.design || typeof state.openingPlan!=='string')delete state.openingPlan;
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
+  const tables=new Map<number,Set<number>>();
+  for(const b of state.buildings)if(b.def==='cedar_terrace')tables.set(b.id,new Set());
   for (const g of state.guests){
     if(g.visit)g.visit=shapedVisit(g.visit);
     const v=g.visit,a=v?.aisle;
+    const occupied=g.state==='use'&&g.goal.type==='building'&&tables.get(g.goal.id);
+    if(occupied&&!v?.line){
+      must(!!v&&whole(0,TABLE_X.length-1)(v.slot)&&!occupied.has(v.slot)&&v.seen.length<=1,'invalid terrace reservation');
+      occupied.add(v!.slot);
+    }
     if(a&&(!whole(1,1e12)(a.venue)||!whole(0,state.tick)(a.entered)||
        a.leaving!==undefined&&!whole(a.entered,state.tick)(a.leaving)||
        !Array.isArray(a.seats)||a.seats.length!==g.members.length||

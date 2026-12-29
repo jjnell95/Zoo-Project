@@ -1,0 +1,7 @@
+.terrace-status{display:grid;gap:.27rem;margin:.5rem 0 .6rem;background:#ecedd4;padding:.53rem .64rem;
+ border-left:4px solid #337359;border-radius:.39rem;color:#244232;line-height:1.21;}
+.terrace-status b{font-size:1.06rem;color:#154535}
+.terrace-status span,.terrace-status small{font-size:.89rem}
+.mm .terrace-status p{margin:.07rem 0;color:#452e17;font-size:.94rem}
+.terrace-status>div{display:flex;flex-wrap:wrap;gap:.32rem}
+.terrace-status>div .btn{flex:1;font-size:.85rem;padding:.32rem .26rem;white-space:nowrap}

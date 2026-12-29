@@ -1,5 +1,6 @@
 import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
 import { REEF_FISH, LAGOON_ANIMALS, TREETOP_IDS, WATERFOWL_IDS } from './ids.ts';
+import { DINING_WIDTH,DINING_DEPTH,TABLE_X } from '../core/terrace.ts';
 import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
@@ -228,6 +229,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   exhibit_sign: b('exhibit_sign', 'Exhibit sign', 'decor', 45, 1, 1, 1, 1.09, 4, 'Shows the name of the exhibit beside it and who lives there. Or write your own words.', { onPath: true }),
   welcome_arch: b('welcome_arch', 'Welcome arch', 'decor', 260, 4, 1, 1, 2.32, 8, 'A big painted banner over the path. It says welcome, or anything you like.', { onPath: true }),
   award_trophy: b('award_trophy', 'Award trophy', 'decor', 0, 0, 1, 1, 1.24, 8, 'Puts an award you have won on show, with its name and the day you won it. Gold for a collection, silver for guests and bronze for the rest.'),
+  cedar_terrace: b('cedar_terrace','Cedar dining terrace','food',3260,82,DINING_WIDTH,DINING_DEPTH,2.08,9,
+    'Four covered tables, one group each. Face the steps toward a path and the open rail toward an exhibit. Diners can spot animals from their seats.',
+    stall(TABLE_X.length,72,.91,.56,{hunger:88,thirst:63,energy:42,bladder:-9,mood:7},{dining:'restaurant'})),
   // posts for treetop animals, with ropes that tie themselves (core/treetops.ts)
   climbing_pole: b('climbing_pole', 'Climbing pole', 'enrich', 95, 2, 1, 1, 2.05, 2, 'Put up two or more. Ropes tie themselves to every pole and strong tree within 5 tiles.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.75 })),
   treetop_tower: b('treetop_tower', 'Treetop tower', 'enrich', 340, 6, 2, 2, 2.75, 5, 'Room for the whole family, with ropes to poles and trees nearby. A basket brings dinner up, so they can stay up.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.25, research: 'enrichment_1' })),

@@ -163,8 +163,8 @@ export function tickExposure(s: Sim): void {
 
 /* ------------------------------------------------------------------ what guests see */
 /** What a guest standing at x,y can see now, clearest first. */
-export function sightings(s: Sim, x: number, y: number): Sighting[] {
-  const out: Sighting[] = [], p = posts(s), deck = p.decks.length > 0 && near(p.decks, x, y), range = SIGHT + (deck ? DECK_BONUS : 0);
+export function sightings(s: Sim, x: number, y: number,atRail=false): Sighting[] {
+  const out: Sighting[] = [], p = posts(s), deck = atRail || p.decks.length > 0 && near(p.decks, x, y), range = SIGHT + (deck ? DECK_BONUS : 0);
   for (const h of herds(s)) {
     const most = range + h.far; if (h.x0 - x > most || x - h.x1 > most || h.y0 - y > most || y - h.y1 > most) continue;
     for (const a of h.animals) {

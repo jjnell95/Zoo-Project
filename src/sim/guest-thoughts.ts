@@ -393,6 +393,7 @@ const AT: Partial<Record<BuildingId, string[]>> = {
   orchard_cart:['The cold melon was just right.'], refill_station:['Full bottles for the long walk!'],
   wildlife_studio:['They drew the animal we just saw!','That print is going right above my bed.'],
   ranger_club:['We guessed the animal from its shadow!','Can we play the animal quiz again?'],
+  cedar_terrace:['Hot soup, fresh bread and a quiet table outside.'],
   steppe_kitchen:['Hot empanadas and cold juice. Just what we needed.'],
   coral_nursery:['A piece that small can grow into a whole coral colony!'],
   fossil_gallery:['Those ribs are as long as my arm!'], trail_lodge:['All set for the next part of the trail.'],

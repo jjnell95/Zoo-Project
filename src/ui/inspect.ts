@@ -1,3 +1,4 @@
+import { terracePanel } from './terrace.ts';
 import { desks,serviceCapacity,queueLimit } from '../sim/guest-report.ts';
 import { careNeeds } from '../sim/care-plan.ts';
 import { FILTER_REACH } from '../sim/exhibits.ts';
@@ -393,6 +394,7 @@ export class Inspector {
     }):undefined;
     const body = h('div', { class: 'paper tab-body only' },service,
       service&&btn('Check facility',()=>app.manageGuests('facilities',undefined,id),{icon:'chart'}),
+      x.def==='cedar_terrace'?terracePanel(app,b,B):null,
       h('p', null, d.blurb),
       x.def==='ranger_club' ? h('div',{class:'field-trip'},
         btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),

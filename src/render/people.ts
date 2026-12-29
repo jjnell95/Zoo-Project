@@ -22,6 +22,8 @@ import { BODY, PARTS, type PartId } from './people-parts.ts';
 import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, TWIG, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, hasPoncho, rainwear, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
+import { BOARD_TOP,PLACES } from '../core/terrace.ts';
+import { seatedAt } from '../sim/terrace.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
 import { SEAT } from './models-works.ts';
 import { Figures, tailor } from './people-figure.ts';
@@ -211,13 +213,18 @@ export class PeopleRenderer {
       const id = sim.d.buildingAt[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)], b = id ? sim.d.byId.building(id) : undefined;
       if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && b.def !== 'viewing_blind' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
     }
+    if(house?.def==='cedar_terrace'&&!seatedAt(house,g)){seats=undefined;mode='floor';}
     const deck=house?.feeding?.deck,queue=deck?.queue.indexOf(g.id)??-1;
     const leader=deck?g.members.findIndex(m=>m.kind!=='child'):-1;
     const offering=queue===0&&deck?presenting(deck,clock):0;
     const place = house ? `${mode}:${house.id}` : 'open', changed = place !== p.place;
     if (changed) {
       this.leave(p); p.place = place;
-      if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
+      if(house?.def==='cedar_terrace'&&seats&&g.visit){
+        // Party slots are saved by the queue, independent of culling or draw order.
+        for(let k=0;k<Math.min(PLACES,n);k++)p.slots.push(g.visit.slot*PLACES+k);
+      }
+      else if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
       else if (house && seats) { let set = this.taken.get(house.id); if (!set) this.taken.set(house.id, set = new Set()); let k = Math.floor(hash2(g.id, house.id, 27) * seats.length); for (let tries = 0; p.slots.length < n && tries < seats.length; tries++, k = (k + 1) % seats.length) if (!set.has(k)) { set.add(k); p.slots.push(k); } }
     }
     const D = house && BUILDINGS[house.def], spot = house && buildingSpot(sim, house.def, house.x, house.y, house.rot), a = spot ? spot.turn : 0, ca = Math.cos(a), sa = Math.sin(a), dirX = Math.cos(p.heading), dirZ = Math.sin(p.heading), paved = !house && w.path[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)] > 0;
@@ -277,7 +284,7 @@ export class PeopleRenderer {
             lx += x - x0; ly += y - y0;
           }
         } else {
-          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
+          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : house.def==='cedar_terrace'?BOARD_TOP:0.036; lh = p.heading + a;
         }
         tx = spot.x + ca * lx + sa * lz; tz = spot.z - sa * lx + ca * lz; ty = spot.y + ly; face = lh - a;
         if (mode === 'bench' && !seated) ty = this.level(sim, tx, tz);

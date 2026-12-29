@@ -2,6 +2,8 @@ import { vacateGlass } from './gallery-safety.ts';
 import { earnPin, finishPrint, printSubject } from './field-club.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
+import { fromTable,seatedAt } from './terrace.ts';
+import { aislePoint } from '../core/terrace.ts';
 import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
 import { canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
@@ -16,7 +18,7 @@ import { shapedGroup, shapedVisit } from './shapes.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
-import type { Animal, Exhibit, GuestGroup, GuestKind, GuestMember, LedgerKey, Sim, SpeciesId } from '../core/types.ts';
+import type { Animal, Building, Exhibit, GuestGroup, GuestKind, GuestMember, LedgerKey, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
 import { BUILDINGS, PATH_IDS, PATHS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, dist, footprint, idx, inside, tx, ty } from '../core/grid.ts';
@@ -1111,7 +1113,41 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     feel(g, 3);
     remark(s, g, v, 'seated', {}, 0, true);
   }
+  if(b.def==='cedar_terrace'){
+    v.seen=[];v.looked=s.state.tick;v.best=0;
+  }
   [v.sx, v.sy] = servePoint(s, c, g, v.slot);
+}
+function verandaStep(g:GuestGroup,v:Visit,b:Building,out:boolean){
+  const p=aislePoint(b,v.slot,g.x,g.y,out),dx=p.x-g.x,dy=p.y-g.y,d=Math.hypot(dx,dy);
+  if(d<.001)return true;
+  const m=Math.min(d,WALK*.85);
+  face(g,p.x,p.y);
+  g.x+=dx/d*m;g.y+=dy/d*m;
+  return false;
+}
+/** Sit with the party and look out once per normal viewing interval.
+ * At most one sighting per meal. It belongs on the passport and in the
+ * journal. There is no extra sale, trail mark, donation or mood award. */
+function terraceMeal(s:Sim,g:GuestGroup,v:Visit,b:Building){
+  if(!seatedAt(b,g)){
+    verandaStep(g,v,b,false);
+    return;
+  }
+  if(!b.open||v.seen.length||v.looked+LOOK_EVERY>s.state.tick)return;
+  v.looked=s.state.tick;
+  const seen=fromTable(s,b,v.slot)[0];
+  if(!seen)return;
+  const a=seen.animal,first=!g.seen.includes(a.species);
+  v.seen=[a.species];v.best=seen.clarity;face(g,a.x,a.y);
+  if(first){
+    const {group}=SPECIES[a.species];
+    g.seen.push(a.species);
+    stamp(s,g,v,group==='cryptid'?'discovery':group,a.species);
+  }
+  saw(s,g,v,a.exhibit,a.species,first);
+  g.thought='We can see '+a.name+' from our table!';
+  g.thoughtTone=1;
 }
 /** Walk the aisle in reverse before picking another destination. In a
  * cancellation turn around wherever the party got to on the stairs. */
@@ -1339,7 +1375,11 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
           c.waiting = c.waiting.filter(o => o !== g); shun(s, v, c.b.id, LINE_REST);
           decide(s, g, v); return;
         }
-      } else if (now >= g.until) { finishService(s, g, v); return; }
+      } else if (now >= g.until) {
+        if(c.b.def==='cedar_terrace'&&!verandaStep(g,v,c.b,true))return;
+        finishService(s, g, v); return;
+      }
+      if(!v.line&&c.b.def==='cedar_terrace'){terraceMeal(s,g,v,c.b);return;}
       if ((c.b.def === 'carousel' || c.b.def === 'turtle_twirl') && !v.line) {
         const [fw, fd] = footprint(c.def, c.b.rot), t = hash2(g.id, c.b.id) * Math.PI * 2 + now * 0.05;
         v.sx = c.b.x + fw / 2 + Math.cos(t) * 0.95; v.sy = c.b.y + fd / 2 + Math.sin(t) * 0.95;
