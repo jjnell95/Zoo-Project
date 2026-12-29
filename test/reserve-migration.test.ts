@@ -30,8 +30,14 @@ test('an unattended child cannot offer a branch in a reloaded program',()=>{
   const f=b.feeding!,d=f.deck!,first=s.d.byId.group(d.queue[0])!;
   for(const guest of first.members)guest.kind='child';
   const fork=loadSim(saveSim(s));
-  for(let t=0;t<70;t++)fork.step();
   const copy=fork.d.byId.building(b.id)!.feeding!;
+  assert(copy.until>fork.state.tick&&copy.until-fork.state.tick<=100);
+  const end=copy.until;
+  fork.step();
+  assert.equal(copy.deck!.phase,'talk');
+  assert(!copy.animal&&copy.guide);
+  assert.equal(copy.deck!.total,0);
+  while(fork.state.tick<end)fork.step();
   assert.equal(copy.deck!.total,0);
   assert.equal(copy.deck!.last,'withdrawn');
   assert.equal(fork.d.byId.animal(a.id)!.browsedAt,undefined);
