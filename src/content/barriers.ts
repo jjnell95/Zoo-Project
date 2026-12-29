@@ -12,7 +12,7 @@ export const BARRIERS: Record<BarrierId, BarrierDef> = {
   electric: b('electric', 'Electric fence', 18, 2.4, 82, false, 0.95, 0.9, 1.8, 'Animals learn to stay away from it. Clear views, but it needs repairs often.', { research: 'heavy_engineering' }),
   concrete_wall: b('concrete_wall', 'Concrete wall', 20, 3.2, 84, false, 0, 0.05, 0.15, 'Plain, tough and almost never needs repairs. Guests cannot see over it.', { research: 'glasshouse' }),
   heavy_timber: b('heavy_timber', 'Log fence', 24, 3, 92, false, 0.55, 0.7, 0.5, 'Thick logs with gaps to look through. Strong enough for an elephant.', { research: 'heavy_engineering' }),
-  moat: b('moat', 'Moat', 26, 4.2, 80, false, 1, 0.55, 0.2, 'A deep dry ditch. Nothing blocks the view, and nothing gets across.', { research: 'natural_barriers', sunken: true }),
+  moat: b('moat', 'Moat', 26, 4.2, 80, false, 1, 0.55, 0.2, 'An open view across a dry ditch. Some animals can jump it or overpower its banks. Check the species in Habitats.', { research: 'natural_barriers', sunken: true }),
   glass_wall: b('glass_wall', 'Glass panel wall', 34, 3.4, 78, false, 0.95, 0.5, 0.5, 'Guests can stand nose to nose with the animals.', { research: 'glasshouse' }),
   tank_glass: b('tank_glass', 'Aquarium glass', 48, 5, 96, false, 0.95, 0.45, 0.3, 'Put it all the way around and it fills with water for ocean animals.', { research: 'saltwater', tank: true }),
   rock_bluff: b('rock_bluff', 'Rock bluff', 32, 4.6, 89, false, 0, 0.04, 0.22, 'Overhanging ledges hide the back of the habitat from guests. Pair with a viewing window.', { research: 'natural_barriers' }),

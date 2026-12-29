@@ -180,7 +180,19 @@ function also(it: Item) {
   return ALSO[it.key] ?? (it.tool.kind === 'path' ? 'curves borders edging plazas round' : '');
 }
 /** Every word asked for has to begin a word of the name: "lab" is a laboratory, and no part of a slab. */
-export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin + ' ' + wildlifeSearch(SPECIES[it.species]) + ' ' + fossilWords(SPECIES[it.species]) : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)} ${also(it)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
+const indexed = new WeakMap<Item,string>();
+const words = (s:string) => ' ' + s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+export function matches(it:Item,q:string) {
+  let t = indexed.get(it);
+  if (t === undefined) {
+    const sp = it.species ? SPECIES[it.species] : undefined;
+    t = words([it.name, sp?.plural, sp?.latin, sp?.range, sp && wildlifeSearch(sp), sp && fossilWords(sp),
+      ...departments(it), ...(it.biomes??[]).map(b=>BIOME[b]),tabName(it.cat),also(it)].join(' '));
+    // Library items acquire new metadata when edited and have short lifetimes.
+    if (!it.print) indexed.set(it,t);
+  }
+  return words(q).trim().split(' ').every(w=>t!.includes(' '+w));
+}
 
 /** Shop departments are computed from the simulation data, including the animals' real habitat requirements. */
 export function departments(i: Item): string[] {

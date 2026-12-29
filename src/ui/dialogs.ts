@@ -1,3 +1,5 @@
+import { commandHelp } from './shortcuts.ts';
+import { tabName } from './catalogue.ts';
 import { monthsPlayed } from '../sim/goals.ts';
 import { expansionSizes } from '../sim/expand.ts';
 import { expansionPanel } from './expand.ts';
@@ -309,6 +311,10 @@ export class Dialogs {
       step('species', 'giraffe', 'Adopt animals', 'Choose a male, a female or a group and place them inside the exhibit. A green face means they like it.'),
       step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
       step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Under Trees, pick a plant and choose Custom to save a mix of up to six types.'),
+      step('path', 'sunburst', 'Connect a path', 'Join the gate to your shops and viewing paths. Connect can plan a route for you.'),
+      step('staff', 'keeper', 'Hire staff', 'Keepers feed and clean. Vets treat sickness. Maintenance crews clear paths and repair fences.'),
+      step('building', 'keeper_station', 'Check the park', 'Open Care rounds for food and cleaning. In Park office you can limit crowds or let attendance grow gradually.')),
+      h('details', { class: 'more-help' }, h('summary', null, 'Design tools, marine life and guest activities'), h('div', { class: 'hows' },
       step('species', 'mallard', 'Follow paths', 'Press Shift Y to start an exhibit walk. Add groups and choose Follow paths. Mark land along an existing walk. Choose Fill area to grow into corners or select an animal and pin a tile for it. The preview shows available and required space.'),
       step('species', 'zebra', 'Fill a gap', 'Choose an exhibit and Fill a gap, or press Shift B. Use Zoo map to find spare land along a path. Draw a box, choose a group in What fits? and check the shared panels before building.'),
       step('path', 'sunburst', 'Connect a path', 'Under Paths, pick a surface and choose Connect. Tap a shop, exhibit or station for a route to the gate, or drag between two places. Use Boardwalk to cross water.'),
@@ -317,18 +323,17 @@ export class Dialogs {
       step('path', 'paw_stones', 'Check the journey', 'In Transport, press M or use Network map to draw from above. Choose Plan trip on a line and tap a destination to see walks, transfers and rides. Select a step to inspect it.'),
       step('species', 'lemur', 'Build by a station', 'Use the paw beside a stop to design a habitat. Give it a viewing path. Choose Find sites to compare walks and prices, then build and adopt the animals.'),
       step('building', 'gift_shop', 'Save a starting park', 'In Custom and Freeform games, Options → Make a scenario copies your current layout, with your choice of animals and staff. Find the new plan under Custom zoo → My designs.'),
-      step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
       step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine biologist.'),
       step('building', 'gazebo', 'Use blueprints', 'Press Copy and drag a box around any part of your zoo to build it again. Under Blueprints there are examples to start from.'),
       step('building', 'carousel', 'Pick your colors', 'Open Colors under Buildings. Dress the whole zoo at once, or paint a single building or fence.'),
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),
       step('building', 'ferris_wheel', 'Watch the day pass', 'Press the sun key by the map to pick a light. Choose Passing day and it changes by itself while you play, from a misty morning to an evening of glowing lamps. This only changes how your zoo looks.'),
-      step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
+      step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.'))),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
       h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Arrows Enter', 'Move the tool, and use it'), k('R', 'Turn what is in hand, or bend a curved path'), k('F', 'Flip a blueprint, or shuffle a habitat'), k('Alt Click', 'Pick up another like it, or its paint'),
-        k('Shift L', 'Habitat designer'), k('Shift B', 'Fill a gap'), k('Shift Y', 'Exhibit walk'), k('Shift H', 'Building workshop'), k('Shift J', 'Plazas'), k('Shift T', 'Transport'),
-        k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('/', 'Search all catalogs'), k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('Ctrl X', 'Move part of the zoo'), k('Ctrl V', 'Take up the last copy'), k('Shift C', 'Colors and paint'), k('Shift H', 'Building workshop'), k('Shift J', 'Plaza designer'), k('Shift T', 'Transport'), k('Ctrl Z', 'Undo'), k('Ctrl Y', 'Redo'),
-        k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('Shift P', 'Park office and gradual growth'), k('Shift U', 'Run the zoo on a live map'), k('Shift N', 'Go to the next problem'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+        k('/', 'Search the catalog'), k('Home End', 'First or last catalog item'), k('Enter Space', 'Select a catalog item'), k('Enter', 'On the selected item, move to the map'),
+        k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('P', 'Make a postcard'), k('Esc', 'Close or cancel'),
+        ...commandHelp(tabName).map(([keys, text]) => k(keys, text)))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

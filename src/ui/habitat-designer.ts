@@ -19,7 +19,7 @@ import { canAdoptFamily, dependents, plannedNumber, suggestedGroup } from '../si
 import { groupCounts } from './group-counts.ts';
 import { sharedTerrain } from '../sim/community.ts';
 import { furnishExhibit } from './exhibit-furnishings.ts';
-import { sharedFences, furnishings } from '../sim/habitats.ts';
+import { sharedFences, furnishings, fenceExclusion } from '../sim/habitats.ts';
 import { sketchCourse } from './lure-course.ts';
 import { sketchLanes } from '../sim/lure-lane.ts';
 import { sketchFence } from './exhibit-fence.ts';
@@ -355,6 +355,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       h('div',{class:'hp-sizes'},btn('Fit group',()=>size(false)),btn('Reserve size',()=>size(true))),
       choose(tank?'Back wall':'Back fence',[undefined,...fences],p.fence,id=>id?BARRIERS[id].name:'Automatic',id=>p.fence=id,id=>id?app.portrait('barrier',id):icon('brush')),
       choose(tank?'Viewing wall':'Viewing fence',[undefined,...fences],p.window,id=>id?BARRIERS[id].name:tank?'Match back wall':'Match back fence',id=>p.window=id,id=>id?app.portrait('barrier',id):p.fence?app.portrait('barrier',p.fence):icon('wall')),
+      !tank && !fences.includes('moat') && h('small',{class:'hp-exclusion'},
+        h('b',null,'Moat unavailable. '), [sp,...others].map(q=>fenceExclusion(sim,q,'moat')).find(Boolean)),
       fences.length>1&&btn(tank?'Tank walls':'Fence sections',panels,{icon:'wall',kind:'main',title:'Add viewing windows or screen individual parts of the fence'}),
       h('small',null,p.sections?'Custom panels override these settings. Restore panels to use the defaults.':
         tank&&fences.length>1?'Choose Tank walls to frame a reef, kelp forest, river or glacier with clear windows along the path.':

@@ -30,7 +30,7 @@ const page = (css, js, extra = '') => `<!DOCTYPE html>
 <title>${NAME}</title>
 <meta name="description" content="${about}">
 <meta name="claude:search" content="${about} Isometric 3D zoo builder and park management game with land, marine and prehistoric animals, thirteen scenarios and a tutorial.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5B3A1E">
 <link rel="icon" href="${icon}">
 ${extra}<script type="text/plain" id="third-party-licenses">${notices.replace(/<\/script/gi, '<\\/script')}</script>

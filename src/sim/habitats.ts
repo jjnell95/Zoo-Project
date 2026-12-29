@@ -139,10 +139,21 @@ export interface HabitatDrawing extends Furnishings {
   feedingSpot?:Spot;
   elevations?:Drawing;
 }
+/** Exact planning test, including the 5% allowance for wear. Live escape
+ * checks still use the actual condition and surroundings of each panel. */
+export function fenceExclusion(s:Sim, sp:SpeciesDef, id:BarrierId):string {
+  const b=BARRIERS[id], tank=sp.water==='aquatic';
+  if (!!b.tank !== tank) return tank ? sp.name+' needs a tank.' : sp.name+' needs a land barrier.';
+  if (b.height < sp.jump) return sp.name+' can jump this barrier.';
+  if (sp.climbs && b.climbable && b.height < 4) return sp.name+' can climb this barrier.';
+  if (b.strength * .95 < sp.force) return b.strength < sp.force ? 'Too weak for '+sp.name+'.' :
+    sp.name+' needs a stronger barrier after allowing for wear.';
+  if (s.scenario.noBarriers?.includes(id)) return 'Unavailable in this scenario.';
+  if (!s.unlocked(b)) return 'Research this barrier first.';
+  return '';
+}
 export function suitableFences(s:Sim,sp:SpeciesDef) {
-  const tank=sp.water==='aquatic';
-  return BARRIER_IDS.map(id => BARRIERS[id]).filter(b => !!b.tank === tank && b.strength * 0.95 >= sp.force && b.height >= sp.jump &&
-    !(sp.climbs && b.climbable && b.height < 4) && s.unlocked(b) && !s.scenario.noBarriers?.includes(b.id));
+  return BARRIER_IDS.filter(id=>!fenceExclusion(s,sp,id)).map(id=>BARRIERS[id]);
 }
 
 export function sharedFences(s:Sim,sp:SpeciesDef,neighbors:readonly SpeciesDef[]=[]){
