@@ -1,4 +1,4 @@
-import type { Building, GuestGroup, SpeciesId } from '../core/types.ts';
+import type { Building, GuestGroup, Sim, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { feel, type Visit } from './guest-memory.ts';
 
@@ -25,10 +25,13 @@ export function finishPrint(b: Building, g: GuestGroup, v: Visit, tick: number) 
   if (wall.length > 6) wall.pop();
 }
 
-export function earnPin(b: Building, g: GuestGroup, v: Visit) {
+export function earnPin(s: Sim, b: Building, g: GuestGroup, v: Visit) {
   if (v.ranger || g.seen.length < 3 || new Set(g.seen.filter(id=>Object.hasOwn(SPECIES,id))).size < 3) return;
   v.ranger = true;
-  b.pins = (b.pins ?? 0) + g.members.length*v.parties;
+  const pins = g.members.length*v.parties;
+  b.pins = (b.pins ?? 0) + pins;
+  const counters = s.state.counters;
+  counters.rangerPins = (counters.rangerPins ?? 0) + pins;
   g.learning = Math.min(100, g.learning + 8);
   feel(g, 6);
 }

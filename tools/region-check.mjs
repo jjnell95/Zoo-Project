@@ -36,7 +36,7 @@ try {
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
     await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await page.locator('.tour-choice').count(),12);
+    assert.equal(await page.locator('.tour-choice').count(),13);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');

@@ -370,9 +370,14 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
   .tour-build { display:grid; grid-template-columns:1fr 1fr; column-gap:.7rem; }
   .tour-build .btn + small + .btn { margin-top:0; grid-area:1/2; }
   .tour-build .btn { white-space:normal; }
+  .tour-modes { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .tour-modes .btn + small + .btn:last-of-type { grid-area:1/3; }
 }
 @media(max-width:580px) {
   .tour-feature .tour-choice { display:flex; align-items:stretch; }
   .tour-feature .tour-picture { height:auto; }
   .tour-build { padding:.32rem; }
+  .tour-build.tour-modes { grid-template-columns:1fr; }
+  .tour-build.tour-modes .btn + small + .btn { grid-area:auto; }
+  .tour-build.tour-modes small { text-align:center; }
 }

@@ -1067,7 +1067,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
     feel(g, (r.mood ?? 0) * strength);
     if (b.def === 'wildlife_studio') finishPrint(b,g,v,st.tick);
-    if (b.def === 'ranger_club') earnPin(b,g,v);
+    if (b.def === 'ranger_club') earnPin(s,b,g,v);
     if (b.def === 'steppe_kitchen') v.bottle=32;
     if (b.def === 'track_lab') g.learning = Math.min(100, g.learning + trackBonus(g));
     if(b.def==='coral_nursery'||b.def==='fossil_gallery'){

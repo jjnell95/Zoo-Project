@@ -258,6 +258,7 @@ export function readState(text: string): Loaded {
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }
   mendLooks(state.buildings); mendLines(state);
+  if(whole(1,1e12)(r.counters?.rangerPins)) state.counters.rangerPins=r.counters!.rangerPins;
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;
   if(state.design && r.counters?.birthsBySpecies){

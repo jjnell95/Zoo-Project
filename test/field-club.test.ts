@@ -17,12 +17,12 @@ test('A party can only carry a print of an animal it saw, and earns the three-si
   assert.equal(v.portrait,undefined);
   g.seen=['culpeo','patagonian_mara'];
   assert.equal(printSubject(g),'patagonian_mara');
-  earnPin(club,g,v);
+  earnPin(s,club,g,v);
   assert.equal(club.pins,undefined);
   g.seen.push('guanaco','southern_pudu');
   v.parties=6;
-  earnPin(club,g,v);
-  earnPin(club,g,v);
+  earnPin(s,club,g,v);
+  earnPin(s,club,g,v);
   assert.equal(club.pins,g.members.length*6);
   assert.equal(v.ranger,true);
   finishPrint(studio,g,v,1);
@@ -39,6 +39,9 @@ test('A party can only carry a print of an animal it saw, and earns the three-si
   assert.equal(copy.d.byId.group(g.id)?.visit?.portrait,'guanaco');
   assert.equal(copy.d.byId.group(g.id)?.visit?.ranger,true);
   assert.equal(copy.d.byId.building(club.id)?.pins,g.members.length*6);
+  assert.equal(copy.state.counters.rangerPins,g.members.length*6);
+  must(copy,{type:'removeBuilding',id:club.id});
+  assert.equal(copy.state.counters.rangerPins,g.members.length*6);
 });
 
 test('Real guest traffic buys prints, plays the quiz and eats meals without takeout litter',()=>{

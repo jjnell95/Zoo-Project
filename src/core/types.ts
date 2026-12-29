@@ -140,7 +140,7 @@ export interface ResearchNode { id: string; name: string; track: Track; tier: 1 
 
 export interface DigSite { id: string; name: string; place: string; age: string; note: string; cost: number; months: number; yields: Partial<Record<SpeciesId, number>>; research?: string } // yields: average DNA/skeleton completeness points per expedition
 
-export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
+export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
 export interface Goal { kind: GoalKind; target: number; species?: SpeciesId; count?: number; label: string }
 export interface ScenarioDef {
   design?: import('../content/zoo-design.ts').ZooDesign;
@@ -379,7 +379,7 @@ export interface GameState {
   rating: number;                                  // 0..100
   ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
   conservation: number;                            // cumulative points
-  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; rangerPins?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   transport?: TransitLine[];                         // absent until a route is built

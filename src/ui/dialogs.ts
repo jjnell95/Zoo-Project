@@ -12,6 +12,7 @@ import './field-club.css';
 import { postcard } from './postcard.ts';
 import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
+import { tourChallenge } from '../sim/tour-challenge.ts';
 import { parkLandscape, parks, type Park } from './parks.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { icon } from './icons.ts';
@@ -153,7 +154,7 @@ export class Dialogs {
       const note = h('p', { class: 'form-note', role: 'status' }, 'Each visit starts a fresh copy with unlimited funds. Save it to keep your changes.');
       const grid = h('div',{class:'tour-choices'});
       const busy=(value:boolean)=>grid.querySelectorAll('button').forEach(b=>b.disabled=value);
-      const open=async(p:Park,mode:'visit'|'edit'|'land')=>{
+      const open=async(p:Park,mode:'visit'|'edit'|'land'|'challenge')=>{
         busy(true);
         note.textContent = 'Opening '+p.name+'…';
         app.sfx('open');
@@ -163,7 +164,9 @@ export class Dialogs {
             if(grid.isConnected){close();design(map);}
             return;
           }
-          const r=await game.importCode(p.code,mode==='edit'?'edit':undefined);
+          const code=mode==='challenge'&&p.challenge?await tourChallenge(p.code,p.challenge):p.code;
+          if(!grid.isConnected)return;
+          const r=await game.importCode(code,mode==='edit'?'edit':undefined);
           if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
           close();
           if(mode==='visit')game.setSpeed(1);
@@ -181,7 +184,9 @@ export class Dialogs {
           h('b',null,p.name),h('strong',null,p.animals+' animals · '+p.species+' species'),
           h('span',null,p.description),h('span',{class:'tour-go'},icon('play'),'Visit zoo'));
         grid.append(p.design?h('div',{class:'tour-feature'},visit,
-          h('div',{class:'tour-build'},
+          h('div',{class:p.challenge?'tour-build tour-modes':'tour-build'},
+            p.challenge&&btn('Play Ranger Days',()=>open(p,'challenge'),{icon:'star',kind:'main'}),
+            p.challenge&&h('small',null,'Four stages, unlimited funds and no time limit.'),
             btn('Build on this map',()=>open(p,'land'),{icon:'brush',kind:'main'}),
             h('small',null,'Edit the landscape and paths. Choose your own animals.'),
             btn('Edit this zoo',()=>open(p,'edit'),{icon:'house'}),
