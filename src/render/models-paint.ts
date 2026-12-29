@@ -20,6 +20,9 @@ const jade = '#16847D', forest = '#235842';
 
 export const AREAS: Record<Painted, Areas> = {
   balloon_safari: { main: ['#22547A', '#C03242'], accent: [C.gold] },
+  wildlife_studio: { main:['#287C88'], accent:['#E7A54D'] },
+  ranger_club: { main:['#386344'], accent:['#D4813E'] },
+  steppe_kitchen: { main:['#AF4938'], accent:['#397D7B'] },
   panda_buns: { main: ['#11776C'], accent: ['#C03242'] },
   track_lab: { main: ['#11776C'], accent: ['#E9A73E'] },
   orchard_cart: { main:['#D66D38'], accent:['#FFE2A4'] },

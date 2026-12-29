@@ -253,6 +253,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     list: (id, f) => { hud.closePop(); if (id) { app.tools.mark([]); resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
+    fieldTrip: id => dialogs.fieldTrip(id),
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };

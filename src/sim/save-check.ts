@@ -50,6 +50,8 @@ const place = { id: ID, x: COORD, y: COORD }, moving = { ...place, px: COORD, py
 const guestNeed = of('hunger', 'thirst', 'bladder', 'energy');
 const ACTIVITY = of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'fish', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear', 'climb', 'swing');
 const comments = list(shape({ tick: TICK, guest: ID, animal: REF, exhibit: REF, name: text(2000), text: text(2000), tone: of(-1, 0, 1) }), 8);
+const knownSpecies = of(...SPECIES_IDS);
+const gallery = list(shape({species:knownSpecies,name:text(2000),tick:TICK,favorite:flag}),6);
 const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
@@ -58,7 +60,7 @@ const EXHIBIT: Kind = {
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true), form: of(0,1,2) } },
-  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { lines:shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)}), feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), facade: isFacade } },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { gallery, pins:whole(0,1e12), lines:shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)}), feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), facade: isFacade } },
   exhibits: EXHIBIT,
   animals: {
     most: 5000, need: {
@@ -74,7 +76,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { comments, trail:validCard, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, passage:maybe(whole(-2e9,2e9)), passageAt:maybe(whole(0)), bottle:maybe(num(0,32)), cooledUntil:maybe(TICK), sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
+    }, spare: { comments, trail:validCard, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, passage:maybe(whole(-2e9,2e9)), passageAt:maybe(whole(0)), portrait:maybe(knownSpecies), ranger:maybe(of(true)), bottle:maybe(num(0,32)), cooledUntil:maybe(TICK), sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {

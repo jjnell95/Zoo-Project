@@ -95,6 +95,7 @@ export interface App {
   fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
+  fieldTrip(building: number): void;
   menu(): void; postcard(animal?: number): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;

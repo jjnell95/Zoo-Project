@@ -24,7 +24,7 @@ import { guestMap, TINT } from './guest-map.ts';
 
 export type GuestPage='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
-  hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','pizza_stand']},
+  hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','pizza_stand']},
   thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
   bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
   energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}

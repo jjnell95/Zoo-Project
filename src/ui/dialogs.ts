@@ -6,6 +6,9 @@ import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
 import { canMakePlan } from '../sim/remix.ts';
 import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
+import { rangerClub } from './ranger-club.ts';
+import { wildlifePrints } from './wildlife-prints.ts';
+import './field-club.css';
 import { postcard } from './postcard.ts';
 import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
@@ -123,6 +126,13 @@ export class Dialogs {
     const reason=this.app.game.playPlan(true);
     if(reason)this.app.toast(reason,'bad');
     else this.app.toast('Your opening park is ready to edit.','good');
+  }
+  fieldTrip(id: number) {
+    const b=this.app.sim().d.byId.building(id);
+    if(!b)return;
+    this.app.sfx('open');
+    if(b.def==='ranger_club')this.show('Junior ranger club',close=>rangerClub(this.app,close),{cls:'rc-dialog'});
+    if(b.def==='wildlife_studio')this.show('Wildlife studio',()=>wildlifePrints(this.app,b),{cls:'wide wp-dialog'});
   }
   postcard(animal?: number) {
     this.app.sfx('click');

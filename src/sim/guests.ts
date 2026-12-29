@@ -1,3 +1,4 @@
+import { earnPin, finishPrint, printSubject } from './field-club.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
 import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
@@ -558,6 +559,14 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'fossil_store') want = g.seen.some(id => SPECIES[id].group === 'prehistoric') ? 66 : 16;
     else if (b.def === 'ferris_wheel') want = n ? 68 : 50;
     else if (b.def === 'fossil_pit') want = n ? 63 : 24;
+    else if (b.def === 'wildlife_studio') {
+      if (v.portrait || !g.seen.length) continue;
+      want = (g.loves.some(id=>g.seen.includes(id)) ? 86 : 56) * g.mood / 70;
+    }
+    else if (b.def === 'ranger_club') {
+      if (v.ranger) continue;
+      want = (n ? 53 : 24) + (g.seen.length >= 3 ? 30 : 0);
+    }
     else if (b.def === 'photo_booth') want = (g.members.length > 1 ? 45 : 20) * g.mood / 70;
     else if (def.role === 'ride') want = n ? 60 : 24;
     else if (def.role === 'house') want = 50;
@@ -966,6 +975,9 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     lineOutcome(b,g,s.state.tick,'full');
     shun(s,v,b.id,90);decide(s,g,v);return;
   }
+  if (b.def==='wildlife_studio' && (v.portrait || !printSubject(g)) || b.def==='ranger_club' && v.ranger) {
+    v.line=0;shun(s,v,b.id,FOR_GOOD);decide(s,g,v);return;
+  }
   const n = b.def === 'sponsor' && !gift ? 0 : buyers(s, g, c);
   const declined=!n&&price>0&&(b.def!=='sponsor'||gift);
   lineOutcome(b,g,s.state.tick,declined?'price':'served');
@@ -1054,6 +1066,9 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
     feel(g, (r.mood ?? 0) * strength);
+    if (b.def === 'wildlife_studio') finishPrint(b,g,v,st.tick);
+    if (b.def === 'ranger_club') earnPin(b,g,v);
+    if (b.def === 'steppe_kitchen') v.bottle=32;
     if (b.def === 'track_lab') g.learning = Math.min(100, g.learning + trackBonus(g));
     if(b.def==='coral_nursery'||b.def==='fossil_gallery'){
       const centerX=b.x+(b.rot%2?def.d:def.w)/2,centerY=b.y+(b.rot%2?def.w:def.d)/2;

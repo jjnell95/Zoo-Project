@@ -193,6 +193,8 @@ export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
+  gallery?: { species: SpeciesId; name: string; tick: number; favorite: boolean }[];
+  pins?: number; // junior ranger pins earned at this club
   sticks?:number; // branches woven into a lodge by its residents
   inGuide?:true; // publish the schedule so parties can plan a longer walk
   eventDelay?:number; // chosen delay after opening or building a copy

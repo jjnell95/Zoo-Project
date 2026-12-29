@@ -306,6 +306,12 @@ export class Inspector {
       ? b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warning)), () => !!warning())
       : b.show(h('div', { class: 'alarm' }, icon('alert'), h('span', null, 'Guests cannot get in. Build a path to the front.'), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
+      x.def==='ranger_club' ? h('div',{class:'field-trip'},
+        btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),
+        b.text(h('small'),()=>num(B().pins??0)+' pins earned')) : null,
+      x.def==='wildlife_studio' ? h('div',{class:'field-trip'},
+        btn('Open gallery',()=>app.fieldTrip(id),{icon:'camera',kind:'main'}),
+        b.text(h('small'),()=>plural(B().gallery?.length??0,'print')+' on display')) : null,
       canDesign(x.def) ? h('div',{class:'edit-shop'},btn('Remodel',()=>app.workshop(x.def,id),{icon:'house',title:'Edit in the building workshop'}),b.text(h('b'),()=>B().facade?.sign||'')) : null,
       d.role==='show'?showPanel(app,b,B):null,
       inside&&b.swap(h('div',{class:'fit-existing'}),()=>String(sim.d.versions.exhibits),()=>{
@@ -351,7 +357,7 @@ export class Inspector {
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
-        row(bb, 'Carrying', () => join([G().carry !== 'none' ? CARRY[G().carry] : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
+        row(bb, 'Carrying', () => join([G().carry !== 'none' && !(G().visit?.portrait && G().carry==='souvenir') ? CARRY[G().carry] : '', G().visit?.portrait ? speciesName(G().visit!.portrait!)+' print' : '', G().visit?.ranger ? 'Junior ranger pin' : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
     return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes },
