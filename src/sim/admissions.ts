@@ -15,6 +15,12 @@ export function visitorMood(list:readonly GuestGroup[]){
 }
 export const available=(s:GameState)=>s.guestLimit?Math.max(0,s.guestLimit-inGrounds(s)):Infinity;
 
+/** How many parties can be out on the paths at once. Beyond it each of them stands for several like it.
+ * More of them look like a bigger crowd and are one: longer lines, more litter and more faces at the fence. */
+export const CROWDS={usual:170,busy:400,packed:800} as const;
+export type CrowdSize=keyof typeof CROWDS;
+export const mostParties=(s:GameState)=>CROWDS[s.crowd??'usual'];
+
 /** Track actual queue outcomes this month separately from the number
  * of groups waiting now. A long line can clear before a manager sees it. */
 export function lineOutcome(b:Building,g:GuestGroup,now:number,result:'served'|'left'|'full'|'price'){

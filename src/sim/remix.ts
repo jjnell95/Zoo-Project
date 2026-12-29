@@ -85,6 +85,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.entrance={...from.entrance};
   s.seed=from.seed;
   if(from.guestLimit)s.guestLimit=from.guestLimit;
+  if(from.crowd)s.crowd=from.crowd;
   if(from.trails?.length)s.trails=from.trails.map(copyTrail);
   s.props=structuredClone(from.props);
   s.wild=from.wild;

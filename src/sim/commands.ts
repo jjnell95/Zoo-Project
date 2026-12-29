@@ -17,6 +17,7 @@ import { bookEvents, staffTalk } from './visitor-events.ts';
 import { isViewPlan } from '../core/visiting.ts';
 import { boundaries, joinLabel } from './shared-fence.ts';
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
+import { CROWDS } from './admissions.ts';
 import { isProgram } from '../core/marine.ts';
 import { callShow, canStar, chooseStage, showProblem } from './shows.ts';
 import { isMountain, mountainField } from './mountains.ts';
@@ -1123,6 +1124,14 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       return act(()=>{
         if(n)s.guestLimit=n;
         else delete s.guestLimit;
+      });
+    }
+    case 'crowd': {
+      const size=cmd.size;
+      if(!Object.hasOwn(CROWDS,size))return no('Choose the usual, a busy or a packed zoo.');
+      return act(()=>{
+        if(size==='usual')delete s.crowd;
+        else s.crowd=size;
       });
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
