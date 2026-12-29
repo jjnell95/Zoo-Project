@@ -11,7 +11,7 @@
 .gr-filters {display:grid;grid-template-columns:1.1fr 1fr;gap:.36rem;}
 .gr-selected h3 {overflow-wrap:anywhere;}
 .gr-selected .gm-name {margin:.41rem 0;}
-.gr-selected .gm-name .pic {width:3.05rem;height:3.05rem;}
+.gr-selected .gm-name .portrait {width:3.05rem;height:3.05rem;}
 .gr-selected p {margin:.32rem 0;background:#e3eed9;color:#234739;padding:.35rem .5rem;border-radius:.32rem;}
 .gr-queue {text-align:left;font-size:.88rem;overflow-wrap:anywhere;}
 .gr-routes .gm-key {column-gap:.7rem;}

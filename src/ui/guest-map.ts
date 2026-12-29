@@ -17,6 +17,7 @@ export interface GuestLayer {
   cursor?:{tile:number;move:(tile:number)=>void};
   color(tile:number):string;
   markers?:readonly number[];
+  badges?:readonly {x:number;y:number;tile:number}[];
   plot?:{pick:(tile:number)=>void;title:(tile:number)=>string;hide:Set<number>};
   draw(g:CanvasRenderingContext2D,px:(tile:number)=>number,py:(tile:number)=>number,k:number):void;
 }
@@ -184,10 +185,16 @@ export function guestMap(s:Sim,r:{paths:number[];service?:VisitorReport['service
     return {u:((e.clientX-b.left)*W/b.width-left())/k,v:((e.clientY-b.top)*H/b.height-top())/k};
   }
   const at=(u:number,v:number)=>u>=0&&u<w.w&&v>=0&&v<w.h?Math.floor(u)+Math.floor(v)*w.w:-1;
+  const badge=(u:number,v:number)=>{
+    if(!layer?.badges)return -1;
+    const px=left()+u*k,py=top()+v*k;
+    return layer.badges.find(p=>Math.hypot(p.x-px,p.y-py)<=24)?.tile??-1;
+  };
   canvas.onpointermove=e=>{
     if(!drag&&layer?.plot){
       const {u,v}=mapPoint(e);
-      canvas.title=layer.plot.title(at(u,v));
+      const marked=badge(u,v);
+      canvas.title=layer.plot.title(marked<0?at(u,v):marked);
     }
     if(!drag||drag.id!==e.pointerId)return;
     const b=canvas.getBoundingClientRect();
@@ -210,6 +217,8 @@ export function guestMap(s:Sim,r:{paths:number[];service?:VisitorReport['service
       }
       if(which>=0)group.toggle(which);
     }else{
+      const hit=badge(u,v);
+      if(hit>=0&&layer?.plot){layer.plot.pick(hit);return;}
       let marker=-1,d=18;
       for(const t of layer?.markers??[]){
         const delta=Math.hypot(col(t)-u,row(t)-v)*k;

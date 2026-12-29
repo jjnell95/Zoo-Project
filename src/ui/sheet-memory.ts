@@ -25,6 +25,7 @@ export interface GuestSpot {
   need: GuestNeed; pick: number; selected: number; query: string; previous:boolean;
   mood: { id?:number; segment:import('../sim/guest-comfort.ts').Segment; reason?:import('../sim/guest-comfort.ts').Problem; history:boolean };
   crew: { role:import('../core/work-log.ts').WorkRole; id?:number; last:boolean };
+  garden:{ id:number;opt:import('../sim/garden-walk.ts').WalkOptions };
   reach: { id?:number; filter:number; period:number };
   exhibits: { order: string; search: string; filter: string; active?: number; compare: boolean; previous: boolean };
   trail: { id?: number; plan: TrailPlan; mode: 'report' | 'edit'; previous: boolean; layer?:GuestNeed; stop?:number };

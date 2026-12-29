@@ -1,3 +1,4 @@
+import { gardenWalk } from './garden-walk.ts';
 import { staffCoverage } from './staff-coverage.ts';
 import { guestRoutes } from './guest-routes.ts';
 import { guestMood, type OpenReport } from './guest-mood.ts';
@@ -25,7 +26,7 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage=Tab|'mood'|'reach'|'coverage';
+export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden';
 type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
@@ -77,7 +78,7 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         h('strong',null,r.mood===null?'—':r.mood+'/100'),h('span',null,'Mood details'))));
     fill(tabs,(Object.keys(pages) as Tab[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key || page==='reach'&&key==='exhibits' || (page==='mood'||page==='coverage')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
+      return h('button',{'aria-pressed':String(page===key || (page==='reach'||page==='garden')&&key==='exhibits' || (page==='mood'||page==='coverage')&&key==='office'),'aria-label':label,onclick:()=>show(key)},
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
@@ -369,10 +370,12 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
       need=category;pick=id!==undefined&&r.paths.includes(id)?id:-1;
     }else if(to==='facilities'){
       selected=id??0;query='';filter='all';previous=false;
-    }else if(to==='exhibits' || to==='reach' || to==='trails'){
+    }else if(to==='exhibits' || to==='reach' || to==='trails' || to==='garden'){
       exhibit=id;
       if(to==='exhibits')m.spot.exhibits=undefined;
-      if(to==='reach')m.spot.reach=undefined;
+      if(to==='reach'&&page!=='garden')m.spot.reach=undefined;
+      if(to==='reach'&&page==='garden'&&m.spot.reach?.id!==id)m.spot.reach=undefined;
+      if(to==='garden')m.spot.garden=undefined;
       if(to==='trails')m.spot.trail=undefined;
     }
     show(to,to==='clean'&&id!==undefined?[id]:undefined);
@@ -385,6 +388,10 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   function render(){
     if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='garden'){
+      fill(sheet,gardenWalk(app,depart,r,status,link,m,exhibit,()=>{r=visitorReport(s);header();return r;}));
+      return;
+    }
     if(page==='coverage'){
       fill(sheet,staffCoverage(app,depart,r,status,link,m));
       return;

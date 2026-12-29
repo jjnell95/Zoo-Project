@@ -1,6 +1,8 @@
 import { planDistrict,reconcileDistricts } from './district.ts';
 import { placeOnReef } from './reef-contact.ts';
 import { stylePlants } from './garden-style.ts';
+import { walks, walkStops, type WalkOrder } from '../core/garden-walk.ts';
+import { plantBed, plantingTile, walkSites } from './garden-walk.ts';
 import { gardenAccess } from './garden-access.ts';
 import { plantForm, mixedForm } from '../core/plant-forms.ts';
 import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
@@ -688,6 +690,46 @@ function planFacilities(c:SimCore,cmd:Extract<Command,{type:'guestFacilities'}>)
     build:ed=>parts.flatMap(part=>part.build!(ed)??[])};
 }
 
+/** Each section is optional, but every chosen item must still fit. Use
+ * the regular plans so the shed, ledger, queues and undo agree. */
+function planGardenWalk(c:SimCore,cmd:WalkOrder):Plan{
+  const w=c.state.world,n=w.path.length;
+  if(!Object.prototype.hasOwnProperty.call(walks,cmd.style)||
+    [cmd.borders,cmd.stops,cmd.beds,cmd.previous].some(a=>!Array.isArray(a)||a.length>n)||cmd.previous.length!==cmd.borders.length)
+    return no('Choose a garden walk.');
+  const sites=walkSites(c),parts:Plan[]=[],lots=new Set<number>();
+  const changed='The walk has changed. Review the available sections again.';
+  if(cmd.borders.length){
+    if(new Set(cmd.borders).size!==cmd.borders.length||cmd.borders.some((t,i)=>
+      !sites.path(t)||(w.edging?.[t]??0)!==cmd.previous[i]||!sites.border(t,cmd.style)||!connected(c,t)))return no(changed);
+    const p=planPath(c,{type:'path',path:'concrete',borderOnly:true,edging:walks[cmd.style].border,tiles:cmd.borders});
+    if(!p.ok||p.reason||p.bad?.length)return no(p.reason||changed);
+    parts.push(p);
+  }
+  if(cmd.beds.length){
+    for(const b of cmd.beds){
+      if(!b||![0,1,2,3].includes(b.side)||!['tree','shrub','border','carpet'].includes(b.layer)||
+        !sites.path(b.path)||!connected(c,b.path))return no(changed);
+      const t=plantingTile(c,b);
+      if(lots.has(t)||!sites.open(t)||b.layer!=='carpet'&&sites.low(t))return no(changed);
+      lots.add(t);
+    }
+    const p=planProps(c,{type:'prop',garden:true,items:cmd.beds.flatMap(b=>plantBed(c,cmd.style,b))});
+    if(!p.ok||p.reason||p.declined?.length)return no(p.reason||changed);
+    parts.push(p);
+  }
+  for(const b of cmd.stops){
+    if(!b||!walkStops.includes(b.def)||!sites.rest(b.at)||!connected(c,b.at)||lots.has(b.at))return no(changed);
+    lots.add(b.at);
+    const p=planBuilding(c,{type:'building',def:b.def,x:tx(w,b.at),y:ty(w,b.at),rot:b.rot});
+    if(!p.ok||p.reason||p.earth?.length)return no(p.reason||changed);
+    parts.push(p);
+  }
+  if(!parts.length)return no('Select a section of the walk.');
+  return {ok:true,cost:cents(parts.reduce((a,p)=>a+p.cost,0)),at:parts[0].at,
+    build:ed=>parts.flatMap(part=>part.build!(ed)??[])};
+}
+
 function planRemoveBuilding(c: SimCore, id: number): Plan {
   const b = c.d.byId.building(id);
   if (!b) return no('That building is already gone.');
@@ -1371,6 +1413,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'furnish': return planFurnish(c,cmd);
     case 'aviary':return planAviary(c,cmd);
     case 'gallery': return planGallery(c,cmd);
+    case 'gardenWalk': return planGardenWalk(c,cmd);
     case 'guestFacilities': return planFacilities(c,cmd);
     case 'building': return cmd.from === undefined ? planBuilding(c, cmd) : planMoveBuilding(c, cmd);
     case 'bulldoze': return planBulldoze(c, cmd);
@@ -1447,6 +1490,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
     // Moving a corner moves the ground of the tiles next door as well.
     case 'sculpt': return sites(c,p.earth?.flatMap(([v])=>tilesAt(w,v))??cmd.tiles);
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
+    case 'gardenWalk': return sites(c,[...cmd.borders,...cmd.beds.map(b=>plantingTile(c,b)),...cmd.stops.map(b=>b.at)]);
     case 'guestFacilities': return sites(c,cmd.spots.flatMap(p=>buildingTiles(w,{...p,def:cmd.def})));
     case 'furnish': {
       const old=cmd.from===undefined?undefined:c.d.byId.building(cmd.from);

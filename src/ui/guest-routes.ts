@@ -146,6 +146,7 @@ export function guestRoutes(app:App,depart:LeaveSheet,r:VisitorReport,status:HTM
       h('div',{class:'gm-line'},h('span',null,'On the way / watching now'),h('strong',null,num(pick.onWay)+' / '+num(pick.watching))),
       h('p',null,advice(pick)),
       h('div',{class:'gm-acts'},btn('Viewing sides',()=>open('exhibits',e.id),{icon:'eye'}),
+        pick.rail>=0&&btn('Garden walk',()=>open('garden',e.id),{icon:'leaf'}),
         trail&&btn('Start trail here',()=>open('trails',e.id),{icon:'signpost'}),
         iconBtn('crosshair','Show exhibit in zoo',()=>{depart();app.show({type:'exhibit',id:e.id});})),
       ride&&h('button',{class:'gm-list-link gr-queue',onclick:()=>link(ride.id)},icon('map'),
