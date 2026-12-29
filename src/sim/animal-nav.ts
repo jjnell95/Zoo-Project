@@ -324,6 +324,32 @@ const greeting=(a:Animal,b:Animal)=>a.plan==='family'&&b.plan==='family'&&
   // One sits down within reach of the other's hands.
   !!a.groomWith&&a.groomWith===b.id&&b.groomWith===a.id;
 
+/** A long swimmer can enter a one-tile inlet nose first and then have
+ * no room to turn for dinner. Back along the channel until there is room
+ * for the turn. Test both banks, so a single wall still allows a normal turn. */
+function backOut(s: Sim, a: Animal, g: Gait, dx: number, dy: number) {
+  if (g.mask || a.act !== 'swim' || a.plan !== 'swim' || a.hunger >= 42) return false;
+  const reach = Math.min(g.body.fore, g.body.aft) + AIR;
+  if (reach <= .5) return false;
+  const x = Math.cos(a.heading), y = Math.sin(a.heading);
+  if (x * dx + y * dy >= -.25) return false;
+  const alongX = Math.abs(x) > Math.abs(y);
+  const ux = alongX ? Math.sign(x) : 0, uy = alongX ? 0 : Math.sign(y);
+  // Near a stepped corner the nose and tail meet opposite banks on
+  // different tiles. Check clearance for the whole turn, not just the centre.
+  const clear = (u: number, v: number) => straight(s, a.x, a.y, a.x + ux*u - uy*v, a.y + uy*u + ux*v, 0, 0);
+  const radius = reach + g.body.half * .55, corner = radius * .707;
+  if (clear(0, radius) && clear(0, -radius) &&
+      clear(corner, corner) && clear(corner, -corner) &&
+      clear(-corner, corner) && clear(-corner, -corner)) return false;
+  if (ux * dx + uy * dy >= 0 || !straight(s,a.x,a.y,a.x-ux*.5,a.y-uy*.5,0,0)) return false;
+  a.heading += clamp(angDiff(a.heading, Math.atan2(uy, ux)), -g.turn, g.turn);
+  const step = Math.min(.075, g.speed * .86);
+  nudge(s, a, -ux * step, -uy * step, g, 0);
+  keepIn(s, a, g);
+  return true;
+}
+
 /** Move towards (tx,ty) by one tick. `was` is last tick's distance covered. Returns 'there', 'going' or 'lost'. */
 export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was: number, near: readonly Animal[], bodies: (b: Animal) => Body): 'there' | 'going' | 'lost' {
   const x0 = a.x, y0 = a.y, left = far2d(tx - x0, ty - y0);
@@ -332,6 +358,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   let dx = way.x - x0, dy = way.y - y0;
   const len = far2d(dx, dy) || 1;
   dx /= len; dy /= len;
+  if (backOut(s, a, g, dx, dy)) return 'going';
   // Lean away from whoever is in the way, and pass on one side instead of stopping nose to nose.
   let px = 0, py = 0; const nose = g.body.fore * 0.7, noseX = x0 + Math.cos(a.heading) * nose, noseY = y0 + Math.sin(a.heading) * nose;
   const wide = Math.max(g.body.fore, g.body.aft) + reachIn(near) + 0.5, wide2 = wide * wide; let alone = a.hunger >= 28;

@@ -191,11 +191,12 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     a.actUntil=tick;
   }
   if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
-  const slow = sp.speed < 0.35, table = famished ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = slow && !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;
+  const slow = sp.speed < 0.35, table = famished ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined;
+  const bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;
   // A fast swimmer can pass within reach of the meal and turn away
   // before arriving at its offset target. Take the bite on this pass.
   if (table && a.act === 'swim' && withinBite(a, table, body)) a.actUntil = tick;
-  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
+  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || ((slow || a.hunger < 25) && !bound))) a.actUntil = tick;
   if (!airborne&&(a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace'))) {
     // Paired swims, currents and feeding have their own steering. A
     // second aim here can overwrite an invitation before either animal moves.
@@ -209,12 +210,16 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   }
   // Resting animals drift. Everyone else keeps way on.
   const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
-  const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' || (bound && act === 'swim') ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
+  const hurry = bound && act === 'swim' && (slow || a.hunger < 25);
+  const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' || hurry ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
   // Speed peaks shortly after the stroke. Gliding loses speed gradually.
   const coast = sp.group === 'prehistoric' && act === 'swim'
     ? .65 + .47 * strokePower(sp.id, a.id, tick - 3) : 1;
   const speed = 1.15 * sp.speed / 10 * drive * sway * coast * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
   const g: Gait = { mask: 0, speed, stop: act === 'eat' || act === 'enrich' || act === 'hide' ? 0.35 : Math.max(0.5, Math.min(1.4, speed / turn)), turn, glide: 0.4, direct: act === 'pace' || act === 'hide' || act === 'eat', clear: Math.max(0.3, Math.min(1.6, body.fore)), girth: Math.min(0.35, body.half), body };
+  // A tight turn to reach food needs a short stroke first. Coasting
+  // forward at full speed can put the nose straight back in a corner.
+  if (hurry && a.hunger < 25) { g.glide = .1; g.direct = true; g.turn *= 1.35; }
   const breach=a.plan==='breach'&&act==='play';
   if(breach){
     const left=a.actUntil-tick,d=Math.hypot(a.tx-a.x,a.ty-a.y);
