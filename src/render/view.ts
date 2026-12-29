@@ -54,6 +54,7 @@ import { Springs } from './view-springs.ts';
 import { Mood } from './view-mood.ts';
 import { Lamps } from './view-lamps.ts';
 import { Motes } from './view-motes.ts';
+import { WildBirds } from './view-birds.ts';
 import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
 import { alsoCarved, carve, carved, wanted } from './view-lite.ts';
@@ -71,7 +72,7 @@ export class Stage {
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
-  readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; private readonly afar = new THREE.Color();
+  readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; readonly birds: WildBirds; private readonly afar = new THREE.Color();
   backdrop?: Backdrop;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
@@ -104,11 +105,11 @@ export class Stage {
     this.galleries=new Galleries(this.scene,this.shade);
     this.inlays=new Inlays(this.scene,this.shade,this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
-    this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
+    this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime); this.birds = new WildBirds(this.scene, this.shade, sim, (x, z) => this.ground.footing(x, z));
     this.barriers.onMend = (x, y, z) => this.effects.dust(x, y, z, 0.7, 0.7);
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
-      sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
+      sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); this.birds.startle(b.x + fw / 2, b.y + fd / 2); }
         for (const b of e.added) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.effects.dust(s.x, s.low, s.z, s.w, s.d); } }),
       sim.on('reaction', e => this.faces.react(e)), sim.on('thought', e => { if (e.tone > 0 && sim.d.byId.group(e.group)?.state === 'view' && Math.random() < 0.3) this.faces.tell(e.group, 'heart'); }),
       sim.on('birth', e => { const a = sim.d.byId.animal(e.animal); if (a) this.effects.confetti(a.x, groundY(w, a.x, a.y) + a.z, a.y); }),
@@ -122,6 +123,7 @@ export class Stage {
       this.people.ground(b, 0.42);
       this.transit.shadows(b,this.shade.mood.uSunward.value);
     }
+    this.birds.shadows(b, this.shade.mood.uSunward.value);
     b.end();
     const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}.${v.barriers}`;
     this.ground.canopy.update(this.sim.state, key + '.' + this.transit.lightVersion, this.shade.mood.uSunward.value, bare, () => this.transit.layouts());
@@ -493,7 +495,7 @@ export class Stage {
     this.animals.sync(drawn,alpha,this.time,dt,animalDots,this.cull);
     if (!rig.moving && !this.touring) { const t = performance.now(); this.animals.prepare(sim); alsoCarved(performance.now() - t); }
     this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
-    this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
+    this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.birds.frame(dt, rig, running, this.mood.now.dusk); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
@@ -511,7 +513,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.birds, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
