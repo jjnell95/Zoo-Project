@@ -474,7 +474,11 @@ export class CustomZoo {
     this.feedback('Opening a copy of the park…');
     try{
       const game=this.app.game;
-      const result=source instanceof File?await game.importCode(await readZooFile(source),mode):await game.load(source.slot,mode);
+      const from=this.tab,current=()=>this.el.isConnected&&this.tab===from;
+      const file=source instanceof File?await readZooFile(source):undefined;
+      if(!current())return;
+      const result=source instanceof File?await game.importCode(file!,mode,false,current):await game.load(source.slot,mode,false,current);
+      if(!result.ok&&!current())return;
       if(!result.ok)throw Error(result.reason??'The building plan could not be opened.');
       this.feedback();this.app.sfx('open');this.loaded(mode==='play');
     }catch(e){

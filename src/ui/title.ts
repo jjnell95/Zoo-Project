@@ -82,7 +82,14 @@ export class Title {
     void app.game.saves().then(showContinue, () => { /* no storage: nothing to go back to */ });
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
-  private async resume(m: SaveMeta) { this.dialogs.release(); const r = await this.app.game.load(m.slot); if (r.ok) this.onLoad(); else this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad'); }
+  private async resume(m: SaveMeta) {
+    const source=this.page.firstChild;
+    const current=()=>!!source?.isConnected&&!this.dialogs.open();
+    this.dialogs.release();
+    const r = await this.app.game.load(m.slot,undefined,false,current);
+    if (r.ok) this.onLoad();
+    else if(current()) this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad');
+  }
   private design(library=false){
     this.custom??=new CustomZoo(this.app,n=>this.begin(n),play=>{
       this.dialogs.release();

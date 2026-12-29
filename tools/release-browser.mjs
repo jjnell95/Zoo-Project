@@ -23,7 +23,7 @@ export async function harness({path=process.argv[2]||'dist/zoo-director.html', o
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,175));});
   page.setDefaultTimeout(90000);
   await page.route('**/*',r=>{if(r.request().url()===url)return r.fulfill({body:html,contentType:'text/html'});errors.push('Unrequested network access');return r.abort();});
-  await page.addInitScript(p=>{try {localStorage.setItem('mm-prefs',JSON.stringify(p));} catch {}},
+  if(prefs!==null)await page.addInitScript(p=>{try {localStorage.setItem('mm-prefs',JSON.stringify(p));} catch {}},
     {quality:'auto',music:0,effects:0,still:true,handTip:true,coachDone:true,...prefs});
   if(init)await page.addInitScript(init);
   const ready=async()=>{await page.waitForSelector('html[data-ready]');await page.evaluate(()=>document.fonts.ready.then(()=>true));};

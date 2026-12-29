@@ -42,8 +42,12 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     const slide = s.scenario.view?.centered || innerWidth < 720 ? 0 : Math.max(0, (x - v.x + y - v.y) / 2 - span * 0.27);       // right on the screen is south-east on the map
     return { x: v.x + 0.5 + slide, y: v.y + 0.5 + slide, span };
   };
+  // Slot reads and deflate streams can finish in a different order from
+  // the clicks that started them. Opening another park supersedes both.
+  let openingRequest = 0;
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
   function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>, mapFirst = false) {
+    openingRequest++;
     // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
     if (sim && slot !== autoSlot) void autosave();
     sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
@@ -110,9 +114,13 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (park === sim) stored = now;
     for (const old of (await store.list()).filter(m => m.auto && m.slot !== slot).slice(KEEP_AUTO - 1)) await store.remove(old.slot);
   }
-  const attempt = async (f: () => Promise<Sim> | Sim, slot?: string, mapFirst = false) => {
+  const attempt = async (read: () => Promise<string | null>, slot?: string, mapFirst = false, action?: PlanAction, current?: () => boolean) => {
+    const request = ++openingRequest;
     try {
-      adopt(await f(), slot, undefined, mapFirst);
+      const text = await read();
+      if (request !== openingRequest || (current && !current())) return { ok: false, reason: 'Load canceled.' };
+      if (!text) return { ok: false, reason: 'That save is gone.' };
+      adopt(readPark(text, action), slot, undefined, mapFirst);
       game.setSpeed(0);
       return { ok: true };
     } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; }
@@ -157,7 +165,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       return {view:guest,close};
     },
     setSpeed(s) { if(sim?.state.planning) s=0; if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
-    start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { void autosave(photo()); game.setSpeed(0); },
+    start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { openingRequest++; void autosave(photo()); game.setSpeed(0); },
     async saveScenario(options) {
       if(!sim)return {reason:'Open a zoo first.'};
       try {
@@ -196,12 +204,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       if (!sim) return { ok: false, reason: 'There is no zoo to save.' };
       return savePark(meta(slot, slot === autoSlot), sim, photo());
     },
-    async load(slot,action,mapFirst) {
-      const r=await attempt(async()=>{
-        const text=await store.get(slot);
-        if(!text) throw Error('That save is gone.');
-        return readPark(text,action);
-      }, !action && slot.startsWith('auto')?slot:undefined, mapFirst);
+    async load(slot,action,mapFirst,current) {
+      const r=await attempt(()=>store.get(slot), !action && slot.startsWith('auto')?slot:undefined, mapFirst, action, current);
       if(r.ok && action)kept=stored='';
       return r;
     },
@@ -214,7 +218,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       return store.pack(saveSim(readPark(text,'edit')));
     },
     async exportCode() { return sim ? store.pack(saveSim(sim)) : ''; },
-    async importCode(code,action,mapFirst) { const r = await attempt(async () => readPark(await store.unpack(code),action), undefined, mapFirst); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
+    async importCode(code,action,mapFirst,current) { const r = await attempt(() => store.unpack(code), undefined, mapFirst, action, current); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
     medals: () => ({ ...medals }), onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   };
   ui = createUi(root, game);
