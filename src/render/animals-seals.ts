@@ -2,11 +2,12 @@
 // lion. True seals have a low forehead, no external ear and paired fans
 // on the hind flippers. Rings match exactly at the moving neck joints.
 import { profile, up } from './animals-paleo.ts';
+import { pelt } from './animals-pelt.ts';
 import { blot, nosePad, shade, stripe, type RigBuilder, type Shape } from './animals-rig.ts';
 
 const ink='#221F23';
 
-function whiskers(s:Shape,x:number,y:number,width:number,length:number,colour:string){
+export function whiskers(s:Shape,x:number,y:number,width:number,length:number,colour:string){
   const rows=s.detail>1?2:1,n=s.detail>1?7:s.fine?5:2;
   for(const d of [-1,1])for(let row=0;row<rows;row++)for(let i=0;i<n;i++){
     const t=(i+.43*row)/n,u=length*(.79+.21*Math.sin(i*7.83+row)**2-.131*row);
@@ -212,4 +213,108 @@ export function sealBody(b:RigBuilder,harbor:boolean){
     }
   },{tag,chiral:true});
   b.muzzle=[.976,.016];
+}
+
+/** The bull is drawn at full size. A cow and a pup have a short round face and no trunk, and the spine bends at the chest and
+ * again behind the skull so that the forequarters can stand upright. */
+export function elephantSealBody(b:RigBuilder){
+  const pup=b.v.young,bull=b.v.male&&!pup,k=bull?1:0;
+  const tag=pup?'pup':bull?'bull':'cow';
+  const back=pup?'#26201F':bull?'#54463C':'#7C6A57';
+  const coat=pup?'#332B28':bull?'#77624F':'#A08B72';
+  const belly=pup?'#453A34':bull?'#957C65':'#C6B498';
+  const hide=pup?coat:bull?'#92765F':'#A8947B';            // the calloused shield of a bull
+  const web=pup?'#201C1C':bull?'#463B35':'#5E5147';
+  const face=pup?'#3D332F':bull?'#836B57':'#B09C82';
+  const fat=pup?-.022:0;                                    // a pup is all skin until its mother's milk fills it out
+  const body=profile([
+    [-.84,.046,-.05,.068],[-.7,.096,-.1,.118],[-.54,.158+fat,-.156,.172],
+    [-.38,.212+fat,-.205-fat,.226],[-.2,.25+fat,-.24-fat,.262],[0,.27+fat,-.262-fat,.283],
+    [.16,.268+.022*k+fat,-.262-fat,.278+.024*k],[.29,.254+.045*k,-.247-.021*k,.254+.047*k],
+    [.42,.237+.057*k,-.207-.036*k,.217+.062*k],[.54,.225+.05*k,-.156-.044*k,.183+.062*k],
+    [.63,.222+.046*k,-.112-.042*k,.16+.054*k],[.71,.233+.04*k,-.082-.03*k,.15+.044*k],
+    [.79,.242+.02*k,-.065-.012*k,.149+.027*k],[.86,.213+.012*k,-.054,.131+.014*k],
+    [.918,.152+.024*k,-.043,.105+.007*k],[.957,.112+.03*k,-.029,.078],[.978,.083+.02*k,-.004,.044]
+  ],(a,i)=>{
+    if(i>12)return a<58?coat:a>118?belly:face;
+    if(i===5&&bull)return a<48?'#61503F':a>128?belly:'#846C57';
+    if(i>5&&i<12&&bull)return a<38?coat:hide;
+    return a<48?back:a>128?belly:coat;
+  },{seg:11,soft:15});
+  // Old fights leave pale nicks and seams across the throat and shoulders. Deep folds run round the neck between them.
+  const scars=(s:Shape,from:number,to:number,n:number,low:number,high:number,seed:number)=>{
+    if(!bull)return;
+    for(let i=0;i<n;i++){
+      const f=(i*.618+seed)%1,g=(i*.381+seed*1.7)%1,x=from+(to-from)*f,y=low+(high-low)*g;
+      if(i%3===0){s.stamp(blot(x,y,.012+.009*g,6,.3,.8,1.35),i%2?'#A68A72':'#7E6552',{eps:.0018,min:.1});continue;}
+      const l=.02+.03*((i*.73+seed)%1),t=.95+.8*((i*.47+seed)%1),u=l*Math.cos(t),v=l*Math.sin(t);
+      s.stamp(stripe([[x-u,y-v],[x+.007,y+.002],[x+u,y+v]],[.001,.007,.001]),i%5===1?'#C6A18A':'#AC8E76',{eps:.002,min:.1});
+    }
+  };
+  const fold=(s:Shape,x:number,low:number,high:number)=>{
+    if(!bull)return;
+    s.stamp(stripe([[x-.019,low],[x-.002,low*.7+high*.3],[x+.007,low*.3+high*.7],[x-.007,high]],[.001,.008,.008,.001]),'#735B49',{eps:.002,min:.1});
+  };
+  // Sparse short hair on a cow or bull. A pup is born in crinkled black wool.
+  const wool=(s:Shape,n:number)=>{
+    if(pup)pelt(s,{n,far:Math.round(n*.3),color:coat,long:.047,wide:.02,flow:()=>[-1,-.34,.07],tint:.22,lift:.1});
+  };
+  b.part('torso',null,[0,0,0],s=>{body(s,2,6);scars(s,.02,.14,5,-.12,.13,.21);wool(s,118);},{tag});
+  b.part('tail','torso',[-.54,0,0],s=>{body(s,0,2);wool(s,30);},{tag});
+  b.part('neck','torso',[.16,0,0],s=>{
+    body(s,6,9);
+    for(let i=0;i<5;i++)fold(s,.21+.069*i,-.19+.015*i,.11+.05*Math.sin(i*2.3));
+    scars(s,.19,.51,11,-.17,.16,.07);wool(s,58);
+  },{tag});
+  b.part('neck2','neck',[.54,.03,0],s=>{
+    body(s,9,11);fold(s,.572,-.13,.15);fold(s,.625,-.09,.12);scars(s,.56,.69,5,-.1,.16,.4);wool(s,30);
+  },{tag});
+  b.part('head','neck2',[.71,.07,0],s=>{
+    body(s,11,16);
+    s.gaze(bull?.815:.822,bull?.166:.147,pup?.035:bull?.021:.03,ink,{iris:bull?'#4A3228':'#3A2A26',lid:pup?ink:back,fold:bull?'#5F4C3F':undefined,tilt:.05});
+    for(const d of [-1,1]){
+      s.limb([[.858,.034,.034,.037],[.912,.024,.049,.052],[.955,.018,.042,.044],[.984,.018,.026,.027]],pup?'#4B403A':bull?'#9D8069':'#C2AF95',
+        {z:[.058*d,.051*d,.043*d,.031*d],seg:8,maxBends:bull?2:4});
+      if(!bull)s.limb([[.944,.093,.014],[.969,.092,.014],[.984,.079,.006]],ink,{z:[.03*d,.023*d,.012*d],seg:6});
+    }
+    if(!bull)nosePad(s,.968,.078,.034,.6);
+    else s.limb([[.77,.222,.05,.082],[.83,.226,.076,.098],[.89,.202,.08,.096],[.925,.17,.05,.07]],shade(coat,face,face,60,128),{seg:7,maxBends:2});
+    // Bright inside the mouth, but only seen when the jaw drops.
+    s.stamp(blot(.9,0,.066,12,.02,1.05,1),'#C86F72',{from:'bottom',eps:.003,min:.2});
+    whiskers(s,.931,.03,.096,bull?.09:.118,pup?'#8A7C70':bull?'#3B2E29':'#54463C');
+  },{tag});
+  // A bull's trunk: two swollen folds over the bridge of the nose and a loose tip that hangs across the mouth.
+  if(bull)b.part('nose','head',[.86,.175,0],s=>{
+    s.limb([[.835,.187,.058,.084],[.884,.207,.086,.097],[.928,.205,.086,.093],[.966,.188,.068,.08],[1.008,.177,.077,.087],
+      [1.055,.137,.075,.083],[1.077,.078,.062,.071],[1.076,.027,.045,.058],[1.066,-.003,.024,.04]],shade('#5F4F45','#725E50','#8D7463',66,132),{seg:8,maxBends:2});
+    for(const d of [-1,1]){
+      s.limb([[1.108,.024,.009,.013],[1.107,.006,.01,.013],[1.093,-.009,.006,.008]],'#2C2422',{z:.025*d,seg:5,maxBends:1});
+      s.stamp(stripe([[.968,.115],[.964,.18],[.972,.24]],[.002,.012,.002]),'#5B483C',{side:d as 1|-1,eps:.002,min:.1});
+      s.stamp(stripe([[1.02,.062],[1.066,.08],[1.12,.108]],[.002,.009,.002]),'#5B483C',{side:d as 1|-1,eps:.002,min:.1});
+    }
+  },{tag});
+  b.part('jaw','head',[.83,.006,0],s=>{
+    s.hull([[.795,.03,-.056-.012*k,.1],[.855,.012,-.075-.012*k,.099],[.92,.002,-.068,.078],[.962,.002,-.044,.05],[.976,-.007,-.03,.027]],
+      shade('#C86F72',belly,belly,49,99),{seg:8});
+    // The gums only show when it bellows. Its lower canines are thick pegs.
+    if(bull)for(const d of [-1,1])s.stud([.936,-.002,.041*d],[.1,1,0],.013,.05,'#E9DDBF',{sides:6});
+  },{tag});
+  b.pair('fin','torso',[.135,-.13,.2],s=>{
+    s.foil([[[.215,-.128,.165],[.055,-.15,.17],.056],[[.2,-.158,.268],[.046,-.167,.262],.046],
+      [[.158,-.186,.354],[.02,-.187,.337],.029],[[.099,-.206,.412],[-.006,-.2,.385],.014],[[.046,-.21,.428],[.002,-.204,.413],.006]],
+      up,[coat,coat,web,web],web);
+    const n=s.detail>1?5:3;
+    if(s.fine)for(let i=0;i<n;i++){
+      const t=i/(n-1);
+      s.jointed([[.018+.126*t,-.182+.006*t,.36+.012*Math.sin(3*t)],[.004+.122*t,-.2,.408-.02*t],[-.008+.118*t,-.212,.436-.028*t]],[.008,.007,.002],'#1F1B1A',4);
+    }
+  },{chiral:true,tag});
+  b.pair('foot','tail',[-.78,0,.052],s=>{
+    // Two long outer lobes with a deep notch between them. They fold together like hands when it lies on the beach.
+    s.limb([[-.745,.002,.036,.036],[-.8,-.002,.054,.047],[-.87,.001,.032,.021]],coat,{z:[.041,.056,.077],seg:6});
+    s.foil([[[-.745,.031,.05],[-.76,-.049,.05],.037],[[-.88,.092,.08],[-.9,-.088,.081],.034],
+      [[-.976,.128,.12],[-.97,-.119,.116],.025],[[-1.047,.141,.147],[-1.036,-.119,.15],.014],[[-1.086,.142,.156],[-1.069,-.113,.163],.006]],
+      [0,0,1],[coat,web,web,web],web);
+  },{chiral:true,tag});
+  b.muzzle=[.984,.012];
 }

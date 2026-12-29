@@ -372,7 +372,7 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-`src/content/species.ts` assembles 330 entries from the species files in `src/content`. The catalog groups them into 207 land animals, 56 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
+`src/content/species.ts` assembles 332 entries from the species files in `src/content`. The catalog groups them into 207 land animals, 57 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.
@@ -446,7 +446,7 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 | amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain, ferris_wheel, turtle_twirl, splash_pad, wildlife_express, swan_lake, bee_flight, balloon_safari |
 | members | Zoo membership | hospitality | 3 | interpretation, amusements | attendance +15% |
 | saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, manatee, leatherback, dugong, lemon_shark, moon_jelly, touch_pool, whale_fountain, lighthouse, filtration_plant, tank_glass, seagrass, sponge, giant_clam, bladderwrack, sea_lettuce, mermaid_fan, barrel_sponge, axolotl, nessie, coral_nursery, blue_sponge, turtle_grass |
-| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, ribbon_seal, harbor_seal, leopard_seal, current_jet, kelp, ribbon_kelp, leafy_seadragon |
+| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, ribbon_seal, harbor_seal, leopard_seal, elephant_seal, current_jet, kelp, ribbon_kelp, leafy_seadragon |
 | reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, sawfish, eagle_ray, zebra_shark, bluespot, lionfish, nautilus, clownfish, blue_tang, emperor_angelfish, powder_blue_tang, foxface, firefish, sixline_wrasse, banggai_cardinal, reef_tunnel, staghorn_coral, brain_coral, sea_fan, plate_coral, anemone, black_coral, sea_whip, table_coral, organ_pipe, sun_coral, bubble_coral, frogfish, elkhorn_coral, pillar_coral, lettuce_coral, sea_plume, button_polyps, rose_anemone, feather_star, coral_knoll, coral_bridge, sea_lace |
 | keeper_talks | Animal shows | marine | 2 | saltwater | show_stadium, amphitheater, encounter |
 | open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white, whale_shark, narwhal, marlin, humpback, tiger_shark, pacific_dolphin, bluefin, vaquita, sperm_whale, thresher, giant_squid, anglerfish |

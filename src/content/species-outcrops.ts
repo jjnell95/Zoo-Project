@@ -12,4 +12,14 @@ export const OUTCROP_LIFE:Record<typeof OUTCROP_ANIMALS[number],SpeciesDef>={
     foliage:.07,rocks:.62,relief:1,shelter:['open','heated'],coldHardy:false,heatHardy:true,water:'swim',flight:2.1,
     force:7,jump:1.1,climbs:false,danger:0,prey:[],mixes:['brown_pelican','marine_iguana'],foodCost:14,speed:.49,
   },
+  elephant_seal:{
+    id:'elephant_seal',name:'Southern elephant seal',plural:'Southern elephant seals',latin:'Mirounga leonina',group:'marine',
+    biome:'polar',range:'Islands and coasts around the Southern Ocean',status:'VU',diet:'piscivore',
+    fact:'It is the largest seal in the world. One cow stayed underwater for two hours on a single breath.',
+    designNote:'Keep one bull with several cows. Give them a wide open beach beside a cold saltwater pool, or a roomy tank.',
+    cost:2380,release:41,popularity:87,babyAppeal:2.06,lifespan:21,maturity:4,gestation:5,litter:[1,1],breed:.071,research:'kelp_forest',
+    size:.93,space:44,spaceEach:12,groupMin:3,groupMax:10,salinity:'salt',terrain:{sand:.88,reef:.12},
+    foliage:.05,rocks:.57,relief:0,shelter:[],coldHardy:true,heatHardy:false,water:'aquatic',flight:2.9,
+    force:64,jump:0,climbs:false,danger:2,prey:[],mixes:['commerson','fur_seal'],foodCost:78,speed:.61,
+  },
 };

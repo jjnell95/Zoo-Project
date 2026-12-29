@@ -36,6 +36,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
   spinner_dolphin: { low:.19, high:.89, breath:226, rest:'surface', school:.92, sway:.52 },
   risso: { low:.09, high:.73, breath:401, rest:'surface', school:.74, sway:.3 },
   fur_seal: { low:.11, high:.9, breath:364, rest:'surface', school:.52, sway:.58 },
+  elephant_seal: { low:.06, high:.79, breath:520, rest:'surface', school:.24, sway:.22 },
   hawksbill: { low:.09, high:.58, breath:673, rest:'floor', school:.16, sway:.234 },
   epaulette: { low:.015, high:.24, breath:0, rest:'floor', school:.18, sway:.26 },
   blue_ring: { low:.01, high:.29, breath:0, rest:'floor', school:0, sway:.37 },

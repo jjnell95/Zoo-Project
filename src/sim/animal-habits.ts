@@ -151,6 +151,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.act==='roar'&&a.species==='brush_tailed_porcupine')return 'Rattling the tail';
   if(a.act==='court'&&a.sex==='m'&&(a.species==='wild_turkey'||a.species==='peafowl'))return 'Fanning his tail';
   if(a.act==='roar'&&a.species==='elk')return a.sex==='m'?'Bugling':'Calling to the herd';
+  if(a.act==='roar'&&a.species==='elephant_seal')return a.sex==='m'?'Rearing up to bellow':'Calling to the colony';
   if(a.act==='roar'&&a.species==='wild_turkey')return a.sex==='m'?'Gobbling':'Clucking';
   if(a.familyWith&&a.plan==='family'){
     const q=s.d.byId.animal(a.familyWith);

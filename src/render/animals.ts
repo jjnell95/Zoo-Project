@@ -1371,7 +1371,8 @@ export class AnimalRenderer {
     // its resting side, even before the previous frame's turn has eased out.
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
     if(r.plan.swimmer?.haul && !this.cast.has(a.id) && sim.d?.byId.exhibit(a.exhibit)?.tank===false){
-      const dry=actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
+      // A rearing bull keeps his head in the picture even with his hips in the shallows.
+      const dry=a.act==='roar'?1:actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
       const lion=a.species==='sea_lion'||a.species==='fur_seal';
       const crown=actor?.crown??r.spec.len*(lion&&!sleeping?.577:.39);
       const h=lerp((b.max.y-b.min.y)*s,crown*s,dry);

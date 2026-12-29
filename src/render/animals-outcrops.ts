@@ -1,12 +1,17 @@
-// Animals of the bare rock. The booby is drawn in metres, bill to tail tip. Its body and folded wings lie along a slope, so both are
+// Animals of the bare rock and the open beach. The booby is drawn in metres, bill to tail tip. Its body and folded wings lie along a slope, so both are
 // measured from the shoulder in the bird's own frame: u toward the breast, v toward the back.
 import type { OUTCROP_ANIMALS } from '../content/ids.ts';
 import { BIRD } from './animals-birds.ts';
+import { afloat, wing } from './animals-marine.ts';
+import { elephantSealBody } from './animals-seals.ts';
 import { pelt } from './animals-pelt.ts';
 import { treadAt } from './animals-tread.ts';
 import type { Joints, RigSpec } from './animals-motion.ts';
 import { bands, blot, shade, stripe, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { SEAL_COW } from '../core/bodies.ts';
 import { clamp } from '../core/grid.ts';
+
+const TAU = 2 * Math.PI;
 
 /* ------------------------------------------------------------------ blue-footed booby */
 const LEAN = .44, SX = .1, SY = .345, CO = Math.cos(LEAN), SI = Math.sin(LEAN);
@@ -131,4 +136,26 @@ const booby: RigSpec = {
   },
 };
 
-export const OUTCROP_RIGS: Record<typeof OUTCROP_ANIMALS[number], RigSpec> = { blue_footed_booby: booby };
+/* ------------------------------------------------------------------ southern elephant seal */
+const elephant_seal: RigSpec = {
+  continuous: true, size: .93, len: 2.18, young: .3, female: SEAL_COW,
+  plan: afloat({ haul: 'elephant', amp: .25, idle: .2, stride: .93, limber: .92, ride: -.074, leap: .034 }, {
+    look: .9, gape: .62,
+    pose(j, c) {
+      const u = Math.sin(c.phase * TAU), stroke = .2 + .8 * c.mv, push = .19 * Math.sin(c.phase * TAU + 1.3) * stroke;
+      wing(j, 'fin', -.36 - .1 * u * stroke, -.34 + .27 * u * stroke, .16 * u * stroke);
+      wing(j, 'foot', .04 * u, .14 + push, .06, -.04 * u, .14 - push);
+      const nose = j.at('nose');
+      if (nose < 0) return;
+      // Slack it droops over the lip and swings as he heaves along. Blown up it stands off the face and throbs with the voice.
+      const full = c.p.trunk, beat = full * c.p.jaw * Math.sin(c.t * 23);
+      j.sx[nose] = .94 + .2 * full + .035 * beat; j.sy[nose] = .95 + .27 * full + .05 * beat; j.sz[nose] = .95 + .26 * full + .05 * beat;
+      j.rz[nose] = -.05 - .1 * full + .035 * Math.sin(c.t * 1.1 + c.seed * 9) * (1 - full) + .05 * u * c.mv;
+      j.ry[nose] = .05 * Math.sin(c.t * .8 + c.seed * 7) * (1 - full);
+    },
+  }),
+  sitter: c => { c.dry = 1; if (c.male && c.grown > .6) { c.p.rear = .47; c.p.trunk = .6; } },
+  build: elephantSealBody,
+};
+
+export const OUTCROP_RIGS: Record<typeof OUTCROP_ANIMALS[number], RigSpec> = { blue_footed_booby: booby, elephant_seal };

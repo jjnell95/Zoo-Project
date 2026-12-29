@@ -9,7 +9,7 @@ import { atBed, pondFood, seekBed, tendBed } from './dabbling.ts';
 import { WATERFOWL_IDS } from '../content/ids.ts';
 import { fruitHere, fruitSource, pickFruit, reachFruit } from './orchard.ts';
 import { fitsOpening, shelterFor } from '../core/shelter.ts';
-import { SEADEVIL_MALE } from '../core/bodies.ts';
+import { SEADEVIL_MALE, SEAL_COW } from '../core/bodies.ts';
 import { DUST_TICKS, WALLOW_TICKS } from '../core/wallow.ts';
 import { grazingPlaces, swimmingPlaces, BATHERS, ROLLERS, dustRoom, footingRoom } from './animal-ground.ts';
 import { followTrail, continueTrail } from './animal-trails.ts';
@@ -66,7 +66,7 @@ const VOICES: Fondness = {
   ...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,.55])),
   eland:.22,waterbuck:.18,wild_ass:.56,guineafowl:.72,honey_badger:.35,amur_tiger:.42,aardwolf:.34,
   crested_porcupine: .2, japanese_macaque: .3,
-  river_otter: .4, blue_footed_booby:.44,pelican: .16,brown_pelican:.25,australian_pelican:.19,
+  river_otter: .4, blue_footed_booby:.44,elephant_seal:.86,pelican: .16,brown_pelican:.25,australian_pelican:.19,
   siamang: .7, spider_monkey: .3, golden_lion_tamarin: .3,
   red_river_hog: .29, dromedary: .36, dhole: .82, bat_eared_fox: .24, wolverine: .25, skunk: .34, coati: .31,
   gaboon_viper:.63,emerald_boa:.4,spectacled_caiman:.59,saltwater_crocodile:.65,
@@ -85,9 +85,10 @@ export const growth = (s: Sim, a: Animal) => clamp(0.45 + 0.55 * yearsOld(s, a) 
 /** The ground an animal covers as it is drawn, for its age. */
 export const bodyFor = (s: Sim, a: Animal): Body => {
   let k = KINDS.get(a.species); if (!k) { const sp = SPECIES[a.species]; KINDS.set(a.species, k = { body: bodyOf(a.species, sp.size), ripe: sp.maturity }); }
-  const b = k.body, age = (s.state.tick - a.born) / TICKS_PER_YEAR; const dwarf=a.species==='anglerfish'&&a.sex==='m';
-  if (age >= k.ripe&&!dwarf) return b;
-  const g = growth(s, a)*(dwarf?SEADEVIL_MALE:1); return { fore: b.fore * g, aft: b.aft * g, half: b.half * g };
+  const b = k.body, age = (s.state.tick - a.born) / TICKS_PER_YEAR; const dwarf=a.species==='anglerfish'&&a.sex==='m', cow=a.species==='elephant_seal'&&a.sex==='f';
+  if (age >= k.ripe&&!dwarf&&!cow) return b;
+  // Both sexes grow alike at first. A bull goes on growing long after a cow has stopped.
+  const g = cow?Math.min(SEAL_COW,growth(s, a)):growth(s, a)*(dwarf?SEADEVIL_MALE:1); return { fore: b.fore * g, aft: b.aft * g, half: b.half * g };
 };
 const KINDS = new Map<SpeciesId, { body: Body; ripe: number }>();   // asked for every pair of neighbors, every tick
 const lengthOf = (b: Body) => b.fore + b.aft;
@@ -491,7 +492,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [astray * (young ? 3 : 1.6), () => { const list = r.dry.filter(t => { const c = centre(s, t); return Math.hypot(c.x - herd.x, c.y - herd.y) < 2.5; }); return go('herd', { list: list.length ? list : r.dry, kin: 2 }, astray > 4 && chance(st, 0.4) ? 'run' : 'walk'); }],
     [sp.groupMin > 1 && herd.n ? 0.9 : 0, () => { const b = pick(st, peers.filter(q => q !== a && q.species === a.species)); return !!b && approach(b, 'social'); }],
     [lively, () => romp()],
-    [VOICES[sp.id] !== undefined && !young && (!packCall(sp.id)||(!sick&&!peers.some(b=>b.species===sp.id&&(b.plan==='chorus'||st.tick-(b.howledAt??-1000)<245)))) ? 2.4 * VOICES[sp.id]! * cheer : 0, () => { call(s, a, peers); return true; }],
+    [VOICES[sp.id] !== undefined && !young && canCall(s,a) && (!packCall(sp.id)||(!sick&&!peers.some(b=>b.species===sp.id&&(b.plan==='chorus'||st.tick-(b.howledAt??-1000)<245)))) ? 2.4 * VOICES[sp.id]! * cheer : 0, () => { call(s, a, peers); return true; }],
     [r.sites.bath.length&&BATHERS.has(sp.id)&&!sick ? (hot?4.6:2.1)*cheer:0,
       () => go('wallow',{list:r.sites.bath,near:3,middle:true})],
     [sp.id==='beaver'&&!sick&&!slow&&st.tick-(a.gnawedAt??-1000)>299&&hasBranches(s,r)?6.45*cheer:0,
@@ -588,6 +589,8 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
 
 /** Raise its voice. Its own kind often answer. */
 export const calls=(id:SpeciesId)=>VOICES[id]!==undefined;
+/** A seal bellows with its weight on the beach, never afloat. */
+export const canCall=(s:Sim,a:Animal)=>a.species!=='elephant_seal'||!wetAt(s,tileAt(s,a.x,a.y));
 export function call(s: Sim, a: Animal, peers: readonly Animal[]): void {
   if(packCall(a.species)){
     a.plan='chorus';a.howledAt=s.state.tick;
@@ -609,7 +612,7 @@ export function call(s: Sim, a: Animal, peers: readonly Animal[]): void {
     return;
   }
   settle(s, a, 'roar', 50, 95);
-  for (const b of peers) if (b !== a && b.species === a.species && (b.act === 'idle' || b.act === 'sit') && !b.displayWith && b.plan !== 'perch' && b.composure > HIDE_BELOW && grown(s, b) && chance(s.state, 0.4)) settle(s, b, 'roar', 35, 90, a.x, a.y);
+  for (const b of peers) if (b !== a && b.species === a.species && (b.act === 'idle' || b.act === 'sit') && !b.displayWith && b.plan !== 'perch' && b.composure > HIDE_BELOW && grown(s, b) && canCall(s,b) && chance(s.state, 0.4)) settle(s, b, 'roar', 35, 90, a.x, a.y);
 }
 /** Keep up with mother: make for a place just behind where she is going. */
 function follow(s: Sim, a: Animal, sp: SpeciesDef, dam: Animal): boolean {

@@ -1062,7 +1062,13 @@ function afloat(g: Pose, r: Rig, c: Cue): Pose {
     case 'hide': g.still = 0.95; g.ears = 1; g.head = -0.1; g.hx = 1; break;
     case 'pace': g.head = -0.08; g.ears = 0.5; break;
     case 'show': g.jaw = 0.3 * c.over; g.wing = 0.9 * c.over; break;
-    case 'roar': g.jaw = 0.5 * Math.max(0, Math.sin(t * 2.2)); g.head = 0.25; break;
+    case 'roar':
+      if (r.plan.swimmer!.haul === 'elephant' && c.dry > .15) {
+        // Up first, then a long rattling bellow on each breath. The trunk stays half full between them.
+        const u = (t * .27 + s) % 1, k = smooth(clamp(Math.min(u / .13, (.8 - u) / .12), 0, 1)), bull = c.male && c.grown > .6;
+        g.rear = bull ? 1 : .34; g.trunk = bull ? .45 + .55 * k : 0; g.jaw = k * (bull ? .96 : .42) * (1 + .1 * Math.sin(t * 19)); g.head = .1 * Math.sin(t * .9 + s * 9); break;
+      }
+      g.jaw = 0.5 * Math.max(0, Math.sin(t * 2.2)); g.head = 0.25; break;
     case 'roll': g.roll = 1.6 * Math.sin(t * 1.1 + s * 9); break;
     case 'groom': g.reach = 1; g.hyaw = 0.5 * wave(t, s); g.curl = 0.6; break;
     default: break;

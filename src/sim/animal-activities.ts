@@ -34,7 +34,7 @@ import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
 import {takeWing} from './animal-flight.ts';
 import {toTreetops} from './animal-treetop.ts';
-import {baskOn,bodyFor,call,calls,goFishing,growth,hungry,setOut,settle,seekShelter} from './animal-mind.ts';
+import {baskOn,bodyFor,call,calls,canCall,goFishing,growth,hungry,setOut,settle,seekShelter} from './animal-mind.ts';
 import {leaveAlone} from './enrichment.ts';
 import {drinkingEdge,drinkingPlaces,drinks} from './waterhole.ts';
 import {maskFor,region,standable,tileAt,wetAt} from './animal-nav.ts';
@@ -56,7 +56,7 @@ const voices:Partial<Record<SpeciesId,string>>={
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
-  cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
+  elephant_seal:'Rear and bellow',cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
 };
 
 function dependent(s:Sim,a:Animal){
@@ -136,7 +136,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     list.push({key:'climb',label:'Climb into the canopy'});
   if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
   if(adult&&calls(id))
-    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey')&&a.sex==='f'?'Call':voices[id]??'Call'});
+    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey'||id==='elephant_seal')&&a.sex==='f'?'Call':voices[id]??'Call'});
   if(SPECIES[id].diet==='browser'){
     const food=larder(s,r,id,shareOf(s,a));
     if(food.some(p=>!wetAt(s,tileAt(s,p.x,p.y))))list.push({key:'browse',label:'Browse leaves'});
@@ -223,6 +223,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   if(key==='call'){
     if(packCall(a.species)&&residents.some(b=>b.plan==='chorus'&&b.species===a.species))
       return 'Listen for the rest of the pack.';
+    if(!canCall(s,a))return 'Wait until '+a.name+' comes ashore.';
     return ()=>{a.plan=null;call(s,a,trial?residents:residents.filter(b=>b===a||!leaveAlone(s,b,true)));};
   }
   if(key==='observe'){

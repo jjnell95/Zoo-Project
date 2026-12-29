@@ -165,7 +165,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 207 land animals, 56 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
+Choose from 207 land animals, 57 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
 
 ## Fit more exhibits along a path
 

@@ -4,13 +4,14 @@
 import { clamp } from '../core/grid.ts';
 import type { Cue, Joints } from './animals-motion.ts';
 
-export type Hauler='walrus'|'lion'|'fur'|'seal'|'leopard';
+export type Hauler='walrus'|'lion'|'fur'|'seal'|'leopard'|'elephant';
 const tau=2*Math.PI;
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const smooth=(t:number)=>{t=clamp(t,0,1);return t*t*(3-2*t);};
-const trueSeal=(h:Hauler)=>h==='seal'||h==='leopard';
-export const beachStride=(h:Hauler)=>h==='walrus'?.224:trueSeal(h)?.255:h==='lion'?.338:.386;
-const duty=(h:Hauler)=>h==='walrus'?.724:trueSeal(h)?.636:.586;
+const trueSeal=(h:Hauler)=>h==='seal'||h==='leopard'||h==='elephant';
+// An elephant seal covers more ground with each heave, and heaves less often.
+export const beachStride=(h:Hauler)=>h==='walrus'?.224:h==='elephant'?.307:trueSeal(h)?.255:h==='lion'?.338:.386;
+const duty=(h:Hauler)=>h==='walrus'||h==='elephant'?.724:trueSeal(h)?.636:.586;
 function cycle(phase:number,h:Hauler,i:number) {
   const delay=trueSeal(h)?(i>=2?.27:0):h==='walrus'?(i>=2?.45:0)+i%2*.096:
     i%2*.5+(i>=2?.417:0);
@@ -34,7 +35,20 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
   const neck=j.at('neck'),head=j.at('head'),tail=j.at('tail');
   const slope=clamp(c.incline??0,-.38,.38);
   let pitch:number,hip:number,arch:number,nod:number,lift:number;
-  if(seal){
+  if(h==='elephant'){
+    // The whole front of the bull comes down before the hips follow, and the shudder runs back along the belly.
+    // To bellow he folds the back until the chest stands upright over the hips. A cow only lifts her head.
+    const up=c.p.rear*(1-nap),shudder=c.p.jaw*up*Math.sin(c.t*23);
+    const upper=j.at('neck2');
+    pitch=.035+.112*haul+.31*up-.031*nap;
+    hip=.095-.17*haul+.176*rise-.283*up-.06*sit;
+    arch=.075+.049*sit-.055*nap+.115*rise-.121*haul+.62*up+.012*shudder;
+    nod=-.063-.088*sit+.32*nap-.094*rise+.133*haul-.76*up+.16*c.p.jaw+.022*shudder;
+    lift=0;
+    j.ox[0]=mix(j.ox[0],-.047*haul+.021*rise-.09*up,d);
+    j.ry[tail]=mix(j.ry[tail],-.051*haul+.094*nap,d);
+    j.rz[upper]=mix(j.rz[upper],.081+.054*sit-.44*nap+.062*rise+.29*up+.069*c.p.head,d);
+  }else if(seal){
     // The chest lifts first. The rump tucks towards it and the body's
     // weight rolls across the belly before the next push.
     pitch=.043+.139*haul-.069*nap;
@@ -271,7 +285,9 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
   const up=rise+(lion?.033:bull?.005:!seal?.012:.001)*(1-nap);
   // Settle the underside, then the pelvis. Blend out before reaching
   // deep water so the ground cannot pull a swimmer to the bottom.
-  const under=gap(j,c,0);
+  // An elephant seal is so long in the chest that it can meet the lip of the bank before the belly does.
+  const chest=()=>h==='elephant'?Math.min(gap(j,c,j.at('neck')),gap(j,c,j.at('neck2'))):Infinity;
+  const under=Math.min(gap(j,c,0),chest());
   const dy=clamp(up*d-under,-.091*d,.282);
   j.oy[0]+=dy;
   update(j,0);
@@ -306,7 +322,7 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
     }
     // On the crest where a steep bed meets a flat beach, changing
     // the height of the belly also moves it uphill. Sample once more.
-    const height=Math.min(gap(j,c,0),gap(j,c,tail),gap(j,c,head));
+    const height=Math.min(gap(j,c,0),gap(j,c,tail),gap(j,c,head),chest());
     if(height<0){
       j.oy[0]+=Math.min(.131,-height*1.16);
       update(j,0);

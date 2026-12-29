@@ -17,7 +17,7 @@ interface ShoreLife {
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   walrus:{swim:7,idle:true}, harbor_seal:{swim:9,idle:true}, ribbon_seal:{swim:8,idle:true},
-  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true}, fur_seal:{swim:8.5,idle:true},
+  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true}, fur_seal:{swim:8.5,idle:true}, elephant_seal:{swim:5,idle:true},
   painted_stork: { swim: 3.72 },
   saltwater_crocodile:{swim:6.7}, spectacled_caiman:{swim:5.55}, mata_mata:{swim:8.71,idle:true},
   fishing_cat: { swim: 2.88 },
