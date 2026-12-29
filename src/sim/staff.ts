@@ -21,6 +21,8 @@ import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, m
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
+export const routineDive=(e:Exhibit)=>e.waterQuality>=60&&e.dirt<35;
+
 export const WAGES: Record<StaffRole, number> = { keeper: 140, aquarist: 160, paleontologist: 200, vet: 220, groundskeeper: 110, educator: 130 };
 
 /** Working memory beyond the core contract. Saved with the rest. */
@@ -90,7 +92,9 @@ function siteOf(s: Sim, type: Task, id: number): Exhibit | undefined {
   if (type === 'heal') { const a = s.d.byId.animal(id); return a && s.d.byId.exhibit(a.exhibit); }
   return undefined;
 }
-function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within?: number): boolean {
+/** Read-only route decision used by a real assignment and a paused
+ * dispatch check. Does not reserve, change priority or consume RNG. */
+export function workRoute(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within?: number) {
   const here = under(s, p.x, p.y), site = siteOf(s, job.type, job.id);
   // Which heap to start with matters only to whoever has taken the job.
   const heap = job.type === 'clean' && site ? nearestWaste(s, site, p) : undefined, goal = heap ? under(s, heap.x, heap.y) : job.tile;
@@ -108,7 +112,7 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within
   let way = inTank ? null : approach();
   // A hand-off only pays off when the actual walk is short. Check
   // before changing a colleague's existing patrol, and reuse the route.
-  if (within !== undefined && !way) return false;
+  if (within !== undefined && !way) return;
   // No way in, or a tank: work from outside the fence.
   if (!way && site) {
     tile = gateTiles(s, site).out;
@@ -118,7 +122,13 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within
   let climbed = false;
   // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
   if (!way && !inTank) { way = approach(true); if (way) climbed = true; }
-  if (!way) return false;
+  if (!way) return;
+  return {tile, way, climbed, heap, goal};
+}
+function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>, within?: number): boolean {
+  const walk = workRoute(s,p,job,within);
+  if (!walk) return false;
+  const {tile,way,climbed,heap,goal}=walk;
   const d = dutyOf(p);
   if (job !== p.task) delete d.manualCleanup; // Keep a direct order when rerouting the same walk.
   if (climbed) d.ladder = true; else delete d.ladder;
@@ -454,7 +464,7 @@ function startWork(s: Sim, p: Staff): void {
     const e=s.d.byId.exhibit(t.id);
     // Work from the rim when the tank cannot wait for a round trip.
     // Explicit dive requests still use the full route.
-    const routine = e && e.waterQuality >= 60 && e.dirt < 35;
+    const routine = e && routineDive(e);
     if(e&&(t.type==='dive'||routine)&&t.tile===gateTiles(s,e).out&&!diveIssue(s,e)&&
        !s.state.staff.some(q=>q!==p&&q.dive&&q.task.id===t.id)){
       const trip=diveRoute(s,e,p.until-now,t.type==='feed');

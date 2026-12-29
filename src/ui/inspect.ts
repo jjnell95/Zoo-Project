@@ -57,6 +57,7 @@ const HUNGRY = 15;                                           // fed this little,
 const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 'savanna' }, plants: { kind: 'prop', id: 'acacia' }, rocks: { kind: 'prop', id: 'boulder' }, shelters: { kind: 'building', id: 'lean_to' }, toys: { kind: 'building', id: 'climbing_frame' }, animals: { kind: 'species', id: 'lion' }, ocean: { kind: 'species', id: 'dolphin' } };
 type TabDef = { id: string; name: Child; make: (b: Binds) => Child };
 
+import { staffTrip } from './care-trip.ts';
 export class Inspector {
   el: HTMLElement; private b = new Binds(); private ref: Ref | null = null; private tab = '';
   constructor(private app: App) { this.el = h('aside', { class: 'inspect wood', hidden: true, tabindex: '-1', 'aria-label': 'Details' }); }
@@ -395,7 +396,7 @@ export class Inspector {
       const choices = sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
       return initial.size ? choices.sort((a,b) => Number(initial.has(b.id)) - Number(initial.has(a.id))) : choices;
     };
-    const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P())}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
+    const now = (bb: Binds) => [bb.text(h('p',{class:'note'}),()=>staffTrip(sim,P())), h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P())}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
       picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) :
         [bb.text(h('small'),()=>P().patrol?plural(P().patrol!.stops.length,'patrol stop')+' · '+P().patrol!.reach+' steps to each side':P().assigned.length?'Cleans paths near '+plural(P().assigned.length,'exhibit')+'.':'Cleans paths throughout the park.'),
           bb.show(btn('Cover the whole park',()=>{app.run({type:'assign',staff:id,exhibits:[]},'click');b.update();},{icon:'person'}),()=>P().assigned.length>0),

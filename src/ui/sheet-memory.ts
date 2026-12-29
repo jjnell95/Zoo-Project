@@ -16,7 +16,7 @@ export interface Memory<Look, Spot> {
   /** Set by the sheet that is open: write it all down, it is about to close. `page` does the same for the page inside it. */
   keep?: () => void; page?: () => void;
 }
-export type CareMemory = Memory<{ filter: number }, { exhibit: number; plan: boolean }>;
+export type CareMemory = Memory<{ filter: number }, { exhibit: number; plan: boolean; task:string }>;
 export type HerdMemory = Memory<Pick<Query, 'need' | 'sort'>, { q: Query; chosen: Set<number>; only: Set<number> | null; limit: number; tab: HerdTab; sizes: Partial<SizesPlace> }>;
 export interface GuestSpot {
   need: GuestNeed; pick: number; selected: number; query: string;
