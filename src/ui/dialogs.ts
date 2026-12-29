@@ -1,3 +1,4 @@
+import { includedParks } from './included-parks.ts';
 import { commandHelp } from './shortcuts.ts';
 import { tabName } from './catalogue.ts';
 import { monthsPlayed } from '../sim/goals.ts';
@@ -219,7 +220,8 @@ export class Dialogs {
         const slots = Array.from({ length: SLOTS }, (_, i) => ({ m: all.find(s => s.slot === slotId(i)), n: String(i + 1) })).filter(s => mode === 'save' || s.m).map(s => line(s.m, slotId(Number(s.n) - 1), s.n));
         fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
       };
-      const onMap = h('input',{ type: 'checkbox', 'aria-label': 'Start on live map' });
+      const included=mode==='load'?includedParks():[];
+      const onMap = h('input',{ type: 'checkbox', checked:!!included.length, 'aria-label': 'Start on live map' });
       // Selection, file reading and decompression are separate awaits.
       // A later choice wins even while a previous file is still being read.
       let choice = 0;
@@ -290,7 +292,13 @@ export class Dialogs {
           h('div', { class: 'btns' }, buttons),
           h('label',{class:'tick'},onMap,h('i',{'aria-hidden':'true'},icon('check')),
             h('span',null,h('b',null,'Start on live map'),h('small',null,'Open in 2D for a faster start.')))),
-        codeBox, note, list, h('h3',null,'Bonus parks'), h('div',{class:'load-parks'},samples),
+        codeBox,note,included.length>0&&h('section',{class:'included'},h('h3',null,'Start a fresh copy'),
+          h('div',{class:'load-parks'},included.map(p=>h('button',{
+            class:'slot sample-zoo',onclick:()=>void load((live,current)=>game.importCode(p.code,undefined,live,current)),
+          },p.photo?h('img',{src:p.photo,alt:''}):h('span',{class:'slot-n'},icon('paw')),
+            h('span',null,h('b',null,p.label),h('small',null,p.description)),icon('play')))),
+          h('small',null,'These starting parks are included in this file. Choose a saved zoo below to resume your progress.')),
+        list, h('h3',null,'Bonus parks'), h('div',{class:'load-parks'},samples),
       ];
       return [keep, list, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
