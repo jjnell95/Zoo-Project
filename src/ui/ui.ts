@@ -1,13 +1,17 @@
 import { gardenEditor } from './garden-style.ts';
 import { walkPassage } from './passage-tour.ts';
 import './passage.css';
+import './problems.css';
+import './sheet-memory.css';
 import { passageEditor } from './passage.ts';
 import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
 import './guest-trails.css';
 import { careRounds } from './care-rounds.ts';
+import { SHEET, blank, memories, putAway, putBack, type Memory, type SheetId } from './sheet-memory.ts';
 import { herdManager } from './herd-manager.ts';
+import { unsavedSizes } from './herd-sizes.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
@@ -58,6 +62,7 @@ import { Hud } from './hud.ts';
 import { Daylight, SLOW_TURN, turnLight } from './daylight.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
+import { Watch } from './problems.ts';
 import { Wildlife } from './wildlife.ts';
 import { Inspector } from './inspect.ts';
 import { Books } from './books.ts';
@@ -126,29 +131,39 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const prefs = loadPrefs(), portraits = new Portraits(game), keys = new Set<string>(), world = h('div', { class: 'world' });
   let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, faded = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
   let resume: Category | null = null;                        // the tab of the catalog a page was opened from. Its Close button and Escape lead back there; going anywhere else forgets it
+  let memory = memories(), left: SheetId | null = null;       // what the big sheets remember of this zoo, and the one the player left to look at something
   root.classList.add('mm'); root.append(world);
+  /** One of the big sheets. `make` gets the way out that leaves a way back. */
+  function sheet(id: SheetId, make: (away: () => void) => HTMLElement, onClose?: () => void) {
+    keys.clear(); hud.closePop(); app.sfx('open'); app.setLeft(null); const m: Memory<unknown, unknown> = memory[id];
+    dialogs.show(SHEET[id], close => make(() => { close(); app.setLeft(id); }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose });
+  }
 
   let space = false;                                         // Space is down
   let keyed = false;                                         // what has the focus was reached with the keyboard. Asked when it gets it: any key pressed later makes a button that was only clicked look just the same
 
   const app: App = {
-    game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools,
+    game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools, watch: null as unknown as Watch,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q), nameAnimals: ids => dialogs.nameAnimals(ids, refresh),
-    transport(id) { keys.clear(); hud.closePop(); transport.open(id); },
+    transport(id) { app.setLeft(null); keys.clear(); hud.closePop(); transport.open(id); },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
-    plaza(station) { app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
-    manageCare(){
-      keys.clear();hud.closePop();app.sfx('open');
-      dialogs.show('Care rounds',close=>careRounds(app,close),{cls:'care-rounds'});
+    plaza(station) { app.setLeft(null); app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
+    left:()=>left,setLeft(id){left=id;if(playing&&game.sim)hud.update();},
+    comeBack(){
+      const id=left;if(!id)return;
+      const spot=memory[id];
+      if(id==='care')openCare();else if(id==='animals')openAnimals();else openGuests();
+      putBack(spot,[...root.querySelectorAll<HTMLElement>('.veil>.modal')].at(-1)!);
     },
-    manageAnimals(need,exhibit){
-      keys.clear();hud.closePop();app.sfx('open');
-      dialogs.show('Manage animals',close=>herdManager(app,close,need,exhibit),{cls:'herd-manager'});
+    manageCare(){memory.care=blank(memory.care.look);openCare();},
+    manageAnimals(need,exhibit,tab){
+      memory.animals=blank(need||exhibit||tab?{}:memory.animals.look);
+      openAnimals(need,exhibit,tab);
     },
     manageGuests(page,need,exhibit){
-      keys.clear();hud.closePop();app.sfx('open');
-      dialogs.show('Guest management',close=>guestManager(app,close,page,need,exhibit),{cls:'guest-manager'});
+      memory.guests=blank(page?{}:memory.guests.look);
+      openGuests(page,need,exhibit);
     },
     editShow(id){
       app.sfx('open');
@@ -175,7 +190,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
         leave?.();
       }});
     },
-    feedingSpot(id){app.sfx('open');dialogs.show('Feeding spot',close=>feedingSpot(app,id,close),{cls:'plaza habitat-designer meal-place'});},
+    feedingSpot(id,back){app.sfx('open');dialogs.show('Feeding spot',close=>feedingSpot(app,id,close),{cls:'plaza habitat-designer meal-place',onClose:andBack(back)});},
     editCourse(id){app.sfx('open');dialogs.show('Set chase course',close=>editCourse(app,id,close),{cls:'plaza habitat-designer edit-course'});},
     editFence(id){app.sfx('open');dialogs.show(app.sim().d.byId.exhibit(id)?.tank?'Tank walls':'Edit exhibit fence',close=>editFence(app,id,close),{cls:'plaza habitat-designer edit-fence'});},
     tourPassage(model){
@@ -191,7 +206,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     furnish(id,building){app.sfx('open');dialogs.show('Furnish exhibit',close=>furnishingEditor(app,id,close,building),{cls:'plaza habitat-designer edit-terrain'});},
     editPlants(id,kind,saved){app.sfx('open');dialogs.show('Edit plants',close=>gardenEditor(app,id,close,kind,saved),{cls:'plaza habitat-designer edit-terrain'});},
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
-    resizeExhibit(id){app.sfx('open');dialogs.show('Resize exhibit',close=>resizeExhibit(app,id,close),{cls:'plaza habitat-designer edit-size'});},
+    resizeExhibit(id,back){app.sfx('open');dialogs.show('Resize exhibit',close=>resizeExhibit(app,id,close),{cls:'plaza habitat-designer edit-size',onClose:andBack(back)});},
     editTerrain(id){app.sfx('open');dialogs.show('Edit exhibit terrain',close=>editTerrain(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
     neighbor(id,findSpace){
       const e=app.sim().d.byId.exhibit(id);
@@ -209,8 +224,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }};
       app.habitat(undefined,target,findSpace);
     },
-    arrivals(id,ids,review){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids,review),{cls:'group-plan'});},
-    habitat(species,target,findSpace) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target,undefined,findSpace),{cls:'plaza habitat-designer'}); },
+    arrivals(id,ids,review){app.setLeft(null);app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids,review),{cls:'group-plan'});},
+    habitat(species,target,findSpace) { app.setLeft(null); app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target,undefined,findSpace),{cls:'plaza habitat-designer'}); },
     chooseGroup(id){
       const T=app.tools;
       let composition=T.opts.composition??suggestedGroup(id,T.opts.family);
@@ -223,7 +238,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
         }}),{cls:'group-plan'});
     },
     study(id,options){app.sfx('open');dialogs.show(SPECIES[id].name,close=>animalStudy(app,close,id,options),{cls:'animal-study'});},
-    workshop(id, edit) { app.sfx('open'); dialogs.show('Building workshop',close=>workshop(app,close,id,edit),{cls:'workshop'}); },
+    workshop(id, edit) { app.setLeft(null); app.sfx('open'); dialogs.show('Building workshop',close=>workshop(app,close,id,edit),{cls:'workshop'}); },
     plantMix: id => dialogs.plantMix(id), blueprint: what => blueprintSheet(app, dialogs, what), design: (print, cls) => portraits.make('terrain', `print:${printKey(print)}:${JSON.stringify(app.sim().state.colors ?? '')}`, cls, print),
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
@@ -241,6 +256,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
+  const openCare=()=>sheet('care',away=>careRounds(app,away,memory.care));
+  const openGuests=(...a:Parameters<App['manageGuests']>)=>sheet('guests',away=>guestManager(app,away,memory.guests,...a));
+  const openAnimals=(...a:Parameters<App['manageAnimals']>)=>sheet('animals',away=>herdManager(app,away,memory.animals,...a),()=>{
+    if(app.playing()&&unsavedSizes(app.sim()))app.toast('Your new herd sizes are not saved yet.','info',()=>app.manageAnimals('all',0,'sizes'));
+  });
+  /** A small job done from a big sheet ends on that sheet, unless the player has moved on. */
+  const andBack=(back?:boolean)=>back?()=>{if(playing&&!app.tools.tool&&!dialogs.open())app.comeBack();}:undefined;
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. With nobody in it yet, those it is being made ready for. */
   function client(): Client | null {
     const sim = app.sim(), of = (id: number) => catalogClient(sim, id), r = inspect.current();
@@ -307,9 +329,9 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const v = game.view, k = zoom ? zoom / v.center().zoom : 1, dx = px * k, dy = py * k, o = v.project(x, y), a = v.project(x + 1, y), b = v.project(x, y + 1), ux = a.x - o.x, uy = a.y - o.y, wx = b.x - o.x, wy = b.y - o.y, det = ux * wy - wx * uy;
     if (Math.abs(det) < 1e-6) v.focus(x, y, zoom); else v.focus(x + (dx * wy - dy * wx) / det, y + (dy * ux - dx * uy) / det, zoom);
   }
-  app.tools = new Tools(app, world);
+  app.tools = new Tools(app, world); app.watch = new Watch(app);
   function openGuide() {
-    keys.clear(); hud.closePop(); app.sfx('open');
+    app.setLeft(null); keys.clear(); hud.closePop(); app.sfx('open');
     dialogs.show('Park guide', close => parkGuide(app, close), { cls: 'park-guide' });
   }
   const hud = new Hud(app, openGuide);
@@ -362,7 +384,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   function enter(play: boolean, next?: ScenarioDef) {
     transport.leave(true); wildlife.leave(true);
     if (faded) game.view.cutaway(faded = false);
-    playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); resume = null; if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
+    playing = play; left = null; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); resume = null; if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
     showBuildTools(play);parkView.reset();
     if (play) title.hide(); else { coach.stop(); hud.clear(); title.show(next); }
   }
@@ -370,7 +392,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const ui: Ui = {
     get coversPark() { return transport.mapVisible; },
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) {
         wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh();
@@ -391,7 +413,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
+  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } if (left && app.tools.tool) left = null; hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */
@@ -410,7 +432,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       // The view controls, pause and pan still work with the desk hidden.
       if(e.ctrlKey||e.altKey||e.metaKey||(!MOVE[e.code]&&!['KeyQ','KeyE','KeyK','Space'].includes(e.code)&&!['+','=','-',',','.'].includes(e.key)))return;
     }
-    if (e.key === 'Escape') { if (typing(e.target) && !dialogs.open()) { e.preventDefault(); (e.target as HTMLElement).blur(); return; } if (dialogs.back() || (!playing && title.back()) || hud.closePop()) e.preventDefault(); else if (playing) { e.preventDefault(); if (app.tools.cancel()) return; if (root.classList.contains('more-open')) root.classList.remove('more-open'); else if (newex.close()) return; else if (books.current()) books.open(null); else if (lists.current()) app.list(null); else if (dock.category()) app.dock(null); else if (inspect.current()) app.select(null); else if (overlay !== 'none') app.setOverlay('none'); else app.menu(); } return; }
+    if (e.key === 'Escape') { if (typing(e.target) && !dialogs.open()) { e.preventDefault(); (e.target as HTMLElement).blur(); return; } if (dialogs.back() || (!playing && title.back()) || hud.closePop()) e.preventDefault(); else if (playing) { e.preventDefault(); if (app.tools.cancel()) return; if (root.classList.contains('more-open')) root.classList.remove('more-open'); else if (newex.close()) return; else if (books.current()) books.open(null); else if (lists.current()) app.list(null); else if (dock.category()) app.dock(null); else if (inspect.current()) app.select(null); else if (left) app.setLeft(null); else if (overlay !== 'none') app.setOverlay('none'); else app.menu(); } return; }
     if (typing(e.target) || !playing || dialogs.open()) return;
     const onButton = keyed && document.activeElement instanceof HTMLElement && document.activeElement.matches('button,summary,input');
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
@@ -442,6 +464,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyL' && e.shiftKey) app.habitat();
     else if (e.code === 'KeyY' && e.shiftKey) app.habitat(undefined,undefined,'walk');
     else if (e.code === 'KeyB' && e.shiftKey) app.habitat(undefined,undefined,true);
+    else if (e.code === 'KeyN' && e.shiftKey) { app.watch.next(); refresh(); }
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }

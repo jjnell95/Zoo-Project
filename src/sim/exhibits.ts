@@ -18,6 +18,7 @@ import { forget, noteFallen, recall, recrew, remember, type Fallen, type Ruin, s
 import { waterAt } from './world.ts';
 import { autoName, PLAIN, residentName } from './exhibit-names.ts';
 import { grown } from './animal-memory.ts';
+import { askAgain, joins } from './population.ts';
 import { lookOf } from './economy.ts';
 import { helpSays } from './staff-jobs.ts';
 import { connected, viewSpots } from './paths.ts';
@@ -299,6 +300,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     if (old?.intended) fresh.intended = old.intended;
     if (old?.community) fresh.community=[...old.community];
     if (old?.groups) fresh.groups=structuredClone(old.groups);
+    if (old?.standing) fresh.standing = old.standing;
     if (old?.family) fresh.family=true;
     if (old?.feedingSpot!==undefined&&region.tiles.includes(old.feedingSpot))fresh.feedingSpot=old.feedingSpot;
     const stain = old?.stain ?? from?.stain; if (stain) fresh.stain = stain;
@@ -306,6 +308,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     if (from && kept.has(from)) from.food -= fresh.food;
     list.push(fresh);
     fresh.name = old && !PLAIN.test(old.name) ? old.name : plainName(c, fresh);
+    if (ed && fresh.standing) c.say('info', `${fresh.name} has the herd sizes you set there before. Look at Herd sizes in Manage animals to change them.`, undefined, undefined, undefined, 'herds');
     if (ruin) back.push(ruin);
     changed.add(fresh.id);
   }
@@ -319,14 +322,14 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     const t = tileOf(w, a), here = t < 0 ? 0 : d.exhibitAt[t];
     if (a.exhibit === here || !(changed.has(a.exhibit) || changed.has(here))) continue;
     if (here) {
-      keep(ed, a);
+      keep(ed, a); joins(c, a, here);
       if (a.escaped) caught.push(a);
       a.exhibit = here; a.escaped = false;
       continue;
     }
     const home = c.d.byId.exhibit(a.exhibit) ?? c.d.byId.exhibit(heirs.get(a.exhibit) ?? 0);
     keep(ed, a);
-    if (home && (t < 0 || label[t] !== OPEN)) { step(w, a, home); a.exhibit = home.id; continue; }  // fenced into a corner too small to live in
+    if (home && (t < 0 || label[t] !== OPEN)) { if (home.id !== a.exhibit) joins(c, a, home.id); step(w, a, home); a.exhibit = home.id; continue; }  // fenced into a corner too small to live in
     const was = a.exhibit;
     a.exhibit = 0; a.escaped = true;
     if (a.groomWith) { a.groomWith = undefined; a.plan = null; }
@@ -350,7 +353,8 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
   for (const r of back) recrew(c, r, reassign);
   // A delayed undo reopens closed rooms. Food and takings already passed to the surviving room stay there.
   if (ed) ed.closed = ruins.map(r => r.exhibit);
-  remember(c, ruins);
+  // Taken down by the player, it is over and done with. A fence that fell by itself only wants mending.
+  remember(c, ed ? ruins.map(r => ({ ...r, exhibit: askAgain(r.exhibit) })) : ruins);
   return changed;
 }
 /** Put an animal on the nearest tile of an exhibit. */

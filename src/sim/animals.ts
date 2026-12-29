@@ -27,6 +27,7 @@ import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
 import { calmAdvice } from './exposure.ts';
 import { dailySuitability, suitability } from './suitability.ts';
+import { herdFull, herdMonth, joins } from './population.ts';
 import { lowest } from './advice.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
 
@@ -179,6 +180,7 @@ export function tickAnimals(s: Sim): void {
 function whereabouts(s: Sim, a: Animal): void {
   const here = s.d.exhibitAt[tileAt(s, a.x, a.y)];
   if (here) {
+    if (a.exhibit !== here) joins(s, a, here);
     if (a.escaped) { a.escaped = false; a.plan = null; a.actUntil = 0; }
     a.exhibit = here;
   } else if (!a.escaped) setLoose(s, a, 'walked out through a gap in the fence');
@@ -285,6 +287,7 @@ export function animalMonth(s: Sim): void {
       die(s, a, 'old age', 'info', `${label(a)} died of old age at ${years}. ${pick(st, [`That is a long life for ${withA(spoken(sp.id)[0])}.`, 'The zookeepers will miss ' + (a.sex === 'm' ? 'him.' : 'her.'), 'Guests have been leaving flowers and drawings.', he(a) + ' had a good home here.'])}`);
     }
   }
+  herdMonth(s);
   for (const f of [...st.animals]) if (f.sex === 'f') court(s, f);
   prunePedigree(s);
 }
@@ -293,7 +296,7 @@ export const tooMany = (sp: SpeciesDef): number => Math.max(3, sp.groupMax * 1.5
 /** Does this pair start a family this month? */
 function court(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species];
-  if (waitingFor(s,f)) return;
+  if (waitingFor(s,f) || herdFull(s, f.exhibit, f.species)) return;
   const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species);
   const father = fatherBroods(f.species);
   const males = here.filter(a => a.sex === 'm' && canPair(f,a) && !waitingFor(s,a));

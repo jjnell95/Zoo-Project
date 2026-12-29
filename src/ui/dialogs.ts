@@ -31,11 +31,11 @@ export class Dialogs {
   constructor(private app: App) {}
   open() { return this.stack.length > 0; }
 
-  /** Show a modal sheet. Returns its closer. The zoo waits while any is up. */
-  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; locked?: boolean } = {}): () => void {
+  /** Show a modal sheet. Returns its closer. The zoo waits while any is up. `before` has a last look at the sheet while it still stands. */
+  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean } = {}): () => void {
     const game = this.app.game; if (!this.stack.length && this.app.playing() && this.held == null) { this.held = game.speed(); if (this.held) game.setSpeed(0); }
     let gone = false; const back = cameFrom();
-    const close = () => { if (gone) return; gone = true; this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.length && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } back?.focus({ preventScroll: true }); o.onClose?.(); };
+    const close = () => { if (gone) return; gone = true; o.before?.(box); this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.length && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } (back?.getClientRects().length === 0 ? this.app.root.querySelector<HTMLElement>('.bar button') : back)?.focus({ preventScroll: true }); o.onClose?.(); };      // the button that opened it may be gone by now, as the way back to a sheet is
     const body = h('div', { class: 'modal-body paper' }), head = h('header', { class: 'head' }, h('h2', { class: 'sign', id: 'mt' + this.stack.length }, title), !o.locked && iconBtn('close', 'Close', () => { this.app.sfx('close'); close(); }, 'head-b'));
     const box = h('div', { class: `modal wood ${o.cls ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mt' + this.stack.length, tabindex: '-1' }, head, body), veil = h('div', { class: 'veil', onpointerdown: (e: PointerEvent) => { if (e.target === veil && !o.locked) close(); } }, box);
     veil.addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...box.querySelectorAll<HTMLElement>('button,input,select,textarea,[tabindex="0"]')].filter(x => x.offsetParent && !(x as HTMLButtonElement).disabled); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === box)) { z.focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === z) { a.focus(); e.preventDefault(); } });
@@ -295,7 +295,7 @@ export class Dialogs {
       h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Arrows Enter', 'Move the tool, and use it'), k('R', 'Turn what is in hand, or bend a curved path'), k('F', 'Flip a blueprint, or shuffle a habitat'), k('Alt Click', 'Pick up another like it, or its paint'),
         k('Shift L', 'Habitat designer'), k('Shift B', 'Fill a gap'), k('Shift Y', 'Exhibit walk'), k('Shift H', 'Building workshop'), k('Shift J', 'Plazas'), k('Shift T', 'Transport'),
         k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('/', 'Search all catalogs'), k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('Ctrl X', 'Move part of the zoo'), k('Ctrl V', 'Take up the last copy'), k('Shift C', 'Colors and paint'), k('Shift H', 'Building workshop'), k('Shift J', 'Plaza designer'), k('Shift T', 'Transport'), k('Ctrl Z', 'Undo'), k('Ctrl Y', 'Redo'),
-        k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+        k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('Shift N', 'Go to the next problem'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

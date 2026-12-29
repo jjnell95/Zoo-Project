@@ -26,7 +26,7 @@ export function shapedExhibit(e: Exhibit): Exhibit {
     id: e.id, name: e.name, tiles: e.tiles, gate: e.gate, gateManual: e.gateManual, tank: e.tank, salinity: e.salinity, waterQuality: e.waterQuality,
     food: e.food, foodAt: e.foodAt, dirt: e.dirt, donations: e.donations, donationsLast: e.donationsLast, viewers: e.viewers, viewersLast: e.viewersLast, quality: e.quality,
     fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
-    spent: e.spent, spentLast: e.spentLast, groups: e.groups, family: e.family, community: e.community, intended: e.intended, stain: e.stain, look: e.look,
+    spent: e.spent, spentLast: e.spentLast, standing: e.standing, groups: e.groups, family: e.family, community: e.community, intended: e.intended, stain: e.stain, look: e.look,
     toldLook: e.toldLook, foul: e.foul, fieldNote: e.fieldNote, comments: e.comments,
   };
   return all;

@@ -241,16 +241,18 @@ const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.m
  * Without `planned`, only the animals named count, and not those still to come. */
 export function exhibitRoom(s:Sim,ex:Exhibit,herd=s.d.animalsIn(ex.id),planned=true){
   const by=company(s,ex,herd),groups=[...(planned?completePlan(by,ex):by).values()];
-  function need(grow:boolean){
-    let sum=0,largest=0;
-    for(const c of groups){
-      const n=roomFor(SPECIES[c.species],grow?{...c,adults:c.adults+c.young,young:0}:c);
-      sum+=n;largest=Math.max(largest,n);
-    }
-    return Math.ceil((sum+largest)/2);
-  }
-  return {now:need(false),grown:need(true)};
+  return {now:roomOf(groups),grown:roomOf(groups.map(c=>({...c,adults:c.adults+c.young,young:0})))};
 }
+function roomOf(groups:readonly Company[]){
+  let sum=0,largest=0;
+  for(const c of groups){
+    const n=roomFor(SPECIES[c.species],c);
+    sum+=n;largest=Math.max(largest,n);
+  }
+  return Math.ceil((sum+largest)/2);
+}
+/** The same for grown herds of these sizes. */
+export const roomForSizes=(sizes:ReadonlyMap<SpeciesId,number>)=>roomOf([...sizes].map(([species,adults])=>({species,adults,young:0})));
 /** "The lions", or "The lion" when it is on its own. */
 const They = (c: Case) => { const [one, many] = spoken(c.sp.id); return `The ${c.own.adults + c.own.young > 1 ? many : one}`; };
 const several = (c: Case) => c.own.adults + c.own.young > 1;

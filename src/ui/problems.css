@@ -1,0 +1,35 @@
+/* The badge on the map: how much needs the player right now. It stands above the keys of the map, and on a phone under the keys at the right. */
+.watch { position: absolute; left: 0; right: 0; bottom: calc(100% + .95rem); margin: auto; width: max-content; max-width: 100%; min-height: 1.75rem; display: flex; align-items: center; gap: .375rem; padding: .125rem .625rem .1875rem .5rem; border-radius: .875rem; border: 1px solid var(--iron); background: #fff6dc; color: var(--ink); font: 650 .875rem/1.1 var(--text); box-shadow: inset 0 0 0 1.5px #d7ac62, 0 2px 4px #1e120566; }
+.watch[hidden] { display: none; }
+.watch .ic { flex: none; width: 1.0625rem; height: 1.0625rem; color: #a86400; }
+.watch.hot .ic, .watch .urgent { color: #a3260f; }
+.watch:hover { background: #ffedb0; }
+.watch[aria-pressed=true] { background: #ffe08a; }
+.watch-n { display: flex; flex-wrap: wrap; column-gap: .3125rem; text-align: left; }
+.watch-n > span { white-space: nowrap; }
+.watch-n > .urgent:has(+ .soon:not([hidden]))::after { content: ','; }
+
+.row-problem { grid-template-columns: 2.75rem minmax(0, 1fr) auto; align-items: center; text-align: left; }
+.row-problem .row-e { padding: .0625rem .375rem .125rem; border-radius: .25rem; font-size: .8125rem; color: #6b4a10; background: #f7e3ae; }
+.row-problem.urgent .row-e { color: #fff; background: #a3260f; }
+
+.mm .list .row-problem .row-t b { -webkit-line-clamp: 4; }
+
+/* With the map folded away it stands above the keys at the right, and reaches out over the park. */
+@container mm (max-width: 44.99rem) {
+  .watch { min-height: 2.25rem; border-radius: 1.125rem; }
+  .mm:not(.map-on) .watch { left: auto; right: 0; bottom: calc(100% + .375rem); max-width: none; }
+  .mm:not(.map-on) .watch-n { flex-wrap: nowrap; }
+}
+/* No room between the desk and the map: it stands beside the map, above the line of news. */
+@container mm (max-height: 42rem) and (min-width: 45rem) {
+  .watch { left: calc(100% + .5rem); right: auto; bottom: 2.75rem; max-width: none; }
+  .watch-n { flex-wrap: nowrap; }
+  :is(.dock-open, .list-open, .has-card) .watch { visibility: hidden; }
+}
+@container mm (max-height: 29.99rem) and (min-width: 45rem) {
+  .watch { left: auto; right: calc(100% + .5rem); }
+  .mm:not(.map-on) .watch { right: 0; bottom: calc(100% + .375rem); }
+}
+/* Upright there is a long line of news above and little height: it goes to the left of the keys. */
+@container mm (max-width: 28rem) { .mm:not(.map-on) .watch { right: calc(100% + .375rem); bottom: 3.875rem; } }

@@ -226,6 +226,8 @@ export interface GuestComment {
 export interface AnimalGroup {females:number;males:number;youngFemales:number;youngMales:number}
 export type GroupPlans=Partial<Record<SpeciesId,AnimalGroup>>;
 
+/** The size a herd is to keep. Extras are only sent to other zoos where the player said so, and otherwise listed. */
+export interface StandingPlan { keep: number; extra: 'send' | 'ask' }
 export interface Exhibit {
   fieldNote?: { tick:number; author:string; animal:number; species:SpeciesId; name:string; act:AnimalAct };
   comments?: GuestComment[];
@@ -245,6 +247,7 @@ export interface Exhibit {
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
+  standing?: Partial<Record<SpeciesId, StandingPlan>>;   // how many of each to keep here. A kind that is not in it has no size set
   groups?:GroupPlans;                             // explicit counts take precedence over the family preset
   family?: true;                                  // include a dependent young in eligible groups
   community?: SpeciesId[];                         // optional plan for two or three compatible groups, separate from live residents
@@ -332,7 +335,7 @@ export type Ledger = Partial<Record<LedgerKey, number>>;   // income positive, c
 export interface MonthStat { month: number; population?: number; explorerBadges?: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
 
 export type GuestNeed = 'hunger' | 'thirst' | 'bladder' | 'energy';
-export interface Message { need?: GuestNeed; id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
+export interface Message { need?: GuestNeed; desk?: 'herds'; id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
 export type Ref = { type: 'animal' | 'exhibit' | 'building' | 'guest' | 'staff'; id: number };
 
 /** Something the post brought: an offer, or a dated request, that the player may take or leave. Never required to win. */
@@ -453,6 +456,7 @@ export type Command =
   | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
   | { type: 'planGroup'; exhibit: number; species: SpeciesId; composition: AnimalGroup }
+  | { type: 'standingPlan'; herds: { exhibit: number; species: SpeciesId; plan: StandingPlan | null }[] }   // herd sizes in any number of exhibits, one step of undo. null: no size
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
@@ -526,7 +530,7 @@ export interface Sim {
   emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void;
   /** Book money. Positive = income. Emits 'money'. */
   book(key: LedgerKey, amount: number, x?: number, y?: number): void;
-  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: GuestNeed): void;
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: GuestNeed, desk?: Message['desk']): void;
   id(): number;                                       // next entity id
 }
 

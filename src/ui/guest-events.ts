@@ -11,6 +11,7 @@ import { h, fill } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn } from './parts.ts';
 import { dayDate, money, num, plural } from './text.ts';
+import type { GuestMemory } from './sheet-memory.ts';
 
 const title=({talk,home,b}:ParkEvent)=>talk?home?.name??'Feeding talk':b.show?.bill?.title??b.program?.title??'Stadium show';
 const day=(n:number)=>Number((n/TICKS_PER_DAY).toFixed(1));
@@ -18,11 +19,13 @@ const percent=(t:number)=>100*Math.max(0,Math.min(1,t/TICKS_PER_MONTH))+'%';
 
 /** Calendar and venue controls share one paused snapshot. A move is a
  * proposal until the player applies it, even when several dates change. */
-export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:VisitorReport,focus?:number){
+export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:VisitorReport,focus?:number,m?:GuestMemory){
   const s=app.sim(),st=s.state,now=st.tick;
   const date=(t:number)=>dayDate(st,t,true);
-  let list=events(s),selected=focus??list[0]?.b.id;
-  let dates:Booking[]=[],show='all';
+  const was=m?.spot.event;
+  let list=events(s),selected=focus??was?.selected??list[0]?.b.id;
+  let dates:Booking[]=[],show=was?.show??'all';
+  if(m){m.spot.event=undefined;m.page=()=>{m.spot.event={selected,show};};}
   const bars=h('div',{class:'ge-rows'}),detail=h('div',{class:'ge-detail'});
   const summary=h('div',{class:'ge-total','aria-live':'polite'});
   const actions=h('div',{class:'gm-acts ge-actions'});
@@ -30,6 +33,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
     show=filter.value;paint();
   }},[['all','All events'],['talk','Feeding talks'],['show','Marine shows'],['featured','In park guide'],['issues','Needs attention']].map(
     ([value,label])=>h('option',{value},label)));
+  filter.value=show;
   const heading=h('div',{class:'ge-row ge-heading'},h('b',null,'Next 30 days'),h('div',null,
     Array.from({length:5},(_,i)=>h('span',null,date(now+6*i*TICKS_PER_DAY)))));
   const venue=(id:'show_stadium'|'encounter')=>{

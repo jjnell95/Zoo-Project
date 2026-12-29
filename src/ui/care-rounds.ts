@@ -6,6 +6,7 @@ import { guestMap } from './guest-map.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn, careProgress, iconBtn, mealsLeft } from './parts.ts';
 import { plural, ROLE, taskWord } from './text.ts';
+import type { CareMemory } from './sheet-memory.ts';
 import './care-rounds.css';
 
 const urgent = (r: CareRow) => r.sick.length || r.hungry || r.empty || r.foul || r.e.dirt >= 75;
@@ -28,16 +29,19 @@ function marker(r: CareRow, width: number) {
   return tiles.reduce((a,b) => distance(a) <= distance(b) ? a : b);
 }
 
-export function careRounds(app: App, close: () => void) {
+/** `away` shuts the sheet and leaves a way back to it. */
+export function careRounds(app: App, away: () => void, m: CareMemory) {
   const s = app.sim(), st = s.state;
-  let rows = careSnapshot(s), selected = rows[0], filter = 0;
+  let rows = careSnapshot(s), selected = rows.find(r => r.e.id === m.spot.exhibit) ?? rows[0], filter = m.look.filter ?? 0, planning = false;
+  m.keep = () => { m.look = { filter }; m.spot = { exhibit: selected?.e.id, plan: planning }; };
   const tabs = h('div', { class: 'gm-tabs' }), body = h('div'), info = h('div', { class: 'gm-top' });
   const status = h('div', { role: 'status', class: 'cr-status' });
-  const leave = (f: () => void) => () => { close(); f(); };
+  const leave = (f: () => void) => () => { away(); f(); };
   const tab = (name: string, pic: IconId, action: () => void) => h('button', { onclick: action }, icon(pic), name);
   const overview = tab('Care map', 'map', mapPage), assignments = tab('Local assignments', 'person', () => planPage());
   fill(tabs, overview, assignments, tab('Path cleanup', 'trash', leave(() => app.manageGuests('clean'))));
   function switchPage(plan: boolean) {
+    planning = plan;
     overview.setAttribute('aria-pressed', String(!plan));
     assignments.setAttribute('aria-pressed', String(plan));
     status.textContent = '';
@@ -133,8 +137,8 @@ export function careRounds(app: App, close: () => void) {
           patients),
         h('div',{class:'gm-acts'},
           btn('View exhibit',leave(() => app.show({type:'exhibit',id:e.id})),{kind:'main',icon:'eye'}),
-          btn('Feeding spot',leave(() => app.feedingSpot(e.id)),{icon:'food'}),
-          btn('Resize',leave(() => app.resizeExhibit(e.id)),{icon:'expand'})));
+          btn('Feeding spot',leave(() => app.feedingSpot(e.id,true)),{icon:'food'}),
+          btn('Resize',leave(() => app.resizeExhibit(e.id,true)),{icon:'expand'})));
       map.overlay({
         label:'Care map. Select an exhibit, drag to pan or use the arrow keys. Use plus or minus to zoom.',
         color:() => '#ecd5a1',
@@ -157,6 +161,8 @@ export function careRounds(app: App, close: () => void) {
         }
       },centers.get(r)!);
     }
+    // Whoever was looked after in the meantime makes room for the next in need.
+    if (!filters[filter][1](selected)) selected = rows.find(filters[filter][1]) ?? selected;
     show(selected);
   }
 
@@ -206,6 +212,6 @@ export function careRounds(app: App, close: () => void) {
     refresh();
     status.textContent = message;
   }
-  mapPage();
+  if (m.spot.plan) planPage(); else mapPage();
   return h('div',{class:'gm-sheet'},info,tabs,status,body);
 }

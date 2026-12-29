@@ -13,7 +13,7 @@ import { plannedSpecies } from '../src/sim/adoption.ts';
 import { perimeterChoices } from '../src/sim/exhibit-fence.ts';
 import type { Dice } from './robust-util.ts';
 
-export const LATE = ['adoptPlans', 'animalActivity', 'breeding', 'callShow', 'dive', 'exhibitFence', 'feedingSpot', 'invite', 'lureCourse', 'marineProgram', 'planGroup', 'removeLine', 'renovate', 'transport', 'cleanPath', 'divideExhibit', 'eventDates', 'featureEvent', 'furnish', 'gallery', 'guestFacilities', 'guestLimit', 'pathPatrol', 'resizeExhibit', 'staffTalk', 'stylePlants', 'trail', 'turnCurrent', 'viewPlan'] as const;
+export const LATE = ['adoptPlans', 'animalActivity', 'breeding', 'callShow', 'dive', 'exhibitFence', 'feedingSpot', 'invite', 'lureCourse', 'marineProgram', 'planGroup', 'removeLine', 'renovate', 'transport', 'cleanPath', 'divideExhibit', 'eventDates', 'featureEvent', 'furnish', 'gallery', 'guestFacilities', 'guestLimit', 'pathPatrol', 'resizeExhibit', 'staffTalk', 'stylePlants', 'trail', 'turnCurrent', 'viewPlan', 'standingPlan'] as const;
 const FENCES = BARRIER_IDS.filter(b => /glass|wall|rock/.test(b));
 const CHASERS = BUILDINGS.lure_reel.likes as SpeciesId[];
 const ODD = [NaN, Infinity, -1, 0, 1e9, 0.5];
@@ -63,6 +63,7 @@ export function lateCommand(s: Sim, r: Dice, activity: (id: number) => string[] 
     case 'stylePlants': { const items = tiles.flatMap(t => s.d.propsAt.get(t) ?? []).filter(() => r.next() < 0.3).slice(0, 12).map(p => ({ def: p.def, x: p.x, y: p.y, form: r.of(FORMS), scale: wrong ? odd() : 0.85 + r.next() * 0.3, rot: r.next() * 6 })); return { type, exhibit, items }; }
     case 'trail': { const old = st.trails?.length && r.next() < 0.6 ? r.of(st.trails) : undefined; if (old && r.next() < 0.15) return { type, id: old.id, plan: null }; const stops = [...st.exhibits].sort(() => r.next() - 0.5).slice(0, 2 + r.int(6)).map(e => e.id); if (wrong) stops.push(odd()); return { type, ...(old ? { id: old.id } : {}), plan: { name: r.of(['Cats', 'Water walk', '']), color: r.of(INKS), stops, offer: r.of(['regular', 'featured', 'quiet', 'pause'] as const), markers: r.of(TRAIL_MARKS) } }; }
     case 'turnCurrent': return { type, building: id(st.buildings.filter(b => /current|jet/.test(b.def))), rot: rot() };
+    case 'standingPlan': return { type, herds: st.exhibits.filter(() => r.next() < 0.2).flatMap(e => [...new Set(s.d.animalsIn(e.id).map(a => a.species))].map(species => ({ exhibit: wrong && r.next() < 0.3 ? odd() : e.id, species, plan: r.next() < 0.2 ? null : { keep: wrong ? odd() : 1 + r.int(12), extra: r.of(['send', 'ask'] as const) } }))) };
     case 'viewPlan': return { type, exhibit, plan: { pace: r.of(['regular', 'featured', 'quiet', 'pause'] as const), ...(r.next() < 0.4 ? { side: rot() } : room?.gallery && r.next() < 0.5 ? { inside: true as const } : {}) } };
   }
 }

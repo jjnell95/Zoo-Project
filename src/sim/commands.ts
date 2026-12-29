@@ -34,7 +34,7 @@ import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
+import { RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
 import { arrivalHeading, arrivalSpots, type Landing } from './arrival.ts';
 import { arrivalOrder } from './community.ts';
@@ -43,6 +43,7 @@ import { perimeterChoices, type FenceOrder } from './exhibit-fence.ts';
 import { feedingSite } from './feeding-spot.ts';
 import { planActivity } from './animal-activities.ts';
 import { invitation } from './enrichment.ts';
+import { signOver, standingChange } from './population.ts';
 import { breedingPlan } from './breeding.ts';
 import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
@@ -60,7 +61,7 @@ import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { strungSays } from './treetops.ts';
 import { springWarning } from './spring-access.ts';
 import { isPost } from '../core/treetops.ts';
-import { answer, noteYoung } from './letters.ts';
+import { answer } from './letters.ts';
 import { easeEarth } from './smooth.ts';
 import { spotOf } from './redo.ts';
 import { planStamp, stampSites } from './stamp.ts';
@@ -705,6 +706,19 @@ function planFeedingSpot(c:SimCore,cmd:Extract<Command,{type:'feedingSpot'}>):Pl
   }};
 }
 
+/** Herd sizes. No ground is touched, but it is a step of its own to undo: it decides who may be sent away. */
+function planStanding(c: SimCore, cmd: Extract<Command, { type: 'standingPlan' }>): Plan {
+  const change = standingChange(c, cmd.herds);
+  if (typeof change === 'string') return no(change);
+  return { ok: true, cost: 0, build: ed => {
+    for (const [id, next] of change) {
+      const e = c.d.byId.exhibit(id)!, was = e.standing;
+      ed.log.push(() => { const x = c.d.byId.exhibit(id); if (x) x.standing = was; });
+      e.standing = next;
+    }
+  } };
+}
+
 function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan {
   const e = c.d.byId.exhibit(cmd.exhibit);
   if (!e) return no('That exhibit is not there any more.');
@@ -1016,7 +1030,7 @@ function planTransfer(c: SimCore, id: number): Plan {
   const { fee, points, sent } = transferValue(c, a);
   const reason = sent >= RECENT ? `Other zoos have had ${sent} ${spoken(a.species)[1]} from you in a year, and pay less for each one more.` : undefined;
   return { ok: true, cost: -cents(fee), key: 'transfers', reason, at: { x: a.x, y: a.y }, act: () => {
-    c.state.conservation += points; c.state.counters.transfers++; noteTransfer(c, a.species); noteYoung(c, a);
+    signOver(c, a, points);
     c.say('good', `${a.name} the ${spoken(a.species)[0]} has a new home at another zoo${points > 0 ? `. That earns ${Math.round(points)} conservation point${Math.round(points) === 1 ? '' : 's'}` : ''}.`, { x: a.x, y: a.y });
     removeAnimal(c, a.id);
   } };
@@ -1296,6 +1310,7 @@ function draft(c: SimCore, cmd: Command): Plan {
       return dress(()=>c.d.byId.building(cmd.building),'rot',cmd.rot);
     }
     case 'lureCourse': return planCourse(c,cmd);
+    case 'standingPlan': return planStanding(c, cmd);
     case 'moveGate': return planGate(c, cmd);
     case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
@@ -1359,7 +1374,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
 /** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
 const kept = (cmd: Command): Command => cmd.type==='transport' ? {...cmd,plan:planOfLine(cmd.plan)} :
-  cmd.type==='stylePlants'||cmd.type==='trail'||cmd.type==='gallery'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
+  cmd.type==='standingPlan'||cmd.type==='stylePlants'||cmd.type==='trail'||cmd.type==='gallery'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);

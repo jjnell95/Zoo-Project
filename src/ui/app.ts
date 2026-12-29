@@ -5,13 +5,15 @@ import type { Game, Sfx, SoundOptions } from '../core/game.ts';
 import type { Daylight } from './daylight.ts';
 import type { Prefs } from './prefs.ts';
 import type { Tools } from './tools.ts';
+import type { Watch } from './problems.ts';
+import type { SheetId } from './sheet-memory.ts';
 
 /** The four big buttons. */
 export type PanelId = 'build' | 'adopt' | 'buildings' | 'staff';
 /** Every tab behind them, and the one thing that has none: clearing. 'animals' is the Land tab. */
 export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'places' | 'colors' | 'staff' | 'clear' | 'blueprints';
-/** What else opens beside the buttons: the lists of the bottom bar, the goals and the messages. */
-export type ListId = 'goals' | 'messages' | 'animals' | 'guests' | 'exhibits' | 'staff';
+/** What else opens beside the buttons: the lists of the bottom bar, the goals, the messages and the problems. */
+export type ListId = 'goals' | 'messages' | 'problems' | 'animals' | 'guests' | 'exhibits' | 'staff';
 /** The big pages in the middle: zoo status, research, and the facts about one animal. */
 export type BookTab = 'zoo' | 'research' | 'species';
 export type Tone = 'good' | 'bad' | 'info';
@@ -22,7 +24,7 @@ export interface Client { species: SpeciesId[]; exhibit: number }
 
 export interface HabitatTarget { name:string; nextTo?:number; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
-  game: Game; root: HTMLElement; prefs: Prefs; daylight: Daylight; tools: Tools;
+  game: Game; root: HTMLElement; prefs: Prefs; daylight: Daylight; tools: Tools; watch: Watch;
   /** The running zoo. Only in-play panels call this. */
   sim(): Sim;
   playing(): boolean;
@@ -40,7 +42,8 @@ export interface App {
   neighbor(exhibit:number,findSpace?:boolean):void;
   arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;
   editTerrain(exhibit:number):void;
-  resizeExhibit(exhibit:number):void;
+  /** With `back`, shutting it leads back to the sheet it was opened from. */
+  resizeExhibit(exhibit:number,back?:boolean):void;
   plantExhibit(exhibit:number):void;
   editPlants(exhibit:number,kind?:PropId,saved?:()=>void):void;
   passage(exhibit:number,align?:number):void;
@@ -49,11 +52,16 @@ export interface App {
   editFence(exhibit:number):void;
   editCourse(building:number):void;
   editShow(building:number):void;
+  /** The big sheets. Opened for something in particular they start there, and otherwise with the filters they were last used with. */
   manageCare():void;
-  manageAnimals(need?:import('../sim/herd-plan.ts').NeedId,exhibit?:number):void;
+  manageAnimals(need?:import('../sim/herd-plan.ts').NeedId,exhibit?:number,tab?:import('./herd-manager.ts').HerdTab):void;
   manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
+  /** The big sheet the player left to look at something, if the way back is still on offer. */
+  left(): SheetId | null; setLeft(id: SheetId | null): void;
+  /** Open it again, as it was. */
+  comeBack(): void;
   rehearse(model:import('../sim/rehearsal.ts').Rehearsal):void;
-  feedingSpot(exhibit:number):void;
+  feedingSpot(exhibit:number,back?:boolean):void;
   testExhibit(trial:import('../sim/exhibit-trial.ts').ExhibitTrial,light:import('../core/types.ts').ModelLight,pin:(tile:number)=>void):void;
   opening():void;
   workshop(id?: BuildingId, edit?: number): void;

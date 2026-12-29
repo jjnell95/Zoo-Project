@@ -14,6 +14,7 @@ import { isFacade } from '../content/architecture.ts';
 import { isCoat, isColors, isPaint } from '../content/paints.ts';
 import { isCommunity } from './community.ts';
 import { validGroups } from './adoption.ts';
+import { validPlans } from './population.ts';
 import { mendAloft } from '../core/treetops.ts';
 
 export type Check = (v: unknown) => boolean;
@@ -52,7 +53,7 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
+  }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), standing: v => validPlans(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true), form: of(0,1,2) } },
@@ -81,7 +82,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
     }, spare: { patrol:shape({stops:list(whole(0,65535),8),reach:whole(1,12),next:whole(0,7)}), diveFor: ID, dive: shape({ since:TICK,outside:whole(0,1e6),tiles:list(whole(0,1e6),12),level:list(num(0,3),12),hold:whole(0,200),served:maybe(flag) }),
       duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag), manualCleanup: maybe(flag) }) },
   },
-  messages: { most: 2000, need: { id: ID, tick: TICK, tone: of('good', 'bad', 'info'), text: text(4000) }, spare: { need: guestNeed, at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) } },
+  messages: { most: 2000, need: { id: ID, tick: TICK, tone: of('good', 'bad', 'info'), text: text(4000) }, spare: { need: guestNeed, desk: of('herds'), at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) } },
 };
 /** Is it sound? Anything wrong that it can do without is taken off it. */
 export function sound(o: Plain, k: Kind): boolean {

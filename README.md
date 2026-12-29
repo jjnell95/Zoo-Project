@@ -51,8 +51,12 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with
 - **Bring guests underwater.** Select a tank and choose **Aquarium passage**. Connect both ends to paths or compatible passages through adjoining tanks. Use **Walk through** to see the view from inside.
 - **Stage a marine show.** Place a **Show stadium** within eight tiles of a tank with eligible animals. Select **Create show**, pick the cast and arrange up to six acts. **Rehearse** runs with the zoo clock stopped. Choose **Save show** and check the schedule against feeding talks.
 - **Watch the daily work.** Trays empty as the animals eat, and food floats in the tanks. Zookeepers wheel a barrow from heap to heap to clear droppings. A neglected fence loses boards and sags until a maintenance worker mends it, and a worn tank wall leaks. Select an exhibit to see what is left to clear or repair and who is on it.
+- **See what needs you.** The badge by the map counts what is wrong right now, such as **3 urgent, 7 soon**. Click it for the list: escaped animals, sick or hungry ones, dirty water, fences that fell or could give way and facilities no guest can reach. Each line says who is coming or what to do, and it goes away once the problem is solved. Press **Shift + N** to go from one to the next, worst first. In **Messages**, choose **Problems** or **Good news** to see only those.
 - **Plan care rounds.** Press **Shift + E** and choose **Care rounds** to find sick animals, empty feeding spots, dirty exhibits and groups that need more room. **Local assignments** suggests nearby zookeepers and marine biologists. Pick which changes to apply. **Undo last batch** works during the same session while those assignments are unchanged.
 - **Manage your animals.** Press **Shift + A** and choose **Manage animals**, or select an exhibit and choose **Manage these animals**. Filter by need, species or exhibit, sort by age, health or happiness and tick as many as you like. Move them together after comparing space, neighbors and fences in each exhibit. Pause or resume breeding, or see the total fee before you send a group to other zoos.
+- **Set herd sizes.** Under **Manage animals → Herd sizes**, choose how many of each species an exhibit should hold. The herd stops breeding before it grows past that. A herd with no room for a full litter waits until late in life, then has one and may go over its size for a while. **Suggest sizes for all** fills in every herd that has no size, once you have read what it would do. Extras stay until you choose who goes. Switch a herd to **Send** and its grown extras leave at the end of each month, except animals you named, adopted or paired. If a fence comes down or staff bring in others of that species, the herd goes back to asking you. The monthly message reports extras and herds with no male, no female or only aging animals, and opens this page.
+- **Look and come back.** Click an animal, exhibit or facility in **Care rounds**, **Manage animals** or **Guest management** and the camera goes there. A **Back to** button by the news line opens the sheet again with the same filters, search, ticks and place in the list. Close **Feeding spot** or **Resize** and the sheet returns by itself. The button goes away when you pick up a tool or open another sheet.
+- **Find the exhibits that need work.** Press **Shift + E** and choose **Needs work**, **No guests last month** or **Costs more than donations**. **Lowest first** turns any order around. Each row names the next thing to do and shows last month's donations less running cost. Wages, tickets and rating are not in that figure, so a popular exhibit can be worth more than it says.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals. There, **Crowd size** lets up to 800 groups walk the paths at once instead of 170.
 
 ## Build across eight biomes
@@ -360,10 +364,11 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | K / Shift + K | Change the light, or end a passing day |
 | Space, 1, 2, 3 | Pause or choose a speed |
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |
-| Right-click or Escape | Put away a tool or close a panel |
+| Right-click or Escape | Put away a tool or close a panel. Escape then puts away the button back to a sheet |
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Open the Park guide and find an animal or attraction |
+| Shift + N | Go to the next problem, worst first |
 | V | Cut away trees and buildings in the way |
 | Alt + click | Sample a placed item |
 | Ctrl / Cmd + S | Save game |

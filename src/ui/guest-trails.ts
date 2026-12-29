@@ -16,6 +16,7 @@ import { icon } from './icons.ts';
 import { num, plural } from './text.ts';
 import { marker, trailLayer } from './trail-map.ts';
 import { trailReport } from './trail-report.ts';
+import type { GuestMemory } from './sheet-memory.ts';
 
 const services:Record<GuestNeed,string>={hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest'};
 const offers:Record<Visits,string>={regular:'Regular · 38%',featured:'Featured · 78%',quiet:'Quiet · 12%',pause:'Pause sign-ups'};
@@ -33,7 +34,7 @@ function blocked(b:HTMLButtonElement,condition:boolean){
 }
 
 export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport,active:number|undefined,
-   choices:(key:GuestNeed)=>BuildingId[],refresh:()=>VisitorReport){
+   choices:(key:GuestNeed)=>BuildingId[],refresh:()=>VisitorReport,m?:GuestMemory){
   const s=app.sim(),st=s.state,all=st.exhibits.map(e=>trailStop(s,e.id));
   const places=new Map(all.map(q=>[q.id,q])),get=(id:number)=>places.get(id)??trailStop(s,id);
   const bySpecies=new Map(all.map(q=>[q.id,[...new Set(s.d.animalsIn(q.id).map(a=>SPECIES[a.species]))]]));
@@ -256,7 +257,12 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     const list=desk.querySelector('.gt-scroll');
     if(list)list.scrollTop=scroll;
   }
-  if(active&&places.has(active))open(undefined,active);
+  const was=m?.spot.trail;
+  if(m){m.spot.trail=undefined;m.page=()=>{m.spot.trail={id:saved?.id,plan,mode,previous};};}
+  if(was){
+    saved=shelf().find(t=>t.id===was.id);
+    plan=was.plan;mode=saved?was.mode:'edit';previous=was.previous;draw();
+  }else if(active&&places.has(active))open(undefined,active);
   else open(shelf().find(t=>t.id===active)??shelf()[0]);
   showTrail();
   return root;

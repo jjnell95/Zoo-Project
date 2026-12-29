@@ -21,17 +21,21 @@ const jobSite = (s: Sim, p: Staff) => {
   if (type === 'clean' || type === 'feed' || type === 'filter' || type === 'dive') return id;
 };
 
+/** What cannot wait in one exhibit. Cheap enough to ask about every herd once a second. */
+export function careNeeds(s: Sim, e: Exhibit, herd: readonly Animal[]) {
+  const sick = herd.filter(a => a.sick).sort((a,b) => a.health - b.health);
+  const low = herd.reduce<Animal | undefined>((a,b) => !a || a.hunger > b.hunger ? b : a, undefined);
+  return { sick, low, empty: !!low && !served(s, low), hungry: !!low && low.hunger < 35, foul: e.tank && e.waterQuality < 55 };
+}
+
 /** Snapshot for the paused care desk. Job targets and permanent assignments
  * are different: a roaming vet can already be on the way to a patient. */
 export function careSnapshot(s: Sim) {
   const herds = residentsByExhibit(s.state.animals);
   return s.state.exhibits.map(e => {
     const herd = herds.get(e.id) ?? [];
-    const sick = herd.filter(a => a.sick).sort((a,b) => a.health - b.health);
-    const low = herd.reduce<Animal | undefined>((a,b) => !a || a.hunger > b.hunger ? b : a, undefined);
-    const empty = !!low && !served(s, low);
-    const hungry = !!low && low.hunger < 35;
-    const dirty = e.dirt >= 45, foul = e.tank && e.waterQuality < 55;
+    const { sick, low, empty, hungry, foul } = careNeeds(s, e, herd);
+    const dirty = e.dirt >= 45;
     const room = exhibitRoom(s,e,herd);
     const tight = room.now > e.tiles.length, growth = room.grown > e.tiles.length;
     const rank = (sick.length ? 500 : 0) + (hungry ? 180 : 0) + (empty ? 120 : 0)

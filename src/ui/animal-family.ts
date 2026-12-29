@@ -3,6 +3,7 @@ import { colorIndex, colorsFor, coatOfAnimal, offspringColors } from '../core/an
 import { SPECIES } from '../content/index.ts';
 import { waitingFor, raisingYoung, queen } from '../sim/breeding.ts';
 import { tooMany } from '../sim/animals.ts';
+import { herdFull, noRoom } from '../sim/population.ts';
 import { api } from './simapi.ts';
 import type { App } from './app.ts';
 import { Binds, h, type Child } from './dom.ts';
@@ -68,12 +69,16 @@ function breeding(app:App,b:Binds,get:()=>Animal){
     if(q.sex==='f'&&raisingYoung(sim,q,herd))return q.name+' is raising young.';
     return '';
   };
+  const room=()=>!herdFull(sim,get().exhibit,a.species)?'':noRoom(sim,get().exhibit,a.species)==='full'?
+    'This herd is at the size you set, so it has no young for now.':
+    'A full litter could take this herd past the size you set, so it waits for more room.';
   const condition=()=>{
     const q=get(),p=mate(),herd=group();
     if(q.breedWith===0)return q.pregnant?'Already expecting. The pause applies to future litters.':'No new pregnancies while paused.';
     if(p&&p.exhibit!==q.exhibit)return 'Bring the pair into the same exhibit.';
     const reason=check(q,herd)||(p?check(p,herd):'');
     if(reason)return reason;
+    if(room())return room();
     if(herd.length>=tooMany(SPECIES[a.species]))return 'Too many of this species in one exhibit.';
     if(!p&&!adults().some(other=>!check(other,herd)))return 'Needs an available adult partner in this exhibit.';
     return 'Ready for the monthly breeding check.';
@@ -101,7 +106,7 @@ function breeding(app:App,b:Binds,get:()=>Animal){
       select.onchange=()=>{choice=Number(select.value);};
       const confirm=btn('Pair',()=>set(selected.id),{kind:'main',icon:'check'});
       return [h('b',null,'Choose a partner'),select,relative(app,selected),offspring(app,q,selected),
-        inner.text(h('p',{class:'kin-health'}),()=>check(q,group())||check(selected,group())||'Both animals will breed only with each other.'),
+        inner.text(h('p',{class:'kin-health'}),()=>check(q,group())||check(selected,group())||room()||'Both animals will breed only with each other.'),
         h('div',{class:'kin-actions'},more,confirm)];
     }
     return [...details,api.isAdult(sim,q)&&!q.escaped&&more,pause];

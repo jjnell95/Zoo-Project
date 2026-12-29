@@ -1,7 +1,7 @@
 import { LAND_BIRDS } from '../core/wildlife.ts';
 // Offers and requests: who writes, when, what they want, and what comes of it. The words are in src/content/letters.ts.
 // A message carries all it needs in its own `data`, so a saved one can be judged by whatever version of the game opens it. (The code says letter, as saves do.)
-import type { Animal, Exhibit, LedgerKey, Letter, SpeciesDef, SpeciesId } from '../core/types.ts';
+import type { Animal, Exhibit, LedgerKey, Letter, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PROPS, RESEARCH, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { LETTERS, LETTER_KINDS, type LetterKind, type Prize } from '../content/letters.ts';
@@ -454,6 +454,6 @@ function review(c: SimCore, l: Letter): void {
   }
 }
 /** An animal born here has gone to another zoo. Somebody may have been waiting for it. */
-export function noteYoung(c: SimCore, a: Animal): void {
+export function noteYoung(c: Sim, a: Animal): void {
   if (bornHere(a)) for (const l of c.state.letters ?? []) if (l.kind === 'new_blood' && l.state === 'taken' && l.data?.species === a.species) l.data = { ...l.data, gone: 1 };
 }
