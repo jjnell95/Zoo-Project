@@ -105,6 +105,12 @@
   .gm-tab-wide {display:none}
   .gm-tabs .gm-tab-small {display:inline}
 }
+@container mm (max-height:30rem) and (min-width:40rem) and (max-width:60rem) {
+  .guest-manager .gm-tabs {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.2rem}
+  .guest-manager .gm-tabs>button {font-size:.87rem;padding:.3rem .1rem}
+  .guest-manager .gm-tabs .gm-tab-wide,.guest-manager .gm-tabs>button .ic {display:none}
+  .guest-manager .gm-tabs .gm-tab-small {display:inline}
+}
 @container mm (max-width:35rem) {
   .gm-tabs>button {font-size:clamp(.78rem,3.4cqw,.96rem)}
   .gm-tabs>button .ic {display:none}
