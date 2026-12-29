@@ -49,6 +49,9 @@ test('the leaves and the mouths the sim goes by are those of the drawings', () =
 
 test('everybody reaches for what suits the neck', () => {
   const at = (id: SpeciesId, d: PropId) => biteAt(id, 1, crownOf(PROPS[d])!, 1);
+  assert.ok(at('southern_pudu','calafate') > 0, 'a pudu can browse the low shrubs');
+  assert.ok(at('southern_pudu','lenga') > 0, 'lenga leaves hang within reach');
+  assert.equal(at('southern_pudu','acacia'), 0);
   for (const d of ['acacia', 'baobab', 'oak'] as const) assert.ok(at('giraffe', d) > 1.1, d);
   for (const d of ['thorn_scrub', 'berry_bush', 'poppy', 'elephant_grass'] as const) assert.equal(at('giraffe', d), 0, d);
   assert.ok(at('elephant', 'acacia') > 0.9 && at('elephant', 'berry_bush') > 0.2, 'an elephant takes either');
