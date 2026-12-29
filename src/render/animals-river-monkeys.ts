@@ -53,7 +53,7 @@ function riverMonkey(howler:boolean):RigSpec{
   return {
     size:howler?.232:.16,len:howler?1.06:.806,young:sex.baby,female:sex.female,
     plan:{walk:howler?'lateral':'diagonal',run:howler?'amble':'bound',stride:howler?.9:1.15,
-      eat:'hold',hand:[.34*f,.259*f,.033*f],palm:howler?undefined:[.056,.011,-.01],sit:'squat',rear:howler?.686:.78,tuck:.19,
+      eat:'hold',hand:[.34*f,.259*f,.033*f],palm:howler?[.062,-.022,-.008]:[.056,.011,-.01],sit:'squat',rear:howler?.686:.78,tuck:.19,
       squat:['groom','enrich'],sleep:['huddle','side'],headDown:-.41,walkNeck:0,runNeck:-.135,
       tail:'sway',tailRest:.04,tailRun:.17,tailUp:.52,heave:.016,look:howler?.86:1.42,shy:.44,
       voice:howler?'howl':'roar',grip:[.029*f,.023*f],erect:1.13,neckMax:1.42,oneLeg:0,
