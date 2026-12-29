@@ -363,6 +363,8 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .overs { padding: .25rem; overflow: auto; min-height: 0; }
 .over { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .5rem; align-items: center; width: 100%; padding: .3125rem .375rem; border-radius: .5rem; line-height: 1.2; }
 .over > i { width: 2rem; height: 2rem; border-radius: .4375rem; border: 2px solid var(--bark); }
+.over-live { background:#e2efcf; color:#193f36; margin-bottom:.19rem; }
+.over-live > svg { width:1.75rem; height:1.75rem; justify-self:center; }
 .over b, .over small { display: block; }
 .sky-of { overflow: hidden; }
 .sky-of-day { background: radial-gradient(circle at 68% 34%, #FFF8D8 0 16%, #FFE58A 18% 24%, transparent 27%), linear-gradient(#6CB9EA 0 62%, #6DAE45 64%); }

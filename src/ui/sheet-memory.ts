@@ -7,6 +7,9 @@ import type { GuestPage } from './guest-manager.ts';
 import type { HerdTab } from './herd-manager.ts';
 import type { SizesPlace } from './herd-sizes.ts';
 
+/** Switching reports or returning straight to the map does not need a
+ * 3D view. Other links take the player to the actual park. */
+export type LeaveSheet = (destination?:'report'|'map') => void;
 export type SheetId = 'care' | 'animals' | 'guests';
 export const SHEET: Record<SheetId, string> = { care: 'Care rounds', animals: 'Manage animals', guests: 'Guest management' };
 

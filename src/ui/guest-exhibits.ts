@@ -11,7 +11,7 @@ import { icon } from './icons.ts';
 import { btn } from './parts.ts';
 import { districtMap } from './district-map.ts';
 import { num, plural } from './text.ts';
-import type { GuestMemory } from './sheet-memory.ts';
+import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 
 const pace:Record<Visits,string>={regular:'Regular',featured:'Featured',quiet:'Quiet',pause:'Pause stops'};
 const info:Record<Visits,string>={
@@ -105,7 +105,7 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot|'insi
   return canvas;
 }
 
-export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?:number,m?:GuestMemory){
+export function guestExhibits(app:App,depart:LeaveSheet,status:HTMLElement,active?:number,m?:GuestMemory){
   const s=app.sim(),rows=viewingReport(s),paper=districtMap(s);
   const was=m?.spot.exhibits;
   let compare=was?.compare??false,previous=was?.previous??false;
@@ -164,7 +164,7 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
         e.aviary&&btn('Bird walk',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         e.tank&&btn('Aquarium passage',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
-        btn('Start trail',()=>{depart();app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
+        btn('Start trail',()=>{depart('report');app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
         !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id,true);},{icon:'food'})));
   }

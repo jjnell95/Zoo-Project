@@ -13,6 +13,7 @@ import { districtMap } from './district-map.ts';
 import './live-park.css';
 
 type Layer = 'care' | 'grounds' | 'guests';
+type MapPlace = {layer:Layer;selected:number;pause:boolean};
 type Point = { x: number; y: number };
 const cream = '#fffbe8', amber = '#ffc449', red = '#ff5a3e', blue = '#65eff9', green = '#a7f270';
 const labels: Record<Layer, [string, IconId]> = {
@@ -93,10 +94,10 @@ export function livePark(app: App, close: () => void) {
   const selection = h('div',{class:'lp-selection'},h('div',null,picker,inspect),readout);
   const board = h('div',{class:'lp-board'},h('div',{class:'lp-chart'},terrain,canvas),key,selection);
   const shortcut = (label:string, glyph:IconId, run:()=>void) =>
-    btn(label,()=>{close();run();},{icon:glyph});
+    btn(label,run,{icon:glyph});
   const actions = h('div',{class:'lp-actions'},
     shortcut('Park office','chart',()=>app.manageGuests('office')),
-    shortcut('Care rounds','paw',()=>app.manageCare()),
+    shortcut('Care rounds','paw',()=>app.manageCare(selected || undefined)),
     shortcut('Cleanliness','trash',()=>app.manageGuests('clean')),
     btn('Save game',()=>app.saveDialog('save'),{icon:'save'}));
   const el = h('div',{class:'lp', 'data-first':'',tabindex:0},
@@ -249,7 +250,16 @@ export function livePark(app: App, close: () => void) {
     for (const sheet of [terrain,canvas]) g.drawImage(sheet,(240-wide)/2,0,wide,150);
     return pic.toDataURL('image/jpeg',.84);
   }
-  return {el,close,thumbnail,frame(dt:number) {
+  // Reports share this map. A player who follows a link into 3D and
+  // returns by the report chip should also get their original place.
+  function place(): MapPlace {return {layer,selected,pause:stop.checked};}
+  function resume(where?:MapPlace){
+    if(where){layer=where.layer;selected=where.selected;stop.checked=where.pause;}
+    // A report can change a job or the gate while the clock is paused.
+    version=-1;
+    refresh();
+  }
+  return {el,close,thumbnail,place,resume,frame(dt:number) {
     elapsed+=dt;
     if (tick===st.tick || (elapsed<.16 && st.tick-tick<TICKS_PER_DAY)) return;
     tick=st.tick;elapsed=0;

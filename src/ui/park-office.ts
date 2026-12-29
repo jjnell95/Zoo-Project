@@ -3,6 +3,7 @@ import { gateLimit, mostParties } from '../sim/admissions.ts';
 import { cleanPaths } from '../sim/clean-paths.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
 import { FULL_ENOUGH, STEADY_DAYS, growthStep, parkCheck, startGrowth, type Concern } from '../sim/park-office.ts';
+import type { LeaveSheet } from './sheet-memory.ts';
 import type { App } from './app.ts';
 import { h, fill, type Child } from './dom.ts';
 import type { GuestPage } from './guest-manager.ts';
@@ -19,7 +20,7 @@ function nextGoal(n: number) {
 
 /** The desk is paused. Route actions through the same management sheets
  * the player uses by hand. No budget or staffing changes on opening. */
-export function parkOffice(app: App, report: VisitorReport, status: HTMLElement, depart: () => void,
+export function parkOffice(app: App, report: VisitorReport, status: HTMLElement, depart: LeaveSheet,
   show: (page: GuestPage, cans?: number[]) => void) {
   const s = app.sim(), st = s.state, d = parkCheck(s), plan = st.growth, limit = gateLimit(st);
   const trouble = d.holds[0], done = plan && plan.limit >= plan.target;
@@ -112,7 +113,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     status.textContent = 'Review the numbered sites. Nothing is built until you choose Build.';
   }, {icon:'trash', title:'Preview up to 12 sites near food stands, crowds and litter'});
   cans.disabled = !report.paths.length || paths.installed.size >= report.paths.length;
-  const care = () => { depart(); app.manageCare(); };
+  const care = () => { depart('report'); app.manageCare(); };
   const urgent = d.loose + d.broken + d.failing + d.weak;
   const board = h('section',{class:'po-board',tabindex:-1,'aria-label':'Staff workload'},
     h('div',{class:'po-heading'},h('h3',null,icon('person'),'On duty'),btn(plural(st.staff.length,'staff member'),()=>list('staff'),{kind:'quiet',icon:'right'})),
@@ -133,7 +134,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',
       'Service map',()=>show('map')),
     h('div',{class:'po-actions'},
-      !st.planning && btn('Live map',()=>{depart();app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
+      !st.planning && btn('Live map',()=>{depart('map');app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
       cans,btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
       affected('gate') ? btn('Open gate settings',()=>show('gate'),{icon:'gate'}) :
         btn('Events',()=>show('events'),{icon:'calendar'})));

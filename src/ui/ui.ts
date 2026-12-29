@@ -11,7 +11,7 @@ import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
 import './guest-trails.css';
 import { careRounds } from './care-rounds.ts';
-import { SHEET, blank, memories, putAway, putBack, type Memory, type SheetId } from './sheet-memory.ts';
+import { SHEET, blank, memories, putAway, putBack, type Memory, type SheetId, type LeaveSheet } from './sheet-memory.ts';
 import { herdManager } from './herd-manager.ts';
 import { unsavedSizes } from './herd-sizes.ts';
 import { guestManager } from './guest-manager.ts';
@@ -142,17 +142,29 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   root.classList.add('mm'); root.append(world);
   /** One of the big sheets. `make` gets the way out that leaves a way back. */
   let returnToPark:(()=>void)|undefined;
-  function sheet(id: SheetId, make: (away: () => void) => HTMLElement, onClose?: () => void) {
+  function sheet(id: SheetId, make: (away: LeaveSheet) => HTMLElement, onClose?: () => void) {
     keys.clear(); hud.closePop(); app.sfx('open'); app.setLeft(null); const m: Memory<unknown, unknown> = memory[id];
     const view=game.view.rememberView(),selection=inspect.remember(),list=lists.remember(),layer=overlay,chase=following;
-    dialogs.show(SHEET[id], close => make(() => {
-      close();app.setLeft(id);
+    const origin=live, park=game.sim;
+    dialogs.show(SHEET[id], close => make(destination => {
+      const spot=origin?.place();
+      close();
+      if(destination && origin)return;
+      origin?.close();
+      app.setLeft(id);
       returnToPark=()=>{
         if(app.tools.tool)app.tools.set(null);
         app.follow(null);app.setOverlay(layer);list();selection();view();
         if(chase&&refPoint(app.sim(),chase))app.follow(chase);
+        if(spot && game.sim===park){
+          app.livePark();
+          live?.resume(spot);
+        }
       };
-    }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose });
+    }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose:()=>{
+      if(origin && origin===live && game.sim===park)origin.resume();
+      onClose?.();
+    } });
   }
 
   let live: ReturnType<typeof livePark> | undefined;

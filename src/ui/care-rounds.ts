@@ -7,7 +7,7 @@ import { guestMap } from './guest-map.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn, iconBtn, mealsLeft } from './parts.ts';
 import { plural, ROLE, taskWord } from './text.ts';
-import type { CareMemory } from './sheet-memory.ts';
+import type { CareMemory, LeaveSheet } from './sheet-memory.ts';
 import './care-rounds.css';
 
 const urgent = (r: CareRow) => r.sick.length || r.hungry || r.empty || r.foul || r.e.dirt >= 75;
@@ -31,7 +31,7 @@ function marker(r: CareRow, width: number) {
 }
 
 /** `away` shuts the sheet and leaves a way back to it. */
-export function careRounds(app: App, away: () => void, m: CareMemory) {
+export function careRounds(app: App, away: LeaveSheet, m: CareMemory) {
   const s = app.sim(), st = s.state;
   let task=m.spot.task??'';
   let rows = careSnapshot(s), selected = rows.find(r => r.e.id === m.spot.exhibit) ?? rows[0], filter = m.look.filter ?? 0, planning = false;
@@ -43,7 +43,7 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
   const tab = (name: string, pic: IconId, action: () => void) => h('button', { onclick: action }, icon(pic), name);
   const overview = tab('Care map', 'map', mapPage), assignments = tab('Local assignments', 'person', () => planPage());
   if (vacant.length) assignments.append(h('span',{class:'cr-count',title:'Staff assigned only to empty exhibits'},vacant.length));
-  fill(tabs, overview, assignments, tab('Path cleanup', 'trash', leave(() => app.manageGuests('clean'))));
+  fill(tabs, overview, assignments, tab('Path cleanup', 'trash', () => {away('report');app.manageGuests('clean');}));
   function switchPage(plan: boolean) {
     planning = plan;
     overview.setAttribute('aria-pressed', String(!plan));

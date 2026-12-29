@@ -49,7 +49,7 @@ export class Hud {
     const openZoo=btn('Open zoo',()=>app.opening(),{icon:'play',cls:'plan-open',title:'Choose your budget and goals, then open the gates'});
     this.bar = h('footer', { class: 'bar wood' }, b.show(speed,()=>!S().planning), b.show(openZoo,()=>!!S().planning), date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Everyone on site, including groups entering and leaving', () => inGrounds(S()), () => visitorMood(S().guests)??100), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
-    this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
+    this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'Map views (O cycles through layers)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
     const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${app.daylight.name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.daylight.passing || app.daylight.light !== 'day'));
     this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'), app.watch.badge(b));
     this.line = new Newsline();
@@ -81,7 +81,20 @@ export class Hud {
   private away = (e: Event) => { if (this.pop && !this.pop.el.contains(e.target as Node) && !this.pop.from.contains(e.target as Node)) this.closePop(); };
   closePop(): boolean { const p = this.pop; if (!p) return false; const had = p.el.contains(document.activeElement); p.el.remove(); p.from.setAttribute('aria-expanded', 'false'); this.pop = null; removeEventListener('pointerdown', this.away, true); if (had) p.back?.focus({ preventScroll: true }); return true; }
   private overlayCard(b: Binds): HTMLElement {
-    return h('div', { class: 'paper overs' }, (Object.keys(OVERLAY) as OverlayId[]).map(id => { const o = OVERLAY[id], x = h('button', { class: 'over', 'data-coach': 'over-' + id, onclick: () => { this.app.setOverlay(id); this.app.sfx('click'); this.closePop(); } }, h('i', { style: o.ramp ? `background:linear-gradient(135deg,${o.ramp.join()})` : 'background:linear-gradient(135deg,#7FB84A,#5E9E38)' }), h('span', null, h('b', null, o.name), h('small', null, o.blurb))); b.attr(x, 'aria-pressed', () => String(this.app.overlay() === id)); return x; }));
+    const live=!this.app.sim().state.planning && h('button',{
+      class:'over over-live', 'aria-label':'Live map', 'aria-keyshortcuts':'Shift+U',
+      onclick:()=>this.app.livePark()
+    },icon('map'),h('span',null,h('b',null,'Live map · Shift + U'),h('small',null,'Run a busy zoo in 2D. Follow staff and guests.')));
+    const layers=(Object.keys(OVERLAY) as OverlayId[]).map(id=>{
+      const o=OVERLAY[id];
+      const button=h('button',{class:'over','data-coach':'over-'+id,onclick:()=>{
+        this.app.setOverlay(id);this.app.sfx('click');this.closePop();
+      }},h('i',{style:o.ramp?`background:linear-gradient(135deg,${o.ramp.join()})`:'background:linear-gradient(135deg,#7FB84A,#5E9E38)'}),
+        h('span',null,h('b',null,o.name),h('small',null,o.blurb)));
+      b.attr(button,'aria-pressed',()=>String(this.app.overlay()===id));
+      return button;
+    });
+    return h('div',{class:'paper overs'},live,layers);
   }
 
   /* ---- news ---- */

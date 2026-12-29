@@ -19,7 +19,7 @@ import { h, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn } from './parts.ts';
 import { cash, money, num, price } from './text.ts';
-import type { GuestMemory } from './sheet-memory.ts';
+import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
 export type GuestPage='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
@@ -41,7 +41,7 @@ const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 };
 
 /** `away` shuts the sheet and leaves a way back to it. */
-export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage,first?:GuestNeed,exhibit?:number){
+export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPage,first?:GuestNeed,exhibit?:number){
   const s=app.sim(),st=s.state,w=st.world;
   let r=visitorReport(s);
   const initial=needs.slice().sort((a,b)=>{
@@ -74,9 +74,10 @@ export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
-  function depart(){
-    away();app.book(null);app.list(null);
-  }
+  const depart:LeaveSheet=destination=>{
+    away(destination);
+    if(!destination){app.book(null);app.list(null);}
+  };
   const moveTo=(tile:number)=>{
     const x=tile%w.w,y=Math.floor(tile/w.w);
     app.go(x+.5,y+.5);
