@@ -300,7 +300,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
         btn('Use '+price(fairPrice(s)),()=>charge(fairPrice(s))),
         h('p',null,'Guests weigh the ticket against your rating and the animals on show. Lower prices leave more money for food, souvenirs and rides.'),
         h('h3',null,icon('crowd'),'Crowd size'),line('Groups on the paths',num(st.guests.length)+' / '+num(CROWDS[now])),size,
-        h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more visitors and income, with longer lines and more litter. It also asks more of your computer.')));
+        h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
   function render(){
     header();
