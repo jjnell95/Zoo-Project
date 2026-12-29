@@ -71,14 +71,14 @@ test('a whole group is written down with its size, big awards wait for the small
 /** The parts of a real page these two need on top of the fixture. */
 const page = () => { const made = Object.getPrototypeOf(document.createElement('i')) as Fake; Object.assign(globalThis, { HTMLElement: class {}, getComputedStyle: () => ({ fontSize: '16', paddingRight: '0' }), innerWidth: 1200, innerHeight: 800 }); Object.assign(document, { documentElement: { className: '' } }); Object.assign(made, { querySelector(this: Fake, q: string) { return this.all(q.slice(1))[0] ?? null; } }); Object.defineProperty(made, 'options', { configurable: true, get(this: Fake) { return this.children; } }); };
 test('the page is in four groups, follows the zoo, and leads to what is missing', () => withPage(() => {
-  page(); const s = field(), { app } = desk(s), went: string[][] = []; pretend(s, ['brown_bear']); Object.assign(app, { dock: (c: string, k: string) => { went.push([c, k]); } }); const b = new Books(app as App, () => {}), body = b.el as unknown as Fake; b.open('zoo', 'awards');
+  page(); const s = field(), { app, tools } = desk(s), went: string[][] = []; pretend(s, ['brown_bear']); Object.assign(app, { dock: (c: string, k: string) => { went.push([c, k]); } }); const b = new Books(app as App, () => {}), body = b.el as unknown as Fake; b.open('zoo', 'awards');
   const card = (id: string) => body.all('award').find(e => e.getAttribute('data-award') === id)!, button = (id: string) => card(id).all('btn')[0];
   assert.equal(body.all('award').length, AWARDS.length); assert.equal(body.all('awards').length, AWARD_GROUPS.length); for (const g of AWARD_GROUPS) assert.ok(AWARDS.some(a => a.group === g.id));
   assert.match(card('bears').textContent, new RegExp(`Bears: 1 of ${BEARS.size}`)); assert.equal(button('crowd'), undefined); button('bears').fire('click'); assert.deepEqual(went, [['animals', 'w:bears']]); button('ocean').fire('click'); assert.deepEqual(went[1], ['ocean', 'w:ocean']);
   pretend(s, BEARS); b.update(); assert.match(card('bears').textContent, /Earned/); assert.equal(button('bears'), undefined);
   // A scenario that offers no other bear has nothing to show, and says so.
   pretend(s, ['brown_bear']); s.scenario.only = ['brown_bear', 'lion']; b.open('zoo', 'awards'); assert.equal(button('bears'), undefined); assert.match(card('bears').textContent, /The rest are not offered in this scenario/); assert.ok(button('big_cats')); s.scenario.only = undefined;
-  s.state.awards = [{ id: 'bears', tick: 0, size: 7 }]; pretend(s, []); b.update(); assert.ok(card('bears').classList.contains('won')); assert.match(card('bears').textContent, /Won on .*, with all 7$/); assert.match(body.textContent, /You have won 1 of /);
+  s.state.awards = [{ id: 'bears', tick: 0, size: 7 }]; pretend(s, []); b.update(); assert.ok(card('bears').classList.contains('won')); assert.match(card('bears').textContent, /Won on .*, with all 7Place trophy$/); button('bears').fire('click'); assert.deepEqual(went.at(-1), ['scenery', 'u:award_trophy']); assert.equal(tools.opts.award, 'bears'); assert.match(body.textContent, /You have won 1 of /);
 }));
 
 test('the catalog lists the missing ones from every tab until it is told to show all', () => withPage(() => {

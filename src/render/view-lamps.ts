@@ -31,7 +31,7 @@ const EXTRA: Partial<Record<BuildingId, Light[]>> = {
   welcome_arch: [spot(2.9, 0.85, 0, 0, 1.2), ...Array.from({ length: 15 }, (_, i) => { const t = i / 14; return bulb((t - 0.5) * 1.68, BOARD.y + 0.245 + 0.14 * Math.sin(Math.PI * t) ** 1.2, 0.03, 0.26, PARTY[i % PARTY.length]); })],
   trail_sign: [spot(1.3, 0.4)], flower_arch: [spot(1.6, 0.5), ...Array.from({ length: 9 }, (_, i) => { const a = i / 8 * Math.PI; return bulb(Math.cos(a) * 0.4, 1 + Math.sin(a) * 0.42, 0.1, 0.2); })],
   whale_fountain: [pool(2, 0.7), spot(1.9, 0.42)], fountain: [pool(1.8, 0.6), spot(1.9, 0.42)], rock_falls: [pool(2.1, 0.55, 0, 0.4), spot(1.8, 0.35)], koi: [pool(1.5, 0.45)],
-  lion_statue: [spot(1.4, 0.55)], mammoth_statue: [spot(1.9, 0.55)], sculpture: [spot(1.4, 0.55)], fossil_arch: [spot(1.9, 0.5)],
+  lion_statue: [spot(1.4, 0.55)], award_trophy: [spot(1.4, 0.55)], mammoth_statue: [spot(1.9, 0.55)], sculpture: [spot(1.4, 0.55)], fossil_arch: [spot(1.9, 0.5)],
   trail_lodge:[spot(1.95,.71),bulb(-.819,.945,.834,.62),bulb(.819,.945,.834,.62)],
   quiet_garden:[bulb(-1.115,.625,.747,.62),bulb(1.115,.625,.747,.62)],
   forest_table:[bulb(0,.432,-.46,.65),bulb(0,.432,.46,.65)],

@@ -27,6 +27,7 @@ import { residentSitter } from './animal-study.ts';
 import { colorIndex, coatOfAnimal } from '../core/animal-colors.ts';
 import { comments } from './comments.ts';
 import { buildingColors, dressed, fenceColor, signPanel } from './paint-shop.ts';
+import { trophyPanel } from './trophies.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { daySoFar } from './guest-day.ts';
@@ -322,7 +323,7 @@ export class Inspector {
         const e=sim.d.byId.exhibit(sim.d.exhibitAt[B().x+B().y*sim.state.world.w]);
         return e&&fixture(x.def,e.tank)?btn('Move or replace',()=>app.furnish(e.id,id),{icon:'move'}):null;
       }),
-      itemPlay(app,b,B), signPanel(app, b, B), x.def === 'encounter' ? feedingPanel(app, b, B) : null,
+      itemPlay(app,b,B), signPanel(app, b, B), trophyPanel(app, b, B), x.def === 'encounter' ? feedingPanel(app, b, B) : null,
       sells ? section('Price', h('div', { class: 'price-row' }, stepper(b, 'Price', () => price(B().price), () => set(B().price - 0.025), () => set(B().price + 0.025)), b.swap(h('span', { class: 'price-say' }), () => priceWord(B().price / d.price!), () => { const w = priceWord(B().price / d.price!); return [face(w === HIGH ? -1 : w === STEEP ? 0 : 1), h('small', null, w)]; }))) : null,
       h('div', { class: 'facts2' }, sells ? [row(b, 'Earned this month', () => cash(B().income)), row(b, 'Earned last month', () => cash(B().incomeLast))] : null, d.capacity && !inside ? row(b, 'Guests served', () => num(B().used)) : null,  d.serveTicks && !inside ? row(b, 'Waiting in line', () => B().queue ? num(B().queue) : 'Nobody') : null, d.upkeep ? row(b, 'Upkeep', () => `${money(d.upkeep)} a month`) : null),
       d.role === 'bin' ? meter(b, 'Room left', () => 100 - B().litterLoad) : null, front ? null : meter(b, 'Condition', () => B().condition), inside ? buildingFacts(d).slice(1, 2).map(f => h('p', { class: 'note' }, f)) : null,

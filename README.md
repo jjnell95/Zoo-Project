@@ -315,7 +315,7 @@ Try photographing two zebras in the same exhibit. Look at the bends in their str
 
 ## Give guests a day out
 
-The 117 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+The 146 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Place a **Bottle refill station** or **Cooling mist arch** on a hot stretch of path. Pair an **Orchard cart** with a **Cedar picnic shelter**. Add a **Quiet garden** or **Trail rest stop** along a long walk. A **Coral nursery** and **Fossil gallery** give guests extra chances to learn near working scientists.
 
@@ -332,6 +332,8 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 ### Win awards
 
 Open **Zoo status** with **Shift + Z** and choose **Awards**. The page has 30 of them in four groups: Collection, Guests, Animals and Building. Each one still to be won shows how far along you are, such as **Bears: 2 of 7**. Choose **Show missing** to see the animals you still need in the adoption catalog, then **Awards** to return. The largest ask for 200 kinds of animals, 5,000 guests in a month and 100,000 guests altogether. Prizes are handed out a few days apart.
+
+Each award you win comes with a free trophy. Choose **Place trophy** on its card, or **Award trophy** under **Buildings** and **Scenery**. The cup is gold for collections, silver for guests and bronze for the rest, and the plaque gives the name of the award and the day you won it. Select a trophy to change its award. Copies and blueprints place it with a blank plaque.
 
 ### Manage guests
 

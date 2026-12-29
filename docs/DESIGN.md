@@ -186,7 +186,11 @@ A **compost building** pays a little for everything zookeepers clean out of the 
 **Picking guests up** (`moveGuest`, src/sim/trespass.ts). On a path they shrug and walk on. In a tank they get soaked. In an exhibit they climb out again, and with a dangerous animal (danger 2 or more) in there they run for three corners first, chased. A paw that reaches them takes a hat. Nobody is hurt. They want their
 money back, leave angry, and it costs 2 points of what guests think of the zoo.
 
-**Awards** (src/content/awards.ts, tests in src/sim/awards.ts): 19 prizes in every game, looked at once a day and given one at a time, each with some cash and some with a lift in what guests think of the zoo. `state.awards`, event 'award'.
+**Awards** (src/content/awards.ts, tests in src/sim/awards.ts): 30 prizes in every game, looked at once a day and given one at a time, each with some cash and some with a lift in what guests think of the zoo. `state.awards`, event 'award'.
+
+**Trophies** (src/sim/trophies.ts): `award_trophy` is free and needs one award won, in free build too. The building field `award` names the award. Each award has one trophy at most, checked when it is placed, changed (`showAward`) and loaded. An award nobody knows, or one that was not won, leaves the plaque blank and stays in the save. Blueprints carry no award. A move and undo keep it. The metal comes from the award's group (`metalOf`).
+
+**Nests** (src/core/nests.ts, src/sim/nests.ts): birds, reptiles and dinosaurs lay once 40% of the pregnancy has passed, on the best tile near cover. `a.nest` is only a place: the day of birth, the litter and survival go by the old rules, the shared random stream is not used, and without a nest the young come beside the parent. `nestHolds` drops one that is flooded, built over or left behind.
 
 **Research**: monthly budget levels 0..3 cost $0/250/600/1200 and give 0/10/22/40 points; each research_lab adds 25%. Node costs: tier 1 = 15, 2 = 35, 3 = 70, 4 = 120 points.
 

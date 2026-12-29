@@ -173,6 +173,6 @@ test('lookups survive other modules splicing the arrays', () => {
   assert.equal(s.d.byId.animal(l[0].id), undefined); assert.equal(s.d.byId.animal(n.id), n); assert.equal(s.d.animalsIn(s.state.exhibits[0].id).length, 4);
 });
 test('every building has a place it can stand', () => {
-  const s = land(); fence(s, 10, 10, 12, 12); fence(s, 26, 10, 12, 12, 'tank_glass'); ok(s, { type: 'path', tiles: box(s, 10, 40, 30, 1), path: 'gravel' });
+  const s = land(); s.state.awards = [{ id: 'opening', tick: 1 }]; fence(s, 10, 10, 12, 12); fence(s, 26, 10, 12, 12, 'tank_glass'); ok(s, { type: 'path', tiles: box(s, 10, 40, 30, 1), path: 'gravel' });
   for (const d of Object.values(BUILDINGS)) if (d.role !== 'entrance') { const [x, y] = d.onPath ? [15, 40] : d.place === 'exhibit' ? [14, 14] : d.place === 'tank' ? [30, 14] : [15, 40 - d.d]; const o = s.preview({ type: 'building', def: d.id, x, y, rot: 0 }); assert.ok(o.ok, `${d.id}: ${o.reason}`); assert.equal(o.cost, d.cost); }
 });

@@ -8,6 +8,7 @@ import { afford, btn, catOf, iconBtn, meter, row, section, speciesName, speciesO
 import { lineChart } from './chart.ts';
 import { favorites, groupWords, researchName, shelterWord } from './catalogue.ts';
 import { progressWords } from './award-words.ts';
+import { trophyFor } from '../sim/trophies.ts';
 import { landscape } from './biome.ts';
 import { net } from './hud.ts';
 import type { App, BookTab } from './app.ts';
@@ -96,15 +97,20 @@ export class Books {
     let z: Look, all = new Map<string, Progress>(); b.add(() => { z = api.lookAt(S()); all = new Map(AWARDS.map(a => [a.id, api.progressOf(z, a.id)])); });      // looked at once for the whole page
     const card = (a: AwardDef) => {
       const p = () => all.get(a.id)!, only = app.sim().scenario.only, lacking = () => won(a.id) || api.reached(p()) || !p().from ? null : api.missingFor(z, a.id), offered = () => (lacking() ?? []).filter(id => !only || only.includes(id));
-      const state = () => won(a.id) ? 'won' : api.reached(p()) ? 'due' : offered().length ? 'some' : lacking()?.length ? 'none' : '';
+      const stand = () => trophyFor(S(), a.id)?.id, state = () => won(a.id) ? `won${stand() ?? ''}` : api.reached(p()) ? 'due' : offered().length ? 'some' : lacking()?.length ? 'none' : '';
       return b.cls(h('article', { class: 'award', 'data-award': a.id }, icon('trophy'), b.swap(h('div'), state, bb => {
-        const at = won(a.id), k = state(); if (at) return [h('b', null, a.name), h('p', null, a.text), h('small', null, `Won on ${dayDate(S(), at.tick)}${at.size ? `, with all ${at.size}` : ''}`)];
+        const at = won(a.id), k = state(); if (at) return [h('b', null, a.name), h('p', null, a.text), h('div', { class: 'award-foot' }, h('small', null, `Won on ${dayDate(S(), at.tick)}${at.size ? `, with all ${at.size}` : ''}`), this.trophy(a, stand()))];
         return [h('b', null, a.name), h('p', null, a.text), h('div', { class: 'award-way' }, bb.text(h('span'), () => progressWords(a, p())), h('span', { class: 'gauge', 'aria-hidden': 'true' }, bb.css(h('i', { class: 'm-good' }), 'width', () => `${Math.floor(Math.min(1, p().value / p().target) * 100)}%`))),
           h('div', { class: 'award-foot' }, h('small', null, k === 'due' ? 'Earned. Prizes come a few days apart.' : k === 'none' ? 'The rest are not offered in this scenario.' : `Prize: ${money(a.cash)}`),
             k === 'some' ? h('button', { class: 'btn btn-plain', 'aria-label': `Show missing animals for ${a.name}`, onclick: () => { app.sfx('open'); const id = offered()[0]; if (id) { this.sought = a.id; app.dock(catOf(SPECIES[id]), 'w:' + a.id); } } }, icon('paw'), h('span', null, 'Show missing')) : null)];
       })), 'won', () => !!won(a.id));
     };
     return [b.text(h('p', { class: 'note' }), () => `You have won ${count(AWARDS)} of ${AWARDS.length} awards.`), AWARD_GROUPS.map(g => { const l = AWARDS.filter(a => a.group === g.id); return section([g.name, b.text(h('em', { class: 'award-n' }), () => `${count(l)} of ${l.length}`)], h('div', { class: 'awards' }, l.map(card))); })];
+  }
+  /** From the page to the trophy, or to a place for one. */
+  private trophy(a: AwardDef, stand?: number) {
+    const { app } = this, go = stand ? () => { app.book(null); app.show({ type: 'building', id: stand }, Math.min(app.game.view.center().zoom, 9)); } : () => { app.sfx('open'); app.dock('scenery', 'u:award_trophy'); app.tools.setOpts({ award: a.id }); };
+    return h('button', { class: 'btn btn-plain', 'aria-label': `${stand ? 'Show the trophy' : 'Place a trophy'} for ${a.name}`, onclick: go }, icon('trophy'), h('span', null, stand ? 'Show trophy' : 'Place trophy'));
   }
   private ads(b: Binds) {
     const { app } = this, S = () => app.sim().state;

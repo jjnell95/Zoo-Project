@@ -29,6 +29,8 @@ import { spoken } from '../sim/animal-names.ts';
 import { CatalogPicks } from './picks.ts';
 import { AWARDS, type AwardDef } from '../content/awards.ts';
 import { progressWords } from './award-words.ts';
+import { awardPicker } from './trophies.ts';
+import { isTrophy } from '../sim/trophies.ts';
 import { api } from './simapi.ts';
 
 const CLEAR: { v: ClearWhat; name: string; pic: Item['pic']; blurb: string }[] = [
@@ -479,6 +481,7 @@ export class Dock {
     if (t.kind === 'paint') out.push(...coatRows(this.app, b, () => o.coat, coat => { this.app.sfx('click'); T.setOpts({ coat }); }));
     if (t.kind === 'building' && canDesign(t.id) && !t.move) out.push(btn(o.facade ? 'Edit design' : 'Customize',()=>this.app.workshop(t.id),{icon:'house'}));
     if (t.kind === 'building' && !o.facade && o.finish) out.push(btn('Drop the copied paint', () => T.setOpts({ finish: undefined }), { icon: 'brush', title: 'Build it in the zoo’s colors instead' }));
+    if (t.kind === 'building' && isTrophy(t.id) && !t.move) out.push(awardPicker(this.app, b, () => T.award(), award => { this.app.sfx('click'); T.setOpts({ award }); }));
     if (t.kind === 'copy' || t.kind === 'stamp') out.push(...printOptions(this.app, t, b));
     if (t.kind === 'building' || t.kind === 'place') out.push(btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }));
     if (t.kind === 'animal') {

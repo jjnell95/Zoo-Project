@@ -1,7 +1,7 @@
 // Nests in the park: the bed, and each egg on its own, so that near the end they can rock and crack one by one. One draw call for each kind of bed or shell
 // there is, and nothing at all is worked out again until the zoo has moved on a tick, but for the eggs that are rocking and those a parent is settling on.
 import * as THREE from 'three';
-import type { Animal, Building, Sim } from '../core/types.ts';
+import type { Animal, Building, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES, TERRAIN_IDS, soilType } from '../content/index.ts';
 import type { TerrainId } from '../content/ids.ts';
@@ -49,16 +49,24 @@ const shape = (key: string, make: () => THREE.BufferGeometry) => solidShape(key,
 export const bedShape = (bed: Bed) => shape(`nest:${bed}:body`, () => bedModel(bed)), eggShape = (s: Shell) => shape(`egg:${s}`, () => eggModel(s));
 
 export class Nests {
-  private readonly pools = new Map<string, Pool>(); private readonly all = new Map<number, Clutch>(); private seen = ''; private now = -1; private clock = 0;
+  private readonly pools = new Map<string, Pool>(); private readonly all = new Map<number, Clutch>(); private seen = ''; private clock = 0;
+  private readonly met = new Set<SpeciesId>(); private due: (() => unknown)[] = []; private open = false;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
   private pool(key: string, make: () => THREE.BufferGeometry): Pool { let p = this.pools.get(key); if (!p) this.pools.set(key, p = new Pool(this.scene, make(), { material: this.stuff.solid, depth: this.stuff.solidDepth, cast: true, castTo: 0 })); return p; }
   private shells(s: Shell): Pool { return this.pool(s, () => eggShape(s)); }
   get size() { return this.all.size; }
 
+  /** Shapes take a moment to make. They are made as the zoo opens, and for a kind that moves in later one to a frame, long before it lays. */
+  private meet(id: SpeciesId): void {
+    this.met.add(id); if (!nestingOf(id)) return; const look = nestLook(id);
+    this.due.push(() => bedShape(look.bed)); for (const s of [look.speckled ? 'speckled' : 'whole', 'cracked', 'broken', 'empty'] as Shell[]) this.due.push(() => eggShape(s));
+  }
+  private ready(): void { if (this.open) this.due.shift()?.(); else { this.open = true; for (const make of this.due) make(); this.due = []; } }
   /** Bring the list up to date with the zoo. */
   private sync(sim: Sim): void {
     const d = sim.d.versions, land = `${d.terrain}.${d.barriers}.${d.buildings}.${d.exhibits}.${d.paths}`, stamp = `${sim.state.tick}.${sim.edits}.${land}`; if (stamp === this.seen) return; this.seen = stamp;
     for (const a of sim.state.animals) {
+      if (!this.met.has(a.species)) this.meet(a.species);
       const have = this.all.get(a.id);
       if (!a.nest || !nestHolds(sim, a)) {
         // Hatched on the day, and not moved, sold or built over: the shells are left for a while.
@@ -103,7 +111,7 @@ export class Nests {
 
   /** `still` asks for less motion: the shells crack all the same, and nothing rocks. */
   frame(sim: Sim, dt: number, running: boolean, still: boolean, cull: Culler): void {
-    this.sync(sim); if (running) this.clock += dt;
+    this.sync(sim); this.ready(); if (running) this.clock += dt;
     for (const [id, c] of this.all) {
       if (c.gone >= 0 && running && (c.gone += dt) > SHELLS_LIE) { this.drop(id, c); continue; }
       const goal = c.under ? 1 : 0, settling = Math.abs(goal - c.snug) > 0.004; if (settling) c.snug = dt > 0 && running ? c.snug + (goal - c.snug) * (1 - Math.exp(-dt * 5)) : c.snug;

@@ -75,6 +75,12 @@ test('on a tree platform the eggs lie in the nest at the top, and whoever sits o
   mum.act = 'walk'; for (let i = 0; i < 60; i++) seen = brink.update(1, 0.1); assert.equal(seen, s); assert.equal(brink.height(mum, 1), 0);
 });
 
+test('the shapes of a nest are there before the first one is laid', () => {
+  const { s, frame, nests } = stage('flamingo', 0.4); frame(); const met = (nests as unknown as { due: unknown[] }).due; assert.equal(met.length, 0, 'made as the zoo opens');
+  yard(s, 30, 4, 8, 8, 'glass_wall', 'sand'); spawnAnimal(s, 'emu', 'f', 33.5, 7.5, { ageYears: 4 }); s.state.tick++;
+  const left = () => (nests as unknown as { due: unknown[] }).due.length, seen: number[] = []; for (let i = 0; i < 6; i++) { frame(); seen.push(left()); } assert.deepEqual(seen, [4, 3, 2, 1, 0, 0], 'one to a frame for a kind that moves in');
+});
+
 test('four hundred nests cost a frame next to nothing', () => {
   const s = field({ freeBuild: true }); for (const x of [4, 28]) yard(s, x, 4, 22, 30, 'glass_wall', 'sand'); s.state.tick = 10;
   for (let i = 0; i < 400; i++) { const a = spawnAnimal(s, 'ostrich', 'f', 5.5 + (i % 20) * 2 + (i % 20 > 9 ? 4 : 0), 5.5 + Math.floor(i / 20) * 1.35, { ageYears: 4 }); a.pregnant = s.state.tick + (i % 10 ? 500 : 60); a.nest = { tile: Math.floor(a.y) * W + Math.floor(a.x), laid: 1 }; }

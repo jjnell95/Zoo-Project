@@ -20,6 +20,7 @@ import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions, settleGates } from './exhibits.ts';
 import { program } from './feedings.ts';
 import { carryOver } from './carry.ts';
+import { isTrophy, trophyLock } from './trophies.ts';
 import { platformAt } from '../core/transport.ts';
 import { dress, finish, hasWood, same } from './paint.ts';
 import { cutOff } from './paths.ts';
@@ -66,6 +67,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   for(const t of lift.paths) if(platformAt(c.state,t)) return no('Move the stop in Transport before moving its path.',[t]);
   if (cmd.type === 'stamp') {
     const locked = printResearch(p).find(research => !c.unlocked({ research })); if (locked) return no(needs(c, locked));
+    const early = !c.free && p.stands.some(b => isTrophy(b.def)) && trophyLock(c.state); if (early) return no(early);
     const ban = c.free ? undefined : printBan(c, p); if (ban) return no(`This scenario does not allow ${lower(ban.name)}.`);
   }
   if (taken) {

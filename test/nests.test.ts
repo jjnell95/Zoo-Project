@@ -75,6 +75,7 @@ test('a nest the player put there comes first, and hole nesters need one', () =>
   const lays = (id: SpeciesId, def?: 'reed_rookery' | 'nest_platform') => { const { s, mum } = pair(id), b = def && build(s, def, 20, 20); s.state.tick = mum.pregnant - 100; layEggs(s, mum); return { s, mum, on: mum.nest ? s.d.buildingAt[mum.nest.tile] : -1, b: b?.id }; };
   let q = lays('flamingo', 'reed_rookery'); assert.equal(q.on, q.b); assert.ok(nestHolds(q.s, q.mum)); birth(q.s, q.mum);
   q = lays('macaw', 'nest_platform'); assert.equal(q.on, q.b); birth(q.s, q.mum);
+  q = lays('macaw', 'nest_platform'); ok(q.s, { type: 'removeBuilding', id: q.b! }); assert.equal(nestHolds(q.s, q.mum), false, 'not on the lawn where the platform was'); q.s.undo(); assert.ok(nestHolds(q.s, q.mum)); q.s.redo(); run(q.s, 1); assert.equal(q.mum.nest, undefined); birth(q.s, q.mum);
   q = lays('macaw'); assert.equal(q.on, -1, 'no hole, no nest'); assert.equal(q.mum.nest, undefined); birth(q.s, q.mum);
   q = lays('sandhill_crane', 'nest_platform'); assert.equal(q.on, 0, 'a crane nests on the ground');
 });

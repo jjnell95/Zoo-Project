@@ -21,7 +21,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     [...trails??[],...s.guests.flatMap(g=>g.trail?[g.trail]:[])].map(t=>[t,t.stops] as const):[];
   // Paint and words change on a building that stays where it is.
   const seats=ed.cmd?.type==='transport' || ed.cmd?.type==='removeLine' ? s.guests.map(g=>[g,{x:g.x,y:g.y,px:g.px,py:g.py},g.journey] as const) : [];
-  const { colors, transport } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.facade, b.course, b.program, b.inGuide, b.rot] as const);
+  const { colors, transport } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.award, b.facade, b.course, b.program, b.inGuide, b.rot] as const);
   return () => {
     const was = new Map(s.exhibits.map(e => [e.id, { ...e }])), t = ed.touched, known = new Set<number>(), fill = <T>(list: T[], to: T[]) => { list.length = 0; for (const v of to) list.push(v); };
     for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
@@ -37,12 +37,12 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     if(displaced)for(const [g,copy] of displaced)restore(g,copy);
     for (const [a, copy] of animals) restore(a, copy);
     for (const [p, list] of staff) p.assigned = list;
-    for (const [b, paint, words, facade, course, program, inGuide, rot] of looks) {
+    for (const [b, paint, words, award, facade, course, program, inGuide, rot] of looks) {
       b.rot=rot;
       if (inGuide) b.inGuide=true; else delete b.inGuide;
       if (program) b.program=program; else delete b.program;
       if (course) b.course=course; else delete b.course;
-      if (facade) b.facade = facade; else delete b.facade; if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; }
+      if (facade) b.facade = facade; else delete b.facade; if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; if (award) b.award = award; else delete b.award; }
     if(ed.cmd?.type==='trail'){if(trails)s.trails=trails;else delete s.trails;}
     for(const [t,stops] of marks)t.stops=stops;
     if (transport) s.transport=transport; else delete s.transport;

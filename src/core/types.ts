@@ -206,6 +206,7 @@ export interface Building {
   course?: import('./lure.ts').Course;             // offset of the chosen starting tile for a chase lure
   facade?: Facade;                                 // absent = the original model
   paint?: Coat;                                    // absent = the zoo's colors
+  award?: string;                                  // the award a trophy stands for. Absent = a blank plaque (src/sim/trophies.ts)
   words?: string;                                  // what the player had written on a sign. Absent = it finds its own (src/sim/signs.ts)
 }
 /** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
@@ -423,7 +424,7 @@ export type Command =
   | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
   | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
-  | { type: 'building'; from?: number; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade }   // from: move this one here, in one step
+  | { type: 'building'; from?: number; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade; award?: string }   // from: move this one here, in one step
   | { type: 'transport'; plan: LinePlan; id?: number }  // create, extend or change an existing line
   | { type: 'removeLine'; id: number }
   | { type: 'renovate'; building: number; facade: Facade | null; coat: Coat | null }
@@ -433,6 +434,7 @@ export type Command =
   | { type: 'marineProgram'; building: number; program: import('./marine.ts').MarineProgram | null }
   | { type: 'callShow'; building: number }
   | { type: 'signWords'; building: number; words: string }           // '' lets the sign find its own words again
+  | { type: 'showAward'; building: number; award: string | null }    // the award on a trophy. null: a blank plaque
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'feedingSpot'; exhibit:number; tile:number|null }
@@ -564,7 +566,7 @@ export type Ghost =
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
-  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade;
+  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade; award?: string;
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
   | { kind: 'prop'; def: PropId; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }

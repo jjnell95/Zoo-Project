@@ -2,6 +2,9 @@
 export type AwardGroup = 'collection' | 'guests' | 'animals' | 'building';
 /** The parts of the Awards page, in order. */
 export const AWARD_GROUPS: { id: AwardGroup; name: string }[] = [{ id: 'collection', name: 'Collection' }, { id: 'guests', name: 'Guests' }, { id: 'animals', name: 'Animals' }, { id: 'building', name: 'Building' }];
+/** What the trophy for an award is cast in. */
+export type Metal = 'gold' | 'silver' | 'bronze';
+export const metalOf = (id?: string): Metal => { const group = AWARDS.find(a => a.id === id)?.group; return group === 'collection' ? 'gold' : group === 'guests' ? 'silver' : 'bronze'; };
 export interface AwardDef {
   id: string; name: string; group: AwardGroup;
   text: string;            // what it is for, in one line. Reads the same before and after it is won

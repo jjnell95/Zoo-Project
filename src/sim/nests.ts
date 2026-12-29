@@ -29,10 +29,13 @@ export function nestBox(sp: SpeciesDef, id: BuildingId): boolean {
   const n = nestingOf(sp.id), def = BUILDINGS[id], high = id === 'nest_platform' || id === 'canopy_nest';
   return !!n && shelterFor(sp, def) && (n.place === 'burrow' ? def.shelter === 'den' : n.place === 'hollow' ? high || id === 'hollow_cedar' : id === 'reed_rookery' || n.place === 'tree' && high);
 }
+/** Lays in a hole, and never out in the open. */
+const inside = (sp: SpeciesDef) => { const place = nestingOf(sp.id)?.place; return place === 'hollow' || place === 'burrow'; };
 /** Is there a place for eggs on this tile? */
 function clear(s: Sim, exhibit: number, sp: SpeciesDef, t: number): boolean {
   if (s.d.exhibitAt[t] !== exhibit || wetAt(s, t) || s.state.world.path[t]) return false;
   const b = s.d.buildingAt[t]; if (b) return nestBox(sp, s.d.byId.building(b)!.def);
+  if (inside(sp)) return false;                    // the hole they lay in has gone
   const c = middle(s, t);
   return s.d.byId.exhibit(exhibit)!.foodAt !== t && standable(s, t, maskFor(sp, false)) && !s.d.propsAt.get(t)?.some(p => Math.abs(p.x - c.x) < 0.35 && Math.abs(p.y - c.y) < 0.35);
 }
@@ -59,7 +62,7 @@ function choose(s: Sim, a: Animal, sp: SpeciesDef, r: Region): number {
     return l;
   }).filter(t => !others.includes(t) && clear(s, a.exhibit, sp, t));
   const box = reached(boxes.sort((p, q) => far(p) - far(q) || p - q));
-  if (box >= 0 || n.place === 'hollow' || n.place === 'burrow') return box;
+  if (box >= 0 || inside(sp)) return box;
   const people = rails(s, r), food = middle(s, s.d.byId.exhibit(a.exhibit)!.foodAt), reach = Math.min(r.roomiest, bodyOf(sp.id, sp.size).half + 0.7);
   const worth = (t: number) => {
     const c = middle(s, t), x = t % w.w, y = (t / w.w) | 0;

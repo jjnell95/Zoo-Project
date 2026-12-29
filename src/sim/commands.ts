@@ -49,6 +49,7 @@ import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
 import { LEAD, program } from './feedings.ts';
 import { carryOver } from './carry.ts';
+import { awardIssue, isTrophy, trophyLock } from './trophies.ts';
 import { turnCourse } from '../core/lure.ts';
 import { adultGroup, canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
@@ -519,6 +520,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
   if (def.role === 'entrance') return no('One front gate is enough.');
   if (cmd.facade !== undefined && !(canDesign(cmd.def) && isFacade(cmd.facade))) return no('Check the building design.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
+  if (isTrophy(def.id)) { const issue = !c.free && !old && trophyLock(c.state) || cmd.award !== undefined && awardIssue(c.state, cmd.award, moving?.id); if (issue) return no(issue); }
   if (!Number.isInteger(x) || !Number.isInteger(y)) return no(OUTSIDE);
   const [fw, fd] = footprint(def, rot);
   if (!inside(w, x, y) || !inside(w, x + fw - 1, y + fd - 1)) return no(OUTSIDE);
@@ -1312,7 +1314,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'lureCourse': return planCourse(c,cmd);
     case 'standingPlan': return planStanding(c, cmd);
     case 'moveGate': return planGate(c, cmd);
-    case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'adoptPlans': return planArrivals(c,cmd);
     case 'moveAnimal': return planMove(c, cmd);
