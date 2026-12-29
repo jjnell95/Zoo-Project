@@ -72,6 +72,7 @@ export function playOpening(sim:Sim):Sim {
   s.outcome='playing';delete s.held;
   s.messages=[];s.history=[];
   delete s.counters.rides;
+  delete s.counters.rangerPins;
   delete s.counters.birthsBySpecies;
   delete s.sent;s.counters.transfers=0;s.conservation=0;
   for(const e of s.exhibits){e.spent=0;e.spentLast=0;}

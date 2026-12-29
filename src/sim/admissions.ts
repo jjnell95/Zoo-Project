@@ -13,13 +13,22 @@ export function visitorMood(list:readonly GuestGroup[]){
   }
   return count?Math.round(sum/count):null;
 }
-export const available=(s:GameState)=>s.guestLimit?Math.max(0,s.guestLimit-inGrounds(s)):Infinity;
+export const gateLimit = (s:GameState) => s.growth?.limit ?? s.guestLimit;
+export function available(s:GameState) {
+  const limit = gateLimit(s);
+  return limit ? Math.max(0, limit - inGrounds(s)) : Infinity;
+}
 
 /** How many parties can be out on the paths at once. Beyond it each of them stands for several like it.
  * More of them look like a bigger crowd and are one: longer lines, more litter and more faces at the fence. */
 export const CROWDS={usual:170,busy:400,packed:800} as const;
 export type CrowdSize=keyof typeof CROWDS;
-export const mostParties=(s:GameState)=>CROWDS[s.crowd??'usual'];
+export function mostParties(s:GameState) {
+  const manual = CROWDS[s.crowd ?? 'usual'];
+  // Bring in more visible groups as the park grows, within the same
+  // simulation budget as Packed. Stopping restores the player's choice.
+  return s.growth ? Math.max(manual, Math.min(CROWDS.packed, Math.ceil(s.growth.limit / 15))) : manual;
+}
 
 /** Track actual queue outcomes this month separately from the number
  * of groups waiting now. A long line can clear before a manager sees it. */

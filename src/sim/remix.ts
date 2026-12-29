@@ -1,3 +1,4 @@
+import { startGrowth } from './park-office.ts';
 import { copyTrail } from '../core/trails.ts';
 import { placeOnReef } from './reef-contact.ts';
 // Start a separate custom scenario from the layout of a running park.
@@ -87,6 +88,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.seed=from.seed;
   if(from.guestLimit)s.guestLimit=from.guestLimit;
   if(from.crowd)s.crowd=from.crowd;
+  if(from.growth)s.growth=startGrowth(s,from.growth.target);
   if(from.trails?.length)s.trails=from.trails.map(copyTrail);
   s.props=structuredClone(from.props);
   s.wild=from.wild;

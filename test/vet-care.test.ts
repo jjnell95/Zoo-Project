@@ -5,7 +5,7 @@ import { TICKS_PER_DAY, type Sim } from '../src/core/types.ts';
 import { jobsFor } from '../src/sim/staff-jobs.ts';
 import { gateTiles } from '../src/sim/staff-nav.ts';
 import { tickStaff } from '../src/sim/staff.ts';
-import { field, herd, hire, must, yard } from './fixture-people.ts';
+import { build, field, herd, hire, must, yard } from './fixture-people.ts';
 
 // Keep patient health and positions fixed while measuring response and travel times.
 function advance(s: Sim, ticks: number, done = () => false) {
@@ -39,6 +39,28 @@ test('a critical case survives the trip across a busy zoo despite a queue of loc
   assert.equal(critical.sick, null);
   assert.equal(vet.done, 1);
   assert.ok(local.every(a => !a.treated));
+});
+
+test('a patient inside a solid den gets a local vet who stays beside the den to finish treatment', () => {
+  const s = field({size:[112,112]}), w = s.state.world;
+  const e = yard(s, 80, 80, 12, 12);
+  must(s, {type:'moveGate',exhibit:e.id,edge:hEdge(w, 83, 80)});
+  build(s, 'rock_den', 84, 83);
+  const [a] = herd(s, 'canada_lynx', 87, 87, 1);
+  a.x = 84.8; a.y = 83.8; a.sick = 'a cold';
+  const far = hire(s, 'vet', 10, 10), near = hire(s, 'vet', 85, 73);
+  near.until = 70; far.until = 0;
+  s.state.tick = (3 - far.id % 4 + 4) % 4;
+  advance(s, 1);
+  assert.equal(near.task.type, 'heal');
+  assert.equal(near.task.id, a.id);
+  assert.equal(s.d.exhibitAt[near.task.tile], e.id);
+  assert.equal(s.d.buildingAt[near.task.tile], 0);
+  assert.equal(far.task.type, 'none');
+  advance(s, 125, () => !!near.done);
+  assert.equal(near.done, 1);
+  assert.equal(a.sick, null);
+  assert.ok(Math.hypot(a.x - near.x, a.y - near.y) < 2);
 });
 
 test('on a maximum-size map the vet near a large tank’s service gate gets the call', () => {

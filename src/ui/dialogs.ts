@@ -6,9 +6,13 @@ import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
 import { canMakePlan } from '../sim/remix.ts';
 import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
+import { rangerClub } from './ranger-club.ts';
+import { wildlifePrints } from './wildlife-prints.ts';
+import './field-club.css';
 import { postcard } from './postcard.ts';
 import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
+import { tourChallenge } from '../sim/tour-challenge.ts';
 import { parkLandscape, parks, type Park } from './parks.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { icon } from './icons.ts';
@@ -27,19 +31,19 @@ const SLOTS = 6, slotId = (i: number) => `slot-${i + 1}`;
 const scenarioName = (id: string) => id==='custom'?'Custom zoo':SCENARIOS.find(s => s.id === id)?.name ?? 'Freeform';
 
 export class Dialogs {
-  private stack: { el: HTMLElement; back: HTMLElement | null; close: () => void; locked: boolean }[] = []; private held: Speed | null = null;
+  private stack: { el: HTMLElement; back: HTMLElement | null; close: () => void; locked: boolean; live: boolean }[] = []; private held: Speed | null = null;
   constructor(private app: App) {}
   open() { return this.stack.length > 0; }
 
-  /** Show a modal sheet. Returns its closer. The zoo waits while any is up. `before` has a last look at the sheet while it still stands. */
-  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean } = {}): () => void {
-    const game = this.app.game; if (!this.stack.length && this.app.playing() && this.held == null) { this.held = game.speed(); if (this.held) game.setSpeed(0); }
+  /** Show a modal sheet. Returns its closer. Only the live map can run the clock. Sheets opened on top of it pause normally. `before` has a last look at the sheet while it still stands. */
+  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean; live?: boolean } = {}): () => void {
+    const game = this.app.game; if (!o.live && this.app.playing() && this.held == null) { this.held = game.speed(); if (this.held) game.setSpeed(0); }
     let gone = false; const back = cameFrom();
-    const close = () => { if (gone) return; gone = true; o.before?.(box); this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.length && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } (back?.getClientRects().length === 0 ? this.app.root.querySelector<HTMLElement>('.bar button') : back)?.focus({ preventScroll: true }); o.onClose?.(); };      // the button that opened it may be gone by now, as the way back to a sheet is
+    const close = () => { if (gone) return; gone = true; o.before?.(box); this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.some(sheet => !sheet.live) && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } (back?.getClientRects().length === 0 ? this.app.root.querySelector<HTMLElement>('.bar button') : back)?.focus({ preventScroll: true }); o.onClose?.(); };      // the button that opened it may be gone by now, as the way back to a sheet is
     const body = h('div', { class: 'modal-body paper' }), head = h('header', { class: 'head' }, h('h2', { class: 'sign', id: 'mt' + this.stack.length }, title), !o.locked && iconBtn('close', 'Close', () => { this.app.sfx('close'); close(); }, 'head-b'));
     const box = h('div', { class: `modal wood ${o.cls ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mt' + this.stack.length, tabindex: '-1' }, head, body), veil = h('div', { class: 'veil', onpointerdown: (e: PointerEvent) => { if (e.target === veil && !o.locked) close(); } }, box);
     veil.addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...box.querySelectorAll<HTMLElement>('button,input,select,textarea,[tabindex="0"]')].filter(x => x.offsetParent && !(x as HTMLButtonElement).disabled); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === box)) { z.focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === z) { a.focus(); e.preventDefault(); } });
-    this.stack.push({ el: veil, back, close, locked: !!o.locked }); this.app.root.append(veil); fill(body, make(close)); (box.querySelector<HTMLElement>('[data-first]') ?? box).focus({ preventScroll: true });
+    this.stack.push({ el: veil, back, close, locked: !!o.locked, live: !!o.live }); this.app.root.append(veil); fill(body, make(close)); (box.querySelector<HTMLElement>('[data-first]') ?? box).focus({ preventScroll: true });
     return close;
   }
   /** Escape. True when there was something to close. */
@@ -124,6 +128,13 @@ export class Dialogs {
     if(reason)this.app.toast(reason,'bad');
     else this.app.toast('Your opening park is ready to edit.','good');
   }
+  fieldTrip(id: number) {
+    const b=this.app.sim().d.byId.building(id);
+    if(!b)return;
+    this.app.sfx('open');
+    if(b.def==='ranger_club')this.show('Junior ranger club',close=>rangerClub(this.app,close),{cls:'rc-dialog'});
+    if(b.def==='wildlife_studio')this.show('Wildlife studio',()=>wildlifePrints(this.app,b),{cls:'wide wp-dialog'});
+  }
   postcard(animal?: number) {
     this.app.sfx('click');
     this.show('Zoo postcard', close => postcard(this.app, close, animal), { cls: 'wide keepsake' });
@@ -143,7 +154,7 @@ export class Dialogs {
       const note = h('p', { class: 'form-note', role: 'status' }, 'Each visit starts a fresh copy with unlimited funds. Save it to keep your changes.');
       const grid = h('div',{class:'tour-choices'});
       const busy=(value:boolean)=>grid.querySelectorAll('button').forEach(b=>b.disabled=value);
-      const open=async(p:Park,mode:'visit'|'edit'|'land')=>{
+      const open=async(p:Park,mode:'visit'|'edit'|'land'|'challenge')=>{
         busy(true);
         note.textContent = 'Opening '+p.name+'…';
         app.sfx('open');
@@ -153,13 +164,16 @@ export class Dialogs {
             if(grid.isConnected){close();design(map);}
             return;
           }
-          const r=await game.importCode(p.code,mode==='edit'?'edit':undefined);
+          const code=mode==='challenge'&&p.challenge?await tourChallenge(p.code,p.challenge):p.code;
+          if(!grid.isConnected)return;
+          const r=await game.importCode(code,mode==='edit'?'edit':undefined);
           if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
           close();
-          if(mode==='visit')game.setSpeed(1);
+          if(mode==='visit'||mode==='challenge')game.setSpeed(1);
           loaded();
           const [x,y,span]=p.start;
           game.view.focus(x,y,span*Math.min(1,Math.max(.66,app.root.clientWidth/900)));
+          if(mode==='challenge')this.brief();
         }catch(e){
           busy(false);
           note.textContent=e instanceof Error?e.message:'That zoo could not be opened.';
@@ -171,7 +185,9 @@ export class Dialogs {
           h('b',null,p.name),h('strong',null,p.animals+' animals · '+p.species+' species'),
           h('span',null,p.description),h('span',{class:'tour-go'},icon('play'),'Visit zoo'));
         grid.append(p.design?h('div',{class:'tour-feature'},visit,
-          h('div',{class:'tour-build'},
+          h('div',{class:p.challenge?'tour-build tour-modes':'tour-build'},
+            p.challenge&&btn('Play Ranger Days',()=>open(p,'challenge'),{icon:'star',kind:'main'}),
+            p.challenge&&h('small',null,'Four stages, unlimited funds and no time limit.'),
             btn('Build on this map',()=>open(p,'land'),{icon:'brush',kind:'main'}),
             h('small',null,'Edit the landscape and paths. Choose your own animals.'),
             btn('Edit this zoo',()=>open(p,'edit'),{icon:'house'}),
@@ -182,13 +198,13 @@ export class Dialogs {
   }
 
   /* ---- saves ---- */
-  saves(mode: 'save' | 'load', loaded?: () => void, updateContinue?: (saves: SaveMeta[]) => void) {
+  saves(mode: 'save' | 'load', loaded?: (mapFirst?: boolean) => void, updateContinue?: (saves: SaveMeta[]) => void) {
     const { app } = this, game = app.game;
     const close = this.show(mode === 'save' ? 'Save game' : 'Load game', () => {
       const list = h('div', { class: 'slots' }, h('p', { class: 'empty' }, 'Looking for your zoos.')), codeBox = h('div', { class: 'code' }), note = h('p', { class: 'form-note', role: 'status' });
       const line = (m: SaveMeta | undefined, slot: string, n: string) => {
         const main = h('button', { class: `slot ${m ? '' : 'slot-none'}`, onclick: async () => {
-          if (mode === 'load') { if (m) await load(() => game.load(slot)); return; }
+          if (mode === 'load') { if (m) await load(() => game.load(slot, undefined, onMap.checked)); return; }
           if (m && !await this.ask({ title: `Replace ${m.zooName}?`, body: `Slot ${n} holds ${m.zooName}, ${m.label}.`, yes: 'Replace it' })) return;
           const r = await game.save(slot); app.sfx(r.ok ? 'good' : 'deny'); note.textContent = r.ok ? `Saved in slot ${n}.` : r.reason ?? 'It could not be saved here.'; await draw();
         } }, m?.thumb ? h('img', { src: m.thumb, alt: '' }) : (m && shotFor({ id: m.scenario, name: '', place: '' })) ?? h('span', { class: 'slot-n' }, n || icon('paw')), h('span', null, h('b', null, m ? m.zooName : 'Empty'), h('small', null, m ? `${scenarioName(m.scenario)}, ${m.label}` : 'Save here')), m && h('small', { class: 'slot-w' }, ago(m.when, Date.now()), m.where === 'account' ? h('i', null, 'In your account') : null));
@@ -198,9 +214,18 @@ export class Dialogs {
         let all: SaveMeta[] = []; try { all = await game.saves(); updateContinue?.(all); } catch { note.textContent = 'Saved zoos could not be read in this browser.'; }
         const auto = all.filter(s => s.auto), other = mode === 'save' ? [] : all.filter(s => !s.auto && !/^slot-[1-6]$/.test(s.slot));
         const slots = Array.from({ length: SLOTS }, (_, i) => ({ m: all.find(s => s.slot === slotId(i)), n: String(i + 1) })).filter(s => mode === 'save' || s.m).map(s => line(s.m, slotId(Number(s.n) - 1), s.n));
-        fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet. You can open a zoo file or code below.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
+        fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
       };
-      const load = async (f: () => Promise<{ ok: boolean; reason?: string }>) => { note.textContent = 'Opening your zoo.'; const r = await f(); if (r.ok) { this.release(); loaded?.(); this.closeAll(); app.sfx('open'); } else { app.sfx('deny'); note.textContent = r.reason ?? 'That could not be opened.'; } };
+      const onMap = h('input',{ type: 'checkbox', 'aria-label': 'Start on live map' });
+      const load = async (f: () => Promise<{ ok: boolean; reason?: string }>) => {
+        note.textContent = 'Opening your zoo.';
+        const r = await f();
+        if (!r.ok) { app.sfx('deny'); note.textContent = r.reason ?? 'That could not be opened.'; return; }
+        const mapFirst = onMap.checked && !game.sim?.state.planning;
+        this.release(); loaded?.(mapFirst); this.closeAll();
+        if (mapFirst && app.playing()) app.livePark();
+        else app.sfx('open');
+      };
       const picker = h('input', { type: 'file', accept: '.txt,text/plain', hidden: true, 'aria-label': 'Choose a zoo file' });
       picker.addEventListener('change', async () => {
         const file = picker.files?.[0];
@@ -208,7 +233,7 @@ export class Dialogs {
         if (!file) return;
         try {
           const code = await readZooFile(file);
-          if (picker.isConnected) await load(() => game.importCode(code));
+          if (picker.isConnected) await load(() => game.importCode(code, undefined, onMap.checked));
         } catch (e) {
           app.sfx('deny');
           note.textContent = e instanceof Error ? e.message : 'This file could not be read.';
@@ -227,7 +252,7 @@ export class Dialogs {
         finally { download.disabled = false; }
       }, { icon: 'save' });
       const area = h('textarea', { rows: 4, 'aria-label': 'Zoo code', spellcheck: 'false', placeholder: 'Paste your code here. It begins with MM1.' });
-      const importer = () => fill(codeBox, h('p', null, 'A zoo code holds a whole zoo as text. Paste one to open it.'), area, h('div', { class: 'btns' }, btn('Open this code', () => { const v = area.value.trim(); if (v) void load(() => game.importCode(v)); else note.textContent = 'Paste a code first.'; }, { kind: 'main' })));
+      const importer = () => fill(codeBox, h('p', null, 'A zoo code holds a whole zoo as text. Paste one to open it.'), area, h('div', { class: 'btns' }, btn('Open this code', () => { const v = area.value.trim(); if (v) void load(() => game.importCode(v, undefined, onMap.checked)); else note.textContent = 'Paste a code first.'; }, { kind: 'main' })));
       const exporter = async () => { fill(codeBox, h('p', null, 'Packing your zoo.')); let code = ''; try { code = await game.exportCode(); } catch { /* reported below */ } if (!code) { fill(codeBox, h('p', null, 'This zoo could not be packed.')); return; } const out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Zoo code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
         fill(codeBox, h('p', null, 'Copy all of this and keep it somewhere safe. It opens in any browser.'), out, h('div', { class: 'btns' }, btn('Copy', async () => { out.focus(); out.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* refused: ask the clipboard itself */ } if (!ok) try { await navigator.clipboard.writeText(code); ok = true; } catch { /* the text stays selected */ } note.textContent = ok ? 'Copied.' : 'Selected. Copy it with your keyboard.'; }, { kind: 'main' }))); codeBox.scrollIntoView({ block: 'nearest' }); };
       void draw();
@@ -243,13 +268,20 @@ export class Dialogs {
       },{icon:'book',kind:'main'});
       const buttons = mode === 'save'
         ? [download, btn('Export as a code', () => void exporter(), { icon: 'out' })]
-        : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
+        : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into', kind:'main' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
       const samples = mode === 'load' && parks.map(p => h('button', {
-        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code)),
-      }, h('span', { class: 'sample-pic' }, p.highlights.map(id => app.portrait('species', id))),
-      h('span', null, h('b', null, p.name), h('small', null, `Bonus park · ${p.animals} animals · ${p.species} species`),
-        h('small', null, `${p.size} × ${p.size} tiles. ${p.size > 96 ? 'Best on a fast device.' : 'A compact park with flying birds.'}`)), icon('play')));
-      return [keep, list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
+        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code, undefined, onMap.checked)),
+      }, h('img', { src: p.photo, alt: '', loading:'lazy' }),
+      h('span', null, h('b', null, p.name), h('small', null, `${p.animals} animals · ${p.species} species`),
+        h('small', null, `${p.size} × ${p.size} tiles`)), icon('play')));
+      if (mode === 'load') return [
+        h('div',{class:'load-entry'},
+          h('div', { class: 'btns' }, buttons),
+          h('label',{class:'tick'},onMap,h('i',{'aria-hidden':'true'},icon('check')),
+            h('span',null,h('b',null,'Start on live map'),h('small',null,'Open in 2D for a faster start.')))),
+        codeBox, note, list, h('h3',null,'Bonus parks'), h('div',{class:'load-parks'},samples),
+      ];
+      return [keep, list, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
   }
 
@@ -262,6 +294,7 @@ export class Dialogs {
       h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
       h('div', { class: 'field' }, h('span', null, 'Light'), lightRow(b, () => app.daylight.light, v => setLight(app, v))),
       h('div', { class: 'field' }, h('span', null, 'Text size'), segmented(b, 'Text size', [{ v: 'normal' as const, text: 'Normal' }, { v: 'large' as const, text: 'Large' }], () => p.size, v => { p.size = v; app.prefsChanged(); })),
+      flip('Quiet news', 'Show warnings and replies to your actions. Read routine news in Messages.', () => p.quietNews, v => { p.quietNews = v; }),
       flip('Speech bubbles', 'Now and then you hear what guests are saying.', () => p.thoughts, v => { p.thoughts = v; }), flip('Tutorial', 'Tips along the way in the first scenario.', () => !p.coachDone, v => { p.coachDone = !v; }), flip('Less motion', 'Nothing slides or bounces.', () => p.still, v => { p.still = v; b.update(); })), { cls: 'small' });
   }
 
@@ -295,7 +328,7 @@ export class Dialogs {
       h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Arrows Enter', 'Move the tool, and use it'), k('R', 'Turn what is in hand, or bend a curved path'), k('F', 'Flip a blueprint, or shuffle a habitat'), k('Alt Click', 'Pick up another like it, or its paint'),
         k('Shift L', 'Habitat designer'), k('Shift B', 'Fill a gap'), k('Shift Y', 'Exhibit walk'), k('Shift H', 'Building workshop'), k('Shift J', 'Plazas'), k('Shift T', 'Transport'),
         k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('/', 'Search all catalogs'), k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('Ctrl X', 'Move part of the zoo'), k('Ctrl V', 'Take up the last copy'), k('Shift C', 'Colors and paint'), k('Shift H', 'Building workshop'), k('Shift J', 'Plaza designer'), k('Shift T', 'Transport'), k('Ctrl Z', 'Undo'), k('Ctrl Y', 'Redo'),
-        k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('Shift N', 'Go to the next problem'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+        k('K', 'Change the light, or end a passing day'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('Shift P', 'Park office and gradual growth'), k('Shift U', 'Run the zoo on a live map'), k('Shift N', 'Go to the next problem'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

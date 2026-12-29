@@ -17,6 +17,7 @@ import { bookEvents, staffTalk } from './visitor-events.ts';
 import { isViewPlan } from '../core/visiting.ts';
 import { boundaries, joinLabel } from './shared-fence.ts';
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
+import { startGrowth } from './park-office.ts';
 import { CROWDS } from './admissions.ts';
 import { isProgram } from '../core/marine.ts';
 import { callShow, canStar, chooseStage, showProblem } from './shows.ts';
@@ -1134,10 +1135,19 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         else e.viewPlan=plan;
       });
     }
+    case 'growth': {
+      const n = cmd.target;
+      if (!Number.isSafeInteger(n) || n < 0 || n > MAX_GUEST_LIMIT) return no('Choose a whole number of guests up to 20,000.');
+      return act(() => {
+        if (n) s.growth = startGrowth(s, n);
+        else delete s.growth;
+      });
+    }
     case 'guestLimit': {
       const n=cmd.limit;
-      if(!Number.isSafeInteger(n)||n<0||n>MAX_GUEST_LIMIT)return no('Choose a whole number of guests up to 10,000. Use zero to lift the limit.');
+      if(!Number.isSafeInteger(n)||n<0||n>MAX_GUEST_LIMIT)return no('Choose a whole number of guests up to 20,000. Use zero to lift the limit.');
       return act(()=>{
+        delete s.growth;
         if(n)s.guestLimit=n;
         else delete s.guestLimit;
       });
@@ -1146,6 +1156,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const size=cmd.size;
       if(!Object.hasOwn(CROWDS,size))return no('Choose the usual, a busy or a packed zoo.');
       return act(()=>{
+        delete s.growth;
         if(size==='usual')delete s.crowd;
         else s.crowd=size;
       });

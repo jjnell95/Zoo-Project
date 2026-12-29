@@ -21,7 +21,7 @@ export const RESEARCH: ResearchNode[] = [
   n('blinds', 'design', 2, 'Viewing huts and platforms', ['natural_barriers'], 'Better places for guests to watch from. Shy animals never notice.'),
   n('enrichment_2', 'design', 2, 'More toys and treats', ['enrichment_1'], 'Mud baths, climbing bars and frozen treats.'),
   n('immersion', 'design', 3, 'Natural exhibits', ['blinds', 'enrichment_2'], 'Shy animals calm down faster, and the plants inside your exhibits make the whole zoo prettier.'),
-  n('menus', 'hospitality', 1, 'Better food', [], 'Pizza, coffee, ice cream and two sit-down restaurants.'),
+  n('menus', 'hospitality', 1, 'Better food', [], 'Pizza, coffee, ice cream and sit-down restaurants including the Steppe kitchen.'),
   n('souvenirs', 'hospitality', 1, 'Souvenirs', [], 'Photos, face painting, gift shops and balloons.'),
   n('fine_paving', 'hospitality', 1, 'Nicer paths', [], 'Brick, cobblestone, tile and boardwalk.'),
   n('interpretation', 'hospitality', 2, 'Learning about animals', ['souvenirs'], 'Guests who learn about animals give more to help them.'),

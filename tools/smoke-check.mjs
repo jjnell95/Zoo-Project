@@ -71,6 +71,33 @@ const parks = (menu, cards, share, open) => async ({ page, step, frames }) => {
     const tick = await page.evaluate(() => { const g = window.menagerie; g.setSpeed(1); return g.sim.state.tick; });
     await frames(12);
     assert.ok(await page.evaluate(was => window.menagerie.sim.state.tick > was, tick), 'The clock does not run.');
+    if (menu === 'Zoo tours' && i === 0) {
+      await page.keyboard.press('Shift+p');
+      const clock = () => page.evaluate(() => [window.menagerie.speed(),window.menagerie.sim.state.tick]);
+      const office = page.locator('.po');
+      await office.waitFor();
+      const [paused, before] = await clock();
+      assert.equal(paused, 0);
+      await office.getByRole('button', {name:'Live map'}).click();
+      const map = page.locator('.live-park');
+      await map.waitFor();
+      assert.equal((await clock())[0], 1);
+      await map.getByRole('button', {name:'Maintenance'}).click();
+      await map.getByRole('button', {name:'Play at 8×'}).click();
+      await frames(8);
+      await map.getByRole('button', {name:'Save game'}).click();
+      await page.locator('.slots .slot-row').first().waitFor();
+      assert.equal((await clock())[0], 0);
+      await page.keyboard.press('Escape');
+      assert.equal((await clock())[0], 8);
+      await map.getByRole('button', {name:'Pause',exact:true}).click();
+      const [speed, after] = await clock();
+      assert.equal(speed, 0);
+      assert.ok(after > before, 'The live map must run the park.');
+      await page.keyboard.press('Escape');
+      await map.waitFor({state:'hidden'});
+      assert.deepEqual(await clock(), [0,after], 'Leaving the map must keep the chosen speed.');
+    }
   });
 };
 const catalog = async ({ page, step, frames }) => {

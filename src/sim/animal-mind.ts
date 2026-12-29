@@ -359,6 +359,7 @@ function turnIn(s: Sim, a: Animal): boolean {
 }
 const middleOf = (b: Building) => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return { x: b.x + fw / 2, y: b.y + fd / 2 }; };
 
+const HURRY_FOR_FOOD = 25;
 export const HUNGRY = 58, STARVED = 42;   // below the first it eats when it is free to, below the second it eats whatever else is going on
 /** About how much hungrier it will be by the time it gets to its dinner. For life in a tank and on the ropes, where some are so slow that they have to set out in time. */
 export function haul(s: Sim, a: Animal): number {
@@ -375,7 +376,7 @@ export const served = (s: Sim, a: Animal) => { const ex = s.d.byId.exhibit(a.exh
 function toTable(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   if (!served(s, a)) return false;
   const p = atTable(s, a, sp, s.d.byId.exhibit(a.exhibit)!.foodAt);
-  return setOut(s, a, sp, 'feed', p.x, p.y, a.hunger < 25 ? 'run' : 'walk');
+  return setOut(s, a, sp, 'feed', p.x, p.y, a.hunger < HURRY_FOR_FOOD ? 'run' : 'walk');
 }
 /** A place at the food pile. Each has its own angle, and the big ones take the side with room for them. */
 const longBody=(body:Body)=>Math.max(body.fore,body.aft)>1.03;
@@ -447,11 +448,18 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (starved(s, a) && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW && isTreetop(sp.id) && !a.sick && toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit), true)) return;
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
+  const restedAshore = a.plan === 'haul' && a.act === 'sit';
   a.plan = null;
   const nest = nestFor(s, a);
   if ((hungry(s, a) || nest && a.hunger < HUNGRY + EARLY) && toTable(s, a, sp)) return;
   if(pinniped(sp.id)&&r.shore.length){
     const wet=wetAt(s,tileAt(s,a.x,a.y));
+    // A rested bull announces his return to the colony before heading back out.
+    if (restedAshore && sp.id === 'elephant_seal' && a.sex === 'm' && !wet && !a.sick &&
+        a.energy >= 44 && grown(s, a) && !hungry(s, a) && peers.some(b => b !== a && b.species === sp.id)) {
+      call(s, a, peers);
+      return;
+    }
     if(sp.id==='walrus'&&!a.sick&&a.energy>=44&&!hungry(s,a)&&reefMenu(s,a)&&chance(st,wet?.51:.28)){
       const hunt=reefVisit(s,a,peers);
       if(hunt){hunt();return;}
@@ -903,6 +911,10 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   if (a.plan && MOVING.has(a.act)) {
     // Somebody rebuilt the yard, or the animal was moved: the old target means nothing now.
     if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) { a.plan = null; settle(s, a, 'idle', 5, 20); return; }
+    // A trip around a pond or through a herd can take several days.
+    // Keep the chosen seat and the route when hunger catches up mid-walk.
+    if (a.plan === 'feed' && a.act === 'walk' && a.hunger < HURRY_FOR_FOOD &&
+        Math.hypot(a.tx - a.x, a.ty - a.y) > 2 && !wetAt(s, tileAt(s, a.x, a.y))) a.act = 'run';
     const intent = a.act, g = gaitFor(s, a, sp, maskFor(sp, false));
     if(a.plan==='trail') {
       g.direct=true;g.stop=.266;g.turn=Math.max(.274,g.turn);g.glide=.11;

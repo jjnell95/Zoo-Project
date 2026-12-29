@@ -9,7 +9,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
  * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
-export const MAX_GUEST_LIMIT=10000;
+export const MAX_GUEST_LIMIT=20000;
 export const MAX_SIDE = 256;         // up to 65,536 tile addresses
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
@@ -140,7 +140,7 @@ export interface ResearchNode { id: string; name: string; track: Track; tier: 1 
 
 export interface DigSite { id: string; name: string; place: string; age: string; note: string; cost: number; months: number; yields: Partial<Record<SpeciesId, number>>; research?: string } // yields: average DNA/skeleton completeness points per expedition
 
-export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
+export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
 export interface Goal { kind: GoalKind; target: number; species?: SpeciesId; count?: number; label: string }
 export interface ScenarioDef {
   design?: import('../content/zoo-design.ts').ZooDesign;
@@ -193,6 +193,8 @@ export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
+  gallery?: { species: SpeciesId; name: string; tick: number; favorite: boolean }[];
+  pins?: number; // junior ranger pins earned at this club
   sticks?:number; // branches woven into a lodge by its residents
   inGuide?:true; // publish the schedule so parties can plan a longer walk
   eventDelay?:number; // chosen delay after opening or building a copy
@@ -368,6 +370,7 @@ export interface GameState {
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
   guestLimit?:number;            // people on site including parties on the way to the gate
+  growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
   crowd?:'busy'|'packed';        // more families out on the paths at once than the usual number (admissions.ts)
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
@@ -377,7 +380,7 @@ export interface GameState {
   rating: number;                                  // 0..100
   ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
   conservation: number;                            // cumulative points
-  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; rangerPins?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   transport?: TransitLine[];                         // absent until a route is built
@@ -462,6 +465,7 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }
   | { type:'crowd'; size:'usual'|'busy'|'packed' }
   | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
@@ -580,7 +584,7 @@ export interface PassageEye {
 export interface View {
   passageEye?(eye:PassageEye):void;
   passageAnimal?(cx:number,cy:number):number|undefined;
-  setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }): void;
+  setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }, mapFirst?: boolean): void;
   frame(dt: number, alpha: number, paused?: boolean, covered?: boolean): void; // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;
   pick(clientX: number, clientY: number): Pick;

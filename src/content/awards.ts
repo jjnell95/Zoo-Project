@@ -46,4 +46,7 @@ export const AWARDS: AwardDef[] = [
   big('animals', 'births_100', 'Full Nursery', 'Have 100 baby animals born at your zoo.', 'Babies born', 100),
   a('animals', 'conservation', 'Friend of the Wild', 'Earn 250 conservation points.', 'Conservation points', 300, 5),
   a('building', 'best_zoo', 'Zoo of the Year', 'Reach a zoo rating of 80.', 'Zoo rating', 600),
+  a('collection', 'steppe', 'Southern Crossing', 'Keep a guanaco, Patagonian mara, lesser rhea, southern pudu and culpeo in your exhibits.', 'Patagonian species', 400),
+  a('guests', 'rangers', 'Field Day', 'Help guests earn 100 junior ranger pins after seeing three species.', 'Junior ranger pins', 200),
+  big('guests', 'high_season', 'High Season', 'Host 10,000 guests at once with guest happiness of at least 80%.', 'Guests on site', 1000),
 ];

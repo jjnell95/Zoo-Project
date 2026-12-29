@@ -3,6 +3,8 @@ import type { GameState, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { BEARS, GREAT_APES, PENGUINS } from '../core/wildlife.ts';
+import { PATAGONIA_ANIMALS } from '../content/ids.ts';
+import { inGrounds, visitorMood } from './admissions.ts';
 import { AWARDS, type AwardDef } from '../content/awards.ts';
 import { booksOf, dollars, type SimCore } from './sim-core.ts';
 
@@ -62,6 +64,13 @@ const TEST: Record<string, (z: Look) => Progress> = {
   births_100: z => ({ value: z.s.counters.births, target: 100 }),
   conservation: z => ({ value: z.s.conservation, target: 250 }),
   best_zoo: z => ({ value: z.s.rating, target: 80 }),
+  steppe: z => every(z, ...PATAGONIA_ANIMALS),
+  rangers: z => ({ value: z.s.counters.rangerPins ?? 0, target: 100 }),
+  high_season: z => {
+    const here = inGrounds(z.s);
+    return here < 10000 ? { value: here, target: 10000 }
+      : { value: visitorMood(z.s.guests) ?? 0, target: 80, unit: 'Guest happiness' };
+  },
 };
 export const progressOf = (z: Look, id: string): Progress => TEST[id](z);
 export const reached = (p: Progress): boolean => p.value >= p.target;

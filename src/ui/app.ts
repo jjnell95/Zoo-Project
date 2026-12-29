@@ -37,6 +37,7 @@ export interface App {
   study(species:SpeciesId,options?:import('./animal-study.ts').StudyOptions):void;
   plantMix(id: PropId): void;
   transport(id?: number): void;
+  livePark(): void;
   plaza(station?: number): void;
   habitat(species?:SpeciesId,target?:HabitatTarget,findSpace?:boolean|'walk'):void;
   neighbor(exhibit:number,findSpace?:boolean):void;
@@ -95,6 +96,7 @@ export interface App {
   fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
+  fieldTrip(building: number): void;
   menu(): void; postcard(animal?: number): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;

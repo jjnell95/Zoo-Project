@@ -118,6 +118,8 @@ const TURN: Partial<Record<string, Turn>> = {
   alpine_meadow:{spring:['#89AC4D',.39],autumn:['#BE833D',.51],winter:['#E7ECF0',.772]},
   feather_moss:{spring:['#8DA55C',.52],autumn:['#99874F',.3],winter:['#8F9980',.43]},
   bilberry_heath:{spring:['#93A64B',.46],autumn:['#A75136',.5],winter:['#ADA087',.47]},
+  steppe:{spring:['#A4B36A',.46],autumn:['#D69B47',.41],winter:['#ECE5D8',.63]},
+  lenga_floor:{spring:['#7DA050',.43],autumn:['#B43F1B',.55],winter:['#9C9080',.45]},
   oak_litter:{spring:['#909452',.46],autumn:['#B26024',.43],winter:['#887364',.42]},
   bluebell_wood:{spring:['#73A258',.3],autumn:['#CA8C40',.59],winter:['#958560',.58]},
   tundra: { spring: ['#83B262', .58], autumn: ['#BB402A', .61], winter: ['#CEBDAB', .48] },

@@ -8,7 +8,7 @@ import { dist, edgeInfo, edgeMid, edgeTiles, footprint, tx, ty } from '../core/g
 import { barrierDef, stepOpen, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { type Dropping, lies } from './waste.ts';
-import { gateTiles } from './staff-nav.ts';
+import { gateTiles, standable } from './staff-nav.ts';
 import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
 
@@ -137,6 +137,11 @@ function feebleRooms(s: Sim, edges: readonly number[], force: Map<number, number
 }
 /** So far gone that it could give way at any time. The crew drops routine work for it. */
 const failing = (condition: number, gives: number) => condition <= Math.max(MARGIN, gives + 1);
+/** Count routine work separately from fences in danger of failing. */
+export function dueRepairs(s: Sim): WornPanel[] {
+  const r = rounds(s), { barrierCond } = s.state.world;
+  return (r.worn ??= wornEdges(s, r)).filter(p => barrierCond[p.edge] < p.limit);
+}
 /** Every section like that, for a list of what is wrong. It only reads. */
 export function failingFences(s: Sim): WornPanel[] {
   const r = rounds(s), { barrierCond } = s.state.world;
@@ -190,12 +195,12 @@ function nearAssignment(s: Sim, p: Staff, x: number, y: number) {
 
 /** A worker may collect a stray wrapper on the paving stone they are
  * crossing, even while travelling to a fence. Use their usual zone. */
-export function canPickUp(s: Sim, p: Staff, tile: number) {
+export function canPickUp(s: Sim, p: Staff, tile: number, bin = false) {
   const zone = patrolFor(s,p)?.zone;
   if (zone) return zone.has(tile);
   if (!p.assigned.some(id => s.d.byId.exhibit(id))) return true;
   const {x,y} = mid(s,tile);
-  return nearAssignment(s,p,x,y);
+  return nearAssignment(s, p, bin ? x - .5 : x, bin ? y - .5 : y);
 }
 
 const needsVet = (a: Animal, tick: number) => !!a.sick || (a.health < 45 && tick - (a.treated ?? -CHECK_UP) >= CHECK_UP);
@@ -250,7 +255,10 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
       }
       if (clean) {
         const tile = workTile(s, e, door.in);
-        add('clean', e.id, tile >= 0 ? tile : from, e.dirt * (h ? 0.85 : 0.35), at, 30);
+        // Filth accelerates sickness. Leave routine meal top-ups for
+        // later once a lived-in exhibit is in serious trouble.
+        const urgency = h ? e.dirt * .85 + Math.max(0, e.dirt - 45) * .88 : e.dirt * .35;
+        add('clean', e.id, tile >= 0 ? tile : from, urgency, at, 30);
       }
       if (filter) add('filter', e.id, from, (100 - e.waterQuality) * (h ? 1.1 : 0.4), at, 30);
     }
@@ -268,12 +276,12 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   // A patient can get sick or recover after another worker has already
   // checked the herd this tick. Read current symptoms on a vet's turn.
   if (p.role === 'vet') for (const a of st.animals) {
-    if (!a.exhibit || !needsVet(a,st.tick) || !mine(a.exhibit)) continue;
-    const e = s.d.byId.exhibit(a.exhibit), rim = e?.tank ? gateTiles(s, e).out : -1;
+    if (!a.exhibit || !needsVet(a,st.tick) || !mine(a.exhibit) || taken.heal?.has(a.id)) continue;
+    const tile = treatmentTile(s, a);
     // Critical patients outrank nearby routine visits, even in a large park.
     // A dangerous escape still takes precedence over any visit.
     const urgency = 70 + (100 - a.health) * 0.4 + (a.sick ? 15 : 0) + Math.max(0, 40 - a.health);
-    add('heal', a.id, rim >= 0 ? rim : tileUnder(s, a), urgency, rim >= 0 ? mid(s, rim) : a, 20);
+    add('heal', a.id, tile, urgency, tile === tileUnder(s, a) ? a : mid(s, tile), 20);
   }
   if (p.role === 'groundskeeper') {
     // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.
@@ -372,6 +380,19 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   return limit ? out : out.sort((a, b) => b.score - a.score || a.id - b.id);
 }
 const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+// A sleeping animal can be inside a solid den. Choose a place the vet
+// can actually reach before comparing trips or reserving the call.
+export function treatmentTile(s: Sim, a: Animal): number {
+  const site = s.d.byId.exhibit(a.exhibit), tile = tileUnder(s, a);
+  if (!site) return tile;
+  if (!site.tank && s.d.exhibitAt[tile] === site.id) {
+    const near = standable(s, tile, 1);
+    if (near >= 0) return near;
+  }
+  const gate = gateTiles(s, site).out;
+  return gate >= 0 ? gate : tile;
+}
+
 const tileUnder = (s: Sim, a: Animal) => { const w = s.state.world; return Math.min(w.h - 1, Math.max(0, Math.floor(a.y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(a.x))); };
 
 /** The exhibit an animal belongs in: the one it came from, else one that holds its kind, else the best one that is empty or has company it likes. */

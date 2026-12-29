@@ -30,6 +30,9 @@ const backgrounds={
     <path d="M-2 5Q46 27 100 5" stroke="#62431f" fill="none" stroke-width="1.5"/>
     <path d="m5 8 10 3-7 7Zm73 3 10-2-3 10Z" fill="#f56545"/>
     <path d="m17 11 8 2-5 7Zm50 2 9-1-3 8Z" fill="#ffca44"/>${flowers}`,
+  office:`<circle cx="71" cy="13" r="11" fill="#fff7b8"/>
+    <path fill="#4d9168" d="M0 39 22 16 43 39 61 28 73 36 93 16 96 15 96 52 0 50Z"/>
+    ${meadow}<path fill="#ffda91" d="M37 45L20 59H84L57 45Z"/>${flowers}`,
   plaza:`${meadow}<ellipse cx="49" cy="54" rx="41" ry="9" fill="#f3bc74"/>${flowers}`,
 };
 export function toolArt(app:App,kind:keyof typeof backgrounds|'transit'){
@@ -43,7 +46,7 @@ export function toolArt(app:App,kind:keyof typeof backgrounds|'transit'){
   else if(kind==='path')art.append(prop('oak','bd-right'),prop('azalea','bd-near-left'));
   else{
     art.append(prop('royal_palm','bd-left'),prop('oak','bd-right'),
-      app.portrait('building',kind==='workshop'?'gift_shop':'fountain','bd-middle'),prop('azalea','bd-near-left'));
+      app.portrait('building',kind==='workshop'?'gift_shop':kind==='office'?'entrance':'fountain','bd-middle'),prop('azalea','bd-near-left'));
   }
   return art;
 }

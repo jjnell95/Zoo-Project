@@ -2,6 +2,10 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import skies from '../content/southern-skies.zoo.txt';
+import skiesPhoto from './art/southern-skies.webp';
+import { SOUTHERN_SKIES_CHALLENGE } from '../sim/tour-challenge.ts';
+import type { OpeningRules } from '../sim/opening.ts';
 import lantern from '../content/lantern-bay.zoo.txt';
 import lanternPhoto from './art/lantern-bay.webp';
 import pond from '../content/millpond.zoo.txt';
@@ -39,6 +43,7 @@ export interface Park {
   description: string;
   start: [number, number, number];
   design?: boolean;
+  challenge?: OpeningRules;
 }
 
 /** Read the actual brush drawing from a new copy. No running park or
@@ -50,6 +55,19 @@ export async function parkLandscape(park:Park) {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Southern Skies',
+    code: skies,
+    photo: skiesPhoto,
+    animals: 29,
+    species: 8,
+    size: 56,
+    highlights: ['guanaco','patagonian_mara'],
+    description: 'Meet five Patagonian families. Play the ranger quiz, collect wildlife prints and grow the crowd with Park office.',
+    start: [29,32,25],
+    design: true,
+    challenge: SOUTHERN_SKIES_CHALLENGE,
+  },
   {
     name: 'Lantern Bay Zoo',
     code: lantern,

@@ -32,7 +32,7 @@ export class Title {
   private live = false;
   private sceneButton?: HTMLButtonElement;
   el: HTMLElement; private page: HTMLElement; private form: Form = { map: FREE_MAPS[0], name: '', money: 0, all: true, start: 'bare', size: 0, seed: '' };
-  constructor(private app: App, private dialogs: Dialogs, private begin: (n: NewGame, read?: boolean) => void, private onLoad: () => void) {
+  constructor(private app: App, private dialogs: Dialogs, private begin: (n: NewGame, read?: boolean) => void, private onLoad: (mapFirst?: boolean) => void) {
     this.page = h('main', { class: 'title-page' }); this.el = h('div', { class: 'front' }, h('div', { class: 'scene', 'aria-hidden': 'true' }), this.page);
     const front = () => (this.el.classList.contains('live') ? app.game.front : undefined);
     this.el.addEventListener('pointermove', e => front()?.point(e.clientX, e.clientY));

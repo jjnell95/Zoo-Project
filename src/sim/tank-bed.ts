@@ -23,8 +23,12 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-// Most probes cross a dozen empty tiles. Index the live plant lists once
-// per layout, keeping each tile in id order (the first equal turn wins).
+// Keep live occupants in id order (the first equal turn wins). An editor
+// can swap a coral for seagrass in place, so cache geometry by plant type.
+const profiles: Partial<Record<Prop['def'], { radius: number; height: number }>> = {};
+function profile(id: Prop['def']) {
+  return profiles[id] ??= { radius: bedRadius(PROPS[id]), height: PROPS[id].height };
+}
 const beds = perSim(() => ({ version: -1, lists: [] as (Prop[] | undefined)[] }));
 function plantLists(s: Sim) {
   const bed = beds(s), version = s.d.versions.props;
@@ -76,8 +80,8 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
     if(list)for(let k=0;k<list.length;k++){
       const p=list[k];
       if(p===food)continue;
-      const def=PROPS[p.def],r=bedRadius(def);
-      if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);
+      const {radius,height}=profile(p.def);
+      if(radius)sample(p.x-x,p.y-y,radius*p.scale,height*p.scale);
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
     if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,b.def==='kelp_thicket'?.142:BUILDINGS[b.def].height);

@@ -127,6 +127,8 @@ function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:n
   const [base,second,third]=REGIONS[id].landscape.banks;
   const exposed=patch+.04*height;
   switch(id){
+    case 'patagonia':
+      return exposed>.668?second:shore<.039||shade>.64?third:base;
     case 'headland':
       return exposed>.613?third:shore<.039||shade<.418?second:base;
     case 'floodplain':
@@ -167,7 +169,7 @@ function desertEdge(d:ZooDesign,tile:number,patch:number){
 function plantDistrict(land:FreshLand,id:RegionId,x:number,y:number,seed:number,shade:number,woods:boolean){
   const {canopy,ground}=REGIONS[id], tile=y*land.world.w+x;
   const roll=(k:number)=>hash2(x,y,seed+k);
-  const trees=woods||roll(911)<(id==='desert'?.18:id==='redwoods'?.62:id==='sierra'?.43:id==='floodplain'?.31:id==='headland'?.19:.53)+(shade-.5)*.72;
+  const trees=woods||roll(911)<(id==='desert'?.18:id==='patagonia'?.21:id==='redwoods'?.62:id==='sierra'?.43:id==='floodplain'?.31:id==='headland'?.19:.53)+(shade-.5)*.72;
   const cohort=(bed:PropId[],k:number)=>{
     const variety=noise(x/3.8,y/3.8,seed+k);
     return bed[Math.floor(clamp(.5+1.31*(variety-.5)+.48*(roll(k+1)-.5),0,.999)*bed.length)];
@@ -331,22 +333,25 @@ export function customGame(d:ZooDesign,planning=false):NewGame {
     allResearch:planning||copy.research,...(planning?{planning:true}:{})};
 }
 
-/** Sketch eight continuous districts over the current landform. The
+/** Sketch nine continuous districts over the current landform. The
  * result uses the same brush marks as Draw, so it stays editable and
  * the user can replace the base biome without disturbing the others. */
 export function mixBiomes(d:ZooDesign) {
   const n=d.size,seed=seedFrom(d.seed);
   const patches:Record<number,RegionId>={};
+  const districts:readonly RegionId[]=[
+    'rainforest','sierra','headland',
+    'deciduous','patagonia','desert',
+    'redwoods','taiga','floodplain',
+  ];
   d.region??='taiga';
   for(let y=2;y<n-1;y++)for(let x=2;x<n-2;x++){
     const tile=y*n+x;
     if(!validGround(n,tile)||isGate(n,tile))continue;
     const u=(x+.5)/n,v=(y+.5)/n;
     const across=(u-2/n)/(1-4/n)+.022*wave(1.47*v)+.075*(noise(9*u,6*v,seed+301)-.5);
-    const north=v<.5+.031*wave(1.92*u)+.08*(noise(6*u,8*v,seed+302)-.5);
-    const id=across<.25?(north?'rainforest':'deciduous'):
-      across<.5?(north?'sierra':'redwoods'):across<.75?(north?'desert':'taiga'):
-      north?'headland':'floodplain';
+    const down=(v-2/n)/(1-4/n)+.024*wave(1.92*u)+.068*(noise(6*u,8*v,seed+302)-.5);
+    const id=districts[3*clamp(Math.floor(3*down),0,2)+clamp(Math.floor(3*across),0,2)];
     if(id!==d.region)patches[tile]=id;
   }
   d.patches=patches;

@@ -109,8 +109,8 @@
   }
   .mm.playing:has(.build-shortcuts:not([hidden])):not(.dock-open,.list-open,.more-open,.has-inspect,.has-book,.has-tool,.touring,.following,.has-card,.routing,.shooting) .news {top:calc(var(--top) + 4.28rem);}
   .bd-art {height:1.81rem;}
-  .bd-key b {font-size:clamp(.62rem,3.22cqw,.84rem);padding:.05rem 0 .1rem;}
-  .build-shortcuts .bd-key {width:min(16.77cqw,4.76rem);min-width:0;}
+  .bd-key b {font-size:clamp(.61rem,2.79cqw,.8rem);padding:.05rem 0 .1rem;}
+  .build-shortcuts .bd-key {width:min(14.02cqw,4.76rem);min-width:0;}
   .build-shortcuts .bd-keys {gap:.14rem;min-width:0;}
   .mm.playing .bd-less {width:min(8.5cqw,2.3rem);}
 }

@@ -144,7 +144,23 @@ export function immerse(state: GameState, d: DerivedCore): void {
 /** Guests write litter straight into the world, so pick up what changed once a tick. */
 export function noticeLitter(state: GameState, d: DerivedCore): void {
   const { litter } = state.world, seen = d.litterSeen;
-  for (let i = 0; i < litter.length; i++) if (litter[i] !== seen[i]) { seen[i] = litter[i]; d.scenery[i] = d.smooth[i] - litter[i] * LITTER_DRAG; }
+  // Most paths stay clean. Skip four unchanged tiles at a time, including
+  // empty land. Read actual byte values only where a group of tiles changed.
+  let i = 0;
+  if (!(litter.byteOffset % 4 || seen.byteOffset % 4)) {
+    const n = litter.length >>> 2;
+    const now = new Uint32Array(litter.buffer, litter.byteOffset, n);
+    const was = new Uint32Array(seen.buffer, seen.byteOffset, n);
+    for (let j = 0; j < n; j++, i += 4) {
+      if (now[j] === was[j]) continue;
+      was[j] = now[j];
+      for (let k = i; k < i + 4; k++) d.scenery[k] = d.smooth[k] - litter[k] * LITTER_DRAG;
+    }
+  }
+  for (; i < litter.length; i++) if (litter[i] !== seen[i]) {
+    seen[i] = litter[i];
+    d.scenery[i] = d.smooth[i] - litter[i] * LITTER_DRAG;
+  }
 }
 
 export const tileOf = (w: { w: number; h: number }, p: { x: number; y: number }): number => {

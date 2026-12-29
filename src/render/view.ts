@@ -636,7 +636,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const head: HeadShot = async id => { const have = await ready(id); if (have) return have; const url = view.portrait('species', id, 192); if (!url) return null; const img = new Image(); img.src = url; await img.decode(); return img; };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
-    setSim(sim, opening) {
+    setSim(sim, opening, mapFirst = false) {
       if (!shared) coats(false);
       glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
@@ -646,8 +646,17 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
       // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
       const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
-      // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
-      next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
+      // For a normal opening keep shaders shared with the previous park.
+      // A map opening only needs the rig and listeners. The first visible
+      // 3D frame will build the scene around the location the player chose.
+      if (!mapFirst) {
+        next.frame(0, 1, null, null);
+        gl.compile(next.scene, next.rig.camera);
+        next.ground.sheet.compile(gl, next.rig.camera);
+      }
+      old?.dispose(); gl.renderLists.dispose(); resize();
+      if (!mapFirst) carve(250);
+      pace.pause();
     },
     passageAnimal(cx,cy){
       if(!stage||!glass)return;

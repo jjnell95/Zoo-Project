@@ -1,3 +1,4 @@
+import { inGrounds } from './admissions.ts';
 // What the scenario asks for, how close the zoo is, and what happens at the end of it.
 import { SPECIES } from '../content/species.ts';
 import { compatible } from './community.ts';
@@ -63,6 +64,8 @@ function measure(s: Sim, g: Goal): { value: number; done: boolean } {
       }
       return at([...good].filter(id=>!struggling.has(id)).length);
     }
+    case 'ranger_pins': return at(st.counters.rangerPins ?? 0);
+    case 'attendance': return at(inGrounds(st));
     case 'guests_month': return at(Math.max(st.counters.guestsThisMonth, st.counters.guestsLastMonth));
     case 'rating': return at(st.rating);
     case 'species_count': return at(new Set(housed().map(a => a.species)).size);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, field, must, yard } from './fixture-people.ts';
 import { PROP_IDS, PROPS, TERRAIN, TERRAIN_IDS, soilType } from '../src/content/index.ts';
-import { WATERSIDE_TERRAIN, HABITAT_TERRAIN, WILDS_TERRAIN, WILDS_PROPS, REGION_TERRAIN, REGION_PLANTS, TROPIC_PLANTS } from '../src/content/ids.ts';
+import { PATAGONIA_TERRAIN, WATERSIDE_TERRAIN, HABITAT_TERRAIN, WILDS_TERRAIN, WILDS_PROPS, REGION_TERRAIN, REGION_PLANTS, TROPIC_PLANTS } from '../src/content/ids.ts';
 import { growsOn } from '../src/core/roots.ts';
 import { LANDSCAPES } from '../src/content/wilds.ts';
 import { saveSim, loadSim } from '../src/sim/sim.ts';
@@ -18,7 +18,7 @@ test('Ground keeps the original save codes and all new water is shared between n
   assert.equal(terrainIndex('fresh'), 12);
   assert.equal(terrainIndex('salt'), 13);
   assert.equal(terrainIndex('shell_bed'), 31);
-  assert.deepEqual(TERRAIN_IDS.slice(32), [...WILDS_TERRAIN,...REGION_TERRAIN,...HABITAT_TERRAIN,...WATERSIDE_TERRAIN]);
+  assert.deepEqual(TERRAIN_IDS.slice(32), [...WILDS_TERRAIN,...REGION_TERRAIN,...HABITAT_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN]);
   const s = field(),
     e = yard(s, 10, 10, 6, 6);
   const tiles = e.tiles.slice(0, WILDS_TERRAIN.length);
@@ -134,7 +134,7 @@ test('All additions appear in the landscape filters and shop search', () => {
       id,
     );
   }
-  for (const id of [...WILDS_TERRAIN,...REGION_TERRAIN,...WATERSIDE_TERRAIN])
+  for (const id of [...WILDS_TERRAIN,...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN])
     assert.ok(
       LANDSCAPES.some((l) => matches(itemOf('t:' + id)!, l.group)),
       id,

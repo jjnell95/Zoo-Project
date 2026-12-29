@@ -6,6 +6,15 @@ const stall = (capacity: number, serveTicks: number, price: number, margin: numb
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
+  wildlife_studio: b('wildlife_studio','Wildlife studio','shop',1120,32,2,2,1.85,7,
+    'Families take home a print of an animal they saw, with first pick for a favorite. Place it after an exhibit and open the gallery to keep a print.',
+    stall(6,29,.51,.76,{ mood:9, learning:6 })),
+  ranger_club: b('ranger_club','Junior ranger club','teach',1370,45,2,2,2.02,9,
+    'A wildlife quiz for the whole family. Guests who spot three different species before visiting earn a pin. You can play too.',
+    { needsPath:true, capacity:10, serveTicks:36, relief:{ mood:9, learning:20, energy:12 } }),
+  steppe_kitchen: b('steppe_kitchen','Steppe kitchen','food',4550,136,3,3,2.24,11,
+    'A busy dining hall with empanadas, juice and water refills. Guests eat at the table and leave their dishes here, keeping wrappers off your paths.',
+    stall(20,45,.99,.55,{ hunger:82, thirst:58, energy:32, bladder:-10, mood:7 },{ dining:'restaurant', research:'menus' })),
   // A walk through the woods
   refill_station: b('refill_station', 'Bottle refill station', 'drink', 225, 5, 1, 1, .97, 1,
     'Two free taps beside the path. Guests refill their bottles and take water along for later.', { onPath:true, capacity:2, serveTicks:11, relief:{ thirst:51, bladder:-5, mood:2 } }),

@@ -293,6 +293,7 @@ export const ARBORETUM = {
   douglas_fir: spire('fir'), blue_spruce: spire('spruce'), cedar: spire('cedar'),
   bristlecone, dawn_redwood: spire('dawn'), lycopod,
   cottonwood: hardwood({ bark:'#988174', leaf:'poplar', palette:green, height:1.96, spread:.57, rise:.31, fork:.36, stem:.098, autumn:gold, form:'cloud' }),
+  lenga: hardwood({ bark:'#685954', leaf:'small', palette:moss, height:1.25, spread:.52, rise:.25, fork:.21, stem:.087, autumn:scarlet }),
   beech: hardwood({ bark:'#8C847F', leaf:'fig', palette:copper, height:1.56, spread:.57, rise:.32, fork:.3, stem:.094, autumn:scarlet }),
   elm: hardwood({ bark:'#79634D', leaf:'poplar', palette:moss, height:1.77, spread:.51, rise:.273, fork:.41, stem:.086, autumn:gold, form:'vase' }),
   rowan: hardwood({ bark:'#766755', leaf:'compound', palette:green, height:1.14, spread:.39, rise:.19, fork:.32, stem:.051, autumn:scarlet, fruit:'berry', blossom:'#FFF5C9' }),

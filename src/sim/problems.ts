@@ -24,7 +24,7 @@ export interface Problem {
   /** What the picture beside it shows. */
   species?: SpeciesId;
   /** Whom or what somebody has to come for: an animal, an exhibit, or a stretch of fence. */
-  job: { need: Need | 'mend' | 'replace' | 'path'; id: number; name?: string };
+  job: { need: Need | 'reachFood' | 'mend' | 'replace' | 'path'; id: number; name?: string };
 }
 const RANK: Record<Cause, number> = { loose: 900, down: 800, sick: 600, hungry: 500, water: 400, weak: 300, cut: 200 };
 
@@ -51,6 +51,12 @@ export function problems(s: Sim): Problem[] {
       text: sick.length > 1 ? `${sick.length} animals are sick in ${e.name}` : `${sick[0].name} is sick in ${e.name}`, job: { need: 'heal', id: sick[0].id, name: sick.length > 1 ? sick[0].name : undefined } }, 99 - sick[0].health);
     if (low && hungry && empty) add({ key: 'hungry:' + e.id, cause: 'hungry', urgent: !onIt('feed', e.id), ref, tile: at, species: low.species,
       text: herd.length > 1 ? `The animals in ${e.name} are hungry and have no food` : `${low.name} is hungry and has no food in ${e.name}`, job: { need: 'feed', id: e.id } }, 99 - low.hunger);
+    // Below ten, missing a meal already costs health. A stocked tray can
+    // still be out of reach. Focus the affected animal instead of calling
+    // another keeper to top it up.
+    if (low && !empty && low.hunger < 10) add({ key: 'hungry:' + e.id, cause: 'hungry', urgent: true,
+      ref: { type: 'animal', id: low.id }, tile: under(low), species: low.species,
+      text: `${low.name} is very hungry despite food in ${e.name}`, job: { need: 'reachFood', id: e.id } }, 99 - low.hunger);
     if (foul && herd.length) add({ key: 'water:' + e.id, cause: 'water', urgent: !onIt('filter', e.id), ref, tile: at, species: herd[0].species,
       text: `The water in ${e.name} is dirty`, job: { need: 'filter', id: e.id } }, 99 - e.waterQuality);
   }
@@ -101,6 +107,9 @@ function cutOff(s: Sim): number[] {
 /** Who is coming, or what the player has to do about it. This can look through the work of every free person, so ask it only for a line that is on the screen. */
 export function problemHelp(s: Sim, p: Problem): string {
   const { need, id, name } = p.job, on = (say: string) => (name && say ? `${name}: ${say}` : say);
+  if (need === 'reachFood') return s.d.byId.exhibit(id)?.tank
+    ? 'Check for room to turn. Move the feeding spot into open water if needed.'
+    : 'Check the route to the feeding spot. Clear obstacles or move the food closer.';
   if (need === 'path') return 'Connect its door to a path from the gate, or close it.';
   if (need === 'replace') return 'Build a stronger fence.';
   if (need === 'mend') return mending(s, id, p);

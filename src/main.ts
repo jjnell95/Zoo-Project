@@ -43,12 +43,12 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     return { x: v.x + 0.5 + slide, y: v.y + 0.5 + slide, span };
   };
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
-  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>) {
+  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>, mapFirst = false) {
     // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
     if (sim && slot !== autoSlot) void autosave();
     sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
-    view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 });
+    view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 }, mapFirst && !next.state.planning);
     next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won' && !next.state.design) { const m = monthsPlayed(next), id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
     next.on('money', e => { if (Math.abs(e.delta) >= (TILL[e.key] ?? Infinity)) audio.play('cash'); }); next.on('award', () => audio.play('award')); next.on('reaction', e => { if (e.tone) audio.play(e.tone > 0 ? 'happy' : 'sad'); });
@@ -58,6 +58,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
    * readback or image decode must never prevent the park from being saved. */
   async function photo(): Promise<string> {
     try {
+      const map = ui?.liveMap?.thumbnail();
+      if (map) return map;
       const url = titled ? '' : view.snapshot();
       if (!url) return '';
       const image = new Image();
@@ -108,7 +110,13 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (park === sim) stored = now;
     for (const old of (await store.list()).filter(m => m.auto && m.slot !== slot).slice(KEEP_AUTO - 1)) await store.remove(old.slot);
   }
-  const attempt = async (f: () => Promise<Sim> | Sim, slot?: string) => { try { adopt(await f(), slot); game.setSpeed(0); return { ok: true }; } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; } };
+  const attempt = async (f: () => Promise<Sim> | Sim, slot?: string, mapFirst = false) => {
+    try {
+      adopt(await f(), slot, undefined, mapFirst);
+      game.setSpeed(0);
+      return { ok: true };
+    } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; }
+  };
 
   /* ---- the title: a stage of its own on the same canvas, up only while the title page is ---- */
   let titled = false, animated = false, stage: FrontStage | null = null, weary = false, gaps = 0, seen = 0;
@@ -188,12 +196,12 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       if (!sim) return { ok: false, reason: 'There is no zoo to save.' };
       return savePark(meta(slot, slot === autoSlot), sim, photo());
     },
-    async load(slot,action) {
+    async load(slot,action,mapFirst) {
       const r=await attempt(async()=>{
         const text=await store.get(slot);
         if(!text) throw Error('That save is gone.');
         return readPark(text,action);
-      }, !action && slot.startsWith('auto')?slot:undefined);
+      }, !action && slot.startsWith('auto')?slot:undefined, mapFirst);
       if(r.ok && action)kept=stored='';
       return r;
     },
@@ -206,14 +214,22 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       return store.pack(saveSim(readPark(text,'edit')));
     },
     async exportCode() { return sim ? store.pack(saveSim(sim)) : ''; },
-    async importCode(code,action) { const r = await attempt(async () => readPark(await store.unpack(code),action)); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
+    async importCode(code,action,mapFirst) { const r = await attempt(async () => readPark(await store.unpack(code),action), undefined, mapFirst); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
     medals: () => ({ ...medals }), onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   };
   ui = createUi(root, game);
   void store.connect().then(host => { if (host.download) game.download = host.download; changed(); });
 
   function frame(now: number) {
-    requestAnimationFrame(frame);                            // first, so one bad frame is not the last
+    // The running map only updates its markers a few times a second.
+    // Keep one clock even when software graphics hold up the next paint.
+    // A hidden tab waits for its next visible frame, just like the 3D view.
+    if (ui?.liveMap && speed && !document.hidden) {
+      setTimeout(() => {
+        if (document.hidden) requestAnimationFrame(frame);
+        else frame(performance.now());
+      }, speed === 1 ? 50 : 16);
+    } else requestAnimationFrame(frame);
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (visiting) { visiting.frame(dt,gap); return; }
     if (sim && speed) {

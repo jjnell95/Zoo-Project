@@ -11,7 +11,8 @@ import { mapColors } from './map-colors.ts';
 type Pool={tank:boolean;salinity?:'fresh'|'salt';tiles:number[]};
 export function districtMap(s:Sim,pools:readonly Pool[]=s.state.exhibits){
   const w=s.state.world,u=Math.min(22,Math.floor(2048/Math.max(w.w,w.h)));
-  const paper=h('canvas',{width:u*w.w,height:u*w.h}),g=paper.getContext('2d')!;
+  // This is a source bitmap, copied into other maps and their thumbnails.
+  const paper=h('canvas',{width:u*w.w,height:u*w.h}),g=paper.getContext('2d',{willReadFrequently:true})!;
   g.scale(u,u);
   const ground=h('canvas',{width:w.w,height:w.h}),c=ground.getContext('2d')!;
   const data=c.createImageData(w.w,w.h),pixels=data.data;

@@ -8,16 +8,23 @@ import { BIRD, birdLeg, craneDance } from './animals-birds.ts';
 
 const black = '#241F26', cream = '#FFF2D8', blush = '#CF8270';
 const nut = '#83422F', rust = '#DA682A';
-function fox(species: 'red'|'fennec'|'arctic'): RigSpec {
-  const white=species==='arctic', desert=species==='fennec';
-  const coat = white ? '#FFF8E8' : desert ? '#F1C37A' : rust, back = white ? '#DFDED8' : desert ? '#CA914C' : '#B94B22', foot = white ? '#D5D0C8' : desert ? cream : '#352329';
-  const h = desert ? 0.96 : 1, ear = white ? .126 : desert ? 0.38 : 0.204;
+function fox(species: 'red'|'fennec'|'arctic'|'culpeo'): RigSpec {
+  const white=species==='arctic', desert=species==='fennec', andean=species==='culpeo';
+  const coat = andean ? '#CA7138' : white ? '#FFF8E8' : desert ? '#F1C37A' : rust, back = andean ? '#625D58' : white ? '#DFDED8' : desert ? '#CA914C' : '#B94B22', foot = andean ? '#954622' : white ? '#D5D0C8' : desert ? cream : '#352329';
+  const h = desert ? 0.96 : 1, ear = andean ? .169 : white ? .126 : desert ? 0.38 : 0.204;
   return {
-    size: white ? .23 : desert ? 0.17 : 0.27, len: 1.56, young: 0.37, female: 0.94,
+    size: andean ? .32 : white ? .23 : desert ? 0.17 : 0.27, len: 1.56, young: 0.37, female: 0.94,
     plan: { voice: 'howl', walk: 'diagonal', run: 'bound', sleep: ['curl'], eat: 'gnaw', sit: 'dog', look: 1.3, tail: 'sway', tailRun: 0.24, tailUp: 0.6, headDown: -0.36, lift: 1.15 },
     build(b) {
       b.part('torso', null, [0, 0.48, 0], s => {
-        s.hull([[-0.4, 0.52, 0.42, 0.05], [-0.32, 0.64, 0.33, 0.12], [-0.13, 0.65, white ? .259 : .345, white ? .172 : .133], [0.1, 0.64, white ? .213 : .29, white ? .182 : .135], [0.26, 0.67, 0.286, 0.135], [0.37, 0.61, 0.38, 0.085]], shade(back, coat, cream, 48, 122));
+        s.hull([[-0.4, 0.52, 0.42, 0.05], [-0.32, 0.64, 0.33, 0.12], [-0.13, 0.65, white ? .259 : .345, white ? .172 : .133], [0.1, 0.64, white ? .213 : .29, white ? .182 : .135], [0.26, 0.67, 0.286, 0.135], [0.37, 0.61, 0.38, 0.085]], shade(back, andean ? '#999082' : coat, cream, 48, 122));
+        if(andean) {
+          s.stamp([[-.41,.46],[-.23,.404],[.186,.39],[.326,.47],[.34,.29],[-.37,.257]],coat);
+          if(s.fine)for(let i=0;i<24;i++){
+            const x=-.306+i*.024,y=.54+.055*Math.sin(i*4.56);
+            s.stamp(stripe([[x,y],[x-.061,y-.024]],[.01,.002]),i%2?'#AFAAA0':back);
+          }
+        }
       });
       b.part('neck', 'torso', [0.23, 0.54, 0], s => {
         s.limb([[0.2, 0.5, 0.14, 0.13], [0.32, 0.575, 0.16, 0.14], [0.402, 0.69, 0.13, 0.113], [0.49, 0.756, 0.1]], shade(back, coat, cream, 33, 97), { seg: 8 });
@@ -64,25 +71,25 @@ function fox(species: 'red'|'fennec'|'arctic'): RigSpec {
       }, { chiral: true });
       // Locks grow across the moving joint to keep the two sections of
       // the brush continuous as it sweeps from one side to the other.
-      const brush = white ? .17 : .118;
+      const brush = andean ? .14 : white ? .17 : .118, fur = andean ? '#857E74' : coat;
       b.part('tail', 'torso', [-.35, .51, 0], s => {
         s.limb([[-.31, .51, .056], [-.46, .436, .083], [-.57, .323, white ? .149 : .108], [-.695, .244, brush],
           [-.695-.64*brush,.244-.12*brush,.77*brush],[-.695-.91*brush,.244-.14*brush,.23*brush]],
-          shade(white || desert ? cream : '#E9924E',coat,back,48,128), {seg:8,caps:'end'});
+          shade(andean ? '#393234' : white || desert ? cream : '#E9924E',fur,back,48,128), {seg:8,caps:'end'});
         if (s.fine) for(let i=0; i<19; i++) {
           const a=i*2*Math.PI/19, u=Math.cos(a), v=Math.sin(a);
           s.lock([-.565-.031*u,.327+.84*brush*u,.76*brush*v],[-.763+.033*Math.sin(i*5),.227+brush*1.07*u,.95*brush*v],
-            .51*brush,[-.17,u,v],u>.65?back:coat,coat);
+            .51*brush,[-.17,u,v],u>.65?back:fur,fur);
         }
       });
       b.part('tail2', 'tail', [-.695, .244, 0], s => {
         s.limb([[-.664, .256, brush*.89],[-.743,.229,brush],[-.79,.222, white?.162:.117],
           [-.916,.235,white?.146:.09],[-1.02,.273,.057],[-1.102,.345,.008]],
-          (a,j)=>j>=3?(desert?(j===3?nut:black):cream):a>135?back:coat, {seg:8,caps:'end'});
+          (a,j)=>j>=3?(andean?black:desert?(j===3?nut:black):cream):a>135?back:fur, {seg:8,caps:'end'});
         if(s.fine) for(let i=0;i<17;i++){
           const a=i*2*Math.PI/17,u=Math.cos(a),v=Math.sin(a);
           s.lock([-.848,.217+.86*brush*u,.75*brush*v],[-.977+.037*Math.sin(i*3.1),.246+brush*.82*u,.67*brush*v],
-            .44*brush,[0,u,v],coat,desert?nut:cream);
+            .44*brush,[0,u,v],fur,andean?black:desert?nut:cream);
         }
       });
       pawLeg(b, 'front', { x: 0.235, y: 0.486 * h, k: 0.305, z: 0.08, top: 0.092, wide: 0.051, arm: 0.043, bone: 0.024, paw: white ? .046 : .035, up: bands(coat, coat, foot), low: foot, toes: foot });
@@ -404,4 +411,17 @@ const prairie_dog: RigSpec = {
   },
 };
 
+export const culpeo: RigSpec = fox('culpeo');
+culpeo.plan = {
+  ...culpeo.plan, stride:1.08, tailRun:.29,
+  pose(j,c) {
+    if (c.observing === undefined) return;
+    const t = c.observing, low = Math.min(1,2.1*Math.sin(t*Math.PI));
+    const nose = Math.cos(t*19)*low;
+    j.rz[j.at('neck')] -= 1.19*low;
+    j.rz[j.rig.head] += (.37+.073*Math.cos(t*46))*low;
+    j.ry[j.at('neck')] += .41*nose;
+    j.ry[j.rig.head] += .32*nose;
+  }
+};
 export const WILDLIFE = { red_fox: fox('red'), fennec: fox('fennec'), arctic_fox: fox('arctic'), painted_dog, raccoon, tapir, alpaca, aardvark, crowned_crane, cassowary, emu, koala, tasmanian_devil, prairie_dog };

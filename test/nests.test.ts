@@ -40,10 +40,10 @@ function birth(s: Sim, mum: Animal): Animal[] {
 test('every egg layer on land has a way of nesting, or a reason to have none', () => {
   const none = new Set<SpeciesId>(['kiwi', 'platypus', 'echidna', 'emperor_penguin']);     // three that keep their eggs in a burrow or a pouch, and one on its father's feet
   for (const sp of Object.values(SPECIES)) assert.equal(!!nestingOf(sp.id), hatches(sp.id) && sp.water !== 'aquatic' && !none.has(sp.id), sp.id);
-  assert.equal(nestingOf('emu')!.keeper, 'father'); assert.equal(nestingOf('cassowary')!.keeper, 'father'); assert.equal(nestingOf('penguin')!.keeper, 'pair'); assert.equal(nestingOf('giant_tortoise')!.keeper, 'nobody');
+  assert.equal(nestingOf('lesser_rhea')!.keeper, 'father'); assert.equal(nestingOf('emu')!.keeper, 'father'); assert.equal(nestingOf('cassowary')!.keeper, 'father'); assert.equal(nestingOf('penguin')!.keeper, 'pair'); assert.equal(nestingOf('giant_tortoise')!.keeper, 'nobody');
 });
 
-for (const id of ['penguin', 'crocodile', 'triceratops'] as const) test(`a ${id} pair lays, comes back to the nest, and the young hatch there`, () => {
+for (const id of ['penguin', 'crocodile', 'triceratops', 'lesser_rhea'] as const) test(`a ${id} pair lays, comes back to the nest, and the young hatch there`, () => {
   const { s, mum } = pair(id); let near = 0, all = 0, soon = 0;
   while (s.state.tick < mum.pregnant - 1) run(s, 1, () => {
     if (!mum.nest) { soon = s.state.tick; assert.equal(all, 0, 'the nest stays'); return; }

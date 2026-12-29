@@ -32,17 +32,24 @@ test('progress is done exactly when the award is earned', () => {
     opening: () => c.guestsTotal >= 100, ten_thousand: () => c.guestsTotal >= 1e4, hundred_thousand: () => c.guestsTotal >= 1e5, crowd: () => busy() >= 1000, crowd_2500: () => busy() >= 2500, crowd_5000: () => busy() >= 5000,
     first_baby: () => c.births > 0, births_100: () => c.births >= 100, species_10: () => count() >= 10, species_25: () => count() >= 25, species_50: () => count() >= 50, species_100: () => count() >= 100, species_200: () => count() >= 200,
     five_stars: () => stars() > 0, five_stars_10: () => stars() >= 10, happy_animals: () => st.history.length >= 12 && st.history.slice(-12).every(m => m.animalHappiness >= 75), happy_guests: () => !!last() && last()!.guests >= 200 && last()!.guestHappiness >= 80,
-    clean: () => (st.clean ?? 0) >= 3, safari: () => has('lion', 'zebra', 'giraffe', 'elephant'), big_cats: () => has('lion', 'tiger', 'jaguar', 'cheetah', 'snow_leopard'), bears: () => has(...BEARS), apes: () => has(...GREAT_APES), penguins: () => has(...PENGUINS),
+    clean: () => (st.clean ?? 0) >= 3, safari: () => has('lion', 'zebra', 'giraffe', 'elephant'), big_cats: () => has('lion', 'jaguar', 'cheetah', 'snow_leopard') && (has('tiger') || has('amur_tiger')), bears: () => has(...BEARS), apes: () => has(...GREAT_APES), penguins: () => has(...PENGUINS),
     ocean: () => SPECIES_IDS.filter(id => SPECIES[id].group === 'marine' && has(id)).length >= 4, showtime: () => (st.shows ?? 0) >= 10, dinosaur: () => old().some(a => a.id >= (st.wild ?? 0)), tyrant: () => has('tyrannosaurus') && old().length >= 4,
     endangered: () => (st.rareBirths ?? 0) > 0, conservation: () => st.conservation >= 250, best_zoo: () => st.rating >= 80,
+    steppe: () => has('guanaco','patagonian_mara','lesser_rhea','southern_pudu','culpeo'),
+    rangers: () => (c.rangerPins ?? 0) >= 100,
+    high_season: () => st.guests.length >= 100 && st.guests[0].mood >= 80,
   };
   assert.deepEqual(Object.keys(RULE).sort(), AWARDS.map(a => a.id).sort());
   let seed = 7; const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n, near = (n: number) => Math.max(0, n + (roll(5) - 2) / 2), one = <T,>(l: T[]) => l[roll(l.length)], seen = new Map(AWARDS.map(a => [a.id, new Set<boolean>()]));
-  const sets: SpeciesId[][] = [['lion', 'zebra', 'giraffe', 'elephant'], ['lion', 'tiger', 'jaguar', 'cheetah', 'snow_leopard'], [...BEARS], [...GREAT_APES], [...PENGUINS], ['tyrannosaurus', 'triceratops', 'mammoth', 'dodo'], ['triceratops', 'triceratops', 'mammoth', 'dodo'], ['tyrannosaurus', 'tyrannosaurus', 'tyrannosaurus', 'tyrannosaurus'], ['dolphin', 'orca', 'octopus', 'sunfish']];
+  const sets: SpeciesId[][] = [['lion', 'zebra', 'giraffe', 'elephant'], ['lion', 'tiger', 'jaguar', 'cheetah', 'snow_leopard'], [...BEARS], [...GREAT_APES], [...PENGUINS], ['tyrannosaurus', 'triceratops', 'mammoth', 'dodo'], ['triceratops', 'triceratops', 'mammoth', 'dodo'], ['tyrannosaurus', 'tyrannosaurus', 'tyrannosaurus', 'tyrannosaurus'], ['dolphin', 'orca', 'octopus', 'sunfish'], ['guanaco', 'patagonian_mara', 'lesser_rhea', 'southern_pudu', 'culpeo']];
   for (let i = 0; i < 700; i++) {
     const ids = i % 2 ? one(sets).slice(roll(2)) : SPECIES_IDS.slice(roll(9), one([10, 25, 50, 100, 200]) + roll(9)); pretend(s, ids); st.wild = one([0, 9]);
     c.guestsTotal = Math.round(near(one([100, 1e4, 1e5]))); c.guestsThisMonth = Math.round(near(one([1000, 2500, 5000]))); c.guestsLastMonth = roll(1200); c.births = one([0, 1, 99, 100, 101]); st.clean = roll(5); st.shows = 8 + roll(4); st.rareBirths = roll(2); st.conservation = near(250); st.rating = 79.6 + roll(3) / 5;
     st.history = [...year(roll(4), { animalHappiness: 60 }), ...year(10 + roll(4), { animalHappiness: 75 }), ...year(1, { guests: Math.round(near(200)), guestHappiness: 79.5 + roll(3) / 2 })]; st.exhibits = Array.from({ length: one([0, 1, 9, 10, 12]) }, (_, k) => ({ stars: 5, viewersLast: k ? 3 : roll(2) })) as never;
+    c.rangerPins = 98 + roll(5);
+    // Each group here represents twenty families of five, all in the same mood.
+    const crowd = { state:'view', members:Array(5).fill({}), visit:{parties:20}, mood:79 + roll(3) };
+    st.guests = Array(99 + roll(3)).fill(crowd);
     for (const a of AWARDS) {
       const p = how(s, a.id), won = RULE[a.id](), words = progressWords(a, p); assert.equal(reached(p), won, `${a.id} ${JSON.stringify(p)}`); seen.get(a.id)!.add(won); assert.ok(p.target >= 1 && p.value >= 0, a.id);
       const [, x, y] = words.match(/^[A-Z][^:]*: ([\d,]+) of ([\d,]+)$/)!; assert.equal(x === y, won, `${a.id}: ${words}`);

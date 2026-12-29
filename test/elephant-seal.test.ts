@@ -50,6 +50,20 @@ test('a bull hauls out, rears and bellows, and will not do it afloat',()=>{
   }
 });
 
+test('a rested bull announces himself to the colony before his next swim',()=>{
+  const {trial,bull,wet}=visit();
+  assert.equal(trial.perform(bull.id,'haul'),'');
+  for(let t=0;t<260&&bull.act!=='sit';t++)trial.step();
+  assert.equal(bull.act,'sit');
+  bull.hunger=100;
+  bull.energy=90;
+  bull.composure=100;
+  bull.actUntil=trial.sim.state.tick+1;
+  trial.step();
+  assert.equal(wet(bull),false);assert.equal(bull.act,'roar');
+  assert.equal(bull.plan,null,'the bellow does not keep restarting');
+});
+
 test('seals call back only from the beach, and never in a tank',()=>{
   const {trial,s,bull,cow}=visit();
   const w=s.state.world.w,tiles=s.state.exhibits[0].tiles;

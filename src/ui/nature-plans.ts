@@ -13,6 +13,11 @@ import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
 const hints:Record<PlanSpecies,string>={
+  guanaco:'Leave an open sweep of grass between the rocks. Try Scan the horizon to see a guanaco stand watch.',
+  patagonian_mara:'Keep the grass short around the warren. Try Listen for danger and watch those long ears turn.',
+  lesser_rhea:'Leave a long runway along the glass. Try Fan spotted wings to see the feathers spread.',
+  southern_pudu:'Leave a gap in the thicket for a quiet view. Try Test the air when a pudu comes into the open.',
+  culpeo:'Leave patches of bare ground between the shrubs. Try Track a scent and watch the fox lower its muzzle.',
   river_otter:'Keep the bends clear of reeds. Try Fish together to see the otters chase a school through the deep channel.',
   beaver:'Plant willows across the pond. Try Gather a branch and follow the beaver back to its island lodge.',
   red_panda:'Keep a gap in the bamboo. Try Forage for fruit to watch a red panda search the berry bushes by the path.',

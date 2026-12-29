@@ -6,6 +6,7 @@ export interface Crown { low: number; high: number; wide: number; top: number }
 type Row = [low: number, high: number, wide: number, top: number];
 /** Trees: from where to where the leaves go on one of ordinary size, and how far out from the trunk they stand low down and high up. A tree that is not here has none worth eating. */
 const CROWNS: Partial<Record<PropId, Row>> = {
+  lenga:[.46,1.30,.42,.29],
   crabapple:[.48,1.13,.31,.34],persimmon:[.679,1.543,.429,.322],marula:[.975,1.697,.49,.37],
   guava:[.372,.908,.305,.271],mulberry:[.547,1.39,.449,.382],mesquite:[.425,1.24,.407,.329],
   coast_redwood:[2.03,5.46,.448,.23],sequoia:[2.21,4.33,.47,.38],vine_maple:[.53,1.21,.38,.288],
@@ -37,6 +38,7 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  southern_pudu:[.46,.421,.471,.46,.363],
   bairds_tapir:[.5,.69,.76,.824,.788],
   nilgai:[.916,.819,.866,.796,.604],
   whitetail: [.731, .663, .703, .648, .533],
@@ -63,6 +65,7 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  guanaco:.93, lesser_rhea:.92, southern_pudu:.94, culpeo:.94,
   hamadryas_baboon:.76,jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
   javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };

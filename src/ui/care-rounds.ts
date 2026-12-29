@@ -1,4 +1,4 @@
-import { canUndoCare, carePlan, careSnapshot, postCare, undoCare, type CareRow } from '../sim/care-plan.ts';
+import { canUndoCare, carePlan, careSnapshot, postCare, undoCare, vacantPosts, type CareRow } from '../sim/care-plan.ts';
 import type { App } from './app.ts';
 import { helpFor } from '../sim/staff-jobs.ts';
 import { h, fill } from './dom.ts';
@@ -37,8 +37,10 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
   const tabs = h('div', { class: 'gm-tabs' }), body = h('div'), info = h('div', { class: 'gm-top' });
   const status = h('div', { role: 'status', class: 'cr-status' });
   const leave = (f: () => void) => () => { away(); f(); };
+  const vacant = vacantPosts(s,rows);
   const tab = (name: string, pic: IconId, action: () => void) => h('button', { onclick: action }, icon(pic), name);
   const overview = tab('Care map', 'map', mapPage), assignments = tab('Local assignments', 'person', () => planPage());
+  if (vacant.length) assignments.append(h('span',{class:'cr-count',title:'Staff assigned only to empty exhibits'},vacant.length));
   fill(tabs, overview, assignments, tab('Path cleanup', 'trash', leave(() => app.manageGuests('clean'))));
   function switchPage(plan: boolean) {
     planning = plan;
@@ -205,7 +207,13 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
       if (all) for (const o of plan) chosen.add(o);
       refresh();
     });
-    fill(body,h('p',null,'Choose nearby zookeepers and marine biologists for busy exhibits. Suggestions preserve existing assignments and keep a quarter of each team free to roam.'),
+    const review = vacant.length > 0 && h('div',{class:'cr-vacant'},
+      h('strong',null,'Assigned only to empty exhibits'),
+      h('p',null,'Keep these assignments for future arrivals or review a worker and uncheck all exhibits to let them roam.'),
+      h('div',null,vacant.map(p=>btn([h('b',null,p.name),h('small',null,
+        ROLE[p.role].name+' · '+p.assigned.map(id=>s.d.byId.exhibit(id)?.name).join(', '))],
+        leave(()=>app.show({type:'staff',id:p.id},undefined,'route')),{icon:'person',title:'Review assignments for '+p.name}))));
+    fill(body,review,h('p',null,'Choose nearby zookeepers and marine biologists for busy exhibits. Suggestions preserve existing assignments and keep a quarter of each team free to roam.'),
       h('div',{class:'cr-tools'},remain,h('div',{class:'gm-acts'},plan.length ? toggle : null,canUndoCare(s) && undo,plan.length ? apply : null)),
       plan.length ? list : h('div',{class:'gm-detail'},'No new matches. Suggestions need an occupied exhibit without a local carer and enough staff to keep a roaming reserve. ',
         btn('View staff',leave(() => app.list('staff')),{icon:'person'})));

@@ -87,6 +87,25 @@ test('messages can be cut down to problems or good news, and open on all of them
   l.open(null); l.open('messages'); assert.equal(n().length, 3);
 }));
 
+test('quiet news clears queued chatter, preserves warnings and still answers player actions', () => withPage(() => {
+  const line = new Newsline(), el = line.el as unknown as Fake;
+  const now = () => el.all('news-t')[0]?.textContent ?? '';
+  const tell = (text: string, tone: 'good' | 'bad' | 'info', mine = false) => line.say({text, tone, mine, ms:8000});
+  tell('Monthly report', 'info'); tell('New arrival', 'good');
+  line.quietNews(true);
+  assert.equal(now(), '');
+  tell('Busy day', 'info'); assert.equal(now(), '');
+  tell('Fence down', 'bad'); tell('Another guest', 'good');
+  assert.equal(now(), 'Fence down');
+  tell('Path built','good',true); assert.equal(now(), 'Path built');
+  for (let i=0; i<40; i++) line.frame(.1);
+  assert.equal(now(), 'Fence down');
+  line.quietNews(false);
+  for (let i=0; i<90; i++) line.frame(.1);
+  assert.equal(now(), '');
+  tell('New arrival','good'); assert.equal(now(), 'New arrival');
+}));
+
 test('two escapes in a row are both read, and small talk is what a full queue drops', () => withPage(() => {
   const l = new Newsline(), el = l.el as unknown as Fake, now = () => el.all('news-t')[0]?.textContent ?? '', say = (text: string, tone: 'good' | 'bad' | 'info', mine = false) => l.say({ text, tone, ms: 8000, mine }), wait = (sec: number) => { for (let i = 0; i < sec * 10; i++) l.frame(0.1); };
   say('Hello', 'info'); say('Lion out', 'bad'); say('Bear out', 'bad'); assert.equal(now(), 'Bear out'); for (let i = 0; i < 6; i++) say('Chat ' + i, 'info'); wait(5.2); assert.equal(now(), 'Lion out');

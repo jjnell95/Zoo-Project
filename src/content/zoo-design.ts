@@ -1,4 +1,4 @@
-import { MAX_SIDE } from '../core/types.ts';
+import { MAX_GUEST_LIMIT, MAX_SIDE } from '../core/types.ts';
 // Everything needed to start the same custom scenario again. Keep the
 // drawing and its rules separate from the evolving zoo and its save.
 import type { GameState, Goal, LinePlan, PathId, EdgingId, SchemeId, SpeciesId, World } from '../core/types.ts';
@@ -35,6 +35,8 @@ export const TASKS={
   endangered_species:['Endangered species',1,40,3],
   rating:['Zoo rating',5,100,75],
   guests_month:['Guests in one month',10,5000,240],
+  attendance:['Guests in the zoo at once',10,MAX_GUEST_LIMIT,500],
+  ranger_pins:['Junior ranger pins',1,50000,100],
   guest_happiness:['Guest happiness',10,100,75],
   animal_happiness:['Animal happiness',10,100,85],
   births:['Births',1,500,8],
@@ -99,6 +101,8 @@ export function customGoal(t:Task):Goal {
       case 'exhibit_quality':return 'Keep every occupied exhibit at '+n+'% suitability for a month';
       case 'endangered_species':return 'House '+n+' species listed as Endangered, Critically Endangered or Extinct in the Wild at 80% suitability or above';
       case 'rating':return 'Reach a zoo rating of '+n;
+      case 'attendance':return 'Have '+count('guest')+' in the zoo at once';
+      case 'ranger_pins':return 'Award '+count('junior ranger pin')+' to guests who spotted three species';
       case 'guests_month':return 'Welcome '+count('guest')+' in one month';
       case 'guest_happiness':return 'Keep guest happiness at '+n+' for a month';
       case 'animal_happiness':return 'Keep '+(t.species?SPECIES[t.species].name:'animal')+' happiness at '+n+' for a month';

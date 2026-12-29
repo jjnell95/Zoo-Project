@@ -17,6 +17,7 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Southern Skies** | Meet five Patagonian species, watch three feeding talks or play the four stages of Ranger Days. |
 | **Zoo tours → Lantern Bay Zoo** | Take a glass tunnel through each reef, ride Balloon safari and visit red pandas, giant otters and beavers. |
 | **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
 | **Zoo tours → Millpond Gardens** | Walk between 16 ponds with shared walls. Watch cygnets ride a swan and mergansers dive, or copy a planted wetland for your park. |
@@ -33,11 +34,25 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The twelve tours cover all 378 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The thirteen tours cover all 383 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Southern Skies and Ranger Days
+
+![Guests cross the river between the Junior ranger club and the Steppe kitchen in Southern Skies](docs/southern-skies.webp)
+
+In **Zoo tours → Southern Skies**, choose **Visit zoo** to explore eight habitats with 29 animals. **Play Ranger Days** opens the same staffed park as a challenge with unlimited funds and no deadline. Keep every occupied exhibit at 94% suitability for a month, help guests collect 100 junior ranger pins, welcome 850 guests at once and keep guest happiness at 80 for a month. Use **Park office → Try 1,000 → Update target** to give the crowd room to grow.
+
+Bring the same activities to an existing zoo using **Buildings**.
+
+- Select the **Junior ranger club → Play ranger quiz** to identify three animals by silhouette. Visiting families earn pins after seeing three different species.
+- Select the **Wildlife studio → Open gallery** to see the last six different animals guests chose for their prints. Save a favorite picture as a PNG.
+- Research **Better food** to unlock the **Steppe kitchen**, which serves up to 20 groups at a time. Families can eat empanadas, get a drink and refill water bottles. They leave dishes at their table, so the meal produces no takeout litter.
+
+The awards shelf in **Zoo status** now includes **Southern Crossing** for exhibiting all five Patagonian species, **Field Day** for 100 pins and **High Season** for hosting 10,000 guests together with at least 80% guest happiness.
 
 ## Lantern Bay Zoo
 
-Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with unlimited funds. Choose **Edit this zoo** to change the exhibits, staff or goals first.
+Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the park with unlimited funds. Choose **Edit this zoo** to change the exhibits, staff or goals first.
 
 - Follow **Lantern Reef** through Emperor Passage and Firefish Cove. The two saltwater communities include emperor angelfish, powder blue tangs, foxface rabbitfish, firefish, six-line wrasse and Banggai cardinalfish. Unlock all six through **Coral reef** research.
 - Cross the brook to **Little Paws** for two feeding talks. In **Habitats → Nature plans**, look under **Wetlands** for Otter Creek and Willow Island, and **Deciduous** for Bamboo Ridge.
@@ -52,18 +67,18 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with
 - **Stage a marine show.** Place a **Show stadium** within eight tiles of a tank with eligible animals. Select **Create show**, pick the cast and arrange up to six acts. **Rehearse** runs with the zoo clock stopped. Choose **Save show** and check the schedule against feeding talks.
 - **Watch the daily work.** Trays empty as the animals eat, and food floats in the tanks. Zookeepers wheel a barrow from heap to heap to clear droppings. A neglected fence loses boards and sags until a maintenance worker mends it, and a worn tank wall leaks. Select an exhibit to see what is left to clear or repair and who is on it.
 - **See what needs you.** The badge by the map counts what is wrong right now, such as **3 urgent, 7 soon**. Click it for the list: escaped animals, sick or hungry ones, dirty water, fences that fell or could give way and facilities no guest can reach. Each line says who is coming or what to do, and it goes away once the problem is solved. Press **Shift + N** to go from one to the next, worst first. In **Messages**, choose **Problems** or **Good news** to see only those.
-- **Plan care rounds.** Press **Shift + E** and choose **Care rounds** to find sick animals, empty feeding spots, dirty exhibits and groups that need more room. **Local assignments** suggests nearby zookeepers and marine biologists. Pick which changes to apply. **Undo last batch** works during the same session while those assignments are unchanged.
+- **Plan care rounds.** Press **Shift + E** and choose **Care rounds** to find sick animals, empty feeding spots, dirty exhibits and groups that need more room. **Local assignments** suggests nearby zookeepers and marine biologists. It also flags carers assigned only to empty exhibits. Select a name to review those assignments. Uncheck every exhibit to let the worker roam. Pick which changes to apply. **Undo last batch** works during the same session while those assignments are unchanged.
 - **Manage your animals.** Press **Shift + A** and choose **Manage animals**, or select an exhibit and choose **Manage these animals**. Filter by need, species or exhibit, sort by age, health or happiness and tick as many as you like. Move them together after comparing space, neighbors and fences in each exhibit. Pause or resume breeding, or see the total fee before you send a group to other zoos.
 - **Set herd sizes.** Under **Manage animals → Herd sizes**, choose how many of each species an exhibit should hold. The herd stops breeding before it grows past that. A herd with no room for a full litter waits until late in life, then has one and may go over its size for a while. **Suggest sizes for all** fills in every herd that has no size, once you have read what it would do. Extras stay until you choose who goes. Switch a herd to **Send** and its grown extras leave at the end of each month, except animals you named, adopted or paired. If a fence comes down or staff bring in others of that species, the herd goes back to asking you. The monthly message reports extras and herds with no male, no female or only aging animals, and opens this page.
 - **Look and come back.** Click an animal, exhibit or facility in **Care rounds**, **Manage animals** or **Guest management** and the camera goes there. A **Back to** button by the news line opens the sheet again with the same filters, search, ticks and place in the list. Close **Feeding spot** or **Resize** and the sheet returns by itself. The button goes away when you pick up a tool or open another sheet.
 - **Find the exhibits that need work.** Press **Shift + E** and choose **Needs work**, **No guests last month** or **Costs more than donations**. **Lowest first** turns any order around. Each row names the next thing to do and shows last month's donations less running cost. Wages, tickets and rating are not in that figure, so a popular exhibit can be worth more than it says.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals. There, **Crowd size** lets up to 800 groups walk the paths at once instead of 170.
 
-## Build across eight biomes
+## Build across nine biomes
 
-In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands** or **Coast** to set the soil and planting. **Climate** controls the weather. Choose **Mix all eight** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands**, **Coast** or **Patagonia** to set the soil and planting. **Climate** controls the weather. Choose **Mix all nine** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
 
-Select **Build first → Habitats → Nature plans** to compare 40 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+Select **Build first → Habitats → Nature plans** to compare 45 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -77,6 +92,8 @@ Select **Build first → Habitats → Nature plans** to compare 40 editable star
 ![A Scottish wildcat watches from the roof of its stone den](docs/bluebell-brae.webp)
 
 Start with the [editable landscape](docs/Wildwood-Reserve.zoodesign.json) through **Custom zoo → My designs → Import design** or the [staffed park](docs/Wildwood-Reserve.zoo.txt) through **Load game → Open zoo file**. The [individual blueprints](docs/wildwood) work through **C → Open a code → Choose a file**. For a fully editable version, open the same plan inside **Habitats**.
+
+The Patagonia plans include guanacos, Patagonian maras, lesser rheas, southern pudus and culpeos. Try a mixed herd of the first three on the steppe. When the rheas have eggs, select the father and choose **Show nest**. Give pudus their own woodland cover and keep the foxes separate. Paint Patagonian steppe and lenga woodland, then add lenga trees, calafate and coirón grass.
 
 ## Build mountains, beaches and reefs
 
@@ -331,11 +348,22 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 
 ### Win awards
 
-Open **Zoo status** with **Shift + Z** and choose **Awards**. The page has 30 of them in four groups: Collection, Guests, Animals and Building. Each one still to be won shows how far along you are, such as **Bears: 2 of 7**. Choose **Show missing** to see the animals you still need in the adoption catalog, then **Awards** to return. The largest ask for 200 kinds of animals, 5,000 guests in a month and 100,000 guests altogether. Prizes are handed out a few days apart.
+Open **Zoo status** with **Shift + Z** and choose **Awards**. The 33 awards are grouped under Collection, Guests, Animals and Building. Each one still to be won shows how far along you are, such as **Bears: 2 of 7**. Choose **Show missing** to see the animals you still need in the adoption catalog, then **Awards** to return. The largest ask for 200 kinds of animals, 5,000 guests in a month and 100,000 guests altogether. Prizes are handed out a few days apart.
 
 Each award you win comes with a free trophy. Choose **Place trophy** on its card, or **Award trophy** under **Buildings** and **Scenery**. The cup is gold for collections, silver for guests and bronze for the rest, and the plaque gives the name of the award and the day you won it. Select a trophy to change its award. Copies and blueprints place it with a blank plaque.
 
-### Manage guests
+### Grow a busy zoo
+
+Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 guests room to grow by 500 at a time.
+
+- **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. The plan resumes as conditions improve.
+- Choose **Start on live map** in **Load game** to open a saved park in 2D. You can also choose **Live map** in the Park office or use **Shift + U**. The map runs the same zoo in a lighter overhead view. Set the speed and switch between Animal care, Maintenance and Guests. Select a habitat on the map or in the list and choose **Find exhibit** to return to it in 3D. The clock can pause for a new escape, fallen fence, critical illness or extreme hunger. Conditions already present when you enter appear on the map and let you run the clock.
+- **On duty** shows the current workload. Open **Care rounds** for feeding, cleaning, water and vet visits. Select **View crew** for maintenance workers or **Problems** for urgent repairs. **Plan trash cans** previews up to 12 sites before you build.
+- **Quiet news** keeps warnings and replies to your actions visible. Find other news in **Messages**. The setting applies to this browser.
+- **Stop growth** restores the previous manual gate limit and crowd setting. Editing those settings by hand ends the plan too. A lower limit lets families finish their visit. The plan never hires staff, buys buildings or changes prices.
+- The game represents very large crowds with up to 800 groups. Each can stand for several similar families. Use **On site** for headcount and the group count in **Guest comfort** for the number of groups simulated.
+
+### Guest maps and services
 
 Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps use connected paths, so a restroom across an enclosure can still be a long walk away.
 
@@ -374,6 +402,8 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Open the Park guide and find an animal or attraction |
+| Shift + P | Park office and gradual growth |
+| Shift + U | Live map with clock controls and emergency pauses |
 | Shift + N | Go to the next problem, worst first |
 | V | Cut away trees and buildings in the way |
 | Alt + click | Sample a placed item |
@@ -404,6 +434,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 32 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/southern-skies.ts` | Rebuild Southern Skies with both trails, scheduled feedings and the starting growth plan. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |
 | `node tools/run.mjs tools/wildwood.ts` | Rebuild Wildwood Reserve, its landscape and the 15 portable blueprints from the designer settings. |

@@ -1,0 +1,65 @@
+.field-trip,.rc-actions,.rc-progress,.rc-progress b,.rc-ribbon {
+  display:flex;align-items:center;justify-content:center;gap:.45rem;
+}
+.field-trip {flex-wrap:wrap;margin:.65rem auto}
+.field-trip small {font-weight:650;color:var(--grove)}
+.rc-game,.wp-picks {display:flex;flex-direction:column;gap:.62rem;text-align:center}
+.rc-game p,.wp-picks p {margin:0}
+.rc-game h3,.wp-picks h3 {margin:0;font:700 1.3rem/1.2 var(--plate-font);color:#244636}
+.rc-progress {justify-content:space-between;font-size:.92rem}
+.rc-progress b,.rc-ribbon {background:#275841;color:#ffefc4;border-radius:2rem;padding:.28rem .82rem}
+.rc-ribbon {font-weight:700;align-self:center}
+.rc-stage,.rc-finals>div,.wp-grid button {
+  border:1px solid #987946;box-shadow:inset 0 1px 2px #7c4e3426;border-radius:.5rem;
+  background:linear-gradient(#b3d7d0,#f7ebbd 73%,#d9d990);
+}
+.rc-stage {
+  display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;
+  background:radial-gradient(circle at 68% 35%,#fff5bd 0 9%,transparent 9.5%),linear-gradient(#a3d5dc 0%,#ffe1a3 82%);
+}
+.rc-stage::before,.rc-stage::after {
+  content:'';position:absolute;inset:auto -8% -48%;height:76%;border-radius:50%;background:#86a886;transform:rotate(5deg);z-index:-1;
+}
+.rc-stage::after {background:#557c56;inset:auto -6% -57%;transform:rotate(-7deg)}
+.rc-stage .portrait {width:clamp(6.5rem,28vh,13.25rem);aspect-ratio:1;filter:drop-shadow(0 5px 3px #2a39314a)}
+.rc-stage.hidden-species .portrait {filter:brightness(0) sepia(1) drop-shadow(0 4px 2px #2b312430);opacity:.86}
+.rc-hint {font-size:.95rem;color:#604728;line-height:1.2}
+.rc-answers,.rc-finals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
+.rc-answers .btn {height:auto;min-height:2.8rem;white-space:normal;padding:.32rem .27rem;line-height:1.13;min-width:0;overflow-wrap:anywhere}
+.rc-answers .btn:disabled {opacity:.73}
+.rc-answers .btn.rc-right,.rc-answers .btn.rc-missed {
+  filter:none;opacity:1;text-shadow:none;color:#15452d;background:#c6e68b;box-shadow:inset 0 0 0 2px #47824a;
+}
+.rc-answers .btn.rc-missed {color:#702d20;background:#efc2a8;box-shadow:inset 0 0 0 1px #b95437}
+.rc-fact:not(:empty) {font-size:.96rem;text-align:left;line-height:1.27;border-left:.25rem solid #527641;background:#fdeabda1;padding:.42rem .67rem}
+.rc-fact:empty,.rc-actions:has(>[hidden]:only-child) {display:none}
+.rc-finals>div {display:flex;gap:.32rem;flex-direction:column;align-items:center;padding:.5rem .3rem}
+.rc-finals .portrait {width:100%;height:6rem}
+.rc-finals .rc-won {box-shadow:inset 0 0 0 2px #537f43}
+.rc-finals small {margin-top:auto}
+.wp-wall {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:1rem;align-items:center}
+.wp-poster {
+  display:grid;place-items:center;background:#6e4228;padding:.6rem;border-radius:.35rem;
+  box-shadow:inset 0 1px 3px #351d13;
+}
+.wp-poster canvas {width:100%;height:auto;box-shadow:1px 2px 6px #351d13}
+.wp-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.wp-grid button {display:flex;padding:.18rem .09rem;align-items:center;flex-direction:column;gap:.22rem;min-width:0;font:650 .86rem/1.13 var(--text);overflow-wrap:anywhere}
+.wp-grid button[aria-pressed=true] {color:#fffce6;background:#285e48}
+.wp-grid button:hover {border-color:#235337;box-shadow:inset 0 0 0 1px #526543}
+.wp-grid .portrait {width:100%;height:4.15rem}
+.wp-grid button[aria-pressed=true] .portrait {background:#f1ebce;border-radius:.39rem}
+.wp-picks .btn {align-self:center}
+.wp-label {font-size:.92rem;font-weight:650;color:#583e28;overflow-wrap:anywhere}
+@container mm (width < 610px) {
+  .wp-wall {grid-template-columns:minmax(0,1fr);gap:.58rem}
+  .wp-poster {justify-self:center;width:min(72%,33vh);padding:.32rem}
+  .wp-picks {gap:.43rem}
+  .wp-picks h3 {font-size:1.12rem}
+  .wp-grid .portrait {height:3rem}
+  .rc-progress {font-size:.8rem}
+  .rc-answers {grid-template-columns:minmax(0,1fr);gap:.3rem}
+  .rc-answers .btn {min-height:2.25rem}
+  .rc-stage .portrait {width:min(24vh,10.25rem)}
+  .rc-finals .portrait {height:4rem}
+}

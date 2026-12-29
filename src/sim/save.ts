@@ -1,4 +1,4 @@
-import { shaped, shapedExhibit, shapedVisit } from './shapes.ts';
+import { shaped, shapedExhibit, shapedGroup, shapedVisit } from './shapes.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
 import { PATROL_REACH } from './path-patrol.ts';
@@ -214,7 +214,7 @@ export function readState(text: string): Loaded {
     buildings: list<GameState['buildings'][number]>('buildings').filter(b => { if (!own(BUILDINGS, b.def) || ![0, 1, 2, 3].includes(b.rot) || !Number.isInteger(b.x) || !Number.isInteger(b.y)) return false; const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return b.x >= 0 && b.y >= 0 && b.x + fw <= w && b.y + fd <= h; }),
     exhibits: named(list<Exhibit>('exhibits'), 'Exhibit 1').map(x => shapedExhibit({ ...x, name: modernName(x.name), tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
     animals: named(placed(list<GameState['animals'][number]>('animals')), 'Nameless').filter(a => own(SPECIES, a.species)).map(shaped),
-    guests: named(placed(list<GameState['guests'][number]>('guests')), 'Guests'), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
+    guests: named(placed(list<GameState['guests'][number]>('guests')), 'Guests').map(shapedGroup), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
     entrance: { x: Math.floor(num(r.entrance?.x, w >> 1, 0, w - 1)), y: Math.floor(num(r.entrance?.y, h - 3, 0, h - 1)) },
     money: num(r.money, 0), loan: num(r.loan, 0, 0), loanLimit: num(r.loanLimit, 10000, 0), admission: num(r.admission, 1.25, 0, 20), marketing: Math.floor(num(r.marketing, 0, 0, 3)) as 0,
     ledger: r.ledger ?? {}, history: Array.isArray(r.history) ? r.history : [],
@@ -258,6 +258,7 @@ export function readState(text: string): Loaded {
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }
   mendLooks(state.buildings); mendLines(state);
+  if(whole(1,1e12)(r.counters?.rangerPins)) state.counters.rangerPins=r.counters!.rangerPins;
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;
   if(state.design && r.counters?.birthsBySpecies){

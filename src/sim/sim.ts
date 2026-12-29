@@ -11,6 +11,7 @@ import { openingRating, tickEconomy } from './economy.ts';
 import { collapse, judge, reconcile, settleGates, tickExhibits } from './exhibits.ts';
 import { tickExposure } from './exposure.ts';
 import { tickFeedings } from './feedings.ts';
+import { tickGrowth } from './park-office.ts';
 import { tickGuests } from './guests.ts';
 import { openingPost, sortOldMail, tickLetters } from './letters.ts';
 import { redo } from './redo.ts';
@@ -45,6 +46,7 @@ function step(c: SimCore): void {
   tickExposure(c);
   tickGuests(c);
   tickStaff(c);
+  if (s.growth) tickGrowth(c);
   tickLetters(c);
   tickAwards(c);
   if (s.messages.length > MESSAGE_CAP) s.messages.splice(0, s.messages.length - MESSAGE_CAP);

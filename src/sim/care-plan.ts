@@ -52,6 +52,19 @@ export function careSnapshot(s: Sim) {
 export type CareRow = ReturnType<typeof careSnapshot>[number];
 export type Posting = { staff: number; exhibit: number };
 
+/** Manual assignments can outlive the last animal in a habitat. Offer
+ * a review only when there is another herd the worker could be helping.
+ * A held post may be intentional, so it never enters the automatic plan. */
+export function vacantPosts(s: Sim, rows = careSnapshot(s)) {
+  const empty = new Set<number>(), busy = new Set<Staff['role']>();
+  for (const row of rows) {
+    if (row.herd.length) { busy.add(roleFor(row.e)); busy.add('vet'); }
+    else empty.add(row.e.id);
+  }
+  return s.state.staff.filter(p => busy.has(p.role) && !p.dive && !p.diveFor && !p.duty?.carry &&
+    p.assigned.length > 0 && p.assigned.every(id => empty.has(id)));
+}
+
 /** One local carer per occupied exhibit, with at least a quarter of each
  * team free for other calls. The reserve is based on the entire team, so
  * applying the suggestions twice cannot drain the remaining pool. */

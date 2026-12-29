@@ -30,9 +30,10 @@ const pages = [];
 const count = group => Object.values(SPECIES).filter(a => a.group === group).length;
 const marine = 5 + Math.ceil(count('land') / 7);
 const prehistoric = marine + Math.ceil(count('marine') / 7);
-const fossil = prehistoric + Math.ceil(count('prehistoric') / 6);
+const legends = prehistoric + Math.ceil(count('prehistoric') / 6);
+const fossil = legends + Math.ceil(count('cryptid') / 6);
 const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
-const wildlife = parkMap + parks.length, terrain = wildlife + 1;
+const wildlife = parkMap + parks.length, office = wildlife + 1, terrain = office + 1;
 const scenery = terrain + Math.ceil(TERRAIN_IDS.length / 16);
 const facilities = scenery + Math.ceil(PROP_IDS.length / 20);
 const tours = parks.map(park => {
@@ -47,7 +48,7 @@ const home = id => {
 const sprite = (type, id, size) => {
   const i = sheets[type].ids.indexOf(id);
   if (i === -1) throw new Error('Missing illustration ' + id);
-  return `<i class="pic ${type}" style="--s:${size}px;background-position:${-size * (i % columns)}px ${-size * Math.floor(i / columns)}px"></i>`;
+  return `<img class="pic" data-atlas="${type}" data-cell="${i}" alt="" style="--s:${size}px">`;
 };
 const two = n => String(n).padStart(2, '0');
 const sheet = (theme, label, title, intro, body) => {
@@ -58,7 +59,7 @@ const sheet = (theme, label, title, intro, body) => {
     <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Maps</a><a href="#p${terrain}">Terrain</a><a href="#p${scenery}">Planting</a><a href="#p${facilities}">Buildings</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
   <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
@@ -121,7 +122,7 @@ const plan = a => {
     ${structures.map(b => rect(b.x+.04,b.y+.04,BUILDINGS[b.def].w-.08,BUILDINGS[b.def].d-.08,'#A84C20')).join('')}
   </svg>${a.water === 'aquatic' ? 'Tank' : 'Natural'} · ${width} × ${depth}</div>`;
 };
-for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Marine life',7,marine],['prehistoric','Prehistoric life',6,prehistoric]]) {
+for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Marine life',7,marine],['prehistoric','Prehistoric life',6,prehistoric],['cryptid','Folklore',6,legends]]) {
   const animals = Object.values(SPECIES).filter(a => a.group === group).sort((a,b) => a.name.localeCompare(b.name, 'en'));
   if (pages.length + 1 !== first) throw new Error('Update the collection page numbers');
   for (let j = 0; j < animals.length; j += per) {
@@ -135,6 +136,7 @@ for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Ma
       </article>`;
     }).join('');
     sheet(group, label + ' &nbsp; / &nbsp; ' + (j / per + 1) + ' of ' + Math.ceil(animals.length / per), label,
+      group==='cryptid' ? 'These residents come from folklore. Meet them on a tour of The Hidden Glen. Their care and breeding are imagined. They earn no conservation credit.' :
       'Each plan shows a Natural habitat on flat tropical ground, measured in tiles. Select a plan to find the animal on a tour map. Prices exclude construction.',
       `<div class="profiles">${profiles}</div><div class="key"><span>Plant</span><span>Rock</span><span>Shelter or toy</span><em>${part[0].name} to ${part.at(-1).name}</em></div>`);
   }
@@ -153,6 +155,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Southern Skies': [[28,24,'Three bridges'],[13,44.5,'Steppe Safari'],[33,15,'River to Ridge']],
   'Wildwood Reserve': [[23,12,'Rainforest'],[51,23,'Desert'],[16,49,'Deciduous woodland'],[46,54,'Taiga'],[26,39,'Island café']],
   'Willow Bend Zoo': [[52.5,86,'Fountain Court'], [14,60,'Treetop Hollow'], [43,24,'Savanna Walk'], [84,18,'Tarn Hill'], [58,60,'Willow Lake'], [82,79,'Kelp Cove']],
   'Fossil Coast': [[60,5,'Glacier Ridge'], [26,36,'Cypress Swamp'], [91,36,'Ancient Seas'], [60,80,'Tide Pools']],
@@ -184,7 +187,9 @@ for (const [i, park] of tours.entries()) {
   const location = (x,y) => `left:${100*x/world.w}%;top:${100*y/world.h}%`;
   const tints = { mesozoic:'#ffd6a0', boreal:'#dce9da', wetland:'#bce4cf', savanna:'#ffebad', prairie:'#e0edaf', polar:'#e4f8fa', alpine:'#deedeb', desert:'#ffdfaf', rainforest:'#baebbe' };
   for (const ex of exhibits) {
-    const animal = sim.d.animalsIn(ex.id)[0], species = SPECIES[animal.species];
+    const animal = sim.d.animalsIn(ex.id)[0];
+    if (!animal) continue;
+    const species = SPECIES[animal.species];
     const xs = ex.tiles.map(t => t % world.w), ys = ex.tiles.map(t => Math.floor(t / world.w));
     const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)+1-x, h = Math.max(...ys)+1-y;
     const color = ex.tank ? '#aff0f3' : tints[species.biome] || '#e6efb5';
@@ -194,16 +199,17 @@ for (const [i, park] of tours.entries()) {
   }
   for (const b of buildings) {
     const d = BUILDINGS[b.def];
-    if (!['show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
+    if (!['wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
     const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
     marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
   }
   const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} · ${parkMap+j}</a>` : '').join('');
   sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
+    park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play Ranger Days</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
     `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
     `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
         <rect width="${world.w}" height="${world.h}" fill="#98b671"/>${svg.join('')}</svg>${marks.join('')}
-        ${archways[name].map(([x,y,text]) => `<b class="arch" style="${location(x,y)}">${text}</b>`).join('')}
+        ${(archways[name] ?? []).map(([x,y,text]) => `<b class="arch" style="${location(x,y)}">${text}</b>`).join('')}
         <b class="arch gate" style="${location(world.w/2, world.h-4)}">Entrance</b>
      </div>
      <div class="mapnote"><a href="#p${wildlife}">Wildlife camera · ${wildlife}</a>${links}</div>`);
@@ -214,10 +220,20 @@ sheet('ocean','Wildlife camera','Meet the residents',
   `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
-    <div><h2>Choose a route</h2><p>Use the left and right arrows to change animals. Try Ancient seas in Fossil Coast to follow one animal of each prehistoric marine species.</p></div>
+    <div><h2>Choose a route</h2><p>Use the arrows to switch animals. Back in the zoo, select a lesser rhea tending eggs. Choose Show nest to follow the clutch.</p></div>
     <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or use the wheel to zoom. Press R to frame the animal again. Pause with Space and press P to make a postcard.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
+
+sheet('land', 'Park office', 'Growing a zoo',
+  'In <b>Load game</b>, check <b>Start on live map</b> or press <b>Shift + U</b> in 3D. Watch staff, save and pause for emergencies. In <b>Park office</b> (<b>Shift + P</b> in 3D), set a guest target and choose <b>Grow gradually</b>.',
+  `<img class="park" src="${embed('docs/southern-skies.webp','image/webp')}" alt="Guests beside the three bridges in Southern Skies">
+  <div class="how">
+    <div><h2>Watch the gate</h2><p>At least 85% full? After five steady days, the limit rises. If growth pauses, the office tells you why. Stop growth to restore manual settings.</p></div>
+    <div><h2>Help the crew</h2><p>Use Care rounds for food, cleaning and vet visits. Choose <b>Local assignments</b> to find staff who cover only empty exhibits. Preview trash cans in the Park office.</p></div>
+    <div><h2>Play Ranger Days</h2><p>Open Southern Skies under Zoo tours. Raise the target to 1,000. Guests who spot three species can earn a pin at the Junior ranger club. Try the quiz yourself.</p></div>
+    <div><h2>Make it a day out</h2><p>Pick up a print of an animal a guest saw. Select the Wildlife studio, then Open gallery. Stop at the Steppe kitchen for a meal with no wrappers to drop.</p></div>
+  </div><aside>Turn on <b>Quiet news</b> for warnings and replies. Read routine updates in Messages.</aside>`);
 
 // The reference pages use catalog prices so a plan can be costed offline.
 const AZ = (a,b) => a.name.localeCompare(b.name,'en');
@@ -250,7 +266,7 @@ catalog(facilities, 'building', 'Buildings and amenities',
   'Allow enough room for the footprint in tiles and a path to the door. Compare the purchase price with monthly upkeep before expanding. The entrance comes with the zoo.',
   Object.values(BUILDINGS).sort(AZ), b => [
     b.role === 'entrance' ? 'Included' : money(b.cost) + ' · ' + b.w + ' × ' + b.d,
-    b.role === 'entrance' ? 'Fixed location' : money(b.upkeep) + ' monthly'
+    b.role === 'entrance' ? 'Fixed location' : b.id === 'award_trophy' ? 'Zoo status → Awards' : money(b.upkeep) + ' monthly'
   ]);
 
 const css = `
@@ -263,6 +279,7 @@ section {--main: #266143; --tint: #e7efdd; width:816px; height:1056px; backgroun
  display:flex; flex-direction:column; break-after:page; border-top:12px solid var(--main)}
 section:last-child {break-after:auto}
 .marine,.ocean {--main:#126174; --tint:#dff2ef}
+.cryptid {--main:#613d7c; --tint:#efe5f5}
 .prehistoric {--main:#99471f; --tint:#f8e9d3}
 a {text-decoration:none; color:inherit}
 header,footer,.key {display:flex; align-items:center; gap:16px; color:var(--main)}
@@ -286,7 +303,7 @@ aside {background:var(--tint); color:var(--main); padding:12px 16px; font-size:1
 .guide p {font-weight:600; font-size:21px}
 nav {padding:11px 19px; margin-top:17px; width:484px; background:#fff8e4f7; border:3px solid #715330; color:#24563f; border-radius:15px; font-size:19px; font-weight:600; display:grid; gap:10px 18px; grid-template-columns:1fr 1fr; text-align:left; box-shadow:0 3px 0 #402904}
 nav b {margin-right:10px; color:#93461f}
-.atlas {position:relative; width:688px; height:688px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
+.atlas {position:relative; width:650px; height:650px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
 .atlas svg {width:100%; height:100%}
 .atlas a,.atlas span,.arch {position:absolute; transform:translate(-50%,-50%); display:block}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
@@ -297,8 +314,7 @@ nav b {margin-right:10px; color:#93461f}
 .park.camera {height:454px}
 .how {display:grid; grid-template-columns:1fr 1fr; gap:16px 26px; margin-top:22px}
 .how p,.stop p {font-size:17px;line-height:1.28}
-.pic {height:var(--s); width:var(--s); background-size:calc(var(--s) * ${columns}) auto; background-repeat:no-repeat; display:block; flex:none}
-${['species','building','prop','terrain'].map(k => `.pic.${k}{background-image:url('${sheets[k].src}')}`).join('\n')}
+.pic {height:var(--s); width:var(--s); display:block; flex:none}
 article {border-bottom:1px solid #d7c9a8; display:flex; align-items:center; gap:14px}
 .cards {display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:148px; column-gap:10px}
 .cards.soil {grid-auto-rows:184px}
@@ -340,7 +356,29 @@ try {
   const page = await browser.newPage({viewport:{width:816,height:1056}});
   await page.setContent(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${NAME} field guide</title>
     <style>${css}</style><body>${pages.join('')}</body></html>`);
-  await page.evaluate(() => document.fonts.ready);
+  // A print engine can embed the full atlas for every cropped background.
+  // Give each unique tile a single image shared by the profiles and maps.
+  await page.evaluate(async ({atlases, columns}) => {
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    for (const [type, src] of Object.entries(atlases)) {
+      const sheet = new Image(), tiles = new Map();
+      sheet.src = src;
+      await sheet.decode();
+      const side = sheet.naturalWidth / columns;
+      canvas.width = canvas.height = side;
+      for (const img of document.querySelectorAll(`img[data-atlas="${type}"]`)) {
+        const cell = Number(img.dataset.cell);
+        if (!tiles.has(cell)) {
+          ctx.clearRect(0,0,side,side);
+          ctx.drawImage(sheet, (cell % columns) * side, Math.floor(cell / columns) * side, side, side, 0, 0, side, side);
+          tiles.set(cell,canvas.toDataURL());
+        }
+        img.src = tiles.get(cell);
+      }
+    }
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, img => img.decode()));
+  }, {atlases:Object.fromEntries(['species','building','prop','terrain'].map(k=>[k,sheets[k].src])), columns});
   const issues = await page.evaluate(() => [...document.querySelectorAll('section')].flatMap(s => {
     const badLink = [...s.querySelectorAll('a')].find(a => !document.getElementById(a.hash.slice(1)));
     if (badLink) return [s.id + ' broken link ' + badLink.hash];

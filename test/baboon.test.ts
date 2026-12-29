@@ -189,7 +189,8 @@ test('the hands of the groomer reach the fur, and now and then one goes to the m
 test('a troop is large and cheap by the head, males bark and infants squeak',()=>{
   const sp=SPECIES[id];
   assert.ok(sp.groupMin===8&&sp.groupMax===30&&sp.cost<SPECIES.mandrill.cost&&sp.popularity<SPECIES.mandrill.popularity);
-  assert.equal(SPECIES_IDS.at(-1),id);assert.equal(youngWord(id),'infant');
+  assert.equal(SPECIES_IDS[377],id,'the baboon keeps its original slot in saved plans');
+  assert.equal(youngWord(id),'infant');
   assert.equal(voiceStage(id,'m'),'adult');assert.equal(voiceStage(id,'f'),'female');assert.equal(voiceStage(id,'f',true),'young');
 });
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { dice, land } from './core-util.ts';
-import { derive, smoothScenery } from '../src/sim/derive.ts';
+import { derive, noticeLitter, smoothScenery } from '../src/sim/derive.ts';
 import { Batch, Culler, Pool } from '../src/render/view-batch.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
 import { frameTicks } from '../src/core/game.ts';
@@ -20,6 +20,24 @@ test('scenery after an isolated edit, a brush or scattered changes matches a ful
     assert.deepEqual(a.scratch.row, b.scratch.row);
     assert.deepEqual(a.scenery, b.scenery);
     assert.deepEqual(a.litterSeen, b.litterSeen);
+  }
+});
+
+test('a spill, cleanup and resoiling in the same four tiles match individual scenery updates', () => {
+  const { state } = land(), d = derive(state), w = state.world;
+  for (const offset of [0, 1, 4]) {
+    const length = w.w * w.h - 1;
+    const source = new Uint8Array(length + offset + 4).fill(255);
+    w.litter = source.subarray(offset, offset + length);
+    w.litter.fill(0);
+    for (const value of [28, 0, 9]) {
+      for (const i of [0, 2, 3, 4, length - 1]) w.litter[i] = value;
+      noticeLitter(state, d);
+      assert.deepEqual(d.litterSeen.subarray(0, length), w.litter);
+      for (let i = 0; i < length; i++) assert.equal(d.scenery[i], Math.fround(d.smooth[i] - w.litter[i] * .07));
+      assert.equal(source[offset + length], 255);
+      assert.equal(d.litterSeen[length], 0);
+    }
   }
 });
 

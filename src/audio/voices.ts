@@ -85,6 +85,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   cleaner_wrasse:['bubble',1.71,.38], barracuda:['bubble',1.39,.38], discus:['bubble',1.67,.38],
   cardinal_tetra:['bubble',1.71,.38], arapaima:['bubble',0.80,.38], piranha:['bubble',1.63,.38],
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
+  guanaco:['whistle',.78,.56], patagonian_mara:['squeak',1.41,.52], lesser_rhea:['grunt',.93,.7], southern_pudu:['squeak',.66,.44], culpeo:['wolf',1.62,.72],
   blue_footed_booby:['whistle',.66,.6], elephant_seal:['bellow',1,.98], hamadryas_baboon:['wahoo',1,.86],
   axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
   javan_rhino:['snort',0.92], sumatran_rhino:['snort',1.12], amur_leopard:['growl',1.02], crab_raccoon:['squeak',1.17], ground_pangolin:['snort',1.98,0.6], echidna:['snort',2.2,0.57], mole_rat:['squeak',2.03,0.64],
@@ -481,6 +482,7 @@ const FEMALE:Partial<typeof VOICE>={
   gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  guanaco:['hum',2.23,.55], patagonian_mara:['squeak',1.72,.49], lesser_rhea:['peep',.95,.45], southern_pudu:['squeak',1.12,.45], culpeo:['squeak',.87,.58],
   blue_footed_booby:['peep',.91,.56], elephant_seal:['seal',1.6,.52], hamadryas_baboon:['squeak',.82,.56],
   mallard:['peep',1.2,.55],pintail:['peep',1.27,.52],shoveler:['peep',1.11,.5],wood_duck:['peep',1.32,.51],
   mandarin_duck:['peep',1.36,.5],ruddy_duck:['peep',1.4,.53],hooded_merganser:['peep',1.14,.54],

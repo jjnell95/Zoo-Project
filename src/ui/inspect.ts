@@ -317,6 +317,12 @@ export class Inspector {
       ? b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warning)), () => !!warning())
       : b.show(h('div', { class: 'alarm' }, icon('alert'), h('span', null, 'Guests cannot get in. Build a path to the front.'), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
+      x.def==='ranger_club' ? h('div',{class:'field-trip'},
+        btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),
+        b.text(h('small'),()=>num(B().pins??0)+' pins earned')) : null,
+      x.def==='wildlife_studio' ? h('div',{class:'field-trip'},
+        btn('Open gallery',()=>app.fieldTrip(id),{icon:'camera',kind:'main'}),
+        b.text(h('small'),()=>plural(B().gallery?.length??0,'print')+' on display')) : null,
       canDesign(x.def) ? h('div',{class:'edit-shop'},btn('Remodel',()=>app.workshop(x.def,id),{icon:'house',title:'Edit in the building workshop'}),b.text(h('b'),()=>B().facade?.sign||'')) : null,
       d.role==='show'?showPanel(app,b,B):null,
       inside&&b.swap(h('div',{class:'fit-existing'}),()=>String(sim.d.versions.exhibits),()=>{
@@ -362,7 +368,7 @@ export class Inspector {
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
-        row(bb, 'Carrying', () => join([G().carry !== 'none' ? CARRY[G().carry] : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
+        row(bb, 'Carrying', () => join([G().carry !== 'none' && !(G().visit?.portrait && G().carry==='souvenir') ? CARRY[G().carry] : '', G().visit?.portrait ? speciesName(G().visit!.portrait!)+' print' : '', G().visit?.ranger ? 'Junior ranger pin' : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
     return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes },
@@ -373,13 +379,19 @@ export class Inspector {
   private staff(id: number): HTMLElement[] | null {
     const { app, b } = this, sim = app.sim(), P = () => sim.d.byId.staff(id)!, p = P(); if (!p) return null; const me: Ref = { type: 'staff', id }, picks = p.role !== 'groundskeeper', role = ROLE[p.role];
     const where = () => { const t = P().task, ex = t.id && (t.type === 'feed' || t.type === 'clean' || t.type === 'talk' || t.type === 'filter'||t.type==='dive'||t.type==='observe') ? sim.d.byId.exhibit(t.id) : null, an = t.type === 'heal' || t.type === 'capture' ? sim.d.byId.animal(t.id) : null; return ex ? ` at ${ex.name}` : an ? `: ${an.name}` : ''; };
-    const mine = () => sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
+    // Keep checked exhibits at the top when the staff card opens. Keep
+    // that order during edits so a second click can undo the first.
+    const initial = new Set(p.assigned);
+    const mine = () => {
+      const choices = sim.state.exhibits.filter(e => p.role === 'aquarist' ? e.tank : p.role === 'keeper' ? !e.tank : p.role==='paleontologist' ? prehistoricSite(sim,e) : true);
+      return initial.size ? choices.sort((a,b) => Number(initial.has(b.id)) - Number(initial.has(a.id))) : choices;
+    };
     const now = (bb: Binds) => [h('p', null, role.blurb), h('div', { class: 'facts2' }, row(bb, 'Right now', () => `${P().dive?'Diving · ':''}${taskWord(P())}${where()}`), row(bb, 'Wage', () => `${money(P().wage)} a month`), row(bb, 'Skill', () => skillWord(P().skill)), row(bb, 'Jobs done this month', () => num(P().done)), row(bb, 'Works here', () => { const m = Math.floor((sim.state.tick - P().hired) / TICKS_PER_MONTH); return m < 1 ? 'New this month' : plural(m, 'month'); })),
       picks ? bb.show(h('p', { class: 'note' }, 'Goes wherever help is needed. You can pick exhibits for them under Exhibits.'), () => !P().assigned.length) :
         [bb.text(h('small'),()=>P().patrol?plural(P().patrol!.stops.length,'patrol stop')+' · '+P().patrol!.reach+' steps to each side':P().assigned.length?'Cleans paths near '+plural(P().assigned.length,'exhibit')+'.':'Cleans paths throughout the park.'),
           bb.show(btn('Cover the whole park',()=>{app.run({type:'assign',staff:id,exhibits:[]},'click');b.update();},{icon:'person'}),()=>P().assigned.length>0),
           btn('Path patrol',()=>app.manageGuests('clean',undefined,id),{icon:'map'})]];
-    const route = (bb: Binds) => [bb.text(h('p', { class: 'note' }), () => p.role==='paleontologist' ? 'Choose prehistoric exhibits for observation. Leave all unchecked to cover the whole park. Lab work continues during digs.' : P().assigned.length ? 'Works only at the exhibits you checked.' : 'Check the exhibits they should look after.'), bb.list(h('div', { class: 'ticks' }), mine, e => e.id, (e, b2) => tick(b2, () => e().name, () => { const n = sim.d.animalsIn(e().id).length; return n ? plural(n, 'animal') : 'Empty'; }, () => P().assigned.includes(e().id), on => { app.run({ type: 'assign', staff: id, exhibits: on ? [...P().assigned, e().id] : P().assigned.filter(x => x !== e().id) }, 'click'); b.update(); }), p.role === 'aquarist' ? 'There are no tanks yet.' : 'There are no exhibits yet.')];
+    const route = (bb: Binds) => [bb.text(h('p', { class: 'note' }), () => p.role==='paleontologist' ? 'Choose prehistoric exhibits for observation. Leave all unchecked to cover the whole park. Lab work continues during digs.' : P().assigned.length ? 'Uncheck all exhibits to let this worker roam.' : 'Covers the whole park. Check an exhibit to assign this worker.'), bb.list(h('div', { class: 'ticks' }), mine, e => e.id, (e, b2) => tick(b2, () => e().name, () => { const n = sim.d.animalsIn(e().id).length; return n ? plural(n, 'animal') : 'Empty'; }, () => P().assigned.includes(e().id), on => { app.run({ type: 'assign', staff: id, exhibits: on ? [...P().assigned, e().id] : P().assigned.filter(x => x !== e().id) }, 'click'); b.update(); }), p.role === 'aquarist' ? 'There are no tanks yet.' : 'There are no exhibits yet.')];
     const fire = async () => { if (await app.ask({ title: `Let ${P().name} go?`, body: `${role.name}, ${lower(skillWord(P().skill))}. Somebody new has to learn the job from the start.`, yes: 'Let them go', no: 'Keep', danger: true })) app.run({ type: 'fire', id }, 'close'); };
     return [this.head(app.portrait('staff', p.role), () => P().name, () => role.name, name => app.run({ type: 'rename', ref: me, name })), ...this.tabbed('Staff', [{ id: 'now', name: 'Job', make: now }, ...(picks ? [{ id: 'route', name: 'Exhibits', make: route }] : [])]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('out', 'Let go', 'They stop working here', () => void fire()))];
   }

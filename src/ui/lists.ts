@@ -98,7 +98,7 @@ export class Lists {
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
     const remedies: Record<string, string[]> = {
-      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
+      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
       restroom: ['restroom', 'family_room', 'trail_lodge'], tired: ['bench', 'quiet_garden', 'forest_table', 'gazebo', 'picnic_table'],
       angry: ['carousel', 'playground', 'butterfly_dome'],
     };
@@ -110,7 +110,8 @@ export class Lists {
     const explorer = h('div', { class: 'guest-count' }, icon('trophy'), h('div',null,count,b.text(h('small',{class:'gm-size'}),()=>num(inGrounds(S()))+' people on site. On busy days, one group can represent several families.')));
     const service={hungry:'hunger',thirsty:'thirst',restroom:'bladder',tired:'energy'} as const;
     const need=service[f.id as keyof typeof service],manage=btn('Manage guests',()=>app.manageGuests(need&&'map',need),{icon:'map',kind:'main',cls:'gm-open'});
-    return [manage, f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' guests':''), () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
+    const office=btn('Park office',()=>app.manageGuests('office'),{icon:'chart',title:'Attendance and staff workload (Shift + P)'});
+    return [h('div',{class:'po-open'},manage,office), f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' guests':''), () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
   }
   private exhibits(b: Binds) {
     const { app } = this, sim = app.sim(), by = this.by.exhibits!, free = !!sim.state.freeBuild, low = this.low.has(by);

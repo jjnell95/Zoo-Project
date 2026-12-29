@@ -99,6 +99,60 @@ try {
   assert.equal(await page.evaluate(async () => (await window.menagerie.saves()).length), 0);
   assert.deepEqual(errors, []);
   console.log('Continue followed the newest remaining save and disappeared after the last deletion.');
+
+  // Open in the live map, save there, and make sure closing the slot picker
+  // restores the running map with its own photo and speed.
+  const direct = page.getByRole('checkbox', { name: 'Start on live map' });
+  assert.equal(await direct.isChecked(), false);
+  await direct.check();
+  await page.locator('.load-entry .tick').click();
+  assert.equal(await direct.isChecked(), false);
+  await direct.check();
+  await page.evaluate(() => {
+    const view = window.menagerie.view, gl = view.gl, compile = gl.compile.bind(gl), frame = view.frame.bind(view);
+    window.parkFrames = 0;
+    gl.compile = (scene, ...args) => {
+      if (scene === view.scene()) window.parkFrames++;
+      return compile(scene, ...args);
+    };
+    view.frame = (...args) => {
+      const result = frame(...args);
+      if (!args[3] && view.scene()) window.parkFrames++;
+      return result;
+    };
+  });
+  await page.locator('.sample-zoo').first().click();
+  const map = page.locator('.live-park');
+  const clock = () => page.evaluate(() => [window.menagerie.speed(), window.menagerie.sim.state.tick]);
+  await map.waitFor();
+  const [speed, tick] = await clock();
+  assert.equal(speed, 0);
+  assert.doesNotMatch(await page.locator('.news-line').textContent(), /Welcome back/);
+  await map.getByRole('button', { name: 'Play at 3×' }).click();
+  await page.waitForFunction(t => window.menagerie.sim.state.tick > t, tick);
+  await map.getByRole('button', { name: 'Save game' }).click();
+  const slot = page.locator('.slots .slot-row button.slot').first();
+  await slot.waitFor();
+  const paused = await clock();
+  assert.equal(paused[0], 0);
+  await slot.click();
+  await page.getByText('Saved in slot 1.', { exact: true }).waitFor();
+  assert.deepEqual(await clock(), paused);
+  assert.equal(await page.evaluate(async () => {
+    const saved = (await window.menagerie.saves()).find(m => m.slot === 'slot-1');
+    return saved?.zooName === window.menagerie.sim.state.zooName && saved.thumb?.startsWith('data:image/jpeg');
+  }), true);
+  await page.keyboard.press('Escape');
+  assert.ok(await map.isVisible());
+  assert.equal((await clock())[0], 3);
+  await map.getByRole('button', { name: 'Pause', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.parkFrames), 0, 'Opening and saving the map should not prepare a 3D frame.');
+  await map.getByRole('button', { name: 'Find exhibit' }).click();
+  await map.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => window.parkFrames > 0);
+  assert.equal((await clock())[0], 0);
+  assert.deepEqual(errors, []);
+  console.log('The live map opened directly and kept running after a save with a map picture.');
 } finally {
   await browser.close();
 }

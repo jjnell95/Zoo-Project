@@ -21,7 +21,7 @@ lay('sand', 'pair', ['ostrich', 'flamingo', 'blue_footed_booby']);
 lay('sand', 'mother', ['snowy_owl']);
 lay('stones', 'pair', ['penguin', 'peregrine', 'california_condor', 'andean_condor']);
 lay('stones', 'mother', ['eagle_owl']);
-lay('sticks', 'father', ['emu', 'cassowary']);
+lay('sticks', 'father', ['emu', 'cassowary', 'lesser_rhea']);
 lay('sticks', 'pair', ['dodo', 'crowned_crane', 'sandhill_crane', 'shoebill', 'pelican', 'brown_pelican', 'australian_pelican', 'black_swan']);
 lay('sticks', 'pair', ['scarlet_ibis', 'secretary_bird', 'bald_eagle', 'painted_stork', 'roadrunner'], { place: 'tree' });
 lay('sticks', 'mother', ['great_grey_owl'], { place: 'tree' });
