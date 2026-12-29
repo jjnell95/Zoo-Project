@@ -1,7 +1,7 @@
 // Wires sim, view, interface, audio and saves together and runs the clock.
 import type { LedgerKey, Sim } from './core/types.ts';
 import { TICKS_PER_MONTH } from './core/types.ts';
-import { frameTicks } from './core/game.ts';
+import { ParkClock } from './core/park-clock.ts';
 import type { Game, NewGame, PlanAction, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
 import { expandZoo, expansionOffset } from './sim/expand.ts';
@@ -27,7 +27,9 @@ const TILL: Partial<Record<LedgerKey, number>> = { transfers: 20, grants: 20, re
 
 export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const view = createView(canvas), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
-  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, acc = 0, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', initialEdits = 0, fresh = false, warned = false;
+  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', initialEdits = 0, fresh = false, warned = false;
+  const clock=new ParkClock();
+  let fallback:number|undefined;
   const changed = () => { for (const cb of listeners) cb(); };
   const medals = store.medals();
 
@@ -50,7 +52,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     openingRequest++;
     // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
     if (sim && slot !== autoSlot) void autosave();
-    sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
+    sim = next; game.sim = next; clock.reset(performance.now(),true); initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
     view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 }, mapFirst && !next.state.planning);
     next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won' && !next.state.design) { const m = monthsPlayed(next), id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
@@ -164,7 +166,16 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       catch(e){close();throw e;}
       return {view:guest,close};
     },
-    setSpeed(s) { if(sim?.state.planning) s=0; if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
+    setSpeed(s) {
+      if(sim?.state.planning)s=0;
+      if(s)resume=s;
+      if(s!==speed){
+        speed=s;
+        clock.reset(performance.now());
+        schedule();
+      }
+      changed();
+    }, togglePause() { game.setSpeed(speed ? 0 : resume); },
     start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { openingRequest++; void autosave(photo()); game.setSpeed(0); },
     async saveScenario(options) {
       if(!sim)return {reason:'Open a zoo first.'};
@@ -224,6 +235,25 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   ui = createUi(root, game);
   void store.connect().then(host => { if (host.download) game.download = host.download; changed(); });
 
+  function advance(backup:boolean){
+    const park=sim;
+    if(!park||!speed||visiting||document.hidden)return;
+    const start=performance.now(),budget=start+22;
+    clock.advance(start,speed,backup,()=>park.step(),
+      ()=>!speed||park!==sim||performance.now()>budget);
+  }
+  function schedule(){
+    if(fallback!==undefined)window.clearTimeout(fallback);
+    fallback=undefined;
+    if(!speed||document.hidden)return;
+    // A normal frame will have used this interval already. Run no
+    // renderer, UI refresh or second catch-up loop on this wakeup.
+    fallback=window.setTimeout(()=>{
+      fallback=undefined;
+      advance(true);
+      schedule();
+    },speed===1?84:42);
+  }
   function frame(now: number) {
     // The running map only updates its markers a few times a second.
     // Keep one clock even when software graphics hold up the next paint.
@@ -236,20 +266,21 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     } else requestAnimationFrame(frame);
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (visiting) { visiting.frame(dt,gap); return; }
-    if (sim && speed) {
-      acc += frameTicks(gap, speed); const budget = performance.now() + 22; // never let a slow machine spiral
-      while (acc >= 1) { sim.step(); acc -= 1; if (performance.now() > budget) { acc = Math.min(acc, 1); break; } }
-    }
+    advance(false);
     if (sim && now > due) void autosave();
     if (titled) { titleFrame(dt, gap); audio.update(null, { x: 0, y: 0, zoom: 30 }, dt); }
-    else if (sim) { view.frame(dt, speed ? Math.min(1, acc) : 1, !speed, ui!.coversPark); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
+    else if (sim) { view.frame(dt, speed ? clock.alpha : 1, !speed, ui!.coversPark); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
     ui!.frame(dt);
   }
   requestAnimationFrame(t => { last = t; frame(t); });
   addEventListener('resize', () => { if (stage) stage.resize(); else view.resize(); }); addEventListener('pointerdown', () => audio.start(), { passive: true }); addEventListener('keydown', () => audio.start());
   /** An autosave still on its way to the database does not count: the page may close under it. */
   const leaving = () => { if (!sim || stamp(sim) === stored || untouched(sim)) return; store.stash(meta(autoSlot, true), saveSim(sim)); void autosave(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); }); addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', () => {
+    clock.reset(performance.now());schedule();
+    if(document.hidden)leaving();
+  });
+  addEventListener('pagehide',leaving);
   // When the host swaps in a newer build of this page, put the player back in the zoo they were in.
   const hot = (globalThis as { claude?: { hot?: { snapshot(f: () => unknown): void; ready(f: (d: { slot?: string }) => void): void } } }).claude?.hot;
   // It has to be written down even if nothing has happened in it yet, or there is nothing to come back to.
