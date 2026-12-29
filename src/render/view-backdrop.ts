@@ -81,7 +81,7 @@ export class Backdrop {
     this.stamp = '';
   }
   /** `drift` is how deep the cloud shade is, as a multiple of a fair day's. */
-  draw(gl: THREE.WebGLRenderer, c: THREE.Camera, w: number, h: number, stamp: string, dt: number, drift = 1) {
+  draw(gl: THREE.WebGLRenderer, c: THREE.Camera, w: number, h: number, stamp: string, dt: number, drift = 1, prepare?:()=>void) {
     if (!this.target || this.target.width !== w || this.target.height !== h) {
       this.drop();
       const target = (this.target = new THREE.WebGLRenderTarget(w, h, {
@@ -115,6 +115,9 @@ export class Backdrop {
       const redraw =
         this.stamp !== stamp || !sameMatrix(c.matrixWorld, this.view) || !sameMatrix(c.projectionMatrix, this.lens) || (marks === this.marks ? this.drifted > LATE : this.age > SOON);
       if (redraw) {
+        // The soil sheet is only sampled by stationary geometry. Do not
+        // spend a terrain pass updating invisible tiles between captures.
+        prepare?.();
         for (const o of this.lamps) {
           o.layers.enable(1);
           this.changed.push(o);

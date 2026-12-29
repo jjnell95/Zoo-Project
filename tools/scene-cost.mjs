@@ -1,0 +1,51 @@
+// Diagnostic only. A synchronous read per batch isolates slow passes,
+// so these times are *not* a frame-rate measurement. See attendance-check.
+import {launch,harness} from './release-browser.mjs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+const browser=await launch(),file=process.argv[4]||'crowd-500';
+try{
+  const {page,finish,out}=await harness({browser});
+  page.on('console',m=>{if(m.text().startsWith('cost ')||m.type()==='error')console.log(m.text().slice(0,1700));});
+  const report=await page.evaluate(async code=>{
+    const g=window.menagerie,v=g.view,r=v.gl,gl=r.getContext(),buf=new Uint8Array(4);
+    r.debug.checkShaderErrors=true;
+    const draw=v.frame.bind(v);v.frame=()=>{};
+    const load=await g.importCode(code);if(!load.ok)throw Error(load.reason);
+    g.setSpeed(0);
+    const state=g.sim.state;
+    const all=[],frames=[];
+    const sync=()=>r.getRenderTarget()?gl.finish():gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+    const prev=r.renderBufferDirect.bind(r);
+    let n=0,trace=false;
+    r.renderBufferDirect=(camera,scene,geo,material,obj,group)=>{
+      if(!trace)return prev(camera,scene,geo,material,obj,group);
+      const t=performance.now(),before=r.info.render.triangles;
+      prev(camera,scene,geo,material,obj,group);
+      sync();
+      const attr=Object.keys(geo.attributes).join(','),uni=Object.keys(material.uniforms||{}).slice(0,8).join(',');
+      const row={n,ms:Math.round(10*(performance.now()-t))/10,tris:r.info.render.triangles-before,
+        name:obj.name||material.name||'',mat:material.id,id:obj.id,attr,uni,kind:obj.type,
+        count:obj.count,shader:material.vertexShader?.slice(0,110)};
+      all.push(row);
+    };
+    const now=()=>performance.now();
+    sync();
+    for(n=0;n<20;n++){
+      trace=n===10||n===17;
+      const t=now();
+      g.sim.step();
+      const t1=now();draw(.1,1,false);
+      const t2=now();sync();
+      const end=now();
+      frames.push({n,trace,ms:Math.round(end-t),submit:Math.round(t2-t1),tick:Math.round(t1-t),
+        calls:r.info.render.calls,tris:r.info.render.triangles});
+      console.log('cost '+JSON.stringify(frames.at(-1)));
+    }
+    return {frames,all,tick:state.tick,settings:gl.getContextAttributes(),error:gl.getError()};
+  },readFileSync(join(out,file+'.zoo.txt'),'utf8'));
+  console.log('GL status',report.error);
+  writeFileSync(process.argv[5]||join(out,'cost.json'),JSON.stringify(report,null,2));
+  console.log('Hot draws',report.all.sort((a,b)=>b.ms-a.ms).slice(0,12).map(d=>[d.n,d.ms,d.name,d.tris,d.attr.slice(0,50)]));
+  await finish();
+}finally{await browser.close();}

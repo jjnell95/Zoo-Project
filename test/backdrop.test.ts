@@ -53,9 +53,10 @@ function sample() {
     assert.ok(scene.children.every((o) => o.layers.mask === 1));
     assert.ok(!scene.children.at(-1)?.visible);
   };
-  let drift = 1;
+  let drift = 1, prepared = 0;
   const draw = (stamp = 'spring', w = 864) => {
-    buffer.draw(gl, c, w, 540, stamp, 0.1, drift);
+    buffer.draw(gl, c, w, 540, stamp, 0.1, drift, () => prepared++);
+    assert.equal(prepared, captures, 'Only repaint the ground on an actual scenery capture');
     check();
     return [captures, frames];
   };

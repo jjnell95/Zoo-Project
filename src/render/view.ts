@@ -596,9 +596,9 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     }
     return hit;
   };
-  // Let fades finish before holding the scenery. Full quality, screenshots,
-  // editing and all moving or close cameras always use the normal render.
-  let quiet = 0;
+  // Only stationary management views on a software renderer. Moving
+  // ghosts stay live over the captured scene. A cutaway, close-up,
+  // recolouring preview or photograph always redraws the actual park.
   let glass:THREE.PerspectiveCamera|undefined;
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
@@ -606,6 +606,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
     gl.info.render.frame++;
     if(glass){
+      s.water.overview(false);
       glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
       ground.show(gl,glass,w,h,dt,true);
       gl.render(scene,glass);
@@ -615,27 +616,27 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
     const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
-    ground.show(gl, rig.camera, w, h, dt, movingPaint);
+    const paint=()=>ground.show(gl,rig.camera,w,h,dt,movingPaint);
+    const plain=!!software&&!held&&!!pace.now.bare&&!rig.close&&s.cull.level===2&&w*h<2304000;
+    const cache=plain&&!rig.moving&&ghost?.kind!=='paint'&&overlay==='none'&&!s.cutaway&&!s.marks.selected&&dt>0;
+    s.water.overview(plain&&dt>0&&overlay==='none'&&w/rig.span<46);
+    if(!cache)paint();
     const mirror = s.water.reflections;
     // The reflection reuses the shadow texture. On the first drawing it
     // must already have a depth attachment for the shader's shadow sampler.
     const plate = s.sun.light.shadow.map;
     if (plate && s.sun.light.shadow.needsUpdate && mirror.tiles.length) gl.initRenderTarget(plate);
     mirror.draw(gl, scene, rig, dt, !s.shade.u.uPlain.value && !ground.u.uOverOn.value);
-    const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
-    if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
-      quiet = 0;
+    if (!cache) {
       if (!plain) s.backdrop?.drop();
       else s.backdrop?.invalidate();
-    } else quiet += dt;
-    if (quiet < 0.5) {
       gl.render(scene, rig.camera);
       return;
     }
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp, s.sky.damp].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
-    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
+    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16,paint);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
   const watch = (start: number) => {
@@ -651,7 +652,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       if (!shared) coats(false);
       glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
-      next.rig.resize(width, height); firstFrame = true; quiet = 0;
+      next.rig.resize(width, height); firstFrame = true;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
