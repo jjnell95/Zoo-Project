@@ -506,11 +506,20 @@ function tableForLunch(s: Sim, g: GuestGroup, v: Visit): boolean {
   return !!best && visitService(s, g, v, best);
 }
 
-/** The nearest free bench, if one is only a few steps away, like those that look out over an exhibit. */
+/** Stop only at a free seat we can actually reach before heading home.
+ * A quiet garden is worth one extra step for its greater relief. Leave
+ * full places alone so there is no new late queue for either kind. */
 function seatBeside(s: Sim, v: Visit): Service | undefined {
-  const d = today(s), steps = field(s, v.at);
-  let near: Service | undefined, far = BESIDE + 1;
-  for (const c of services(s).list) if (c.b.def === 'bench' && c.b.open && c.door >= 0 && steps[c.door] < far && c.serving.length + (d.bound.get(c.b.id) ?? 0) < (c.def.capacity ?? 1) && !shuns(s, v, c.b.id)) { near = c; far = steps[c.door]; }
+  const d=today(s),steps=field(s,v.at);
+  let near:Service|undefined,far=BESIDE+1;
+  for(const c of services(s).list){
+    const garden=c.b.def==='quiet_garden';
+    if((!garden&&c.b.def!=='bench')||c.door<0||!c.b.open||c.b.price>0)continue;
+    const walk=steps[c.door]-(garden?1:0);
+    if(walk>far||walk===far&&(!garden||!near||near.b.def==='quiet_garden'))continue;
+    if(c.serving.length+c.waiting.length+(d.bound.get(c.b.id)??0)>=(c.def.capacity??1)||shuns(s,v,c.b.id))continue;
+    near=c;far=walk;
+  }
   return near;
 }
 /** Best place to deal with a need, or null when there is none worth walking to. */
