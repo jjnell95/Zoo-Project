@@ -91,7 +91,9 @@ test('lines stay within bounds, closed counters serve nobody', () => {
     const at = new Map<number, number>();
     for (const g of s.state.guests) if ((g.state === 'use' || g.state === 'rest') && !g.visit!.line) at.set(g.goal.id, (at.get(g.goal.id) ?? 0) + 1);
     for (const [id, n] of at) { const b = s.d.byId.building(id)!; assert.ok(n <= BUILDINGS[b.def].capacity!, `${n} in the ${b.def}`); }
-    for (const b of s.state.buildings) longest = Math.max(longest, b.queue);
+    const lines = new Map<number, number>();
+    for (const g of s.state.guests) if ((g.state === 'use' || g.state === 'rest') && g.visit!.line) lines.set(g.goal.id, (lines.get(g.goal.id) ?? 0) + 1);
+    for (const n of lines.values()) longest = Math.max(longest, n);
   });
   assert.ok(longest > 0 && longest <= 9, `longest line ${longest}`);
   for (const b of s.state.buildings) if (!b.open) { assert.equal(b.used, 0); assert.equal(b.income + b.incomeLast, 0); }

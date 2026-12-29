@@ -8,6 +8,7 @@ import { expandZoo, expansionOffset } from './sim/expand.ts';
 import { makePlan } from './sim/remix.ts';
 import { editOpening, playOpening } from './sim/opening.ts';
 import { calendar } from './sim/economy.ts';
+import { monthsPlayed } from './sim/goals.ts';
 import { materials } from './render/load-surfaces.ts';
 import { createView } from './render/view.ts';
 import { createFront, type FrontStage } from './render/front.ts';
@@ -48,7 +49,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
     view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 });
-    next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won' && !next.state.design) { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
+    next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won' && !next.state.design) { const m = monthsPlayed(next), id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
     next.on('money', e => { if (Math.abs(e.delta) >= (TILL[e.key] ?? Infinity)) audio.play('cash'); }); next.on('award', () => audio.play('award')); next.on('reaction', e => { if (e.tone) audio.play(e.tone > 0 ? 'happy' : 'sad'); });
     ui?.simChanged(); changed();
@@ -231,7 +232,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); }); addEventListener('pagehide', leaving);
   // When the host swaps in a newer build of this page, put the player back in the zoo they were in.
   const hot = (globalThis as { claude?: { hot?: { snapshot(f: () => unknown): void; ready(f: (d: { slot?: string }) => void): void } } }).claude?.hot;
-  hot?.snapshot(() => { leaving(); return sim ? { slot: autoSlot } : {}; });
+  // It has to be written down even if nothing has happened in it yet, or there is nothing to come back to.
+  hot?.snapshot(() => { leaving(); if (sim && !titled) store.stash(meta(autoSlot, true), saveSim(sim)); return sim ? { slot: autoSlot } : {}; });
   hot?.ready(d => { if (d?.slot) void game.load(d.slot).then(r => { if (r.ok) ui!.loaded(); }); });
   return game;
 }

@@ -196,7 +196,8 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
       else rebuilding.push(edgeMid(w, id));
     }
   }
-  const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e), roams = assigned.length === 0;
+  // A paleontologist whose exhibits hold no prehistoric animals now looks after the others until some come back.
+  const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e && (p.role !== 'paleontologist' || prehistoricSite(s, e))), roams = assigned.length === 0;
   const mine = (id: number) => roams || p.assigned.includes(id);
   const add = (type: Task, id: number, tile: number, urgency: number, at: { x: number; y: number }, travelCap = Infinity) => {
     if (tile < 0 || taken[type]?.has(id)) return;

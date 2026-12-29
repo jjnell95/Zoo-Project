@@ -1,3 +1,4 @@
+import { SHOW_SEATS } from '../core/stands.ts';
 import { pinniped } from '../sim/coastal.ts';
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
 import type { Blueprint } from '../core/blueprint.ts';
@@ -65,7 +66,7 @@ export const buildingTab = (d: BuildingDef): Category => d.role === 'shelter' ? 
 
 export function buildingFacts(d: BuildingDef): string[] {
   const f = [`${d.w} by ${d.d} ${d.w * d.d === 1 ? 'tile' : 'tiles'}. ${d.upkeep ? `Upkeep ${money(d.upkeep)} a month.` : 'No upkeep.'}`];
-  if (d.shelter) f.push(`Room for about ${d.capacity} zebra-sized animals.`); else if (d.capacity && d.capacity > 1) f.push(`Serves ${d.capacity} guests at a time.`);
+  if (d.shelter) f.push(`Room for about ${d.capacity} zebra-sized animals.`); else if (d.role === 'show') f.push(`Seats ${SHOW_SEATS.length} guests.`); else if (d.role !== 'view' && d.capacity && d.capacity > 1) f.push(`Serves ${d.capacity} groups at a time.`);
   if (d.price) f.push(`Sells for ${price(d.price)}.`);
   if (isPost(d.id)) f.push('A rope can be 5 tiles long, from post to post.'); else if (d.radius) f.push(`Works within ${plural(Math.round(d.radius), 'tile')}.`);
   if (d.needsPath) f.push('The front has to touch a path.'); if (d.onPath) f.push('Goes on a path.');

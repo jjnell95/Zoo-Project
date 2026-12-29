@@ -42,7 +42,7 @@ export function editPatrol(app:App,c:Cleanup,r:VisitorReport,tile:number,id:numb
     focus=plan.stops[0]??tile;
     span.value=String(plan.reach);
     fill(roster,team.map(v=>h('option',{value:v.id},
-      v.name+(v.patrol?patrolFor(s,v)?' · '+plural(v.patrol.stops.length,'stop'):' · interrupted':' · park-wide'))));
+      v.name+(v.patrol?patrolFor(s,v)?' · '+plural(v.patrol.stops.length,'stop'):' · interrupted':v.assigned.length?' · near '+plural(v.assigned.length,'exhibit'):' · park-wide'))));
     roster.value=String(p.id);
     update();
   }
@@ -115,7 +115,7 @@ export function editPatrol(app:App,c:Cleanup,r:VisitorReport,tile:number,id:numb
     function save(remove=false){
       const result=app.run(remove?{...order,stops:[]}:order,'click');
       if(!result.ok){status.textContent=result.reason??'Check the route.';return;}
-      status.textContent=worker.name+(remove?' will clean throughout the park.':' will tend this patrol after any current job.');
+      status.textContent=worker.name+(remove?(worker.assigned.length?' will clean near '+plural(worker.assigned.length,'exhibit')+'.':' will clean throughout the park.'):' will tend this patrol after any current job.');
       select(worker,true);
     }
     const apply=btn(same?'Patrol saved':'Save patrol',()=>save(),{icon:'check',kind:'main'});

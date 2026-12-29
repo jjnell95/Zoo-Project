@@ -223,7 +223,7 @@ function finish(s: Sim, b: Building, complete:boolean): void {
 function sorry(s: Sim, b: Building, a: Animal): void {
   if (b.toldShow !== undefined && s.state.tick - b.toldShow < 2 * TICKS_PER_MONTH) return;
   b.toldShow = s.state.tick;
-  const [one, many] = spoken(a.species), several = s.d.animalsIn(a.exhibit).filter(o => o.species === a.species).length > 1, why = resting(s,a,b).toLowerCase() || 'resting';
+  const [one, many] = spoken(a.species), several = s.d.animalsIn(a.exhibit).filter(o => o.species === a.species).length > 1, why = resting(s,a,b).toLowerCase().replace(/^needs quiet$/, 'in need of quiet') || 'resting';
   s.say('info', `No show today. The ${several ? many : one} ${several ? 'are' : 'is'} ${why}.`, middle(b), { type: 'building', id: b.id });
 }
 

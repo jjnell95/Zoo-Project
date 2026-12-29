@@ -219,7 +219,7 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
   if (top === 'show') return up ? 'There is more to see at your zoo.' : 'There is less to see at your zoo.';
   if (top === 'season') return up ? `${SEASON[when]} is a good time to visit the zoo.` : `Fewer people go out in ${SEASON[when].toLowerCase()}.`;
   if (top === 'price' && up && s.state.admission > fairPrice(s) * 1.15) return 'Fewer guests minded the ticket price, but it is still high.';      // still too much, and a few more paid it
-  if (top === 'price') return up ? 'Guests like the ticket price.' : `Guests think the ticket price is too high. About ${dollars(fairPrice(s))} would be fair.`;
+  if (top === 'price') return up ? 'Guests like the ticket price.' : s.state.admission <= fairPrice(s) ? 'The ticket price is less of a bargain than it was last month.' : `Guests think the ticket price is too high. About ${dollars(fairPrice(s))} would be fair.`;
   if (top === 'marketing') return up ? 'The advertising is working.' : 'You are advertising less.';
   if (top === 'press') return up ? 'People are talking about your zoo.' : 'People are not talking about your zoo as much.';
   if (top === 'members') return 'Zoo members keep coming back.';

@@ -7,7 +7,7 @@ import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
-import { available, lineOutcome } from './admissions.ts';
+import { available, lineOutcome, people } from './admissions.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
@@ -776,6 +776,7 @@ function beginView(s: Sim, g: GuestGroup, v: Visit): void {
   g.state = 'view'; v.best = v.shown = v.looks = 0; v.seen = []; v.looked = s.state.tick - LOOK_EVERY + 2;
   const love = r?.species.some(x => g.loves.includes(x)) ? 18 : 0;
   g.until = s.state.tick + (r ? 24 + Math.round(Math.min(26, r.appeal * 0.24)) + love + randInt(s.state, 0, 12) : 16);
+  const lookout = v.via && s.d.byId.building(v.via); if (lookout) lookout.used += people(g);
   const packed=(d.spot.get(g.goal.tile)??0)>4;
   viewArrival(s.state.world,e,g,packed);
   if(g.trail)atTrailStop(s,g,e.id);
@@ -1101,7 +1102,7 @@ function moveLines(s: Sim): void {
       c.waiting.sort((a, b) => a.visit!.line - b.visit!.line || a.id - b.id);
       while (c.waiting.length && c.b.open && c.serving.length < (c.def.capacity ?? 1)) { const g = c.waiting.shift()!; serve(s, g, g.visit!, c); }
       for (let i = 0; i < c.waiting.length; i++) [c.waiting[i].visit!.sx, c.waiting[i].visit!.sy] = linePoint(s, c, i);
-      c.b.queue = c.waiting.length;
+      c.b.queue = c.waiting.reduce((n, g) => n + people(g), 0);   // in people, as everywhere guests are counted
     }
   }
 }

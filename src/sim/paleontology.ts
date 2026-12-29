@@ -55,7 +55,8 @@ export function study(s:Sim,p:Staff){
     return true;
   }
   const e=s.d.byId.exhibit(id);
-  if(!e||p.assigned.length&&!p.assigned.includes(id))return false;
+  const kept=p.assigned.some(k=>{const q=s.d.byId.exhibit(k);return !!q&&prehistoricSite(s,q);});
+  if(!e||kept&&!p.assigned.includes(id))return false;
   const a=fieldSubject(s,e,tile);
   if(!a)return false;
   e.fieldNote={tick:s.state.tick,author:p.name,animal:a.id,species:a.species,name:a.name,act:a.act};

@@ -398,7 +398,7 @@ export function tickExhibits(c: SimCore): number[] {
     e.food = e.food < 0.05 ? 0 : e.food * 0.985;
     e.quality = n ? l!.fit / n : 0;
     e.stars = starsOf(c, e, l?.herd ?? []); if (l) keepPlan(e, l.herd);
-    if (n) nameAfterResidents(c, e);
+    if (n) nameAfterResidents(c, e); else delete e.fedAt;   // whoever comes next does not pay for the time it stood empty
     if (n && !e.tank) setTable(c, e);
     // Older automatic sites may share a tile with scenery. Recheck in
     // play so opening and saving a park leaves its layout untouched.

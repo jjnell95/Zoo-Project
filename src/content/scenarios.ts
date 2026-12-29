@@ -23,7 +23,7 @@ export const SCENARIOS: ScenarioDef[] = [
     view: { x: 23, y: 30, span: 23 }, setup: GROUNDS.the_pit },
   { id: 'no_fences', name: 'Safari Without Fences', place: 'Golden Plains', difficulty: 2, size: [56, 52], seed: 3313, climate: 'arid', money: 9000, loan: 0, startMonth: 4, startYear: 1, deadlineMonths: 22,
     brief: 'Your guests want to feel like they are on safari, so wire, bars and glass are not allowed here. Use moats and walls instead. Fill the plains with African animals, and be careful with the lions!', lesson: 'Moats, walls and animals that live together.',
-    goals: [have('lion', 2, 'Have 2 lions'), g('species_count', 10, 'Have 10 kinds of animals'), g('guests_month', 1000, 'Welcome 1,000 guests in a month')], research: ['natural_barriers', 'grasslands'], noBarriers: ['chain_link', 'steel_mesh', 'glass_wall', 'electric', 'split_rail'],
+    goals: [have('lion', 2, 'Have 2 lions'), g('species_count', 10, 'Have 10 kinds of animals'), g('guests_month', 1000, 'Welcome 1,000 guests in a month')], research: ['natural_barriers', 'grasslands'], noBarriers: ['chain_link', 'steel_mesh', 'glass_wall', 'reinforced_glass', 'electric', 'split_rail'],
     view: { x: 29, y: 38, span: 25 }, setup: GROUNDS.no_fences },
   { id: 'big_cats', name: 'Big Cat Country', place: 'Tiger Ridge', difficulty: 3, size: [52, 52], seed: 11213, climate: 'temperate', money: 16000, loan: 0, startMonth: 5, startYear: 1, deadlineMonths: 26,
     brief: 'This zoo keeps cats and nothing else. You have tigers and leopards. Find room for lions, jaguars, cheetahs and more, and remember that every one of them can jump.', lesson: 'Strong fences and picky animals.',

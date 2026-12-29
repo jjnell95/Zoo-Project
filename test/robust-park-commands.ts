@@ -18,7 +18,7 @@ export function parkCommand(s: Sim, r: Dice): Command {
   if (!e) return { type: 'guestLimit', limit: 100 };
   const herd = s.d.animalsIn(e.id), a = st.animals.length ? r.of(st.animals) : undefined;
   const edges = e.tiles.flatMap(t => tileEdges(w, X(t), Y(t))).filter(q => w.barrier[q]);
-  switch (r.int(28)) {
+  switch (r.int(30)) {
     case 0: return { type: 'adoptPlans', exhibits: rooms.filter(q => !s.d.animalsIn(q.id).length).slice(0, 3).map(q => ({ id: q.id })) };
     case 1: { if (!a) break; const l = activitiesFor(s, a) as { key: string }[]; return { type: 'animalActivity', id: a.id, key: l.length ? r.of(l).key : 'dive' }; }
     case 2: return { type: 'breeding', id: a?.id ?? 1, partner: r.of(['pause', 'auto', herd.length ? r.of(herd).id : 1] as const) };
@@ -49,6 +49,7 @@ export function parkCommand(s: Sim, r: Dice): Command {
     case 25: { const near = new Set(e.tiles.flatMap(t => [t - 1, t + 1, t - w.w, t + w.w]).filter(t => t >= 0 && t < w.path.length && s.d.exhibitAt[t] !== e.id)), out = [...near], seed = out.length ? r.of(out) : 0, other = s.d.exhibitAt[seed], give = r.next() < .5, run = give ? e.tiles.filter(t => near.size && [t - 1, t + 1, t - w.w, t + w.w].some(q => s.d.exhibitAt[q] !== e.id) && (X(t) === X(e.tiles[0]) || Y(t) === Y(e.tiles[0]))) : out.filter(t => s.d.exhibitAt[t] === other && (X(t) === X(seed) || Y(t) === Y(seed)));
       return { type: 'resizeExhibit', exhibit: e.id, ...(!give && other ? { next: seed } : {}), take: give ? [] : run, give: give ? run : [] }; }
     case 26: { const l = st.props.filter(p => s.d.exhibitAt[Math.floor(p.y) * w.w + Math.floor(p.x)] === e.id).slice(0, 5); return { type: 'stylePlants', exhibit: e.id, items: l.map(p => ({ def: p.def, x: p.x, y: p.y, form: r.int(3) as 0, scale: .8 + r.int(5) / 10, rot: r.int(6) })) }; }
+    case 28: case 29: { const q = st.buildings.filter(o => o.def !== 'entrance'), o = q.length ? r.of(q) : undefined; if (!o) break; const near = r.next() < .5; return { type: 'building', from: o.id, def: o.def, x: near ? o.x + r.int(5) - 2 : r.int(w.w), y: near ? o.y + r.int(5) - 2 : r.int(w.h), rot: rot() }; }
     case 27: { if (r.next() < .3) return { type: 'viewPlan', exhibit: e.id, plan: { pace: r.of(['regular', 'featured', 'quiet', 'pause']), ...(e.gallery && r.next() < .5 ? { inside: true as const } : r.next() < .5 ? { side: rot() } : {}) } }; if (r.next() < .2) return { type: 'turnCurrent', building: b(d => d.includes('current') || d.includes('kelp')), rot: rot() };
       const l = st.trails ?? [], old = l.length && r.next() < .5 ? r.of(l) : undefined, stops = [...new Set(Array.from({ length: 2 + r.int(4) }, () => r.of(rooms).id))]; return { type: 'trail', ...(old ? { id: old.id } : {}), plan: old && r.next() < .3 ? null : { name: 'Trail ' + r.int(500), color: r.of(INKS), stops, offer: r.of(['regular', 'featured', 'quiet', 'pause']) } }; }
   }

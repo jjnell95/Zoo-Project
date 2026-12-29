@@ -45,7 +45,9 @@ import { invitation } from './enrichment.ts';
 import { breedingPlan } from './breeding.ts';
 import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
-import { program } from './feedings.ts';
+import { LEAD, program } from './feedings.ts';
+import { carryOver } from './carry.ts';
+import { turnCourse } from '../core/lure.ts';
 import { adultGroup, canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
@@ -106,16 +108,16 @@ class Sieve {
 
 /* ------------------------------------------------------------------ ground */
 /** Why a corner of the ground has to stay as it is, or null. */
-function heldBy(c: SimCore, v: number): string | null {
+function heldBy(c: SimCore, v: number, but?: Building): string | null {
   for (const t of tilesAt(c.state.world, v)) {
     if (!mine(c, t)) return 'the edge of your land';
     const b = wallsOn(c, t);
-    if (b) return the(b);
+    if (b && b !== but) return the(b);
     if (waterAt(c.state.world, t)) return 'the water';
   }
   return null;
 }
-export const heldInPlace = (c: SimCore) => (v: number) => heldBy(c, v) !== null;
+export const heldInPlace = (c: SimCore, but?: Building) => (v: number) => heldBy(c, v, but) !== null;
 function layEarth(c: SimCore, ed: Edit, moves: Map<number, number>): void {
   const w = c.state.world;
   for (const [v, l] of moves) { setByte(ed, w.heights, v, l); for (const t of tilesAt(w, v)) ed.touched.ground.add(t); }
@@ -325,7 +327,7 @@ class Shed {
 function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Plan {
   const w = c.state.world, def = cmd.barrier === null ? null : entry(BARRIERS, cmd.barrier), code = cmd.barrier === null ? 0 : BARRIER_IDS.indexOf(cmd.barrier) + 1;
   if (def === undefined) return no('There is no such fence.');
-  if (def && !c.free && c.scenario.noBarriers?.includes(def.id)) return no(`You cannot use a ${lower(def.name)} in this scenario.`);
+  if (def && !c.free && c.scenario.noBarriers?.includes(def.id)) return no(`This scenario does not allow ${lower(def.name)}.`);
   if (def && !c.unlocked(def)) return no(needs(c, def.research!));
   const wreck = new Set(c.state.fallen?.map(f => f.edge));   // taking away what is left of a fallen section means nobody puts it back
   const s = new Sieve(cmd.edges, e => {
@@ -510,7 +512,7 @@ function freshBuilding(c: SimCore, { def, x, y, rot }: Pick<Building, 'def' | 'x
   return newStructure(c.id(),{def,x,y,rot});
 }
 function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, old?:Building): Plan {
-  const def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
+  const moving = cmd.from !== undefined ? old : undefined, def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
   if (def.role === 'entrance') return no('One front gate is enough.');
   if (cmd.facade !== undefined && !(canDesign(cmd.def) && isFacade(cmd.facade))) return no('Check the building design.');
@@ -524,7 +526,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
     const b = buildingOn(c, t), ex = exhibitOn(c, t);
     if (galleryAt(c,t)) return 'Keep the aquarium passage clear.';
     if (def.onPath && platformAt(c.state,t)) return 'Keep the station platform clear.';
-    if (def.onPath) return !w.path[t] ? 'That goes on a path. Build one first.' : b ? `${The(b)} is there already.` : t === gateTile(c) ? 'Keep the way in clear.' : null;
+    if (def.onPath) return !w.path[t] ? 'That goes on a path. Build one first.' : b && b !== old ? `${The(b)} is there already.` : t === gateTile(c) ? 'Keep the way in clear.' : null;
     if (b&&b!==old) return `${The(b)} is in the way.`;
     if (w.path[t]) return 'There is a path in the way.';
     if (def.place === 'tank' && !ex?.tank) return 'That only works inside a tank.';
@@ -545,10 +547,10 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
       let best: { moves: Map<number, number>; steps: number } | null = null, stuck = -1;
       for (let l = hi - 1; l <= lo + 1; l++) {
         if (l < lo || l > hi) continue;
-        const fixed = feet.find(v => w.heights[v] !== l && heldBy(c, v)), job = fixed !== undefined ? { stuck: fixed } : moveEarth(w, new Map(feet.map(v => [v, l])), heldInPlace(c));
+        const fixed = feet.find(v => w.heights[v] !== l && heldBy(c, v, moving)), job = fixed !== undefined ? { stuck: fixed } : moveEarth(w, new Map(feet.map(v => [v, l])), heldInPlace(c, moving));
         if ('stuck' in job) stuck = job.stuck; else if (!best || job.steps < best.steps) best = job;
       }
-      if (!best) return no(`The ground cannot be flattened so close to ${heldBy(c, stuck) ?? 'the slope'}.`, tiles, def.cost);
+      if (!best) return no(`The ground cannot be flattened so close to ${heldBy(c, stuck, moving) ?? 'the slope'}.`, tiles, def.cost);
       ({ moves, steps } = best);
     }
   }
@@ -559,10 +561,22 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
     if(old)takeBuildings(c,ed,[old]);
-    const b=old&&old.def===cmd.def?relocated(old,cmd):finish(freshBuilding(c,cmd),cmd);
+    const b=old&&!moving&&old.def===cmd.def?relocated(old,cmd):finish(freshBuilding(c,cmd),cmd);
+    if (moving) {
+      carryOver(c, b, moving);
+      if (moving.course) b.course = turnCourse(moving.course, ((rot - moving.rot + 4) % 4) as Building['rot']);
+    }
     putBuilding(c, ed, b);
     return [b.id];
   } };
+}
+/** Take up a building and put it down somewhere else. Half of its price comes back for the old one, as for any that is cleared away. */
+function planMoveBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): Plan {
+  const old = c.d.byId.building(cmd.from!), gone = planRemoveBuilding(c, cmd.from!);
+  if (!old || !gone.ok) return gone;
+  if (old.def !== cmd.def) return no('That building is already gone.');
+  const p = planBuilding(c, cmd, old);
+  return p.ok ? { ...p, cost: cents(p.cost + gone.cost) } : p;
 }
 /** Turn or move a fixture for the cost of any leveling. On exchange
  * deduct the usual demolition refund. Keep everything in one edit. */
@@ -1137,9 +1151,11 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (!b || b.def !== 'encounter' || ![7, 14, 30].includes(cmd.days)) return no('Choose a feeding talk and a schedule.');
       return act(() => {
         const f = program(c, b);
+        // A date the player booked stays. One that only follows from the last talk is worked out again, with time for a guide to walk over.
+        const booked = (f.next - f.last) % (f.days * TICKS_PER_DAY) !== 0;
         f.days = cmd.days;
-        if (f.last && !f.until && !f.guide)
-          f.next = Math.max(f.last + f.days * TICKS_PER_DAY, c.state.tick + 1);
+        if (f.last && !f.until && !f.guide && !booked)
+          f.next = Math.max(f.last + f.days * TICKS_PER_DAY, Math.min(f.next, c.state.tick + LEAD));
       });
     }
     case 'setPrice': {
@@ -1244,7 +1260,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'furnish': return planFurnish(c,cmd);
     case 'gallery': return planGallery(c,cmd);
     case 'guestFacilities': return planFacilities(c,cmd);
-    case 'building': return planBuilding(c, cmd);
+    case 'building': return cmd.from === undefined ? planBuilding(c, cmd) : planMoveBuilding(c, cmd);
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
     case 'feedingSpot': return planFeedingSpot(c,cmd);
@@ -1319,7 +1335,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
       const old=cmd.from===undefined?undefined:c.d.byId.building(cmd.from);
       return sites(c,[...buildingTiles(w,cmd),...old?buildingTiles(w,old):[],...p.earth?.flatMap(([v])=>tilesAt(w,v))??[]]);
     }
-    case 'building': return sites(c, buildingTiles(w, cmd));
+    case 'building': { const old = cmd.from === undefined ? undefined : c.d.byId.building(cmd.from); return sites(c, [...buildingTiles(w, cmd), ...old ? buildingTiles(w, old) : []]); }
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
     case 'divideExhibit':return sites(c,cmd.spare,cmd.spare.flatMap(t=>tileEdges(w,t%w.w,Math.floor(t/w.w))));
     case 'resizeExhibit':{
