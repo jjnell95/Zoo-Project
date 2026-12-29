@@ -364,7 +364,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
   });
 
-  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(app.daylight.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
+  function applyPrefs() { hud.quietNews(prefs.quietNews); game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(app.daylight.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);

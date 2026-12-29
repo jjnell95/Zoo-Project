@@ -104,6 +104,7 @@ export class Hud {
     ];
     return () => { for (const f of offs) f(); };
   }
+  quietNews(on: boolean) { this.line.quietNews(on); }
   clear() { this.line.clear(); }
   update() { this.b.update(); this.keep.look(); this.pop?.b.update(); if (this.corner.offsetWidth) this.map.draw(this.app.sim()); }
   frame(dt: number) { this.line.frame(dt); this.float.frame(dt); this.thoughts.frame(dt); }
@@ -111,11 +112,22 @@ export class Hud {
 
 /** One line of news at a time. What the player has just done is answered at once. News from the zoo waits its turn, and everything can be read again in the list. */
 interface News { text: string; tone: Tone; go?: () => void; ms: number; mine?: boolean }
+const essential = (n: News) => n.mine || n.tone === 'bad';
 const READ = 5;                                              // seconds that are enough to read a line when another is waiting
 export class Newsline {
   el = h('div', { class: 'news-line', role: 'status', 'aria-live': 'polite' }); private now: (News & { left: number; shown: number }) | null = null; private wait: News[] = []; private held = false; private look = 0; private unseen = false;
   constructor() { this.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.held = true; }); this.el.addEventListener('pointerleave', () => { this.held = false; }); }
+  private quiet = false;
+  /** Leave the message log and unread count alone. An answer to the
+   * player's last action or a warning always gets through. */
+  quietNews(on: boolean) {
+    this.quiet = on;
+    if (!on) return;
+    this.wait = this.wait.filter(essential);
+    if (this.now && !essential(this.now)) this.next();
+  }
   say(n: News) {
+    if (this.quiet && !essential(n)) return;
     const now = this.now; if (now?.text === n.text) { now.left = n.ms / 1000; return; }
     if (n.mine || !now || (n.tone === 'bad' && !now.mine)) {
       this.wait = this.wait.filter(w => w.text !== n.text);

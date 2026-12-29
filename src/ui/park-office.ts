@@ -26,7 +26,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
   const closeToFull = !!plan && d.here >= FULL_ENOUGH * plan.limit;
   const byHand = st.guestLimit ? num(st.guestLimit) : 'Unlimited';
   const first = plan?.target ?? nextGoal(d.here);
-  const input = h('input', {type:'number', min:1, max:MAX_GUEST_LIMIT, step:1, value:first,
+  const input = h('input', {id:'po-size',type:'number', min:1, max:MAX_GUEST_LIMIT, step:1, value:first,
     inputmode:'numeric', 'aria-label':'Guest target'});
   const explain = h('p', {class:'po-explain','aria-live':'polite'});
   const go = btn(plan ? 'Update target' : 'Grow gradually', () => start(input.valueAsNumber), {kind:'main',icon:'chart'});
@@ -48,7 +48,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     status.textContent = target ? 'Plan saved. Resume play for guests to arrive.' : 'Manual settings restored.';
   }
   input.oninput = preview;
-  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); start(input.valueAsNumber); } };
+  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!go.disabled) start(input.valueAsNumber); } };
   preview();
 
   const stage = done ? 'Target limit set' : !plan ? 'Set a growth plan' : trouble ? 'Holding the limit'
@@ -58,12 +58,16 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     : num(plan.steady) + ' of ' + STEADY_DAYS + ' steady days before the next increase.';
   const meter = h('div', {class:'po-meter','aria-hidden':'true'});
   const paint = () => {
-    const max = plan?.target ?? (input.validity.valid && input.valueAsNumber > 0 ? input.valueAsNumber : first);
+    const max = input.validity.valid && input.valueAsNumber > 0 ? input.valueAsNumber : first;
     const pct = (n:number) => Math.min(100, 100*n/max) + '%';
     fill(meter, h('i',{style:'width:' + pct(d.here)}), plan && h('b',{style:'left:' + pct(plan.limit)}));
   };
   input.addEventListener('input',paint);
   paint();
+  const next = nextGoal(first);
+  const quiet = h('input',{type:'checkbox', 'aria-label':'Quiet news'});
+  quiet.checked = app.prefs.quietNews;
+  quiet.onchange = () => { app.prefs.quietNews = quiet.checked; app.prefsChanged(); };
   const target = h('section',{class:'po-admit'},
     h('div',{class:'po-head'},
       h('div',null,h('h3',null,icon('ticket'),'Attendance'), h('strong',null,num(d.here)),h('span',null,' on site')),
@@ -72,16 +76,23 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     h('div',{class:'po-state'+(plan && trouble && !done?' po-hold':'')},
       icon(done?'flag':plan && trouble?'alert':plan?'calendar':'gate'),h('div',null,h('b',null,stage),h('span',null,detail))),
     btn('See staff workload',()=>{board.focus({preventScroll:true});board.scrollIntoView({block:'start'});},{icon:'down',kind:'quiet',cls:'po-jump'}),
-    h('div',{class:'po-form'},h('label',null,'Guest target', input),go),
+    h('div', null,
+      h('div',{class:'po-size'},h('label',{for:'po-size'}, 'Guest target'),
+        plan && next > first && h('button',{class:'po-focus',onclick:()=>{
+          input.value = String(next); preview(); paint(); go.focus();
+        }},'Try '+num(next))),
+      h('div',{class:'po-form'},input,go)),
     explain,
-    h('p',{class:'po-note'},'Growth waits for animal care, safe fences, clean paths and happy guests. Staffing and prices stay in your hands.'),
+    h('p',{class:'po-note'},'Growth waits for healthy animals, safe fences, clean paths and happy guests.'),
+    h('label',{class:'tick po-quiet'},quiet, h('i',{'aria-hidden':'true'},icon('check')),
+      h('span',null,'Quiet news'),h('small',null,'Keep warnings. Read routine news in Messages.')),
     h('div',{class:'po-links'},
       btn('Gate & tickets',()=>show('gate'),{icon:'gate',kind:'quiet'}),
       plan && btn('Stop growth',()=>start(0),{kind:'quiet',icon:'pause',title:'Restore the previous limit and crowd size'})),
     plan && h('small',null,'When stopped · ',byHand,' · ',st.crowd ?? 'usual',' crowd.'));
 
   const affected = (area: Concern) => d.holds.some(h => h.area === area);
-  const list = (id:'problems'|'staff') => { depart(); app.list(id); };
+  const list = (id:'problems'|'staff', filter?:string) => { depart(); app.list(id, filter); };
   function row(area: Concern, id: IconId, label: string, figure: Child, line: Child, link: string, click: () => void) {
     const issue = d.holds.find(x => x.area === area);
     const subject = area === 'care' && d.starving ? st.animals.find(a=>a.exhibit && a.hunger<10) : undefined;
@@ -116,7 +127,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     row('safety','wrench','Fence repairs',
       plural(d.repairs,'panel') + ' due · ' + num(d.broken) + ' down',
       num(d.mending)+' of '+num(d.maintenance)+' on repairs',
-      urgent ? 'Problems' : 'Staff',()=>list(urgent?'problems':'staff')),
+      urgent ? 'Problems' : 'View crew',()=>urgent ? list('problems') : list('staff','groundskeeper')),
     row('services','crowd','Guest comfort',
       (d.mood===null?'No rating yet':d.mood+'% happy')+' · '+num(report.waiting)+' in line',
       num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',

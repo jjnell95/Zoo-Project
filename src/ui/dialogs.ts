@@ -169,10 +169,11 @@ export class Dialogs {
           const r=await game.importCode(code,mode==='edit'?'edit':undefined);
           if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
           close();
-          if(mode==='visit')game.setSpeed(1);
+          if(mode==='visit'||mode==='challenge')game.setSpeed(1);
           loaded();
           const [x,y,span]=p.start;
           game.view.focus(x,y,span*Math.min(1,Math.max(.66,app.root.clientWidth/900)));
+          if(mode==='challenge')this.brief();
         }catch(e){
           busy(false);
           note.textContent=e instanceof Error?e.message:'That zoo could not be opened.';
@@ -277,6 +278,7 @@ export class Dialogs {
       h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
       h('div', { class: 'field' }, h('span', null, 'Light'), lightRow(b, () => app.daylight.light, v => setLight(app, v))),
       h('div', { class: 'field' }, h('span', null, 'Text size'), segmented(b, 'Text size', [{ v: 'normal' as const, text: 'Normal' }, { v: 'large' as const, text: 'Large' }], () => p.size, v => { p.size = v; app.prefsChanged(); })),
+      flip('Quiet news', 'Show warnings and replies to your actions. Read routine news in Messages.', () => p.quietNews, v => { p.quietNews = v; }),
       flip('Speech bubbles', 'Now and then you hear what guests are saying.', () => p.thoughts, v => { p.thoughts = v; }), flip('Tutorial', 'Tips along the way in the first scenario.', () => !p.coachDone, v => { p.coachDone = !v; }), flip('Less motion', 'Nothing slides or bounces.', () => p.still, v => { p.still = v; b.update(); })), { cls: 'small' });
   }
 

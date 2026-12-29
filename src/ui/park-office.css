@@ -31,8 +31,11 @@
 .po-state b {margin-bottom:.17rem;font:700 1.07rem/1.2 var(--plate-font)}
 .po-hold {color:#953b17}
 .po-form {align-items:flex-end;gap:.56rem}
-.po-form label {flex:1 1 7rem;min-width:5rem;color:var(--pine);font-weight:700}
-.po-form input {width:100%;font:700 1.13rem/1.2 var(--plate-font);padding:.41rem .53rem;margin-top:.21rem;min-height:2.46rem}
+.po-size {display:flex;align-items:center;justify-content:space-between;color:var(--pine);font-weight:700}
+.po-size .po-focus {margin:0;color:var(--pine);font-size:.97rem}
+.po-quiet {margin:0}
+.po-quiet small {line-height:1.2}
+.po-form input {flex:1 1 7rem;min-width:5rem;width:100%;font:700 1.13rem/1.2 var(--plate-font);padding:.41rem .53rem;margin-top:.21rem;min-height:2.46rem}
 .po-form .btn {min-height:2.46rem;}
 .po .po-explain {line-height:1.33;font-weight:bold}
 .po .po-note {line-height:1.33;color:#704622}
