@@ -13,7 +13,7 @@ export function shaped(a: Animal): Animal {
     sick: a.sick, pregnant: a.pregnant, sireOfYoung: a.sireOfYoung, escaped: a.escaped, sedated: a.sedated, welfareLog: a.welfareLog,
     plan: a.plan, home: a.home, flight: a.flight, aloft: a.aloft, current: a.current, station: a.station, haven: a.haven, raft: a.raft,
     brood: a.brood, pond: a.pond, fruit: a.fruit, gather: a.gather, trail: a.trail, lure: a.lure, ledge: a.ledge, invitedTo: a.invitedTo,
-    familyWith: a.familyWith, displayWith: a.displayWith, groomWith: a.groomWith, biteHeading: a.biteHeading, offeredUntil: a.offeredUntil, breedWith: a.breedWith, colors: a.colors, mateColors: a.mateColors, damOfYoung: a.damOfYoung,
+    familyWith: a.familyWith, displayWith: a.displayWith, groomWith: a.groomWith, biteHeading: a.biteHeading, offeredUntil: a.offeredUntil, breedWith: a.breedWith, colors: a.colors, mateColors: a.mateColors, damOfYoung: a.damOfYoung, nest: a.nest,
     named: a.named, adoptedYoung: a.adoptedYoung, comments: a.comments, said: a.said, ateAt: a.ateAt, sleptAt: a.sleptAt, greetedAt: a.greetedAt, howledAt: a.howledAt,
     dabbledAt: a.dabbledAt, raftedAt: a.raftedAt, paddledAt: a.paddledAt, pickedAt: a.pickedAt, gnawedAt: a.gnawedAt, showRest: a.showRest, homeless: a.homeless, unhoused: a.unhoused,
     treated: a.treated,

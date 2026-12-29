@@ -114,6 +114,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
   for (const a of s.animals) {
     a.tx += dx;
     a.ty += dy;
+    if (a.nest) a.nest = { ...a.nest, tile: tile(a.nest.tile) };
     if (a.flight) move(a.flight);
     if (a.ledge) {
       move(a.ledge);

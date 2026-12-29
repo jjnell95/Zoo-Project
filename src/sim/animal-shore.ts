@@ -8,6 +8,7 @@ import { pick, rand } from '../core/rng.ts';
 import { yearsOld, type Plan } from './animal-memory.ts';
 import { SPECIES } from '../content/index.ts';
 import { bodyFor, HIDE_BELOW, HUNGRY, setOut } from './animal-mind.ts';
+import { nestFor } from './nests.ts';
 import { tileAt, wetAt, type Region } from './animal-nav.ts';
 
 interface ShoreLife {
@@ -42,7 +43,7 @@ export const shoreLife = (id: SpeciesId): ShoreLife | undefined => SHORE_LIFE[id
 const centre = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
 const RESTING = new Set<Animal['act']>(['idle', 'sit', 'groom', 'social', 'swim']), LOOSE = new Set<Plan>(['dip', 'roam', 'herd', 'social', 'play', 'rest', 'fish']);
 /** Nothing better to do than come along, or nearly done with drying off. */
-const free = (s: Sim, b: Animal) => (b.plan ? LOOSE.has(b.plan) || (b.plan === 'dry' && b.act === 'rear' && b.actUntil < s.state.tick + 60) : RESTING.has(b.act)) && b.composure > HIDE_BELOW && b.hunger > HUNGRY && !b.sick;
+const free = (s: Sim, b: Animal) => (b.plan ? LOOSE.has(b.plan) || (b.plan === 'dry' && b.act === 'rear' && b.actUntil < s.state.tick + 60) : RESTING.has(b.act)) && b.composure > HIDE_BELOW && b.hunger > HUNGRY && !b.sick && !nestFor(s, b);
 /** Is everybody who set out with it at the far side by now? Then they may as well turn and drive back. */
 export const landed = (a: Animal, peers: readonly Animal[]) => !peers.some(b => b !== a && b.species === a.species && b.plan === 'fish' && Math.hypot(b.tx - b.x, b.ty - b.y) > 1.2);
 const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s, x, y); return s.d.exhibitAt[t] === a.exhibit && wetAt(s, t); };
@@ -50,7 +51,7 @@ const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s
 /** Gather whoever is free into a line across the water and drive the fish to the far side. The two ends swim ahead, so that it closes like a horseshoe.
  *  False when nobody will come, or the pool has no reach long enough. */
 export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], invited=false): boolean {
-  const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party || !fledged(s, a)) return false;
+  const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party || !fledged(s, a) || !invited && nestFor(s, a)) return false;
   // Three tiles of water to each, or they would swim over one another.
   const most = Math.min(party.most, Math.floor(r.wet.length / 3)), far = (b: Animal) => Math.hypot(b.x - a.x, b.y - a.y);
   // Those already out in a line come first. One line is all the water has room for.

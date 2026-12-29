@@ -27,6 +27,7 @@ import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
 import { calmAdvice } from './exposure.ts';
 import { dailySuitability, suitability } from './suitability.ts';
+import { hatchery, layEggs, nestHolds } from './nests.ts';
 import { herdFull, herdMonth, joins } from './population.ts';
 import { lowest } from './advice.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
@@ -166,6 +167,7 @@ export function moveAnimals(s: Sim) {
     if(a.fruit&&(!r||tank||a.plan!=='fruit'))a.fruit = undefined;
     if(a.biteHeading!==undefined&&a.plan!=='forage')a.biteHeading = undefined;
     if(a.lure&&!a.invitedTo)a.lure = undefined;
+    if(a.nest&&!nestHolds(s,a))a.nest = undefined;
     if(a.ledge&&(!r||tank||a.plan!=='perch'))a.ledge = undefined;
   }
   return homes;
@@ -200,7 +202,7 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
   const st = s.state, sp = SPECIES[a.species], ex = a.exhibit ? s.d.byId.exhibit(a.exhibit) : undefined, fit = dailySuitability(s, a, ex);
   const part = (k: string) => fit.parts.find(p => p.key === k)?.score ?? 80;
   a.suitability += (fit.score - a.suitability) * 0.5;
-  if (a.pregnant && st.tick >= a.pregnant) deliver(s, a);
+  if (a.pregnant && st.tick >= a.pregnant) deliver(s, a); else if (a.pregnant) layEggs(s, a);
 
   // Needs. Animals on grass, and swimmers after passing fish, feed themselves a little.
   // A meal is worth 50, so an animal eats about once a month.
@@ -323,15 +325,15 @@ function deliver(s: Sim, carrier: Animal): void {
   const st = s.state, sp = SPECIES[carrier.species], sire = carrier.sireOfYoung, dam = carrier.damOfYoung ?? carrier.id;
   const close = kinship(s, dam, sire), young: Animal[] = [];
   const parent = carrier.damOfYoung ? 'father' : 'mother';
-  const mateColors=carrier.mateColors;
-  carrier.pregnant = 0; carrier.sireOfYoung = 0; carrier.damOfYoung = undefined; carrier.mateColors = undefined;
+  const mateColors=carrier.mateColors, nest = hatchery(s, carrier), at = nest ?? { x: carrier.x, y: carrier.y };
+  carrier.nest = undefined; carrier.pregnant = 0; carrier.sireOfYoung = 0; carrier.damOfYoung = undefined; carrier.mateColors = undefined;
   // Nine-banded armadillos usually produce a litter of identical quadruplets.
   const sharedSex = carrier.species === 'armadillo' ? (chance(st, 0.5) ? 'm' : 'f') : undefined;
   const n = Math.max(1, Math.round(randInt(st, sp.litter[0], sp.litter[1]) * (1 - close)));
   for (let i = 0; i < n; i++) {
     const near = (v: number) => Math.floor(v) + clamp(v - Math.floor(v) + (rand(st) - 0.5) * 0.5, 0.15, 0.85);
-    const a = spawnAnimal(s, carrier.species, sharedSex ?? (chance(st, 0.5) ? 'm' : 'f'), near(carrier.x), near(carrier.y), { ageYears: 0, sire, dam, mateColors });
-    a.exhibit = carrier.exhibit; a.escaped = carrier.escaped; a.z = a.pz = a.tz = carrier.z; a.composure = carrier.composure; a.happiness = Math.max(60, carrier.happiness);
+    const a = spawnAnimal(s, carrier.species, sharedSex ?? (chance(st, 0.5) ? 'm' : 'f'), near(at.x), near(at.y), { ageYears: 0, sire, dam, mateColors });
+    a.exhibit = carrier.exhibit; a.escaped = carrier.escaped; a.z = a.pz = a.tz = nest ? 0 : carrier.z; a.composure = carrier.composure; a.happiness = Math.max(60, carrier.happiness);
     st.counters.births++;
     // A transfer to another zoo must not undo progress on a breeding challenge.
     if(st.design){
@@ -347,6 +349,6 @@ function deliver(s: Sim, carrier: Animal): void {
   const text = n === 1
     ? `A baby ${one} ${eggs ? 'has hatched' : 'was born'}! ${carrier.name} is the proud ${parent}. Say hello to ${first.name}!`
     : `${count[0].toUpperCase()}${count.slice(1)} baby ${all} ${eggs ? 'have hatched' : 'were born'}! ${carrier.name} is the proud ${parent}. Say hello to ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}!`;
-  s.say('good', text, { x: carrier.x, y: carrier.y }, { type: 'animal', id: first.id });
+  s.say('good', text, at, { type: 'animal', id: first.id });
   if (close >= 0.12) sayAbout(s, carrier, 'inbreeding', 'info', `${carrier.name}'s babies have parents who are close relatives, so they may not be as healthy. Adopt a new ${spoken(sp.id)[0]} for the next family.`);
 }
