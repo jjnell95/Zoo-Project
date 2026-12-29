@@ -22,10 +22,10 @@ test('living collection filters find whole groups and every Wild Shores animal',
       .map((i) => i.species!);
   assert.deepEqual(new Set(filter('Wild Shores')), new Set(SHORES_IDS));
   for (const [kind, n] of Object.entries({
-    Mammals: 138,
+    Mammals: 139,
     Birds: 53,
     Reptiles: 28,
-    'New arrivals': 114,
+    'New arrivals': 115,
     Cryptids: 4,
     Amphibians: 1,
     Freshwater: 9,

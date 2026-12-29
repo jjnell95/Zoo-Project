@@ -127,6 +127,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='bighorn'||species==='blackbuck')return 'Bleating';
     if(species==='gaur')return 'Grunting';
     if(species==='elephant_seal')return 'Bellowing';
+    if(species==='hamadryas_baboon')return 'Barking';
     if(species==='painted_stork')return 'Clattering its bill';
     if(species==='lion_tailed_macaque')return 'Hooting';
     if(species==='sloth_bear')return 'Growling';

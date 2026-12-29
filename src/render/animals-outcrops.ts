@@ -7,8 +7,12 @@ import { elephantSealBody } from './animals-seals.ts';
 import { pelt } from './animals-pelt.ts';
 import { treadAt } from './animals-tread.ts';
 import type { Joints, RigSpec } from './animals-motion.ts';
-import { bands, blot, shade, stripe, type Shape, type V2, type V3 } from './animals-rig.ts';
-import { SEAL_COW } from '../core/bodies.ts';
+import { bands, blot, shade, stripe, type Paint, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { BABOON_FEMALE, SEAL_COW } from '../core/bodies.ts';
+import { BABY } from '../core/grooming.ts';
+import { hash2 } from '../core/rng.ts';
+import { tone } from './animals-landlife.ts';
+import { hand } from './animals-primate.ts';
 import { clamp } from '../core/grid.ts';
 
 const TAU = 2 * Math.PI;
@@ -158,4 +162,91 @@ const elephant_seal: RigSpec = {
   build: elephantSealBody,
 };
 
-export const OUTCROP_RIGS: Record<typeof OUTCROP_ANIMALS[number], RigSpec> = { blue_footed_booby: booby, elephant_seal };
+/* ------------------------------------------------------------------ hamadryas baboon */
+const DUN = '#8A7051', DUN_D = '#6B543B', DUN_L = '#A98E69', SILVER = '#C9C5BB', SILVER_D = '#9C968B', SILVER_L = '#EFEDE5', ASHEN = '#8B857B', FLESH = '#DB9484', FLESH_D = '#B4685D', FLESH_L = '#EDB9A8', SOLE = '#4B3F3A';
+const hamadryas: RigSpec = {
+  size: .3, len: 1.11, young: BABY, female: BABOON_FEMALE,
+  plan: { walk: 'lateral', run: 'gallop', eat: 'hold', hand: [.345, .23, .03], sit: 'squat', rear: .7, tuck: .2, sleep: ['huddle', 'huddle', 'side'], headDown: -.4, stoop: [.1, .1], walkNeck: -.04, runNeck: .05, neckMax: 1.5, tail: 'sway', tailRest: .1, tailRun: .3, tailUp: .4, heave: .035, shy: .4, look: 1.2, gape: .75, stride: 1.05 },
+  build(b) {
+    const kid = b.v.young, lord = b.v.male && !kid, tag = kid ? 'kid' : lord ? 'lord' : '';
+    const A = kid ? '#3B3230' : lord ? ASHEN : DUN, D = kid ? '#2A2322' : lord ? '#746E65' : DUN_D, L = kid ? '#544642' : lord ? '#A59E93' : DUN_L;
+    const R = kid ? '#EBAE9F' : lord ? FLESH : '#B07F70', RD = kid ? '#CC8778' : lord ? FLESH_D : '#85584D', RL = kid ? '#F6CDBF' : lord ? FLESH_L : '#C99C8B', fur = shade(D, A, L, 42, 124);
+    // The muzzle grows long with age. A baby has a short pink face and ears that stick out.
+    const X = (x: number) => kid && x > .385 ? .385 + (x - .385) * .55 : x;
+    b.part('torso', null, [-.02, .46, 0], s => {
+      s.hull([[-.3, .455, .375, .055], [-.27, .515, .315, .098], [-.16, .545, .29, .118], [-.02, .57, .285, .124], [.12, .6, .3, .13], [.205, .595, .345, .105], [.25, .55, .41, .06]], fur, { maxBends: 1, seg: 9, soft: 18 });
+      // Bare pink skin round the seat, with the hard pads it sleeps on.
+      s.stamp([[-.33, .47], [-.275, .47], [-.232, .41], [-.24, .335], [-.33, .3]], R, { min: .02, eps: .003 }).stamp([[-.33, .43], [-.285, .42], [-.272, .385], [-.285, .345], [-.33, .34]], RD, { min: .02, eps: .005 });
+      if (lord) {
+        // The cape: a mantle over the shoulders that hangs to the elbows and stops short at the waist.
+        s.hull([[-.165, .565, .43, .1], [-.12, .605, .375, .152], [.0, .65, .335, .178], [.12, .675, .335, .182], [.2, .665, .37, .155], [.245, .62, .43, .09]], shade(SILVER, SILVER, '#B6B1A6', 60, 112), { maxBends: 1, seg: 10, soft: 20 });
+        pelt(s, { n: 58, close: 150, far: 14, both: true, last: true, long: (x, y) => y < .5 ? .15 : .115, wide: .034, lift: .13, hang: .22, tint: .2, color: SILVER, keep: (x, y) => y > .37, flow: (x, y) => [-.75, y > .6 ? -.4 : -1.2, 0] });
+      } else pelt(s, { n: kid ? 24 : 50, far: 8, both: true, long: kid ? .04 : .07, wide: .03, lift: .12, hang: .1, tint: .3, color: A, keep: (x, y) => x < .2 && !(x < -.22 && y < .47), flow: (x, y) => [-1, y > .5 ? -.35 : -1, 0] });
+    }, { tag });
+    b.part('neck', 'torso', [.19, .52, 0], s => {
+      s.limb([[.1, .485, .09, .09], [.18, .53, .115, .112], [.265, .6, .1, .1], [.31, .645, .078, .078]], lord ? shade(SILVER, SILVER, SILVER_L, 60, 110) : fur, { maxBends: 1, seg: 9, soft: 16 });
+      pelt(s, { n: lord ? 24 : 14, far: 6, both: true, long: lord ? .12 : .055, wide: lord ? .036 : .028, lift: .14, hang: .16, tint: .25, color: lord ? SILVER : A, keep: x => x > .14, flow: () => [-.7, -1, 0] });
+    }, { tag });
+    b.part('head', 'neck', [.3, .655, 0], s => {
+      s.grain = 1e-6;
+      // A small low skull behind a straight brow, and a long square muzzle like a dog's.
+      const skin: Paint = (a, i) => a < 48 ? RL : a > 118 ? RD : R;
+      if (!lord) s.hull([[.215, .72, .6, .05], [.25, .762, .575, .078], [.31, .775, .57, .086], [.352, .762, .58, .074]], fur, { maxBends: 1, seg: 9, soft: 16 });
+      const face = [[.335, .748, .605, .07], [.366, .738, .6, .066], [.385, .713, .594, .056], [.42, .69, .586, .049], [.47, .662, .574, .044], [.52, .636, .562, .0395], [.55, .62, .556, .034], [.567, .603, .561, .022]] as const;
+      s.hull(face.map(([x, u, d, w]) => [X(x), u, d, w] as [number, number, number, number]), skin, { maxBends: 1, seg: 9, soft: 12 });
+      // Two ridges run down beside the nose, and the nostrils stand out past the lip.
+      for (const z of [1, -1]) s.limb([[X(.398), .681, .008, .009], [X(.46), .6525, .0135, .0135], [X(.528), .6215, .0105, .011]], tone(R, RL, .35), { maxBends: 1, seg: 6, z: .024 * z });
+      s.hull([[X(.53), .626, .593, .024], [X(.568), .619, .592, .021], [X(.58), .61, .596, .013]], tone(R, RD, .75), { maxBends: 1, seg: 7 });
+      for (const z of [1, -1]) s.stamp(blot(.0088 * z, .607, .0052, 8, .05, .85, 1.1), '#3B1F1C', { from: 'front', last: true, eps: .0015, min: .02 });
+      // One straight bar of bone over both eyes, and the hair begins right above it.
+      s.hull([[.33, .752, .7, .067], [.362, .75, .705, .064], [.382, .741, .715, .052], [.39, .732, .7195, .03]], (a, i) => a > 100 ? RD : tone(R, RD, .3), { maxBends: 1, seg: 9, soft: 14 });
+      s.orb(.383, .7105, .0285, .0142, [.92, .02, .36], kid ? '#6B4630' : '#A9702F', '#4A2A25', .5);
+      // The lids are paler than the face, and flash when it raises its brows.
+      if (!lord) for (const z of [1, -1]) s.limb(kid ? [[.29, .69, .022, .007], [.27, .703, .037, .01], [.252, .698, .022, .006]] : [[.285, .688, .016, .006], [.272, .698, .025, .008], [.26, .694, .015, .005]], R, { seg: 6, z: (kid ? .102 : .09) * z });
+      if (lord) {
+        // Side whiskers brushed up and back into two great fans that hide the ears.
+        s.hull([[.14, .71, .54, .07], [.185, .785, .505, .128], [.24, .838, .49, .17], [.29, .846, .497, .182], [.33, .825, .515, .163], [.356, .795, .545, .118], [.366, .765, .585, .08]], shade(SILVER, SILVER_L, SILVER, 34, 128), { maxBends: 1, seg: 11, soft: 20 });
+        pelt(s, { n: 44, close: 96, far: 14, both: true, last: true, long: (x, y) => y > .79 ? .05 : .085, wide: .032, lift: .24, hang: .03, tint: .14, color: SILVER_L, keep: x => x < .325, flow: (x, y, z) => y > .78 ? [-1, .25, z * 2] : [-1, (y - .68) * 2, z * 3] });
+        const m = s.detail > 1 ? 28 : s.fine ? 30 : 8; s.thin = !(s.detail > 1);
+        for (let i = 0; i < m; i++) {
+          const a = .14 + (i + .4 * hash2(i, 17)) / m * 2.6, side = Math.sin(a), up = Math.cos(a), long = .035 + .045 * side + .026 * hash2(i, 21);
+          for (const z of [1, -1]) s.lock([.352, .682 + up * .088, side * .079 * z], [.315 - .02 * hash2(i, 23), .682 + up * (.088 + long * .7), side * (.079 + long) * z], .52 / m + .01, [1, up * .4, side * .4 * z], SILVER_L, '#F8F6F0');
+        }
+        s.thin = false;
+      } else {
+        const m = s.detail > 1 ? 16 : s.fine ? 11 : 5; s.thin = !(s.detail > 1);
+        for (let i = 0; i < m; i++) {
+          const a = .15 + (i + .4 * hash2(i, 17)) / m * 2.4, side = Math.sin(a), up = Math.cos(a), long = (kid ? .018 : .034) + .02 * side;
+          for (const z of [1, -1]) s.lock([.348, .682 + up * .082, side * .072 * z], [.292, .682 + up * (.084 + long * .4) - .012 * side, side * (.076 + long * .8) * z], .3 / m + .012, [1, up * .4, side * .4 * z], A, L);
+        }
+        s.thin = false;
+      }
+    }, { tag });
+    b.part('jaw', 'head', [.36, .602, 0], s => {
+      s.hull([[.345, .612, .548, .05], [X(.41), .597, .54, .045], [X(.48), .58, .54, .036], [X(.53), .57, .546, .026], [X(.548), .562, .552, .013]], shade('#7E3B38', RD, tone(R, RL, .4), 46, 100), { maxBends: 1, seg: 8, soft: 12 });
+      if (lord) for (const z of [1, -1]) s.jointed([[.52, .562, .021 * z], [.528, .606, .0235 * z]], [.0075, .0014], '#F3E8CF', 5);
+      for (let i = 0; i < (lord ? 7 : 4); i++) { const z = (i / (lord ? 6 : 3) - .5) * 1.6; s.lock([.42 - .03 * Math.abs(z), .548, .035 * z], [.36, .5 + .01 * Math.abs(z), .062 * z], .032, [.4, -1, z], lord ? SILVER : L, lord ? SILVER_L : A); }
+    }, { tag });
+    const T: Ring[] = [[-.265, .485, .027], [-.33, .5, .0235], [-.395, .475, .02], [-.44, .415, .018], [-.47, .34, .0165], [-.49, .265, .018], [-.5, .225, .009]];
+    b.part('tail', 'torso', [-.275, .488, 0], s => s.limb(T, A, { span: [0, 3], seg: 6, bends: 2, caps: 'none' }), { tag });
+    b.part('tail2', 'tail', [-.44, .415, 0], s => {
+      s.limb(T, A, { span: [3, 6], seg: 6, bends: 2, caps: 'end' });
+      for (let i = 0; i < (s.fine ? 8 : 3); i++) { const a = i * 2.4; s.lock([-.484 + .01 * Math.cos(a), .285, .014 * Math.sin(a)], [-.512 + .016 * Math.cos(a), .195 + .012 * (i % 3), .02 * Math.sin(a)], .028, [Math.cos(a), 0, Math.sin(a)], lord ? SILVER_D : D, L); }
+    }, { tag });
+    const arm = lord ? shade(ASHEN, '#7D766C', ASHEN, 40, 130) : fur;
+    b.leg('front', {
+      hip: [.16, .455, .092], knee: [.128, .268, .1], ankle: [.166, .05, .094], sole: [.182, 0, .093], bend: 1, chiral: true, tag,
+      upper: s => s.limb([[.155, .53, .05, .034], [.163, .455, .074, .05], [.146, .35, .055, .045], [.13, .275, .044, .038], [.128, .235, .025, .025]], arm, { maxBends: 1, seg: 7, z: [.058, .084, .096, .1, .1] }),
+      lower: s => s.limb([[.126, .305, .025, .025], [.128, .268, .043, .037], [.142, .175, .038, .032], [.158, .08, .0255, .0235], [.166, .042, .0195, .02]], (_, i) => i > 2 ? tone(A, SOLE, .7) : i > 1 ? tone(A, SOLE, .3) : A, { maxBends: 1, seg: 7, z: [.1, .1, .098, .095, .094] }),
+      foot: s => { s.limb([[.15, .042, .0195, .0195], [.17, .036, .024, .024], [.198, .024, .0175, .027], [.219, .0165, .0115, .0245]], SOLE, { maxBends: 1, seg: 7, z: .093 }); hand(s, { x: .208, z: .093, palm: .0265, reach: .056, skin: SOLE, nail: '#231B19', thumb: .6, small: true }); },
+    });
+    b.leg('hind', {
+      hip: [-.17, .43, .082], knee: [-.1, .24, .1], sole: [-.188, 0, .095], bend: -1, chiral: true, tag,
+      upper: s => s.limb([[-.18, .52, .065, .05], [-.168, .43, .106, .064], [-.13, .315, .071, .053], [-.102, .242, .049, .044], [-.096, .2, .027, .028]], lord ? shade('#A0988D', '#9A9083', '#B79F92', 40, 126) : fur, { maxBends: 1, seg: 7, z: [.056, .08, .096, .1, .1] }),
+      lower: s => { s.limb([[-.098, .285, .027, .027], [-.104, .24, .046, .041], [-.138, .145, .04, .034], [-.184, .06, .0265, .025], [-.178, .024, .03, .0255], [-.154, 0, .054, .028, .04]], (_, i) => i > 2 ? SOLE : A, { maxBends: 1, seg: 7, z: [.1, .1, .099, .096, .095, .095], sole: true }); hand(s, { x: -.118, z: .095, palm: .027, reach: .07, skin: SOLE, nail: '#231B19', thumb: .8, small: true }); },
+    });
+    b.muzzle = [X(.575), .557];
+  },
+};
+
+export const OUTCROP_RIGS: Record<typeof OUTCROP_ANIMALS[number], RigSpec> = { blue_footed_booby: booby, elephant_seal, hamadryas_baboon: hamadryas };

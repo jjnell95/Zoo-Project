@@ -43,7 +43,7 @@ const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
   gila_monster: 'west', frilled_lizard: 'outback', panther_chameleon: 'madagascar', green_iguana: 'south',
   leopard_gecko: 'asia', blue_tongue: 'outback', radiated_tortoise: 'madagascar', snapping_turtle: 'west',
   blue_whale: 'sea', commerson: 'sea', sand_tiger: 'sea', wobbegong: 'sea',
-  blue_footed_booby:'south', elephant_seal:'sea',
+  blue_footed_booby:'south', elephant_seal:'sea', hamadryas_baboon:'africa',
   axolotl:'sea', anglerfish:'sea', frogfish:'sea',
   javan_rhino:'asia', sumatran_rhino:'asia', amur_leopard:'north', crab_raccoon:'south', ground_pangolin:'africa', echidna:'outback', mole_rat:'africa',
   american_kestrel:'west', kestrel:'north', california_condor:'west', andean_condor:'south', brown_pelican:'west', australian_pelican:'outback', kiwi:'outback',
@@ -111,7 +111,7 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   ...Object.fromEntries(LAKE_SWANS.map(id=>[id,'cygnet'])),
   spinner_dolphin:'calf',risso:'calf',fur_seal:'pup',hawksbill:'hatchling',epaulette:'pup',motoro:'pup',
   blue_ring:'hatchling',sea_nettle:'ephyra',
-  blue_footed_booby:'chick', elephant_seal:'pup',
+  blue_footed_booby:'chick', elephant_seal:'pup', hamadryas_baboon:'infant',
   axolotl:'larva', anglerfish:'fry', frogfish:'fry',
   javan_rhino:'calf', sumatran_rhino:'calf', amur_leopard:'cub', crab_raccoon:'kit', ground_pangolin:'pup', echidna:'puggle', mole_rat:'pup',
   american_kestrel:'chick', kestrel:'chick', california_condor:'chick', andean_condor:'chick', brown_pelican:'chick', australian_pelican:'chick', kiwi:'chick',
@@ -172,7 +172,7 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
   ...Object.fromEntries(AQUARIUM_FISH.map(id=>[id,FISH])),
   spinner_dolphin:WHALE,risso:WHALE,fur_seal:WHALE,hawksbill:REPTILE,epaulette:FISH,motoro:FISH,
   blue_ring:SOFT,sea_nettle:SOFT,
-  blue_footed_booby:BIRD, elephant_seal:WHALE,
+  blue_footed_booby:BIRD, elephant_seal:WHALE, hamadryas_baboon:APE,
   axolotl:['a skin infection','a gill infection','an upset stomach'], anglerfish:FISH, frogfish:FISH,
   javan_rhino:HOOF, sumatran_rhino:HOOF, amur_leopard:CAT, crab_raccoon:SMALL, ground_pangolin:SMALL, echidna:SMALL, mole_rat:SMALL,
   american_kestrel:BIRD, kestrel:BIRD, california_condor:BIRD, andean_condor:BIRD, brown_pelican:BIRD, australian_pelican:BIRD, kiwi:BIRD,
@@ -208,7 +208,7 @@ export const oneOf = (sp: SpeciesDef) => inline(sp.name);
 export const manyOf = (sp: SpeciesDef) => inline(sp.plural);
 /** What people call them. Nobody at the fence says "African savanna elephant". Whoever is not here goes by the catalog name. */
 const SPOKEN: Partial<Record<SpeciesId, [string, string]>> = {
-  elephant_seal: ['elephant seal', 'elephant seals'], pelican: ['pelican', 'pelicans'], painted_dog: ['African wild dog', 'African wild dogs'], tapir: ['tapir', 'tapirs'], crowned_crane: ['crowned crane', 'crowned cranes'],
+  hamadryas_baboon: ['baboon', 'baboons'], elephant_seal: ['elephant seal', 'elephant seals'], pelican: ['pelican', 'pelicans'], painted_dog: ['African wild dog', 'African wild dogs'], tapir: ['tapir', 'tapirs'], crowned_crane: ['crowned crane', 'crowned cranes'],
   cassowary: ['cassowary', 'cassowaries'], manatee: ['manatee', 'manatees'], sawfish: ['sawfish', 'sawfish'], eagle_ray: ['eagle ray', 'eagle rays'],
   zebra: ['zebra', 'zebras'], elephant: ['elephant', 'elephants'], white_rhino: ['rhino', 'rhinos'], hippo: ['hippo', 'hippos'], warthog: ['warthog', 'warthogs'], gorilla: ['gorilla', 'gorillas'], lemur: ['lemur', 'lemurs'],
   orangutan: ['orangutan', 'orangutans'], giant_panda: ['panda', 'pandas'], camel: ['camel', 'camels'], gray_wolf: ['wolf', 'wolves'], bison: ['bison', 'bison'], giant_anteater: ['anteater', 'anteaters'], flamingo: ['flamingo', 'flamingos'], kangaroo: ['kangaroo', 'kangaroos'],

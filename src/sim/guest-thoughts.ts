@@ -193,6 +193,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   andean_condor: ['Look at the comb on his head and that white collar.'],
   blue_footed_booby: ['Its feet really are bright blue!', 'They dance by lifting one blue foot and then the other.'],
   elephant_seal: ['The bull is as big as a truck!', 'That nose hangs right down over his mouth.'],
+  hamadryas_baboon: ['They pick through each other\'s fur so gently.', 'The big male looks like he is wearing a silver cape!'],
   brown_pelican: ['Water pours out before the fish goes down.'],
   australian_pelican: ['The pink bill is almost as long as its body.'],
   kiwi: ['A kiwi sniffs for worms with the end of its bill.'],

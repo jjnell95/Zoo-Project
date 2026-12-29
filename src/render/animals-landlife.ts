@@ -13,7 +13,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Even noise for scattering hair, the same on every machine. */
 const jit = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** A color part of the way from one to another, for hair that has to melt into the coat under it. */
-const tone = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+export const tone = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 /** The same drawing on both flanks. */
 const both = (f: (z: 1 | -1) => void): void => { f(1); f(-1); };
 

@@ -372,7 +372,7 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-`src/content/species.ts` assembles 332 entries from the species files in `src/content`. The catalog groups them into 207 land animals, 57 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
+`src/content/species.ts` assembles 333 entries from the species files in `src/content`. The catalog groups them into 208 land animals, 57 aquatic animals, 64 prehistoric or recently extinct species and four cryptids. Cryptids have the `MYTH` status and no release points. Fossil expeditions visit 46 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.
@@ -425,7 +425,7 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 | big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther, cougar, clouded_leopard, caracal, serval, ocelot, amur_leopard |
 | keeper_training | Staff training | husbandry | 1 |  | staff skill grows twice as fast |
 | giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo, asian_elephant, indian_rhino, buffalo, black_rhino, javan_rhino, sumatran_rhino |
-| primates | Gorillas and other apes | husbandry | 2 | forest_floor | gorilla, orangutan, chimpanzee, red_ruffed, patas, primate_house, siamang, spider_monkey |
+| primates | Gorillas and other apes | husbandry | 2 | forest_floor | gorilla, orangutan, chimpanzee, red_ruffed, patas, hamadryas_baboon, primate_house, siamang, spider_monkey |
 | cold_country | Animals of the cold | husbandry | 2 | forest_floor | moose, snow_leopard, penguin, polar_bear, ibex, emperor_penguin, lynx, caribou, musk_ox, yak, markhor, arctic_fox, puffin, snowy_owl, eagle_owl, pallas_cat, japanese_macaque, hot_spring, andean_condor, yeti |
 | reptile_house | Reptiles | husbandry | 2 | grasslands | crocodile, komodo_dragon, giant_tortoise, alligator, gharial, marine_iguana, reptile_house, tuatara, thorny_devil, jacksons_chameleon, emerald_boa, gaboon_viper, mata_mata, spectacled_caiman, saltwater_crocodile |
 | preventive_medicine | Better medicine | husbandry | 2 | keeper_training | half as much illness |

@@ -123,6 +123,14 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
       return (isSwan(a.species)?'Bowing with ':'Dancing with ')+b.name;
     }
   }
+  if(a.groomWith){
+    const b=s.d.byId.animal(a.groomWith);
+    if(b?.groomWith===a.id){
+      if(a.act==='groom')return 'Grooming '+b.name;
+      if(a.act==='sit')return 'Being groomed by '+b.name;
+      return (a.act==='idle'?'Waiting for ':'Joining ')+b.name;
+    }
+  }
   if(a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species))return 'Sniffing the air';
   if(a.plan==='chorus'){
     if(a.act==='idle')return 'Listening to the pack';

@@ -22,4 +22,14 @@ export const OUTCROP_LIFE:Record<typeof OUTCROP_ANIMALS[number],SpeciesDef>={
     foliage:.05,rocks:.57,relief:0,shelter:[],coldHardy:true,heatHardy:false,water:'aquatic',flight:2.9,
     force:64,jump:0,climbs:false,danger:2,prey:[],mixes:['commerson','fur_seal'],foodCost:78,speed:.61,
   },
+  hamadryas_baboon:{
+    id:'hamadryas_baboon',name:'Hamadryas baboon',plural:'Hamadryas baboons',latin:'Papio hamadryas',group:'land',
+    biome:'desert',range:'Rocky hills in the Horn of Africa and southwestern Arabia',status:'LC',diet:'omnivore',
+    fact:'The ancient Egyptians held it sacred to Thoth, the god of writing and wisdom. Only grown males have the long silver cape.',
+    designNote:'Keep a big troop. Set flat rocks on open, level ground so pairs have room to sit and groom each other.',
+    cost:410,release:14,popularity:64,babyAppeal:2.05,lifespan:23,maturity:3,gestation:4,litter:[1,1],breed:.108,research:'primates',
+    size:.3,space:28,spaceEach:2.4,groupMin:8,groupMax:30,terrain:{redearth:.36,scree:.3,sand:.21,savanna:.13},
+    foliage:.08,rocks:.94,relief:2,shelter:['open','heated'],coldHardy:false,heatHardy:true,water:'none',flight:3.9,
+    force:22,jump:2.1,climbs:true,danger:1,prey:[],mixes:['wild_ass'],foodCost:9,speed:.52,
+  },
 };

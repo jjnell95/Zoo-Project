@@ -45,6 +45,7 @@ import { combLocks } from './animals-locks.ts';
 import { art } from './asset-registry.ts';
 import { ArtSkin, stillPaint } from './art-skin.ts';
 import { ledgeAt } from '../core/ledge.ts';
+import { ALLOGROOM, groomingFrame, tendingAt } from '../core/grooming.ts';
 import { colorIndex, pigmentIndex } from '../core/animal-colors.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
@@ -224,6 +225,7 @@ interface Actor {
   feet?: Float32Array;
   outline?: Float32Array; // centres of the animated chest, neck, head and hips
   wake: number;
+  pair?: number;           // 0..1 how far two that groom are drawn at the size they have on the ground
   wetFeet?: number;
   drag?: number;
   crown?: number; // height of the posed head above the belly on a beach
@@ -1064,6 +1066,11 @@ export class AnimalRenderer {
       const close=a.act==='social'?1:clamp(1-Math.hypot(a.x-a.tx,a.y-a.ty)/.76,0,1);
       k.scale/=1+close*(fromAfar(full,this.dots)-1);
     }
+    if(ALLOGROOM.has(a.species)){
+      // The same for two that groom. Drawn larger than their ground they would sit inside each other.
+      k.pair=(k.pair??0)+((a.groomWith&&(act==='groom'||act==='sit')?1:0)-(k.pair??0))*(c.dt===Infinity?1:1-Math.exp(-dt*2.4));
+      k.scale/=1+k.pair*(fromAfar(full,this.dots)-1);
+    }
     if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
@@ -1086,6 +1093,13 @@ export class AnimalRenderer {
       Math.max(0,(sim.state.tick-1+alpha+SCENT_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.howl=act==='roar'&&a.plan==='chorus'?Math.max(0,(sim.state.tick-1+alpha+HOWL_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.ledge=a.ledge?.start&&a.plan==='perch'?ledgeAt(a.ledge,sim.state.tick-1+alpha):undefined;
+    const tending=a.groomWith?tendingAt(a,sim.state.tick-1+alpha):undefined,companion=tending&&sim.d.byId.animal(a.groomWith!);
+    if(tending&&companion?.groomWith===a.id){
+      // Sitting, its companion's shoulder is a little behind the middle it stands on.
+      const size=k.scale*groomingFrame(companion.sex==='m',clamp(this.age(sim,companion)/SPECIES[a.species].maturity,0,1))/groomingFrame(c.male,grown);
+      const dx=companion.x-x,dz=companion.y-z,turned=angDiff(k.heading,companion.heading),way=angDiff(k.heading,Math.atan2(dz,dx)),far=Math.hypot(dx,dz);
+      c.tend={...tending,near:(far*Math.cos(way)-size*(.11+.05*Math.cos(turned)))/k.scale,high:.41*size/k.scale,side:(far*Math.sin(way)-size*.05*Math.sin(turned))/k.scale};
+    }else c.tend=undefined;
     c.pursuit=a.lure&&a.plan==='toy'?chaseAt(a.lure,sim.state.tick-1+alpha):undefined;
     c.fishing=act==='fish'?fishingAt(a,sim.state.tick-1+alpha):undefined;
     c.waterDrop=(c.fishing||act==='drink'&&a.plan==='drink')&&waterAt(w,a.tx,a.ty)?

@@ -38,7 +38,7 @@ menu(['windfall','pods'],[
   'bongo','okapi','chital','gaur','nilgai','waterbuck','impala','kudu','eland'
 ]);
 menu(['melon','pods','windfall'],[
-  'warthog','patas','guineafowl','ostrich','crested_porcupine','cape_porcupine','gemsbok','addax',
+  'warthog','patas','hamadryas_baboon','guineafowl','ostrich','crested_porcupine','cape_porcupine','gemsbok','addax',
   'scimitar_oryx','dromedary','wild_ass'
 ]);
 

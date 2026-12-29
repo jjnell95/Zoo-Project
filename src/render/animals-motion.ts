@@ -19,6 +19,8 @@ import type { Dust, Wallow } from '../core/wallow.ts';
 import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
+import type { Tending } from '../core/grooming.ts';
+import { tend, tendingHand } from './animals-grooming.ts';
 import type { Dive } from '../core/dive.ts';
 import type { Chase } from '../core/lure.ts';
 import type { Fishing } from '../core/fishing.ts';
@@ -207,6 +209,7 @@ export interface Cue {
   pursuit?:Chase;
   porpoise?:Dive;
   ledge?:LedgePose;
+  tend?:Tending&{near:number;high:number;side:number};   // grooming a companion, or being groomed. The fur is so far ahead, so high and so far to the right, in drawing units
   meal?:Meal;
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young
@@ -642,6 +645,7 @@ function posture(r: Rig, c: Cue): Pose {
     return g;
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
+  if (c.tend) { sit(g, r, c); tend(g, c.tend, s); return g; }
   if (c.meal?.pickup===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
@@ -1119,7 +1123,7 @@ export function settle(r: Rig, c: Cue): void {
     // A rest begins on a different clock from the air arc. Do not
     // cache a transient launch crouch as the usual sitting height.
     if(c.ledge.rest===1)g.up=bed(r,c,g);
-  }else if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
+  }else if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath || c.tend || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
   const p = c.p, slow = c.dust?7.6:c.ledge?18:c.porpoise?13:c.pursuit?9.6:c.fishing?10.8:c.meal?5.8:c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
@@ -1616,6 +1620,13 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
     dy = mix(dy, H[1] - rebound*.157 - l.hip[1], p.reach);
     dz = mix(dz, (H[2] + rebound*.078)*l.side - l.hip[2], p.reach);
   }
+  if (front && c.tend?.grooming && L.hand) {
+    // The hands are on somebody else, so they are set in the open and not in the frame of the leaning chest.
+    const [gx, gy, gz] = tendingHand(c.tend, l.side), ex = gx - m[3], ey = gy - m[7], ez = gz - m[11], bite = l.side > 0 ? c.tend.taste : 0, k = c.tend.on * (1 - bite);
+    let ux = m[0] * ex + m[4] * ey + m[8] * ez + at0[0] - hx, uy = m[1] * ex + m[5] * ey + m[9] * ez + at0[1] - hy, uz = m[2] * ex + m[6] * ey + m[10] * ez - l.hip[2];
+    const far = Math.min(1, .95 * (a + b) / Math.hypot(ux, uy, uz)); ux *= far; uy *= far; uz *= far;
+    dx = mix(dx, ux, k); dy = mix(dy, uy, k); dz = mix(dz, uz, k);
+  }
   /* two-bone solution */
   const abd = Math.atan2(dz, Math.max(-dy, 0.35 * (a + b))) - l.out;
   if (dy < 0) dy = -Math.sqrt(dy * dy + dz * dz) * Math.cos(l.out);
@@ -1689,6 +1700,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
     const roll = -(J.rz[l.upper] + J.rz[l.lower] + J.rz[0]);
     J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
     if (front && L.hand) J.rz[l.foot] = mix(mix(J.rz[l.foot], -1.75, p.lap * (1 - p.limp)), -0.45, p.reach);      // the hand goes on from the arm, bent over a knee or closed round a fruit
+    if (front && c.tend?.grooming) J.rz[l.foot] = mix(J.rz[l.foot], roll - .5, c.tend.on * (1 - (l.side > 0 ? c.tend.taste : 0)));      // fingers down into the fur
   }
 }
 /** A long metatarsus amplifies even a small change of roll into a lot of

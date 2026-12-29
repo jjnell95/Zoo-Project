@@ -29,7 +29,7 @@ const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
-SMALL.push('blue_footed_booby');
+SMALL.push('blue_footed_booby'); MEDIUM.push('hamadryas_baboon');
 SMALL.push(...DUCKS); MEDIUM.push(...GEESE,...LAKE_SWANS);
 SMALL.push('wild_turkey'); MEDIUM.push('american_badger','sandhill_crane','trumpeter_swan','coyote','whitetail'); LARGE.push('bighorn','elk');
 SMALL.push('guineafowl','aardwolf'); MEDIUM.push('honey_badger'); LARGE.push('wild_ass','eland','waterbuck');

@@ -63,7 +63,7 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
-  jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
+  hamadryas_baboon:.76,jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
   javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
 /** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */

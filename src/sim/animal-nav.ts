@@ -320,7 +320,9 @@ const YIELD = 0.85, SHOVE = 0.45, EASE = 0.3;
 // A greeting deliberately brings two muzzles together. The youngster
 // approaches the mother head-on instead of steering around her.
 const greeting=(a:Animal,b:Animal)=>a.plan==='family'&&b.plan==='family'&&
-  a.familyWith===b.id&&b.familyWith===a.id&&(a.dam===b.id||b.dam===a.id);
+  a.familyWith===b.id&&b.familyWith===a.id&&(a.dam===b.id||b.dam===a.id)||
+  // One sits down within reach of the other's hands.
+  !!a.groomWith&&a.groomWith===b.id&&b.groomWith===a.id;
 
 /** Move towards (tx,ty) by one tick. `was` is last tick's distance covered. Returns 'there', 'going' or 'lost'. */
 export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was: number, near: readonly Animal[], bodies: (b: Animal) => Body): 'there' | 'going' | 'lost' {
@@ -409,7 +411,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   if(a.plan==='dip'&&!wetAt(s,tileAt(s,a.x,a.y)))return 'going';
   if((a.plan==='fruit'||a.plan==='sticks'||a.plan==='dabble'||a.plan==='submerge')&&left>.28)return 'going';
   if(a.plan==='branch'&&left>.45)return 'going';
-  if(a.familyWith&&left>.088)return 'going';
+  if((a.familyWith||a.groomWith)&&left>.088)return 'going';
   if(a.displayWith){
     const feet=tileAt(s,a.x,a.y);
     if(left>.45||feet!==tileAt(s,tx,ty))return 'going';

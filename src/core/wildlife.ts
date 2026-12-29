@@ -120,6 +120,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='sasquatch'?'Bigfoot big foot legend':
     id==='jackalope'?'horned rabbit jackrabbit antlered hare legend':
     id==='yeti'?'abominable snowman legend':
+    id==='hamadryas_baboon'?'sacred baboon monkey':
     id==='mole_rat'?'mole rat naked molerat burrow':
     id==='echidna'?'enchinda echinda spiny anteater short beaked':
     id==='crab_raccoon'?'raccoon racoon racoons crab eating':
