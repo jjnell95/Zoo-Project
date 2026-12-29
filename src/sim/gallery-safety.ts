@@ -47,7 +47,7 @@ export function vacateGlass(s:Sim,ed?:Edit|null){
     g.visit={...v,at:best,sx:-1,sy:-1,via:0,line:0,off:false,pause:0};
     if(v.aviary){
       g.visit.aviary=undefined;g.visit.yard=undefined;g.visit.aisle=undefined;g.journey=undefined;
-      g.thought='The bird walk closed. Staff helped us back to the public path.';g.thoughtTone=0;
+      g.thought='The bird walk closed. Staff helped us back to the main path.';g.thoughtTone=0;
     }
     g.visit.passage = undefined;
     g.visit.passageAt = undefined;

@@ -99,7 +99,7 @@ test('ordinary ground needs no visitor path at a keeper gate, a building obstruc
   const shop=build(s,'snack_kiosk',14,9);
   const cmd={type:'moveGate' as const,exhibit:e.id,edge:blocked};
   const raw=saveSim(s),v=s.apply(cmd);
-  assert(!v.ok);assert.match(v.reason!,/blocks the keeper gate/);
+  assert(!v.ok);assert.match(v.reason!,/blocks the service gate/);
   const review=reviewOrder(cmd,v,'Gate',false)!;
   assert.deepEqual(issuePoint(w,review.edge,review.rejected[0].at),edgeMid(w,blocked));
   assert.equal(saveSim(s),raw);

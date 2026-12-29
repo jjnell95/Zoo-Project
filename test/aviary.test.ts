@@ -82,7 +82,7 @@ test('without a valid public exit a paused edit rescues parties on connected pav
   const {s,e,doors}=flightGarden(),g=admitted(s),before=saveSim(s);
   must(s,how==='doors'?{type:'path',tiles:doors,path:null}:{type:'aviary',exhibit:e.id,route:null});
   assert(!g.visit!.aviary);assert(!g.visit!.off);assert(connected(s,g.visit!.at));
-  assert.match(g.thought,/public path/);
+  assert.match(g.thought,/main path/);
   const after=saveSim(s);assert(s.undo().ok);assert.equal(saveSim(s),before);assert(s.redo().ok);assert.equal(saveSim(s),after);
  }
 });

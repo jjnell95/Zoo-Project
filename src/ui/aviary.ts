@@ -79,7 +79,7 @@ export function birdEditor(app:App,id:number,close:()=>void){
     samples.forEach((b,i)=>b.setAttribute('aria-pressed',String(style===GALLERY_STYLES[i])));
     fill(doors,line.doors.map((door,i)=>{
       const linked=door.linked&&!door.tank&&!door.next,caption=linked?'Path to zoo entrance':
-        door.next?'Exhibit wall':door.tile<0?'At map edge':w.path[door.tile]?'Reconnect the path':'Add a public path';
+        door.next?'Exhibit wall':door.tile<0?'At map edge':w.path[door.tile]?'Reconnect the path':'Add a guest path';
       const title=(horizontal?['West','East']:['North','South'])[i];
       return h('div',{class:linked?'pg-open':''},h('i',null,String(i+1)),h('span',null,h('b',null,title),h('small',null,caption)));
     }));
@@ -103,7 +103,7 @@ export function birdEditor(app:App,id:number,close:()=>void){
     perches.textContent=remove?'Any groups inside return to a path.':plural(line.room,'quiet perch','quiet perches')+' · Keep cover two tiles from the walk.';
     const issue=!ok&&fresh?quote.reason:remove||closed?'':same&&old?
       aviaryReport(s,old.closed?{...e!,aviary:{...old,closed:false}}:e!).reason:
-      line.obstacle||(!line.linked?'Connect public paths to both vestibules.':line.room<2?'Plant two perch trees away from the boardwalk.':
+      line.obstacle||(!line.linked?'Connect guest paths to both vestibules.':line.room<2?'Plant two perch trees away from the boardwalk.':
         aviaryReport(s,{...e!,aviary:proposed()!}).reason);
     note.classList.toggle('warn',!!issue);
     note.textContent=issue|| (remove?'Occupied groups will be escorted out.':closed?'Closed. Groups inside will finish leaving on foot.':

@@ -312,7 +312,7 @@ export class Dialogs {
       step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
       step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Under Trees, pick a plant and choose Custom to save a mix of up to six types.'),
       step('path', 'sunburst', 'Connect a path', 'Join the gate to your shops and viewing paths. Connect can plan a route for you.'),
-      step('staff', 'keeper', 'Hire staff', 'Keepers feed and clean. Vets treat sickness. Maintenance crews clear paths and repair fences.'),
+      step('staff', 'keeper', 'Hire staff', 'Zookeepers feed animals and clean exhibits. Vets treat sickness. Maintenance crews clear paths and repair fences.'),
       step('building', 'keeper_station', 'Check the park', 'Open Care rounds for food and cleaning. In Park office you can limit crowds or let attendance grow gradually.')),
       h('details', { class: 'more-help' }, h('summary', null, 'Design tools, marine life and guest activities'), h('div', { class: 'hows' },
       step('species', 'mallard', 'Follow paths', 'Press Shift Y to start an exhibit walk. Add groups and choose Follow paths. Mark land along an existing walk. Choose Fill area to grow into corners or select an animal and pin a tile for it. The preview shows available and required space.'),

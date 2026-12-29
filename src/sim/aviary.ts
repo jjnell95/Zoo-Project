@@ -27,8 +27,8 @@ export function walkBlock(s:Sim,e:Exhibit,r:Gallery,knownSpan=false){
   const w=s.state.world;
   if(e.tank||!knownSpan&&!galleryFits(w.w,w.h,e.tiles,r))return 'Choose a straight route between two walls of the same land exhibit.';
   const n=walkSize(w.w,r);
-  if(n<WALK_SHORT||n>WALK_LONG)return 'Choose a crossing 5–22 tiles long for two vestibules and a viewing stop.';
-  if(e.gateManual&&atPortal(s,e.gate,r))return 'Move the keeper gate off the visitor entrances.';
+  if(n<WALK_SHORT||n>WALK_LONG)return 'Choose a crossing 5 to 22 tiles long for two vestibules and a viewing stop.';
+  if(e.gateManual&&atPortal(s,e.gate,r))return 'Move the service gate clear of both guest entrances.';
   if(e.feedingSpot!==undefined&&onGallery(w.w,r,e.feedingSpot))return 'Move the feeding spot off the boardwalk.';
   const line=walkSpan(w.w,r);
   for(const [i,t] of line.entries()){
@@ -78,10 +78,10 @@ function routeStatus(s:Sim,e:Exhibit,r:Aviary){
   const stops=room?.boughs.filter(p=>gap(p.x,p.y)>=2)??[];
   const quiet=room?.cover.some(t=>gap(tx(w,t)+.5,ty(w,t)+.5)>=2);
   const gate=gateTiles(s,e);
-  if(!doors.every(Boolean))result.issue='Connect public paths to both vestibules and the zoo entrance.';
+  if(!doors.every(Boolean))result.issue='Connect both vestibules to the zoo entrance by path.';
   else if(gate.out<0||gate.in<0||atPortal(s,e.gate,r)||!groundRoute(s,entranceTile(s),gate.in,true))
-    result.issue='Make a separate keeper gate reachable from the entrance.';
-  else if(onGallery(w.w,r,e.foodAt))result.issue='Choose a feeding spot off the visitor route.';
+    result.issue='Make a separate service gate reachable from the entrance.';
+  else if(onGallery(w.w,r,e.foodAt))result.issue='Choose a feeding spot away from the guest path.';
   else if(stops.length<2||!quiet)result.issue='Plant two perch trees and a patch of cover at least two tiles from the route.';
   return result;
 }
@@ -91,17 +91,17 @@ export function birdStatus(s:Sim,e:Exhibit){
   if(!r)return 'Build a boardwalk with two vestibules.';
   if(r.closed)return 'Closed by the director. Groups inside will walk out.';
   const herd=s.d.animalsIn(e.id),other=herd.find(a=>!WALK_BIRDS.includes(a.species));
-  if(other)return SPECIES[other.species].name+' is ineligible for a walk-through. Move it before admitting visitors.';
+  if(other)return SPECIES[other.species].name+' is ineligible for a walk-through. Move it before admitting guests.';
   const issue=routeStatus(s,e,r).issue;
   if(issue)return issue;
   if(!herd.length)return 'Adopt rainbow lorikeets, toco toucans or laughing kookaburras.';
-  if(!carersOf(s,e.id).mine.length)return 'Hire a zookeeper or include this exhibit in a keeper’s rounds.';
+  if(!carersOf(s,e.id).mine.length)return 'Hire a zookeeper or include this exhibit in a zookeeper’s rounds.';
   for(const id of new Set(herd.map(a=>a.species))){
     const hold=holds(s,e.id,id);
     if(!hold.ok)return hold.reason;
   }
   if(herd.some(a=>a.escaped||a.sick||a.sedated>s.state.tick))return 'Birds need care. Admission resumes when the flock has recovered.';
-  if(herd.some(a=>a.composure<30))return 'The flock needs quiet. Visitors will wait outside.';
+  if(herd.some(a=>a.composure<30))return 'The flock needs quiet. Guests will wait outside.';
   return '';
 }
 

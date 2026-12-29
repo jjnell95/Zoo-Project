@@ -43,7 +43,7 @@ export function feedingPanel(app: App, b: Binds, B: () => Building) {
     const site=deckSite(sim,B()),d=deck();
     if(site.issue)return site.issue;
     if(!d)return 'The rail fits here. One adult in the first group can offer a branch if a giraffe approaches.';
-    if(site.room!.food<BROWSE_PORTION&&d.phase!=='eating')return 'Waiting for a keeper to restock the exhibit. The guide can still give a talk.';
+    if(site.room!.food<BROWSE_PORTION&&d.phase!=='eating')return 'Waiting for a zookeeper to restock the exhibit. The guide can still give a talk.';
     if(d.last&&(d.phase==='waiting'&&!guide()||d.phase==='talk'||d.phase==='eating'))return BROWSE_REASONS[d.last];
     return 'Two groups per talk. One adult offers a branch. Giraffes can choose to stay away.';
   };

@@ -31,7 +31,7 @@ export function deckSite(s:Sim,b:Station,door=doorTile(s,b)):Site{
     if(first<0||inner<0||s.d.exhibitAt[first]!==room.id||s.d.exhibitAt[inner]!==room.id)
       return bad('Keep two tiles of the same exhibit behind both panels.');
     const edge=edgeBetween(w,outer,first),name=BARRIER_IDS[w.barrier[edge]-1];
-    if(edge===room.gate)return bad('Move the keeper gate away from the feeding rail.');
+    if(edge===room.gate)return bad('Move the service gate away from the feeding rail.');
     if(name!=='glass_wall'&&name!=='heavy_timber'&&name!=='chain_link')
       return bad('Use glass panels, log fence or chain link behind the deck.');
     if(w.barrierCond[edge]<60)return bad('Repair the fence at the browse rail.');

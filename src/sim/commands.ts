@@ -593,7 +593,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
   }
   const access=def.needsPath?frontAccess(c,cmd):null;
   const blocked=!def.onPath&&!walkIn(def.id)&&c.state.exhibits.find(e=>e.gate>=0&&edgeTiles(w,e.gate).some(t=>within.has(t)));
-  const reason = blocked?'This would obstruct the '+(blocked.tank?'service ladder':'keeper gate')+' at '+blocked.name+'. Move it or keep a tile clear.'
+  const reason = blocked?'This would obstruct the '+(blocked.tank?'service ladder':'service gate')+' at '+blocked.name+'. Move it or keep a tile clear.'
     : access&&!access.open?access.reason
     : isPost(def.id) ? strungSays(c, def.id, x, y, rot) : def.id === 'hot_spring' ? springWarning(c, cmd) : undefined;
   const cleared=def.onPath?0:tiles.reduce((n,t)=>n+(c.d.propsAt.get(t)?.length??0),0);
@@ -773,11 +773,11 @@ function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan
   if (!e) return no('That exhibit is not there any more.');
   if (!perimeter(c, e).includes(cmd.edge)) return no(`A gate has to be in the fence around ${e.name}.`);
   if (edgeTiles(c.state.world,cmd.edge).every(t=>t>=0&&c.d.exhibitAt[t]))return no('Place the exhibit gate on an outside wall.');
-  if(atPortal(c,cmd.edge,e.aviary))return no('Keep the visitor vestibules separate from the keeper gate.');
+  if(atPortal(c,cmd.edge,e.aviary))return no('Keep the guest vestibules separate from the service gate.');
   if(atPortal(c,cmd.edge,e.gallery))return no('Keep the aquarium passage clear.');
   if (cmd.edge === e.gate && e.gateManual) return no('The gate is there already.');
   const block=edgeTiles(c.state.world,cmd.edge).map(t=>wallsOn(c,t)).find(b=>b&&!walkIn(b.def));
-  if(block)return no(The(block)+' blocks the '+(e.tank?'service ladder':'keeper gate')+'. Choose another section or move the building.',[cmd.edge]);
+  if(block)return no(The(block)+' blocks the '+(e.tank?'service ladder':'service gate')+'. Choose another section or move the building.',[cmd.edge]);
   return { ok: true, cost: 0, at: edgeMid(c.state.world, cmd.edge), build: ed => {
     const { gate, gateManual, foodAt } = e;
     // Undo may come long after, when the exhibit or its old gate is gone. Then there is nothing to go back to.
@@ -922,7 +922,7 @@ function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit;
   const w = c.state.world, t = real(x, y) ? tileOf(w, { x, y }) : -1, ex = t < 0 ? undefined : exhibitOn(c, t);
   if (!ex) return 'Put the animal inside an exhibit. A fence all the way around makes one.';
   if(ex.aviary&&!WALK_BIRDS.includes(def.id)&&c.state.guests.some(g=>g.visit?.aviary&&g.goal.id===ex.id))
-    return def.name+' is ineligible for a bird walk. Close admissions and let all visitors leave first.';
+    return def.name+' is ineligible for a bird walk. Close admissions and let all guests leave first.';
   if (!ex.tank && pinniped(def.id)) {
     const issue=beachIssue(beachAccess(c,ex));
     if(issue)return issue;

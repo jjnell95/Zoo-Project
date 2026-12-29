@@ -87,7 +87,7 @@ export class Comparison {
         body.style.setProperty('--cards',String(this.ids.length));
         fill(body, h('div',{class:'cp-cards'},this.ids.map(card)),
           pairs.length>0 && h('ul',{class:'cp-pairs'},pairs),
-          h('small',null,'Areas allow for grown starter groups. Prices exclude construction. Feed estimates use a full month before keeper-station savings. Unlimited funds leave these prices for reference.'));
+          h('small',null,'Areas allow for grown starter groups. Prices exclude construction. Feed estimates use a full month before savings from zookeeper stations. Unlimited funds leave these prices for reference.'));
       };
       draw();
       return h('section',{class:'cp'},actions,hint,body);
