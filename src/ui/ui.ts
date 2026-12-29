@@ -4,6 +4,7 @@ import { walkPassage } from './passage-tour.ts';
 import './passage.css';
 import './problems.css';
 import './sheet-memory.css';
+import { birdEditor } from './aviary.ts';
 import { passageEditor } from './passage.ts';
 import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
@@ -216,7 +217,12 @@ export function createUi(root: HTMLElement, game: Game): Ui {
         return visitor.el;
       },{cls:'exhibit-trial',onClose:()=>{root.classList.remove('trial');leave?.();}});
     },
-    passage(id,align){app.sfx('open');dialogs.show('Aquarium passage',close=>passageEditor(app,id,close,align),{cls:'plaza habitat-designer glass-editor'});},
+    passage(id,align){
+      app.sfx('open');
+      const glass=app.sim().d.byId.exhibit(id)?.tank;
+      dialogs.show(glass?'Aquarium passage':'Walk-through aviary',
+        close=>glass?passageEditor(app,id,close,align):birdEditor(app,id,close),{cls:'plaza habitat-designer glass-editor'});
+    },
     furnish(id,building){app.sfx('open');dialogs.show('Furnish exhibit',close=>furnishingEditor(app,id,close,building),{cls:'plaza habitat-designer edit-terrain'});},
     editPlants(id,kind,saved){app.sfx('open');dialogs.show('Edit plants',close=>gardenEditor(app,id,close,kind,saved),{cls:'plaza habitat-designer edit-terrain'});},
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},

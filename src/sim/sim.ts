@@ -3,6 +3,8 @@ import { START_YEAR, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { RESEARCH, SPECIES } from '../content/index.ts';
 import { clamp, idx } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
+import { walkBlock } from './aviary.ts';
+import { vacateGlass } from './gallery-safety.ts';
 import { tickAnimals } from './animals.ts';
 import { tickAwards } from './awards.ts';
 import { apply, preview } from './commands.ts';
@@ -93,6 +95,7 @@ export function loadSim(text: string): Sim {
   const { state, scenario, dated } = readState(text), c = new SimCore(state, scenario, engine);
   // Fences and exhibits agree in a sound save and this changes nothing. In one that lost some content it closes what is now open.
   const lost = reconcile(c, null).size;
+  for(const room of state.exhibits)if(room.aviary&&walkBlock(c,room,room.aviary))room.aviary=undefined;
   settleGates(c, false);
   for (const a of state.animals) {
     if (a.exhibit && !c.d.byId.exhibit(a.exhibit)) { a.exhibit = 0; a.escaped = true; }
@@ -103,6 +106,7 @@ export function loadSim(text: string): Sim {
   }
   // Older saves can hold a zookeeper whose only exhibit became a tank, or a marine biologist whose tank was drained.
   for (const p of state.staff) if (!p.assigned.every(id => suits(c, p, id))) p.assigned = p.assigned.filter(id => suits(c, p, id));
+  if(state.guests.some(g=>g.visit?.aviary))vacateGlass(c);
   if (dated) { sortOldMail(c); state.messages.length = 0; c.say('info', 'Welcome back! Your animals, your workers and your money are all here.'); }
   // Every value has been looked at by now. Whether they make a zoo that works is found out on a copy, not on the player's screen.
   try { const trial = new SimCore(structuredClone(state), scenario, engine); delete trial.state.planning; for (let i = 0; i < TICKS_PER_DAY; i++) trial.step(); } catch { throw new Error('This save is damaged: the zoo in it will not run.'); }

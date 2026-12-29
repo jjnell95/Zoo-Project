@@ -52,6 +52,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     e.gate = edge(e.gate);
     e.foodAt = tile(e.foodAt);
     if (e.gallery) e.gallery=mapGallery(e.gallery,tile);
+    if(e.aviary)e.aviary={...mapGallery(e.aviary,tile),closed:e.aviary.closed};
     if (e.feedingSpot !== undefined) e.feedingSpot = tile(e.feedingSpot);
   };
 

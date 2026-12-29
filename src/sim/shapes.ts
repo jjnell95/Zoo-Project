@@ -25,7 +25,7 @@ export function shapedExhibit(e: Exhibit): Exhibit {
   const all: { [K in keyof Required<Exhibit>]: Exhibit[K] } = {
     id: e.id, name: e.name, tiles: e.tiles, gate: e.gate, gateManual: e.gateManual, tank: e.tank, salinity: e.salinity, waterQuality: e.waterQuality,
     food: e.food, foodAt: e.foodAt, dirt: e.dirt, donations: e.donations, donationsLast: e.donationsLast, viewers: e.viewers, viewersLast: e.viewersLast, quality: e.quality,
-    fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
+    fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, aviary:e.aviary, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
     spent: e.spent, spentLast: e.spentLast, standing: e.standing, groups: e.groups, family: e.family, community: e.community, intended: e.intended, stain: e.stain, look: e.look,
     toldLook: e.toldLook, foul: e.foul, fieldNote: e.fieldNote, comments: e.comments,
   };
@@ -46,7 +46,7 @@ export function shapedVisit(v: Visit): Visit {
   const all: { [K in keyof Required<Visit>]: Visit[K] } = {
     at: v.at, parties: v.parties, plan: v.plan, sx: v.sx, sy: v.sy, off: v.off, line: v.line, slot: v.slot,
     via: v.via, best: v.best, seen: v.seen, looked: v.looked, shown: v.shown, looks: v.looks, snack: v.snack, pause: v.pause,
-    plain: v.plain, spoke: v.spoke, told: v.told, shun: v.shun, gripe: v.gripe, hurt: v.hurt, scared: v.scared, passage: v.passage,
+    plain: v.plain, spoke: v.spoke, told: v.told, shun: v.shun, gripe: v.gripe, hurt: v.hurt, scared: v.scared, passage: v.passage, aviary:v.aviary,
     portrait: v.portrait, ranger: v.ranger,
     passageAt: v.passageAt, bottle: v.bottle, cooledUntil: v.cooledUntil, sunhat: v.sunhat, umbrella: v.umbrella, aisle: v.aisle, ticket: v.ticket, appointment: v.appointment,
     feeding: v.feeding, stamps: v.stamps, fed: v.fed, meal: v.meal, missed: v.missed, day: v.day, yard: v.yard,

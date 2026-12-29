@@ -1,5 +1,6 @@
 import { askingFor } from './population.ts';
 import { plantedForm } from '../core/plant-forms.ts';
+import { walkCost, walkSpan } from '../core/aviary.ts';
 import { galleryCost, galleryFits, mapGallery, onGallery, sameGallery } from '../core/gallery.ts';
 import { moveStops } from './trail-edit.ts';
 import { copyVisits } from '../core/visiting.ts';
@@ -107,10 +108,19 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
 
   // Which enclosures there will be: a plant for a tank has to know that it will be in one.
   let label: Int32Array | undefined, tanks: boolean[] = [];
+  const walks=new Set<number>();
   if (p.fence.length || lift.edges.size) {
     const next = { ...w, barrier: w.barrier.slice(), path: w.path.slice() }; for (const e of lift.edges) next.barrier[e] = 0; for (const t of lift.paths) next.path[t] = 0; for (const [e, v] of fences) next.barrier[e] = v;
     for (const [t, i] of own) if (p.path[i]) next.path[t] = PATH_IDS.indexOf(p.path[i]!) + 1;
     const scan = scanRegions(next); label = scan.label; tanks = scan.regions.map(r => r.tank);
+    for(const r of p.rooms)if(r.aviary){
+      const proposed=mapGallery(r.aviary,on);
+      const land=scan.regions[label[on(r.at)]],old=room(on(r.at));
+      if(!land||land.tank||!galleryFits(w.w,w.h,land.tiles,proposed))
+        return no('The boardwalk needs a clear span from wall to wall.');
+      if(old&&!sameGallery(old.aviary,proposed))return no('Change the boardwalk on the existing exhibit first.');
+      for(const t of walkSpan(w.w,proposed))walks.add(t);
+    }
     for(const r of p.rooms)if(r.gallery){
       const proposed=mapGallery(r.gallery,on);
       const tank=scan.regions[label[on(r.at)]],old=room(on(r.at));
@@ -136,6 +146,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const s = new Sieve([...own.keys()], t => {
     const i = own.get(t)!, kind = cover[i], b = building(t), ex = room(t), k = standOn.get(t), stand = k === undefined ? undefined : p.stands[k], def = stand && BUILDINGS[stand.def], tank = tankAt(t), x = t % w.w, y = Math.floor(t / w.w);
     if (!mine(c, t)) return OUTSIDE;
+    if(ex?.aviary&&onGallery(w.w,ex.aviary,t)&&(stand||growing.has(t)||wet(t)))return 'Keep the aviary boardwalk clear and dry.';
     if(ex?.gallery&&onGallery(w.w,ex.gallery,t)&&(stand||growing.has(t)))return 'Keep the aquarium passage clear.';
     const twin = !!b && !!stand && b.def === stand.def && b.x === x0 + stand.x && b.y === y0 + stand.y && b.rot === stand.rot;
     if (twin) stays.add(k!);
@@ -176,7 +187,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const walls = (t: number) => { const b = building(t); return !!b && !BUILDINGS[b.def].onPath; };
   /** Corners that have to stay: beside somebody else's land, a building, or water that is not being painted over, and those of the exhibits next door. */
   const pinned = (v: number) => tilesAt(w, v).some(t => { const i = own.get(t); return !mine(c, t) || walls(t) || (!!waterAt(w, t) && (i === undefined ? !lift.ground.has(t) : !p.soil[i])) || (i === undefined && !!c.d.exhibitAt[t] && !lift.rooms.has(c.d.exhibitAt[t])); });
-  const flats = groups([...own].filter(([t, i]) => (cover[i] === 3 && !stays.has(standOn.get(t)!)) || (wet(t) && p.soil[i])).map(([t]) => t), t => corners(w, t));
+  const flats = groups([...own].filter(([t, i]) => walks.has(t) || (cover[i] === 3 && !stays.has(standOn.get(t)!)) || (wet(t) && p.soil[i])).map(([t]) => t), t => corners(w, t));
   const shaped = p.rise && rises(w, p, own, p.rise, x0, y0), tries: Map<number, number>[] = shaped ? [shaped.all, shaped.inner] : [new Map()];
   let job: { moves: Map<number, number>; steps: number } | undefined, steep: number[] = [];
   for (const want of tries) {
@@ -207,10 +218,11 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   let cost = job.steps * SCULPT; for (const { soil } of soils) cost += TERRAIN[soil].cost; for (const { id } of paths) cost += PATHS[id].cost; for (const q of trims) cost += q.cost;
   for (const [e, v] of rails) { const def = BARRIERS[BARRIER_IDS[v - 1]]; cost += barrier(e) === v ? def.cost * (1 - w.barrierCond[e] / 100) : !taken && shed.take(def.id) ? 0 : def.cost; }
   for (const q of beds) if (taken || !shed.take(q.def)) cost += PROPS[q.def].cost; for (const { b } of stands) cost += BUILDINGS[b.def].cost;
+  for(const r of p.rooms)if(r.aviary&&!room(on(r.at)))cost+=walkCost(p.w,r.aviary);
   for(const r of p.rooms)if(r.gallery&&!room(on(r.at)))cost+=galleryCost(p.w,r.gallery);
   if (!cost && !trims.length && !looks.length && !coats.length && !paths.length && !rails.length && !beds.length && !stands.length && !old.length && !lift.edges.size) return no(ALREADY);
   // What is picked up pays for half of itself, as if it had been cleared away. So a move costs half of what a copy does, like moving one building.
-  if (taken) { let back = taken.print.rooms.reduce((sum,r)=>sum+(r.gallery?galleryCost(taken.print.w,r.gallery):0),0); for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
+  if (taken) { let back = taken.print.rooms.reduce((sum,r)=>sum+(r.gallery?galleryCost(taken.print.w,r.gallery):r.aviary?walkCost(taken.print.w,r.aviary):0),0); for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
 
   const walk = [...own].filter(([, i]) => cover[i] === 2).map(([t]) => t), shut = p.stands.find(b => BUILDINGS[b.def].needsPath && !front(b).some(([x, y]) => { const i = x0 + x, j = y0 + y, t = inside(w, i, j) ? idx(w, i, j) : -1, k = own.get(t); return t >= 0 && (k === undefined ? path(t) > 0 : cover[k] === 2); }));
   const message = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
@@ -263,6 +275,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (r.groups) e.groups=structuredClone(r.groups);
       if (was) e.standing = was.standing; else if (r.sizes) e.standing = askingFor(r.sizes);
       if (r.family) e.family=true;
+      if(r.aviary){
+        e.aviary={...mapGallery(r.aviary,on),closed:r.aviary.closed};
+        placeFood(c,e);
+      }
       if(r.gallery){
         e.gallery=mapGallery(r.gallery,on);
         c.d.versions.paths++;
@@ -280,7 +296,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       for (const q of c.state.staff) { const was = crew?.get(q.id); if (was?.some(id => moved.get(id))) q.assigned = [...new Set([...q.assigned, ...was.map(id => moved.get(id) ?? 0).filter(Boolean)])]; }
       for (const [k, b] of made) { const f = taken.stands[k].feeding; if (f) program(c, b).days = f.days; }
     }
-    if(p.rooms.some(r=>r.gallery))ids.push(...settleGates(c,false));
+    if(p.rooms.some(r=>r.gallery||r.aviary))ids.push(...settleGates(c,false));
     if (ids.length) { c.d.versions.exhibits++; c.emit('exhibits', { ids }); }
   } };
 }

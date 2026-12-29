@@ -62,13 +62,13 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot|'insi
   mask.rect(0,0,W,H);
   for(const t of e.tiles)mask.rect(X(tx(w,t)),Y(ty(w,t)),step,step);
   g.fillStyle='#062d2a86';g.fill(mask,'evenodd');
-  if(e.gallery){
-    const {from,to}=e.gallery;
+  if(e.gallery||e.aviary){
+    const {from,to}=(e.gallery??e.aviary)!;
     g.beginPath();
     g.moveTo(X(tx(w,from)+.5),Y(ty(w,from)+.5));
     g.lineTo(X(tx(w,to)+.5),Y(ty(w,to)+.5));
     g.lineCap='round';g.lineWidth=.8*step;g.strokeStyle='#145565';g.stroke();
-    g.lineWidth=.54*step;g.strokeStyle=e.viewPlan?.inside?'#ffd573':'#a4e8eb';g.stroke();
+    g.lineWidth=.54*step;g.strokeStyle=e.aviary?'#dda357':e.viewPlan?.inside?'#ffd573':'#a4e8eb';g.stroke();
   }
   for(const a of row.herd){dot(X(a.x),Y(a.y),'#162c26',r*.864);dot(X(a.x),Y(a.y),'#fff8d6',r*.586);}
   const seats=row.seats.map(seat=>{
@@ -162,6 +162,7 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       nearby(s,paper,row,preference),h('small',{class:'gx-key'},h('span',null,'Free'),h('span',null,'In use'),h('span',null,'Busy'),h('span',null,'Animal'),
         plural(seats.length,'reachable spot')),sides,h('small',null,advice(s,row)),
       h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
+        e.aviary&&btn('Bird walk',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         e.tank&&btn('Aquarium passage',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         btn('Start trail',()=>{depart();app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),

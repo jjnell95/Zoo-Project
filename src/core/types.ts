@@ -244,6 +244,7 @@ export interface Exhibit {
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
   gallery?:import('./gallery.ts').Gallery;
+  aviary?:import('./aviary.ts').Aviary;
   viewPlan?:import('./visiting.ts').ViewPlan;
   watchingLast?:import('./visiting.ts').ViewingRecord;
   watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
@@ -468,6 +469,7 @@ export type Command =
   | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }
   | { type:'crowd'; size:'usual'|'busy'|'packed' }
+  | { type:'aviary'; exhibit:number; route:import('./aviary.ts').Aviary|null }
   | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }

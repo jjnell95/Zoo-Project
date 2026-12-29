@@ -1,5 +1,6 @@
 import { shaped, shapedExhibit, shapedGroup, shapedVisit } from './shapes.ts';
 import { buildingTiles, tileOf } from './derive.ts';
+import { walkSize, WALK_SHORT, WALK_LONG } from '../core/aviary.ts';
 import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
 import { PATROL_REACH } from './path-patrol.ts';
 import { SHOW_SEATS } from '../core/stands.ts';
@@ -274,6 +275,11 @@ export function readState(text: string): Loaded {
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[], state.trails??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   let blocked:Set<number>|undefined;
   for(const e of state.exhibits){
+    if(e.aviary){
+      const r=e.aviary;
+      if(e.tank||!galleryFits(world.w,world.h,e.tiles,r)||walkSize(world.w,r)<WALK_SHORT||
+         walkSize(world.w,r)>WALK_LONG)e.aviary=undefined;
+    }
     if(!e.gallery){if(e.viewPlan?.inside)removeGallery(e);continue;}
     blocked??=new Set([...state.props.map(p=>tileOf(world,p)),...state.buildings.flatMap(b=>buildingTiles(world,b))]);
     if(!e.tank||!galleryFits(world.w,world.h,e.tiles,e.gallery)||

@@ -1,3 +1,4 @@
+import { birdWalkAt } from '../core/aviary.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { STAIRS } from '../core/marine.ts';
 import { seatApproach } from './models-shows.ts';
@@ -179,7 +180,7 @@ export class PeopleRenderer {
     const tx = Math.floor(x), ty = Math.floor(y), f = flowOn(w); if (f?.near[ty * w.w + tx]) return f.clear(x, y, 0.14);
     return w.path[ty * w.w + tx] ? [x, y] : [clamp(x, Math.floor(px) + 0.12, Math.floor(px) + 0.88), clamp(y, Math.floor(py) + 0.12, Math.floor(py) + 0.88)];
   }
-  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); if(galleryAt(sim,cy*w.w+cx))return groundY(w,x,y)+PATH_RISE; const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
+  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); if(galleryAt(sim,cy*w.w+cx)||birdWalkAt(sim,cy*w.w+cx))return groundY(w,x,y)+PATH_RISE; const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
 
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
     const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp;
@@ -227,7 +228,7 @@ export class PeopleRenderer {
         if (paved) { const [kx, kz] = this.aside(w, x, y, tx, tz), e = b.fresh ? 1 : near(9, dt); b.kx += (kx - tx - b.kx) * e; b.kz += (kz - tz - b.kz) * e; tx += b.kx; tz += b.kz; }
         // Keep each member of a family inside the curved shell, even
         // as the leader turns at the doorway or faces a passing fish.
-        const tube=galleryAt(sim,Math.floor(y)*w.w+Math.floor(x))??galleryAt(sim,Math.floor(tz)*w.w+Math.floor(tx));
+        const tube=(g.visit?.aviary?sim.d.byId.exhibit(g.goal.id)?.aviary:undefined)??galleryAt(sim,Math.floor(y)*w.w+Math.floor(x))??galleryAt(sim,Math.floor(tz)*w.w+Math.floor(tx));
         if(tube){
           if(galleryStride(w.w,tube)===1){
             const row=Math.floor(tube.from/w.w);

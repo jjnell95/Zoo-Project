@@ -13,7 +13,8 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
-  passage?:number;              // tank ID, negative when entering at the far end
+  aviary?:import('../core/aviary.ts').BirdVisit; // only while admitted to a supervised route
+  passage?:number;              // exhibit ID, negative when entering at the far end
   passageAt?:number;            // tick of entry, so a crossing belongs to the same monthly report
   portrait?: SpeciesId;         // the print chosen at the wildlife studio
   ranger?: true;                // earned the three-sighting pin

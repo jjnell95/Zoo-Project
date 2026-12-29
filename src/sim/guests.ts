@@ -1,3 +1,4 @@
+import { vacateGlass } from './gallery-safety.ts';
 import { earnPin, finishPrint, printSubject } from './field-club.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
@@ -6,7 +7,9 @@ import { canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
-import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
+import { walkSpan } from '../core/aviary.ts';
+import { admitBirds, birdDoors, birdStatus, openVestibules } from './aviary.ts';
+import { enterSpan, leaveSpan, throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome, mostParties, people } from './admissions.ts';
 import { shapedGroup, shapedVisit } from './shapes.ts';
@@ -289,7 +292,8 @@ function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'the
 /** What a new tile brings: scenery, litter, a bin for the wrapper. */
 function onTile(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
   const w = s.state.world;
-  if(v.passage||s.d.exhibitAt[tile])throughGlass(s,g,tile);
+  if(v.aviary)v.at=tile;
+  else if(v.passage||s.d.exhibitAt[tile])throughGlass(s,g,tile);
   if (w.path[tile]||walkable(s,tile)) v.at = tile;
   if(s.d.buildingAt[tile]&&(v.cooledUntil??0)<=s.state.tick&&today(s).weather==='hot'){
     const arch=s.d.byId.building(s.d.buildingAt[tile]);
@@ -732,6 +736,18 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
 /** Pick a place at the rail: good view, few people, not too far along, and close to where the animals are just now. */
 function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number): boolean {
   const d = today(s), steps = field(s, v.at), herd = s.d.animalsIn(e.id);
+  // An ordinary public path brings a party only as far as a vestibule.
+  // Capacity and actual residents are checked again at that door.
+  if(e.aviary&&rail===undefined&&admitBirds(s,e,g)){
+    const [a,b]=birdDoors(s,e);
+    const tile=steps[a]<=steps[b]?a:b;
+    if(steps[tile]!==FAR&&(d.spot.get(tile)??0)<3&&walkTo(s,g,v,tile,'walk')){
+      aim(s,g,'exhibit',e.id,tile);
+      v.sx=tx(s.state.world,tile)+.5;v.sy=ty(s.state.world,tile)+.5;
+      v.slot=0;v.via=0;
+      return true;
+    }
+  }
   let best: ViewSpot | null = null, top = -Infinity;
   const side=e.viewPlan?.side,where=side===undefined?undefined:viewingSide(s.state.world,e);
   for (const p of spots(s, e.id)) {
@@ -791,6 +807,60 @@ function stroll(s: Sim, g: GuestGroup, v: Visit): void {
   if (best < 0) best = openNeighbour(s, v.at, randInt(s.state, 0, 3));
   if (best < 0 || !walkTo(s, g, v, best, 'wander')) { g.state = 'wander'; g.path = []; v.sx = v.sy = -1; g.until = s.state.tick + 12; return; }
   aim(s, g, 'none', 0, best);
+}
+
+/** Only a successful admission can begin an off-path boardwalk visit.
+ * The ordinary guest, path, trail, sightings, exposure and monthly viewing
+ * records remain the source of truth. No second visitor is created. */
+function enterBirdWalk(s:Sim,g:GuestGroup,v:Visit){
+  const e=s.d.byId.exhibit(g.goal.id);
+  if(!e?.aviary)return false;
+  const door=birdDoors(s,e).indexOf(v.at);
+  if(door<0||!admitBirds(s,e,g))return false;
+  const line=walkSpan(s.state.world.w,e.aviary,door===1);
+  const stop=1+g.id%(line.length-2);
+  aim(s,g,'exhibit',e.id,line[stop]);
+  enterSpan(s,e,g,door===1);
+  v.aviary='enter';v.off=true;v.sx=v.sy=-1;v.via=0;v.slot=0;
+  g.path=line.slice(0,stop+1);g.state='walk';
+  return true;
+}
+function birdWalk(s:Sim,g:GuestGroup,v:Visit){
+  const e=s.d.byId.exhibit(g.goal.id);
+  if(!e?.aviary){
+    leaveSpan(s,g,false);v.aviary=undefined;v.off=false;
+    g.path=[];leaveCross(s,g,v);return;
+  }
+  const reverse=v.passage!<0,doors=birdDoors(s,e),out=reverse?0:1;
+  const open=openVestibules(s,e),now=s.state.tick;
+  if(!open.some(Boolean)){vacateGlass(s);return;}
+  const exit=(back:boolean)=>{
+    const route=walkSpan(s.state.world.w,e.aviary!,back?!reverse:reverse);
+    const end=doors[back?1-out:out];
+    const i=route.indexOf(v.at);
+    // On a reversal retrace the unfinished stride before walking out.
+    g.path=i>=0?[...route.slice(i),end]:v.at===end?[end]:[...route,end];
+    v.aviary=back?'return':'exit';g.state='walk';v.pause=0;
+  };
+  if(v.aviary==='enter'||v.aviary==='watch'){
+    if(birdStatus(s,e))exit(!open[out]);
+    else if(v.aviary==='watch'){
+      if(v.looked+LOOK_EVERY<=now)look(s,g,v);
+      if(now>=g.until||(v.best<NOTICE&&now>g.until-18)){
+        lookedAt(s,g,v);
+        exit(false);
+      }
+      return;
+    }
+  }else if(!open[v.aviary==='exit'?out:1-out])exit(!open[out]);
+  if(advance(s,g,v,WALK*pace(g)*.885)==='going')return;
+  if(v.aviary==='enter'){
+    v.aviary='watch';v.pause=0;
+    beginView(s,g,v);return;
+  }
+  leaveSpan(s,g,v.aviary==='exit'&&v.at===doors[out]);
+  v.aviary=undefined;v.off=false;v.sx=v.sy=-1;v.pause=0;
+  decide(s,g,v);
 }
 
 /* ------------------------------------------------------------------ watching animals */
@@ -1223,6 +1293,7 @@ function drain(g: GuestGroup, d: Day): void {
 }
 function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
   const now = s.state.tick;
+  if(v.aviary){birdWalk(s,g,v);return;}
   if (g.journey) {
     const r=ride(s,g,v,transfer(s,v.at,g.path[0]),d.seats);
     if(r==='cut') {
@@ -1301,7 +1372,7 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
       const r = advance(s, g, v, WALK * pace(g) * PATH_SPEED[s.state.world.path[v.at]] * (g.energy < 25 ? 0.82 : 1));
       if (r === 'going') return;
       if (r === 'cut' || v.off) { v.off = false; decide(s, g, v); return; }
-      if (g.goal.type === 'exhibit') { v.pause = 0; beginView(s, g, v); }
+      if (g.goal.type === 'exhibit') { v.pause = 0; if(!enterBirdWalk(s,g,v))beginView(s, g, v); }
       else if (g.goal.type === 'building') reachService(s, g, v);
       else g.until = now + randInt(s.state, 10, 26);
     }
@@ -1337,7 +1408,7 @@ export function tickGuests(s: Sim): void {
     drain(g, d);
     act(s, g, v, d);
     // Whatever happened to the paths, nobody lives here.
-    if (st.tick - g.arrived > TOO_LONG) d.out.add(g);
+    if (!v.aviary&&st.tick - g.arrived > TOO_LONG) d.out.add(g);
   }
   d.seats = undefined;
   if (d.out.size) {

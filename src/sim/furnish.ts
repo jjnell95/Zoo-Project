@@ -62,6 +62,7 @@ export function busy(s:Sim,b:Building){
 
 export function floorLocks(s:Sim,e:Exhibit,old?:Building){
   const w=s.state.world,locks=new Map<number,string>(),lanes=new Set<number>();
+  if(e.aviary)for(const t of galleryTiles(w.w,e.aviary))locks.set(t,'Keep the aviary boardwalk clear.');
   if(e.gallery)for(const t of galleryTiles(w.w,e.gallery))locks.set(t,'Keep the aquarium passage clear.');
   for(const [t,name] of animalTiles(s,s.d.animalsIn(e.id)))locks.set(t,'Wait for '+name+' to move away.');
   for(const p of s.state.staff)locks.set(tileOf(w,p),'Leave room for the staff member here.');

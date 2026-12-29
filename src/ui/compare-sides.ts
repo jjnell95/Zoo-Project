@@ -55,7 +55,7 @@ export function sideHistory(row:Viewing,last:boolean,period:(last:boolean)=>void
   const explanation=total.main?missing[total.main]+' · '+num((last?e.watchingLast:e.watching)?.[total.main]??0)+' missed.':'';
   return h('div',{class:'vs-history'},periods,compare,
     h('small',null,'Spots now shows how many viewing spots have room, including groups on their way.'),
-    passage&&h('small',null,'Passage · '+num(passage.entered)+' entered, '+num(passage.crossed)+' crossed, '+
+    passage&&h('small',null,(e.tank?'Passage · ':'Bird walk · ')+num(passage.entered)+' entered, '+num(passage.crossed)+' crossed, '+
       num(passage.saw)+' saw animals in '+plural(sightingStats(passage).stops,'completed stop')+'.'),
     unassigned>0&&h('small',null,plural(unassigned,'older visit')+' without a recorded side.'),
     h('div',{class:'vs-note'},h('b',null,suggestion),explanation&&h('small',null,explanation),

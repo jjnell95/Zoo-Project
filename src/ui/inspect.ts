@@ -1,3 +1,4 @@
+import { aviaryReport } from '../sim/aviary.ts';
 import { fixture } from '../sim/furnish.ts';
 import { showPanel } from './marine-show.ts';
 import { prehistoricSite, published } from '../sim/paleontology.ts';
@@ -174,11 +175,17 @@ export class Inspector {
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
       bb.show(h('div', { class: 'care-stock' }, row(bb, 'Food', () => careLine('feed')), row(bb, 'Clean', () => careLine('clean'))), () => living().length > 0),
       bb.show(btn('Manage these animals', () => app.manageAnimals('all', id), { icon: 'paw' }), () => living().length > 0),
+      bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
+        if(!E().aviary)return '';
+        const r=aviaryReport(sim,E());
+        return 'Bird walk · '+r.here+'/'+r.capacity+' inside · '+r.summary;
+      }),()=>!!E().aviary),
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         btn('Furnish exhibit',()=>app.furnish(id),{icon:'house',title:'Add, move or exchange shelters and enrichment'}),
         btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
+        !e.tank&&btn('Walk-through aviary',()=>app.passage(id),{icon:'crowd',title:'Build a boardwalk through an exhibit with suitable birds'}),
         e.tank&&btn('Aquarium passage',()=>app.passage(id),{icon:'crowd',title:'Let guests walk under the water and through adjoining tanks'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
@@ -358,6 +365,7 @@ export class Inspector {
       }
       if (goal.type === 'exhibit') {
         const yard = sim.d.byId.exhibit(goal.id);
+        if(yard&&party.visit?.aviary)return ({enter:'Walking into ',watch:'Birdwatching in ',exit:'Leaving ',return:'Turning back in '}[party.visit.aviary])+yard.name;
         if (yard) return (party.state === 'view' ? 'Watching ' : 'Going to ') + yard.name;
       }
       return groupState[party.state];

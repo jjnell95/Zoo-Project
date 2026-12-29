@@ -40,6 +40,7 @@ function home(e:Exhibit,intended=e.intended):Exhibit {
   return {id,name,tiles:tiles.slice(),gate,gateManual,tank,salinity,foodAt,waterQuality:100,food:0,dirt:0,
     donations:0,donationsLast:0,viewers:0,viewersLast:0,quality:0,stars:0,built:0,spent:0,spentLast:0,
     ...(e.gallery?{gallery:{...e.gallery}}:{}),
+    ...(e.aviary?{aviary:{...e.aviary}}:{}),
     ...(e.viewPlan?{viewPlan:{...e.viewPlan}}:{}),
     ...(intended?{intended}:{}),...(e.groups?{groups:structuredClone(e.groups)}:{}),...(e.standing?{standing:askingFor(sizesOf(e))}:{}),...(e.family?{family:true}:{}),...(e.feedingSpot!==undefined?{feedingSpot:e.feedingSpot}:{}),...(e.community?{community:[...e.community]}:{}),...(stain?{stain}:{})};
 }

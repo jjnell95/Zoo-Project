@@ -30,6 +30,7 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
   const v = visitOf(s, g), now = s.state.tick, going = g.state === 'leave';
   aimless(s, g, v);
   v.yard = undefined;
+  v.aviary=undefined;
   v.passage = undefined;
   v.passageAt = undefined;
   const tile=under(s,{x,y});

@@ -107,8 +107,9 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   }
   if (changed.size) v.exhibits++;
   // An exact undo or redo has already put every party back where it was.
-  if(!known&&(t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
-      (state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))vacateGlass(c,ed);
+  if(!known&&state.guests.length&&(
+      ((t.paths.size||t.edges.size||t.ground.size||built)&&(state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))||
+      ((t.propsIn.length||t.propsOut.length)&&state.exhibits.some(e=>e.aviary))))vacateGlass(c,ed);
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });
   if (t.propsIn.length || t.propsOut.length) c.emit('props', { added: t.propsIn, removed: t.propsOut });
