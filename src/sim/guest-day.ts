@@ -65,5 +65,5 @@ export function mendDay(v: Visit | undefined): void {
     return did === 'need' ? NEEDS.includes(of) : did === 'badge' || did === 'passport' ? of === '' : did === 'saw' || did === 'scare' ? own(SPECIES, of) : PLACED.includes(did) ? of === '' || own(SPECIES, of) : own(BUILDINGS, of);
   };
   const day = Array.isArray(v.day) ? v.day.filter(sound).slice(-MOST) : [];
-  if (day.length) v.day = day; else delete v.day;
+  if (day.length) v.day = day; else v.day = undefined;
 }

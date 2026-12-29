@@ -15,6 +15,7 @@ import { fatherBroods, canPair, raisingYoung, waitingFor } from './breeding.ts';
 import { bornHere } from './adoption.ts';
 import { colorsFor, inheritColor, type ColorGenes } from '../core/animal-colors.ts';
 import { clamp } from '../core/grid.ts';
+import { shaped } from './shapes.ts';
 import { endangered } from '../core/wildlife.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { chance, gauss, pick, rand, randInt } from '../core/rng.ts';
@@ -54,13 +55,13 @@ export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: numbe
   const age = o.ageYears ?? sp.maturity + (o.parentOfAge===undefined?0:o.parentOfAge+sp.gestation/12) + rand(st) * Math.max(0.5, sp.lifespan * 0.2);
   // Temperament runs in families, but only so far.
   const temper = mum ? 0.65 * ((mum.bold + (dad?.bold ?? mum.bold)) / 2) + 0.35 * 0.5 : 0.5, z = tank ? 0.8 : 0, inbreeding = clamp(kinship(s, sire, dam), 0, 0.5);
-  const a: Animal = {
+  const a = shaped({
     id: s.id(), species, name: nameFor(s, sp, sex), sex, born: st.tick - Math.round(age * TICKS_PER_YEAR), sire, dam, inbreeding,
     bold: clamp(temper + gauss(st) * (mum ? 0.09 : 0.16), 0.02, 0.98), habit: mum ? mum.habit * 0.4 : 0.05, exhibit,
     x: at.x, y: at.y, z, px: at.x, py: at.y, pz: z, heading: (rand(st) - 0.5) * Math.PI * 2, act: 'idle', actUntil: st.tick + randInt(st, 5, 40), tx: at.x, ty: at.y, tz: z,
     hunger: 80 + rand(st) * 15, energy: 70 + rand(st) * 25, composure: 80, social: 60, stimulation: 55 + rand(st) * 15, health: 100 * (1 - inbreeding), happiness: 65, suitability: 50, exposure: 0,
     sick: null, pregnant: 0, sireOfYoung: 0, escaped: false, sedated: 0, welfareLog: [], plan: null,
-  };
+  });
   // In a paused park or a building plan the first frame can last all
   // afternoon. Start a swimmer at its waterline even before the first tick.
   if (!tank && sp.water==='swim' && wetAt(s,tileAt(s,a.x,a.y))) a.act='swim';
@@ -135,12 +136,12 @@ export function moveAnimals(s: Sim) {
     if (!tank) { a.pz = a.z; a.z = 0; }
     if(a.plan==='current'&&(!tank||!a.current)){
       a.act='idle';a.plan=null;a.actUntil=tick;
-      delete a.current;
+      a.current = undefined;
     }
     if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
-      delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
+      a.flight = undefined; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
     }
-    if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
+    if (a.aloft && (!r || tank || a.sedated > tick)) { a.aloft = undefined; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was, schools);
     else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
@@ -153,18 +154,18 @@ export function moveAnimals(s: Sim) {
         else clearGallery(s.state.world.w,gallery,a,bodyFor(s,a));
       }
     }
-    if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
+    if (a.invitedTo && (a.plan!=='toy' || !r || tank)) a.invitedTo = undefined;
     if(a.raft&&(!tank||a.plan!=='raft'))releaseRaft(s,a);
-    if(a.current&&(!tank||a.plan!=='current'))delete a.current;
-    if(a.station&&a.plan!=='clean')delete a.station;
-    if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
-    if(a.brood&&(!r||tank||a.plan!=='brood'))delete a.brood;
-    if(a.gather&&(!r||tank||a.plan!=='sticks'))delete a.gather;
-    if(a.pond&&(!r||tank||a.plan!=='dabble'))delete a.pond;
-    if(a.fruit&&(!r||tank||a.plan!=='fruit'))delete a.fruit;
-    if(a.biteHeading!==undefined&&a.plan!=='forage')delete a.biteHeading;
-    if(a.lure&&!a.invitedTo)delete a.lure;
-    if(a.ledge&&(!r||tank||a.plan!=='perch'))delete a.ledge;
+    if(a.current&&(!tank||a.plan!=='current'))a.current = undefined;
+    if(a.station&&a.plan!=='clean')a.station = undefined;
+    if(a.haven&&(!tank||a.plan!=='shelter'))a.haven = undefined;
+    if(a.brood&&(!r||tank||a.plan!=='brood'))a.brood = undefined;
+    if(a.gather&&(!r||tank||a.plan!=='sticks'))a.gather = undefined;
+    if(a.pond&&(!r||tank||a.plan!=='dabble'))a.pond = undefined;
+    if(a.fruit&&(!r||tank||a.plan!=='fruit'))a.fruit = undefined;
+    if(a.biteHeading!==undefined&&a.plan!=='forage')a.biteHeading = undefined;
+    if(a.lure&&!a.invitedTo)a.lure = undefined;
+    if(a.ledge&&(!r||tank||a.plan!=='perch'))a.ledge = undefined;
   }
   return homes;
 }
@@ -320,7 +321,7 @@ function deliver(s: Sim, carrier: Animal): void {
   const close = kinship(s, dam, sire), young: Animal[] = [];
   const parent = carrier.damOfYoung ? 'father' : 'mother';
   const mateColors=carrier.mateColors;
-  carrier.pregnant = 0; carrier.sireOfYoung = 0; delete carrier.damOfYoung; delete carrier.mateColors;
+  carrier.pregnant = 0; carrier.sireOfYoung = 0; carrier.damOfYoung = undefined; carrier.mateColors = undefined;
   // Nine-banded armadillos usually produce a litter of identical quadruplets.
   const sharedSex = carrier.species === 'armadillo' ? (chance(st, 0.5) ? 'm' : 'f') : undefined;
   const n = Math.max(1, Math.round(randInt(st, sp.litter[0], sp.litter[1]) * (1 - close)));

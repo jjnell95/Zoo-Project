@@ -62,7 +62,7 @@ const willing = (a: Animal, now: number) => !a.sick && !a.escaped && a.sedated <
 
 function release(s: Sim, f: Schedule, completed: boolean) {
   const who = s.d.byId.animal(f.animal), guide = s.d.byId.staff(f.guide);
-  if (who) delete who.offeredUntil;
+  if (who) who.offeredUntil = undefined;
   if (guide && inPlace(guide, f)) guide.until = s.state.tick;
   if (completed) {
     f.sessions++; f.last = f.next; f.watched = f.animal;

@@ -266,6 +266,8 @@ export class Herd {
       });
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1).setUsage(THREE.DynamicDrawUsage)); g.setIndex(new THREE.BufferAttribute(idx, 1).setUsage(THREE.DynamicDrawUsage)); g.setDrawRange(0, this.main);
+    // Three wants the middle of a shape to sort it by and would go over every corner. These are not posed yet and nothing else shares this material, so it would mean nothing.
+    g.boundingSphere = new THREE.Sphere();
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
     const rows = Math.ceil(total / ROW);
     if (this.list.some(o=>o.userData.bends)) {

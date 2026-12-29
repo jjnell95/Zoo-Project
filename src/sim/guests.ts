@@ -8,6 +8,7 @@ import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome, people } from './admissions.ts';
+import { shapedVisit } from './shapes.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
@@ -90,8 +91,8 @@ function tally(d: Day, g: GuestGroup, by: 1 | -1): void {
 function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number, tile: number): void {
   const d = today(s);
   tally(d, g, -1);
-  if(g.visit?.appointment)delete g.visit.appointment;
-  if(g.visit?.aisle)delete g.visit.aisle;
+  if(g.visit?.appointment)g.visit.appointment = undefined;
+  if(g.visit?.aisle)g.visit.aisle = undefined;
   g.goal = { type, id, tile };
   tally(d, g, 1);
 }
@@ -173,7 +174,7 @@ export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
     hunger: 48 + rand(st) * 50, thirst: 48 + rand(st) * 50, bladder: 52 + rand(st) * 46, energy: 80 + rand(st) * 20, mood: 56 + rand(st) * 14, learning: rand(st) * 8,
     money: cents(money), spent: 0, loves: favourites(s), seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: st.tick,
   };
-  g.visit = freshVisit(s, g, gate, draws(s).size);
+  g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size));
   st.guests.push(g);
   return g;
 }
@@ -347,7 +348,7 @@ const packed = (s: Sim) => s.state.guests.length > MAX_GROUPS * 0.85;
 
 export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   const st = s.state, now = st.tick;
-  v.via = 0; v.line = 0; delete v.feeding;
+  v.via = 0; v.line = 0; v.feeding = undefined;
   if (!walkable(s, v.at) || pathDistance(s, v.at, entranceTile(s)) === Infinity) { crossGrass(s, g, v); return; }
   aim(s, g, 'none', 0, v.at);
   if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
@@ -938,7 +939,7 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
       v.pause=Math.min(v.appointment,now+5);
       return;
     }
-    delete v.appointment;
+    v.appointment = undefined;
   }
   tally(today(s), g, -1);                                  // here now, so no longer on the way
   if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick, true) || c.serving.length >= (c.def.capacity ?? 1))) {
@@ -979,7 +980,7 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   if(seats)v.aisle={venue:b.id,entered:s.state.tick,seats};
   const reserved = def.role==='show' && b.show?.bill;
   if (reserved) v.ticket={ start:b.show!.next, count:n, price };
-  else delete v.ticket;
+  else v.ticket = undefined;
   if (!reserved && price > 0) {
     const bill = cents(price * n), take = cents(bill * (def.margin ?? 1) * v.parties);
     g.money = cents(g.money - bill); g.spent = cents(g.spent + bill);
@@ -1030,7 +1031,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     const { b, def } = c, r = def.relief ?? {}, about = { building: b.def };
     if (def.role==='show' && v.ticket) {
       const {start,count,price}=v.ticket;
-      delete v.ticket;
+      v.ticket = undefined;
       if (b.show?.last!==start) { shun(s,v,b.id,90); leaveStadium(s,g,v); return; }
       b.used+=count*v.parties;
       if (price>0) {
@@ -1166,7 +1167,7 @@ function flee(s: Sim, g: GuestGroup, v: Visit, a: Animal): void {
 export function visitOf(s: Sim, g: GuestGroup): Visit {
   if (g.visit) return g.visit;
   const w = s.state.world, x = Math.floor(g.x), y = Math.floor(g.y);
-  return (g.visit = freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size));
+  return (g.visit = shapedVisit(freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size)));
 }
 function drain(g: GuestGroup, d: Day): void {
   const walking = g.state === 'walk' || g.state === 'wander' || g.state === 'flee' || g.state === 'leave', hot = d.summer ? 1.35 : d.winter ? 0.8 : 1;
@@ -1182,7 +1183,7 @@ function drain(g: GuestGroup, d: Day): void {
   if(g.visit?.bottle&&g.thirst<62){
     const sip=Math.min(g.visit.bottle,8);
     g.visit.bottle-=sip;g.thirst+=sip;
-    if(!g.visit.bottle)delete g.visit.bottle;
+    if(!g.visit.bottle)g.visit.bottle = undefined;
   }
   g.bladder = Math.max(0, g.bladder - 0.05);
   g.energy = Math.max(0, g.energy - (walking ? 0.105 : g.state === 'rest' ? 0 : 0.05) * load);
@@ -1218,7 +1219,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       if (!c) { decide(s, g, v); return; }
       if (c.def.role==='show' && !v.line && v.ticket && c.b.show?.last!==v.ticket.start &&
           (!c.b.open || !c.b.show?.tank || c.b.show.next!==v.ticket.start)) {
-        delete v.ticket; shun(s,v,c.b.id,90); leaveStadium(s,g,v); return;
+        v.ticket = undefined; shun(s,v,c.b.id,90); leaveStadium(s,g,v); return;
       }
       if (c.b.def === 'encounter' && (!c.b.open || !v.feeding || (v.feeding !== c.b.feeding?.next && v.feeding !== c.b.feeding?.last))) {
         shun(s, v, c.b.id, 90); decide(s, g, v); return;
@@ -1280,7 +1281,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
 
 /* For trespass.ts: a party that has been picked up and put down somewhere. */
 /** Forget where they were going and what they were in line for. */
-export function aimless(s: Sim, g: GuestGroup, v: Visit): void { delete g.journey; aim(s, g, 'none', 0, v.at); g.path = []; v.sx = v.sy = -1; v.via = 0; v.line = 0; v.off = false; v.pause = 0; }
+export function aimless(s: Sim, g: GuestGroup, v: Visit): void { g.journey = undefined; aim(s, g, 'none', 0, v.at); g.path = []; v.sx = v.sy = -1; v.via = 0; v.line = 0; v.off = false; v.pause = 0; }
 export const leaveCross = (s: Sim, g: GuestGroup, v: Visit): void => crossGrass(s, g, v);
 /** A tick's steps over open ground, at this many times a walk. */
 export function stepAlong(s: Sim, g: GuestGroup, v: Visit, pace: number): 'going' | 'there' | 'cut' { v.off = true; return advance(s, g, v, WALK * pace); }

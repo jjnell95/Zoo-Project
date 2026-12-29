@@ -92,7 +92,7 @@ function stillHere(s:Sim,r:Region,l:Ledge){
   l.top=roofHeight(s,l.x,l.y);l.along=b.rot*Math.PI/2;return true;
 }
 function release(a:Animal,now:number){
-  delete a.ledge;
+  a.ledge = undefined;
   a.plan=null;a.act='idle';a.actUntil=now+6;a.z=0;a.tx=a.x;a.ty=a.y;
 }
 export function startLeap(s:Sim,a:Animal,r:Region,peers:readonly Animal[]){

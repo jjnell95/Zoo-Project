@@ -115,10 +115,10 @@ export const STRIDE = 1.35;
 export function setOut(s: Sim, a: Animal, sp: SpeciesDef, plan: Plan, x: number, y: number, act: AnimalAct = 'walk'): boolean {
   const steps = walkTo(s, tileAt(s, a.x, a.y), tileAt(s, x, y), maskFor(sp, false));
   if (steps === Infinity) return false;
-  if(a.gather&&plan!=='sticks')delete a.gather;
-  if(a.pond&&plan!=='dabble')delete a.pond;
-  if(a.fruit&&plan!=='fruit')delete a.fruit;
-  if(plan!=='trail'&&a.trail)delete a.trail;
+  if(a.gather&&plan!=='sticks')a.gather = undefined;
+  if(a.pond&&plan!=='dabble')a.pond = undefined;
+  if(a.fruit&&plan!=='fruit')a.fruit = undefined;
+  if(plan!=='trail'&&a.trail)a.trail = undefined;
   a.plan = plan; a.tx = x; a.ty = y; a.act = act;
   const pace = STRIDE * sp.speed / 10 * (act === 'run' || act === 'play' ? 2.2 : 1);
   a.actUntil = s.state.tick + 40 + Math.ceil((steps + 1) / pace * 1.7);
@@ -414,13 +414,13 @@ export function baskOn(s:Sim,a:Animal,sp:SpeciesDef,c:Crag,plan:'perch'|'branch'
 }
 
 function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
-  if (a.invitedTo) delete a.invitedTo;
-  if(a.lure)delete a.lure;
-  if(a.ledge)delete a.ledge;
-  if(a.trail)delete a.trail;
-  if(a.gather)delete a.gather;
-  if(a.fruit)delete a.fruit;
-  if(a.pond)delete a.pond;
+  if (a.invitedTo) a.invitedTo = undefined;
+  if(a.lure)a.lure = undefined;
+  if(a.ledge)a.ledge = undefined;
+  if(a.trail)a.trail = undefined;
+  if(a.gather)a.gather = undefined;
+  if(a.fruit)a.fruit = undefined;
+  if(a.pond)a.pond = undefined;
   const st = s.state;
   if (starved(s, a) && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW && isTreetop(sp.id) && !a.sick && toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit), true)) return;
@@ -635,10 +635,10 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       if(a.fruit&&!a.fruit.retry&&!hungry(s,a)&&pickFruit(s,a,r,peers)){
         a.fruit.retry=true;return;
       }
-      delete a.fruit;a.plan=null;settle(s,a,'idle',5,11);break;
+      a.fruit = undefined;a.plan=null;settle(s,a,'idle',5,11);break;
     case 'trail':
       if(continueTrail(s,a,sp,t))return;
-      delete a.trail;
+      a.trail = undefined;
       a.plan=null;settle(s,a,'idle',18,39);break;
     case 'dust':
       if(!r.sites.dust.includes(t)){a.plan=null;settle(s,a,'idle',6,13);break;}
@@ -786,13 +786,13 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   if (a.act === 'climb' || a.act === 'swing') settle(s, a, 'idle', 2, 5);
   if (a.act === 'fly' || a.act === 'perch') {
     if (CANOPY_BIRDS.has(sp.id)) { fly(s,a,r,peers,bodyFor(s,a)); return; }
-    delete a.flight; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
+    a.flight = undefined; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
   }
   if(a.plan==='brood'){paddleTogether(s,a,peers,was);return;}
   if(clamFood(a)){
     if(a.actUntil>tick&&!a.sick&&a.composure>=HIDE_BELOW&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&
         visitPlant(s,a,peers,was))return;
-    delete a.biteHeading;
+    a.biteHeading = undefined;
     a.plan=null;settle(s,a,wetAt(s,here)?'swim':'idle',3,9);return;
   }
   if(a.ledge?.start){keepLedge(s,a,r,peers);return;}
@@ -810,14 +810,14 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     const b=s.d.byId.building(a.invitedTo);
     if (!b || !b.open || !r.toys.includes(b) || a.sick || a.composure<HIDE_BELOW || a.hunger<STARVED ||
       a.lure&&!checkRun(s,a,b,bodyFor(s,a).fore)) {
-      delete a.lure;delete a.invitedTo; a.plan=null; a.act='idle'; a.actUntil=tick;
+      a.lure = undefined;a.invitedTo = undefined; a.plan=null; a.act='idle'; a.actUntil=tick;
     }
   }
   if(a.plan==='sticks')tendLodge(s,a,r);
   if(a.plan==='dabble')tendBed(s,a,r);
   if(a.plan==='fruit'){
     if(!fruitSource(s,a,r)||wetAt(s,tileAt(s,a.tx,a.ty))||a.act==='eat'&&wetAt(s,here)){
-      delete a.fruit;a.plan=null;settle(s,a,'idle',5,11);
+      a.fruit = undefined;a.plan=null;settle(s,a,'idle',5,11);
     }else if(a.act==='eat'&&a.actUntil-tick===9){
       a.pickedAt=tick;
       a.hunger=Math.min(100,a.hunger+3);
@@ -828,7 +828,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     const ground=a.plan==='trail'?r.sites.trails:a.plan==='dust'?r.sites.dust:r.sites.bath;
     const t=a.act==='roll'?here:tileAt(s,a.tx,a.ty);
     if(!ground.includes(t)){
-      delete a.trail;a.plan=null;settle(s,a,'idle',4,9);
+      a.trail = undefined;a.plan=null;settle(s,a,'idle',4,9);
     }
   }
   if(a.act==='drink'||a.act==='fish'){

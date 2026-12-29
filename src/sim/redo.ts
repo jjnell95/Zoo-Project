@@ -46,7 +46,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     if(ed.cmd?.type==='trail'){if(trails)s.trails=trails;else delete s.trails;}
     for(const [t,stops] of marks)t.stops=stops;
     if (transport) s.transport=transport; else delete s.transport;
-    for(const [g,coords,j] of seats) { Object.assign(g,coords); if(j) g.journey=j; else delete g.journey; }
+    for(const [g,coords,j] of seats) { Object.assign(g,coords); if(j) g.journey=j; else g.journey = undefined; }
     if (colors) s.colors = colors; else delete s.colors;
     if (ruins) s.ruins = ruins; else delete s.ruins;
     if (fallen) s.fallen = fallen; else delete s.fallen;

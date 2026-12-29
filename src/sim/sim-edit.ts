@@ -100,7 +100,7 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   // only where the work was. An exact undo has the old answer already.
   if(near){
     for(const e of state.exhibits)if(e.feedingSpot!==undefined&&near.has(e.id)){
-      if(d.exhibitAt[e.feedingSpot]!==e.id)delete e.feedingSpot;
+      if(d.exhibitAt[e.feedingSpot]!==e.id)e.feedingSpot = undefined;
       const old=e.foodAt;placeFood(c,e);
       if(old!==e.foodAt)changed.add(e.id);
     }

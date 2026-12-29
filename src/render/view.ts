@@ -44,6 +44,7 @@ import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
 import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
+import { rememberUnpack } from './gl-memory.ts';
 import { Studio } from './view-portrait.ts';
 import { leavesFor } from '../sim/animal-browse.ts';
 import { weather } from '../sim/weather.ts';
@@ -55,7 +56,7 @@ import { Lamps } from './view-lamps.ts';
 import { Motes } from './view-motes.ts';
 import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
-import { carve, carved, wanted } from './view-lite.ts';
+import { alsoCarved, carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -489,6 +490,7 @@ export class Stage {
     // The orthographic rig follows the lens only to stream the nearby
     // scenery. Never apply the distant map's size boost under the glass.
     this.animals.sync(drawn,alpha,this.time,dt,animalDots,this.cull);
+    if (!rig.moving && !this.touring) { const t = performance.now(); this.animals.prepare(sim); alsoCarved(performance.now() - t); }
     this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
     this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
@@ -516,6 +518,7 @@ export class Stage {
 export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
 export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
+  if (!shared) rememberUnpack(gl.getContext() as WebGL2RenderingContext, canvas);
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
   // Software WebGL can spend several seconds compiling and drawing the first
   // shadow maps. Start with the lighter shaders there. Best remains available.

@@ -108,7 +108,7 @@ export function familySwim(s:Sim,a:Animal,r:Region,peers:readonly Animal[]){
 }
 
 function release(s:Sim,a:Animal,finished=false){
-  delete a.brood;
+  a.brood = undefined;
   if(a.plan!=='brood')return;
   a.plan=null;
   a.act=wetAt(s,tileAt(s,a.x,a.y))?'swim':'idle';

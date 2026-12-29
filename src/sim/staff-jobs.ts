@@ -376,15 +376,25 @@ export function homeFor(s: Sim, a: Animal, note = true): Exhibit | null {
     if (v > top) { top = v; best = e; }
   }
   if (!note) return best;                              // somebody only asking: the animal is left as it was
-  if (best) delete a.homeless; else a.homeless = s.state.tick;
+  if (best) a.homeless = undefined; else a.homeless = s.state.tick;
   return best;
 }
 
+// Asked at every step a keeper takes, so a big zoo is not searched for them each time.
+type Helper = 'keeper_station' | 'vet_hospital';
+const helperCache = new WeakMap<Sim, { version: number; from: Building[]; count: number; found: Record<Helper, Building[]> }>();
+function helpers(s: Sim): Record<Helper, Building[]> {
+  const from = s.state.buildings, version = s.d.versions.buildings, have = helperCache.get(s);
+  if (have && have.version === version && have.from === from && have.count === from.length) return have.found;
+  const found = { keeper_station: from.filter(b => b.def === 'keeper_station'), vet_hospital: from.filter(b => b.def === 'vet_hospital') };
+  helperCache.set(s, { version, from, count: from.length, found });
+  return found;
+}
 /** Is there a working building of this kind, near a point if it has a radius? */
 export function served(s: Sim, def: 'keeper_station' | 'vet_hospital', x: number, y: number): boolean {
   const d = BUILDINGS[def];
-  for (const b of s.state.buildings) {
-    if (b.def !== def || !b.open) continue;
+  for (const b of helpers(s)[def]) {
+    if (!b.open) continue;
     const [fw, fd] = footprint(d, b.rot);
     if (!d.radius || dist(b.x + fw / 2, b.y + fd / 2, x, y) <= d.radius) return true;
   }

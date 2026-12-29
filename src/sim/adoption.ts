@@ -50,10 +50,10 @@ export function exhibitSpecies(e:Plan,herd:readonly Animal[],intended=e.intended
 /** Changing the plan is independent of undoing building work. Keep its
  * four fields together so an old community cannot return on the next edit. */
 export function setPlan(e:Exhibit,plan:Plan){
-  if(plan.intended)e.intended=plan.intended;else delete e.intended;
-  if(plan.community)e.community=plan.community;else delete e.community;
-  if(plan.groups)e.groups=plan.groups;else delete e.groups;
-  if(plan.family)e.family=true;else delete e.family;
+  if(plan.intended)e.intended=plan.intended;else e.intended = undefined;
+  if(plan.community)e.community=plan.community;else e.community = undefined;
+  if(plan.groups)e.groups=plan.groups;else e.groups = undefined;
+  if(plan.family)e.family=true;else e.family = undefined;
 }
 
 export const starterGroup=(sp:SpeciesDef)=>Math.min(sp.groupMax,Math.max(2,sp.groupMin));

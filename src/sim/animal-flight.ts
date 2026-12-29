@@ -138,7 +138,7 @@ function landed(s: Sim, a: Animal) {
   a.z = a.tz = 0;
   a.tx = a.x;
   a.ty = a.y;
-  delete a.flight;
+  a.flight = undefined;
 }
 
 export function fly(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body) {
@@ -205,6 +205,6 @@ export function fly(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body
     a.z = p.top;
     a.act = 'perch';
     a.actUntil = now + randInt(s.state, 48, 137);
-    delete a.flight;
+    a.flight = undefined;
   } else landed(s, a);
 }

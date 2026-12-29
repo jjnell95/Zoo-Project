@@ -696,10 +696,10 @@ function planFeedingSpot(c:SimCore,cmd:Extract<Command,{type:'feedingSpot'}>):Pl
     ed.log.push(()=>{
       const home=c.d.byId.exhibit(e.id);
       if(!home||!home.tiles.includes(at))return;
-      if(old===undefined)delete home.feedingSpot;else home.feedingSpot=old;
+      if(old===undefined)home.feedingSpot = undefined;else home.feedingSpot=old;
       home.foodAt=at;
     });
-    if(tile===null)delete e.feedingSpot;else e.feedingSpot=tile;
+    if(tile===null)e.feedingSpot = undefined;else e.feedingSpot=tile;
     placeFood(c,e);ed.touched.gates.add(e.id);
   }};
 }
@@ -998,8 +998,8 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
-    delete a.flight; delete a.aloft; delete a.invitedTo; delete a.lure; delete a.ledge; delete a.familyWith; delete a.displayWith;
-    delete a.gather; delete a.pond; delete a.trail; delete a.fruit; delete a.station; delete a.haven; delete a.biteHeading; delete a.current; a.plan=null;
+    a.flight = undefined; a.aloft = undefined; a.invitedTo = undefined; a.lure = undefined; a.ledge = undefined; a.familyWith = undefined; a.displayWith = undefined;
+    a.gather = undefined; a.pond = undefined; a.trail = undefined; a.fruit = undefined; a.station = undefined; a.haven = undefined; a.biteHeading = undefined; a.current = undefined; a.plan=null;
     if (!h.ex.tank) a.z=a.pz=a.tz=0;
     a.act = !h.ex.tank && def.water==='swim' && waterAt(c.state.world,tileOf(c.state.world,a)) ? 'swim' : 'idle';
     a.actUntil = c.state.tick;
@@ -1113,7 +1113,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if(!isViewPlan(cmd.plan)||cmd.plan.inside&&!e.gallery)return no('Choose how guests visit this exhibit.');
       const plan={...cmd.plan};
       return act(()=>{
-        if(plan.pace==='regular'&&plan.side===undefined&&!plan.inside)delete e.viewPlan;
+        if(plan.pace==='regular'&&plan.side===undefined&&!plan.inside)e.viewPlan = undefined;
         else e.viewPlan=plan;
       });
     }

@@ -147,7 +147,7 @@ export function rideCurrent(s:Sim,a:Animal,peers:readonly Animal[],was:number){
       const clear=straight(s,x,y,outX,outY,0,0);
       a.tx=clear?outX:x;a.ty=clear?outY:y;a.tz=z;
       a.act='swim';a.plan='swim';a.actUntil=tick+27;
-      delete a.current;
+      a.current = undefined;
     }
     return true;
   }

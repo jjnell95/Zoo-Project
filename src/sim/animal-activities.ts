@@ -250,10 +250,10 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   return ()=>{
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
-      if(q.gather&&q.plan==='sticks')b.gather=q.gather;else if(b.gather)delete b.gather;
-      if(q.pond&&q.plan==='dabble')b.pond=q.pond;else if(b.pond)delete b.pond;
-      if(q.fruit&&q.plan==='fruit')b.fruit=q.fruit;else if(b.fruit)delete b.fruit;
-      if(q.trail)b.trail=q.trail;else if(b.trail)delete b.trail;
+      if(q.gather&&q.plan==='sticks')b.gather=q.gather;else if(b.gather)b.gather = undefined;
+      if(q.pond&&q.plan==='dabble')b.pond=q.pond;else if(b.pond)b.pond = undefined;
+      if(q.fruit&&q.plan==='fruit')b.fruit=q.fruit;else if(b.fruit)b.fruit = undefined;
+      if(q.trail)b.trail=q.trail;else if(b.trail)b.trail = undefined;
       b.plan=q.plan;b.act=q.act;b.actUntil=q.actUntil;b.tx=q.tx;b.ty=q.ty;
       if(q.flight){b.flight=q.flight;b.tz=q.tz;b.heading=q.heading;}
       if(q.ledge)b.ledge=q.ledge;
