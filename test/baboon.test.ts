@@ -164,3 +164,10 @@ test('a troop is large and cheap by the head, males bark and infants squeak',()=
   assert.equal(SPECIES_IDS.at(-1),id);assert.equal(youngWord(id),'infant');
   assert.equal(voiceStage(id,'m'),'adult');assert.equal(voiceStage(id,'f'),'female');assert.equal(voiceStage(id,'f',true),'young');
 });
+
+test('a female in the troop raises an infant',()=>{
+  const {s}=visit(),n=s.state.animals.length,father=s.state.animals.find(q=>q.sex==='m')!,mother=s.state.animals.find(q=>q.sex==='f')!;
+  mother.sireOfYoung=father.id;mother.pregnant=s.state.tick+2;
+  for(let i=0;i<40&&s.state.animals.length===n;i++)s.step();
+  assert.deepEqual(s.state.animals.slice(n).map(q=>[q.species,q.dam,q.sire]),[[id,mother.id,father.id]]);
+});

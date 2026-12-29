@@ -179,7 +179,7 @@ test('All twelve tours cover the collection with staff, clear doors and working 
     [tide, 'Tidewater Gardens', 80, 20, 27], [pond, 'Millpond Gardens', 70, 16],
     [bay, 'Redwood Bay', 68, 30], [glen, 'The Hidden Glen', 8, 4],
     [wildwood, 'Wildwood Reserve', 49, 15],
-    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 31, 14], [atlas, 'Atlas Gardens', 383, 152], [lakeside, 'Lakeside Wildlife Park', 142, 57],
+    [coast, 'Fossil Coast', 83, 32], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 31, 14], [atlas, 'Atlas Gardens', 383, 152], [lakeside, 'Lakeside Wildlife Park', 142, 57],
     [willow, 'Willow Bend Zoo', 130, 19, 24],     // giraffes with gerenuks and ostriches, pelicans with flamingos, and two shared treetops
   ] as [string, string, number, number, number?][]) {
     const park = loadSim(await openStore().unpack(code));

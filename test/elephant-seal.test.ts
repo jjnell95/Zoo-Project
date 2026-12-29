@@ -113,3 +113,10 @@ test('bulls, cows and pups each have a voice',()=>{
   assert.ok(d.length>22050*2&&d.length<22050*3);
   assert.ok(d.every(Number.isFinite)&&d.some(v=>Math.abs(v)>.1));
 });
+
+test('a cow on the beach raises a pup',()=>{
+  const {s,bull,cow}=visit(),n=s.state.animals.length;
+  cow.sireOfYoung=bull.id;cow.pregnant=s.state.tick+2;
+  for(let i=0;i<40&&s.state.animals.length===n;i++)s.step();
+  assert.deepEqual(s.state.animals.slice(n).map(q=>[q.species,q.dam,q.sire]),[[id,cow.id,bull.id]]);
+});
