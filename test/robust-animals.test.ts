@@ -68,3 +68,30 @@ test('an aquarist takes stranded animals back to the water', () => {
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 14, 1, 14); const e = yard(s, x + 1, y - 13, 9, 7, 'tank_glass'); herd(s, 'sea_otter', x + 5, y - 10, 2); build(s, 'filtration_plant', x - 4, y - 8); hire(s, 'aquarist');
   const a = s.state.animals[0]; run(s, 30); a.x = a.px = a.tx = x - 5.5; a.y = a.py = a.ty = y - 4.5; a.exhibit = 0; a.escaped = true; run(s, 300); assert.equal(a.exhibit, e.id);
 });
+
+test('an animal that gets hungry on a long detour can hurry without restarting its trip', () => {
+  const s = field(), e = yard(s, 10, 10, 28, 20, 'rampart', 'savanna');
+  const [a] = herd(s, 'wildebeest', 12.5, 12.5, 1);
+  a.hunger = 27;
+  e.food = 12;
+  e.foodAt = 27 * s.state.world.w + 35;
+  // Start with an ordinary walk while there is time to spare.
+  a.plan = 'feed'; a.act = 'walk'; a.tx = 35.5; a.ty = 27.5; a.actUntil = 650;
+  s.step();
+  const movement = () => a.act;
+  assert.equal(movement(), 'walk');
+  const seat = [a.tx, a.ty], until = a.actUntil;
+  let hurried = false, lowest = a.hunger;
+  for (let i = 0; i < 500 && a.hunger < 50; i++) {
+    s.step();
+    lowest = Math.min(lowest,a.hunger);
+    if (!hurried && a.plan === 'feed' && movement() === 'run') {
+      assert.deepEqual([a.tx,a.ty],seat);
+      assert.equal(a.actUntil,until);
+      hurried = true;
+    }
+  }
+  assert.ok(hurried, 'waiting for a new plan leaves a hungry animal walking the whole way');
+  assert.ok(lowest > 10, 'should reach the feeding spot before an emergency');
+  assert.ok(a.hunger > 50 && e.food < 12, 'the animal needs to reach and eat the meal');
+});
