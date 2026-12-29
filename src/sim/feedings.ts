@@ -15,6 +15,9 @@ export const LEAD = EVENT_LEAD;
 export const setupLead = (b:Building)=>b.inGuide && (b.feeding?.days??14)>=14 ? LEAD+100 : LEAD;
 const LATE = 23; // hear more than two thirds of a talk, even from a nearby bench
 export const FEEDING_LENGTH = 70;
+// Leave an extra 1½ days to walk from a natural foraging spot. Use the
+// same duration for listings, staff duty, admission and the live session.
+export const feedingLength = (b:Building) => b.feeding?.deck ? 100 : FEEDING_LENGTH;
 type Schedule = NonNullable<Building['feeding']>;
 export function program(s: Sim, b: Building): Schedule {
   return b.feeding ??= { days: 14, next: s.state.tick + (b.eventDelay??LEAD), until: 0, exhibit: 0, tile: -1,
@@ -134,8 +137,9 @@ function supervised(s:Sim,b:Building,f:Schedule){
   }
   f.guide=guide.id;
   if(f.until&&now>=f.until){release(s,f,true);return;}
-  if(now>=f.next&&!f.until)f.until=f.next+FEEDING_LENGTH;
-  tickBrowse(s,b,f,site.room,FEEDING_LENGTH);
+  const length=feedingLength(b);
+  if(now>=f.next&&!f.until)f.until=f.next+length;
+  tickBrowse(s,b,f,site.room,f.until?f.until-f.next:length);
 }
 
 /** An import may have lost a participant or duplicated a session. Drop

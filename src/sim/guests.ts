@@ -31,7 +31,7 @@ import { groupName } from './guest-names.ts';
 import { SERVICE_REACH as FAR_ENOUGH, serves, goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
 import { deckLimit, joinDeck } from './browse-deck.ts';
-import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
+import { FEEDING_LENGTH, feedingLength, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
 import { boarding as boardTransit, ride, takeSeats, type Seats } from './transport.ts';
@@ -1103,7 +1103,7 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   g.until = def.role === 'show' ? curtain(b) + 1 + (g.id % 5) : s.state.tick + Math.round((def.serveTicks ?? 10) * (0.85 + 0.3 * rand(s.state)));
   if (b.def === 'encounter' && b.feeding) {
     v.feeding = b.feeding.next;
-    g.until = b.feeding.until || b.feeding.next + FEEDING_LENGTH;
+    g.until = b.feeding.until || b.feeding.next + feedingLength(b);
   }
   if (v.meal && def.dining === 'table') {
     v.meal = false;

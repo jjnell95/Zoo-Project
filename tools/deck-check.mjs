@@ -84,12 +84,12 @@ try{
     await btn('Cancel session').scrollIntoViewIfNeeded();
     await shot('Browse-session');
     await btn('Cancel session').click();
-    const canceled=await page.evaluate(()=>window.runTo(184));
+    const canceled=await page.evaluate(()=>window.runTo(214));
     assert.deepEqual([canceled.offers,canceled.income,canceled.result,canceled.guests],[0,0,'canceled',0]);
     await throughSave('canceled');
     const next=await closeUp('handover','Giraffe-handoff',5,10);
     assert.deepEqual(first,next);
-    const end=await page.evaluate(()=>window.runTo(184));
+    const end=await page.evaluate(()=>window.runTo(214));
     assert.equal(end.offers,1);assert.equal(end.income,0);assert.equal(end.result,'shared');assert(end.guests>0);
     await throughSave('complete');
     assert.deepEqual([end.animal,end.guide,end.queue.length],[0,0,0]);

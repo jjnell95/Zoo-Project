@@ -9,7 +9,7 @@ import { browseDemo } from './fixture-deck.ts';
 import { must } from './fixture-people.ts';
 
 test('a scheduled guide, two real groups, one branch from keeper stock and no fee or duplicate after reload',()=>{
-  const {s,a,b,e,educator:p}=browseDemo(),f=b.feeding!,d=f.deck!,end=f.next+74;
+  const {s,a,b,e,educator:p}=browseDemo(),f=b.feeding!,d=f.deck!,end=f.next+104;
   const states=new Set<string>(),restored:ReturnType<typeof loadSim>[]=[];
   let arrived=0;
   for(let i=0;i<end;i++){
@@ -84,7 +84,7 @@ test('a sick, tired, full or retiring giraffe cannot be called, and an empty lar
   for(const reason of ['sick','sleep','full','quiet','ration','rest'] as const){
     const {s,b,e,a,mate}=browseDemo();
     const f=b.feeding!,d=f.deck!;
-    for(let i=0;i<183;i++){
+    for(let i=0;i<213;i++){
       for(const animal of [a,mate]){
         if(reason==='quiet')animal.composure=15;
         if(reason==='sleep'){animal.act='sleep';animal.actUntil=400;}
@@ -123,7 +123,7 @@ test('withdrawals during handover release one reservation and cannot consume sto
       case 'crowd':a.composure=26;break;
       case 'guest':must(s,{type:'moveGuest',id:d.queue[0],x:x+.5,y:y-1.5});break;
     }
-    for(let t=0;t<70;t++)s.step();
+    for(let t=0;t<100;t++)s.step();
     assert.notEqual(a.plan,'handfeed',cause);
     assert.equal(a.browsedAt,undefined);
     assert(!s.state.guests.some(g=>ids.includes(g.id)&&g.visit?.feeding));

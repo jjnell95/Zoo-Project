@@ -5,7 +5,7 @@ import { roomInStands } from './show-seats.ts';
 import { runTime } from '../core/marine.ts';
 import { hash2 } from '../core/rng.ts';
 import type { GuestGroup, Sim } from '../core/types.ts';
-import { FEEDING_LENGTH, nearestExhibit, stations } from './feedings.ts';
+import { feedingLength, nearestExhibit, stations } from './feedings.ts';
 import { shuns, type Visit } from './guest-memory.ts';
 import { services, type Service } from './guest-services.ts';
 import { entranceTile, pathDistance } from './paths.ts';
@@ -28,7 +28,7 @@ export function listings(s:Sim) {
     if(!exhibit||s.d.byId.exhibit(exhibit)?.viewPlan?.pace==='pause')continue;
     if(talk&&!s.state.staff.some(p=>p.role==='educator'&&(!p.assigned.length||p.assigned.includes(exhibit))))continue;
     const p=b.show?.tank?b.show.bill:b.program;
-    const end=next+(talk?FEEDING_LENGTH:p?runTime(p):LENGTH);
+    const end=next+(talk?feedingLength(b):p?runTime(p):LENGTH);
     list.push({c,next,end,home,talk,exhibit});
   }
   return list;
