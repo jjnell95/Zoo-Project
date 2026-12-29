@@ -238,7 +238,11 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   function advance(backup:boolean){
     const park=sim;
     if(!park||!speed||visiting||document.hidden)return;
-    const start=performance.now(),budget=start+22;
+    // A software compositor can block both timers and paint for several
+    // ticks. Allow a second ordinary step if it fits, only at normal speed
+    // in the 3D park. One time cursor still limits how much work is due.
+    const catchUp=speed===1&&view.softwareGraphics&&!ui?.coversPark;
+    const start=performance.now(),budget=start+(catchUp?38:22);
     clock.advance(start,speed,backup,()=>park.step(),
       ()=>!speed||park!==sim||performance.now()>budget);
   }
