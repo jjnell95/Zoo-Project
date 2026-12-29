@@ -33,7 +33,7 @@ const prehistoric = marine + Math.ceil(count('marine') / 7);
 const legends = prehistoric + Math.ceil(count('prehistoric') / 6);
 const fossil = legends + Math.ceil(count('cryptid') / 6);
 const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
-const wildlife = parkMap + parks.length, office = wildlife + 1, encounters = office + 1, lodge = encounters + 1, spot = lodge + 1, staff = spot + 1, terrain = staff + 1;
+const wildlife = parkMap + parks.length, office = wildlife + 1, encounters = office + 1, lodge = encounters + 1, spot = lodge + 1, staff = spot + 1, mood = staff + 1, walks = mood + 1, terrain = walks + 1;
 const scenery = terrain + Math.ceil(TERRAIN_IDS.length / 16);
 const facilities = scenery + Math.ceil(PROP_IDS.length / 20);
 const tours = parks.map(park => {
@@ -59,7 +59,7 @@ const sheet = (theme, label, title, intro, body) => {
     <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Maps</a><a href="#p${terrain}">Terrain</a><a href="#p${scenery}">Planting</a><a href="#p${facilities}">Buildings</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[encounters,'Wild Encounters'],[lodge,'Redwood Lodge'],[spot,'Six to spot'],[staff,'Care and cleanup'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[encounters,'Wild Encounters'],[lodge,'Redwood Lodge'],[spot,'Six to spot'],[staff,'Care and cleanup'],[mood,'Guest mood'],[walks,'Guest routes'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
   <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
@@ -293,6 +293,28 @@ sheet('land','Park office','Care and cleanup',
   'Select the alert count beside the map to see current problems. Focus first on animals at risk and broken barriers. A job can already be on its way to being fixed.',
   remedies.map(([id,title,copy]) => `<article class="stop">${sprite('building',id,99)}<div><h2>${title}</h2><p>${copy}</p></div></article>`).join('') +
   '<aside>Open the <b>Live map</b> (Shift + U) to run a busy park in 2D and follow staff on duty.</aside>');
+
+const helpPage=(title,intro,entries,end)=>sheet('land','Park office',title,intro,
+  entries.map(([id,title,copy])=>`<article class="stop sighting">${sprite('building',id,99)}<div><h2>${title}</h2><p>${copy}</p></div></article>`).join('')+
+  '<aside>'+end+'</aside>');
+helpPage('Why are guests angry?',
+  'Open <b>Park office</b> (Shift + P) and choose <b>Guest mood</b>. Start with angry visitors. The mood number counts everyone on site, including people walking out.',[
+    ['entrance','Check the size of the problem','Each person counts once. A simulated group can stand for several families. Guests below 40 points are angry. Happy begins at 70. Compare <b>Still visiting</b> with <b>Heading home</b>.'],
+    ['bench','Read a guest’s day','Pick a problem and select a group. Red dots mark angry guests. Switch to <b>Mood losses this visit</b> to see what cost them points. A cheerful remark can come from earlier in the day.'],
+    ['drinking_fountain','Check the queue before buying anything','Thirsty guests may be stuck on a platform. Choose <b>Check waits</b> when it appears, or select <b>In line</b> at the top. Check how many angry people are in each queue.'],
+    ['welcome_arch','Choose how to shorten the wait','Offer a walking route as well as a ride. <b>More departures</b> previews the extra upkeep. Starting frequent service returns riders to their platforms and resets their wait.'],
+    ['snack_kiosk','Put the right service along the route','Use the service map to check walking distance to an open door. A guest on the way home can still stop nearby. Check capacity and prices before adding another counter.'],
+    ['exhibit_sign','Look back after they leave','Expand <b>How scores work · Exit surveys</b> for this month or last month. Each setback shows how many affected guests left angry. Location links show one recent example.'],
+  ],'One person may be both thirsty and tired. Counts across issues can overlap. Older saves begin recording point losses and exit surveys when you resume.');
+helpPage('Bring visitors to quiet habitats',
+  'Choose <b>Guest routes</b> in <b>Park office</b>. Compare successful sightings this month and last month before planning another attraction.',[
+    ['exhibit_sign','Find the gap','Look for occupied exhibits with no sightings. Check path access first. A crowd at the fence with few sightings calls for a better view. Leave room for animals to retreat.'],
+    ['entrance','Give out explorer maps','Choose <b>Some</b> for a gentle start. <b>Many</b> offers more arriving groups a quieter destination. Guests can still choose food, rest or a favourite animal. The maps respect visit limits.'],
+    ['quiet_garden','Plant a garden walk','Pick a destination, then <b>Garden walk</b>. Trace the route from the gate on foot or allow rides. Pick a planting style. Toggle numbered sections to keep a favourite view open.'],
+    ['bin','Fill service gaps along the way','Preview benches, water, bins and path borders with the planting. Check the total before you build. Leave <b>Replace old borders</b> off to keep existing edging.'],
+    ['picnic_table','Give takeout customers somewhere to sit','Select <b>In line</b>, then <b>Picnic tables</b>. Check for open tables close to the food stands. A guest carrying a hot meal will only walk a short way for a seat.'],
+    ['keeper_station','Keep staff within reach','Open <b>Staff coverage</b> to compare travel and work. Turn on <b>Standby posts</b> to spread roaming workers between calls. Your existing assignments and patrols stay in place.'],
+  ],'Use <b>Live map</b> (Shift + U) to watch the result. Check sightings and waiting times after a full month. Make one change at a time so you can see what helped.');
 
 // The reference pages use catalog prices so a plan can be costed offline.
 const AZ = (a,b) => a.name.localeCompare(b.name,'en');
