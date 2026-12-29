@@ -68,8 +68,8 @@ export function throughGlass(s:Sim,g:GuestGroup,t:number){
       const record=v.passageAt===undefined?current??last:age===0?current:age===1?last:undefined;
       if(record)record.crossed+=people(g);
     }
-    delete v.passage;
-    delete v.passageAt;
+    v.passage = undefined;
+    v.passageAt = undefined;
   }
   if(gallery&&!v.passage&&(t===gallery.from||t===gallery.to)){
     const room=s.d.byId.exhibit(to)!;

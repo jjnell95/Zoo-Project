@@ -96,7 +96,7 @@ export function ride(s:Sim,g:GuestGroup,v:Visit,link:Transfer|undefined):'waitin
   const closed=!line || line.id!==j.line || j.from!==v.at || j.to!==link.tile || g.path[0]!==j.to ||
     j.car>=timetable(w,line).cars || (riding && line.started>j.since);
   if(closed || arrived) {
-    delete g.journey;
+    g.journey = undefined;
     const tile=closed && !arrived ? j.from : j.to;
     v.at=tile;
     g.px=g.x=tx(w,tile)+.5; g.py=g.y=ty(w,tile)+.5;
@@ -126,7 +126,7 @@ export function recall(s:Sim,line:number) {
     if(j?.line!==line) continue;
     const {x,y,px,py}=g;
     restore.push(()=>Object.assign(g,{x,y,px,py,journey:j}));
-    delete g.journey;
+    g.journey = undefined;
     g.x=g.px=tx(w,j.from)+.5; g.y=g.py=ty(w,j.from)+.5;
   }
   return ()=>{if(tick===s.state.tick) for(const undo of restore) undo();};

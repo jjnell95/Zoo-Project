@@ -126,7 +126,7 @@ export function planGallery(c:SimCore,cmd:Order):Plan{
     ed.log.push(()=>{
       const room=c.d.byId.exhibit(e.id);
       if(!room)return;
-      if(old)room.gallery=old;else delete room.gallery;
+      if(old)room.gallery=old;else room.gallery = undefined;
       if(inside&&!g&&old)room.viewPlan={pace:room.viewPlan?.pace??'regular',inside:true};
       if(!old)removeGallery(room);
     });

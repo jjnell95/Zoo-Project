@@ -1,3 +1,4 @@
+import { shaped, shapedExhibit, shapedVisit } from './shapes.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
 import { PATROL_REACH } from './path-patrol.ts';
@@ -211,8 +212,8 @@ export function readState(text: string): Loaded {
     climate: r.climate && ['temperate', 'continental', 'arid', 'tropical', 'coastal'].includes(r.climate) ? r.climate : 'temperate', world,
     props: placed(list<GameState['props'][number]>('props')).filter(p => own(PROPS, p.def)),
     buildings: list<GameState['buildings'][number]>('buildings').filter(b => { if (!own(BUILDINGS, b.def) || ![0, 1, 2, 3].includes(b.rot) || !Number.isInteger(b.x) || !Number.isInteger(b.y)) return false; const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return b.x >= 0 && b.y >= 0 && b.x + fw <= w && b.y + fd <= h; }),
-    exhibits: named(list<Exhibit>('exhibits'), 'Exhibit 1').map(x => ({ ...x, name: modernName(x.name), tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
-    animals: named(placed(list<GameState['animals'][number]>('animals')), 'Nameless').filter(a => own(SPECIES, a.species)),
+    exhibits: named(list<Exhibit>('exhibits'), 'Exhibit 1').map(x => shapedExhibit({ ...x, name: modernName(x.name), tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
+    animals: named(placed(list<GameState['animals'][number]>('animals')), 'Nameless').filter(a => own(SPECIES, a.species)).map(shaped),
     guests: named(placed(list<GameState['guests'][number]>('guests')), 'Guests'), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
     entrance: { x: Math.floor(num(r.entrance?.x, w >> 1, 0, w - 1)), y: Math.floor(num(r.entrance?.y, h - 3, 0, h - 1)) },
     money: num(r.money, 0), loan: num(r.loan, 0, 0), loanLimit: num(r.loanLimit, 10000, 0), admission: num(r.admission, 1.25, 0, 20), marketing: Math.floor(num(r.marketing, 0, 0, 3)) as 0,
@@ -235,11 +236,12 @@ export function readState(text: string): Loaded {
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
   for (const g of state.guests){
+    if(g.visit)g.visit=shapedVisit(g.visit);
     const v=g.visit,a=v?.aisle;
     if(a&&(!whole(1,1e12)(a.venue)||!whole(0,state.tick)(a.entered)||
        a.leaving!==undefined&&!whole(a.entered,state.tick)(a.leaving)||
        !Array.isArray(a.seats)||a.seats.length!==g.members.length||
-       new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))delete v!.aisle;
+       new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))v!.aisle = undefined;
     mendDay(v);
   }
   for(const p of state.staff)if(p.patrol){

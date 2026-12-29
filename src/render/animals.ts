@@ -136,6 +136,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
 const drawnYet = (s: SpeciesId, male: boolean, young: boolean): boolean => !!entries.get(s)?.rigs[(male ? 1 : 0) + (young ? 2 : 0)];
 /** Milliseconds a frame may spend on drawing kinds of animal nobody has seen yet. The rest come a frame or two later, so that opening a zoo does not hang. */
 const PATIENCE = 14;
+const AHEAD = 8;                     // frames from one animal shaped ahead of time to the next
 /** What the herd's shader makes of a skin (view-herd.ts). */
 const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
 function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
@@ -834,6 +835,16 @@ export class AnimalRenderer {
     const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
     const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
     return { a, rig, support:new Bank(), pigment:pigmentIndex(a.species,colorIndex(a)), wake:0, damp:0, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
+  }
+  private turn = 0;
+  /** While the camera rests, shape the animals that live in other parts of the zoo, one at a time with a pause between, so that they
+   *  are there when it moves on. Otherwise a zoo with many species stutters at every exhibit it comes to. */
+  prepare(sim: Sim): void {
+    if (++this.turn % AHEAD) return;
+    for (const a of sim.state.animals) {
+      const male = a.sex === 'm', young = this.age(sim, a) / (SPECIES[a.species]?.maturity || 1) < 0.6;
+      if (!drawnYet(a.species, male, young)) { rigOf(a.species, male, young); return; }
+    }
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
     return rig.keys.map((k,i)=>{

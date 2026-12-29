@@ -14,7 +14,7 @@ export function breedingPlan(s:Sim,cmd:Extract<Command,{type:'breeding'}>){
     return ()=>{
       const set=(q:Animal)=>{
         if(cmd.partner==='pause')q.breedWith=0;
-        else delete q.breedWith;
+        else q.breedWith = undefined;
       };
       if(current?.breedWith===a.id)set(current);
       set(a);

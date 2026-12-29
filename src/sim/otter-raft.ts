@@ -115,7 +115,7 @@ export function raft(s:Sim,subject:Animal,invited=false){
 export function releaseRaft(s:Sim,a:Animal){
   const b=a.raft&&s.d.byId.animal(a.raft.peer);
   const release=(q:Animal)=>{
-    delete q.raft;
+    q.raft = undefined;
     q.raftedAt=s.state.tick;
     if(q.plan==='raft'){q.plan=null;q.act='swim';q.actUntil=s.state.tick;}
   };

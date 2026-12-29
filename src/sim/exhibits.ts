@@ -8,6 +8,7 @@ import { TICKS_PER_DAY, DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { edgeMid, edgeTiles, footprint, idx, tx, ty } from '../core/grid.ts';
 import { setPlan } from './adoption.ts';
+import { shapedExhibit } from './shapes.ts';
 import { chance } from '../core/rng.ts';
 import { feedingSite, openForMeals, tankMealSite } from './feeding-spot.ts';
 import { centre, tileOf } from './derive.ts';
@@ -285,11 +286,11 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     }
     const from = pairs.find(p => p.r === r)?.ex, share = from ? Math.min(1, pairs.find(p => p.r === r)!.n / size.get(from.id)!) : 0;
     const ruin = recall(c, region.tiles), old = ruin?.exhibit, current = !!ruin && Math.floor(ruin.tick / TICKS_PER_MONTH) === Math.floor(state.tick / TICKS_PER_MONTH);
-    const fresh: Exhibit = {
+    const fresh = shapedExhibit({
       id: old?.id ?? c.id(), name: '', tiles: region.tiles, gate: old?.gate ?? -1, gateManual: old?.gateManual ?? false, tank: region.tank, salinity: from?.salinity ?? old?.salinity ?? 'salt',
       waterQuality: from && from.tank === region.tank ? from.waterQuality : 100, food: from && kept.has(from) ? from.food * share : old?.food ?? 0, foodAt: old && region.tiles.includes(old.foodAt) ? old.foodAt : region.tiles[0],
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
-    };
+    });
     if (old?.gallery&&region.tank&&galleryFits(state.world.w,state.world.h,region.tiles,old.gallery))fresh.gallery={...old.gallery};
     if (old?.viewPlan) fresh.viewPlan={...old.viewPlan};
     if(!fresh.gallery&&fresh.viewPlan?.inside)removeGallery(fresh);
@@ -398,7 +399,7 @@ export function tickExhibits(c: SimCore): number[] {
     e.food = e.food < 0.05 ? 0 : e.food * 0.985;
     e.quality = n ? l!.fit / n : 0;
     e.stars = starsOf(c, e, l?.herd ?? []); if (l) keepPlan(e, l.herd);
-    if (n) nameAfterResidents(c, e); else delete e.fedAt;   // whoever comes next does not pay for the time it stood empty
+    if (n) nameAfterResidents(c, e); else e.fedAt = undefined;   // whoever comes next does not pay for the time it stood empty
     if (n && !e.tank) setTable(c, e);
     // Older automatic sites may share a tile with scenery. Recheck in
     // play so opening and saving a park leaves its layout untouched.
@@ -417,7 +418,7 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
   const before = e.waterQuality;
   if (filtered) e.waterQuality += (100 - 0.4 * e.dirt - before) * 0.1;
   else e.waterQuality = Math.max(0, before - 0.7 - 1.2 * bodies / spread);
-  if (e.waterQuality > 75) delete e.foul;
+  if (e.waterQuality > 75) e.foul = undefined;
   if (!e.foul && e.waterQuality < 55) {
     e.foul = true;
     c.say('bad', filtered ? `The water in ${e.name} is turning green. ${helpSays(c, 'filter', e.id) || 'It needs a marine biologist.'}` : `The water in ${e.name} is going bad. Build a water filter within ${FILTER_REACH} tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });

@@ -98,13 +98,13 @@ export function atBed(s:Sim,a:Animal,r:Region,peers:readonly Animal[]){
   }else if(!a.pond?.retry&&seekBed(s,a,r,peers)){
     a.pond!.retry=true;
   }else{
-    delete a.pond;a.plan=null;settle(s,a,'idle',4,10);
+    a.pond = undefined;a.plan=null;settle(s,a,'idle',4,10);
   }
 }
 export function tendBed(s:Sim,a:Animal,r:Region){
   const p=source(s,a,r),feeding=a.act==='enrich';
   if(!p||!clear(s,a,feeding?a.x:a.tx,feeding?a.y:a.ty,p)){
-    delete a.pond;a.plan=null;settle(s,a,'idle',4,10);
+    a.pond = undefined;a.plan=null;settle(s,a,'idle',4,10);
   }else if(feeding&&a.actUntil-s.state.tick===6){
     a.hunger=Math.min(100,a.hunger+3);
     a.stimulation=Math.min(100,a.stimulation+5);

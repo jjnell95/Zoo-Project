@@ -216,6 +216,6 @@ const SPOKEN: Partial<Record<SpeciesId, [string, string]>> = {
   gazelle: ['gazelle', 'gazelles'], hyena: ['hyena', 'hyenas'], black_bear: ['black bear', 'black bears'], ibex: ['ibex', 'ibex'], great_white: ['great white shark', 'great white sharks'], woolly_rhino: ['woolly rhino', 'woolly rhinos'],
 };
 /** The everyday word for one of them, and for more. */
-export const spoken = (id: SpeciesId): [string, string] => { const own = SPOKEN[id]; if (own) return own; const sp = SPECIES[id]; return [oneOf(sp), manyOf(sp)]; };
+export const spoken = (id: SpeciesId): [string, string] => { const own = SPOKEN[id]; if (own) return own; const sp = SPECIES[id]; return (SPOKEN[id] = [oneOf(sp), manyOf(sp)]); };
 /** "a zebra", "an African savanna elephant", "a unicorn". */
 export const withA = (t: string) => (/^(eu|uni|one)/i.test(t) || !/^[aeiou]/i.test(t) ? 'a ' : 'an ') + t;

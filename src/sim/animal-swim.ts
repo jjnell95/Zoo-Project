@@ -157,7 +157,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   const airborne=a.act==='play'&&a.z>TANK_DEPTH-.1&&!!GAMES[sp.id]?.[1];
   if(a.haven){
     if(shelterSwim(s,a,peers,was))return;
-    delete a.haven;
+    a.haven = undefined;
     if(a.plan==='shelter'){a.plan=null;a.actUntil=s.state.tick;}
   }
   else if(!airborne&&r.dens.length&&a.actUntil<=s.state.tick&&!a.sick&&!hungry(s,a)&&
@@ -172,7 +172,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
   if(a.plan==='current'){
     if(!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&rideCurrent(s,a,peers,was))return;
-    delete a.current;
+    a.current = undefined;
     a.actUntil=tick;
   }
   if(a.plan==='raft'){
@@ -182,7 +182,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   if(a.plan==='clean'){
     if(attend(s,a,peers,was))return;
     a.actUntil=tick;
-    delete a.station;
+    a.station = undefined;
   }
   if(a.plan==='forage'){
     if(a.actUntil>tick&&!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&

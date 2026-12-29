@@ -98,7 +98,7 @@ export function gather(s:Sim,a:Animal,r:Region,peers:readonly Animal[],site?:num
 }
 
 function stop(s:Sim,a:Animal){
-  delete a.gather;a.plan=null;
+  a.gather = undefined;a.plan=null;
   settle(s,a,'idle',6,12);
 }
 function work(s:Sim,a:Animal,x:number,y:number,span:number){

@@ -23,9 +23,9 @@ export function galleryAt(s:Sim,t:number){
 /** Keep the visit pace but never leave a preference pointing at a
  * passage which was removed, converted or lost in a damaged save. */
 export function removeGallery(e:Exhibit){
-  delete e.gallery;
+  e.gallery = undefined;
   if(!e.viewPlan?.inside)return;
-  if(e.viewPlan.pace==='regular')delete e.viewPlan;
+  if(e.viewPlan.pace==='regular')e.viewPlan = undefined;
   else e.viewPlan={pace:e.viewPlan.pace};
 }
 

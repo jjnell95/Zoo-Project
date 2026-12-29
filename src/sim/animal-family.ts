@@ -97,7 +97,7 @@ export function approachMother(s:Sim,child:Animal,sp:SpeciesDef,peers:readonly A
 }
 
 export function endGreeting(s:Sim,a:Animal){
-  delete a.familyWith;
+  a.familyWith = undefined;
   if(a.plan==='family'){
     a.act='idle';a.plan=null;a.actUntil=s.state.tick+12;a.tx=a.x;a.ty=a.y;
   }

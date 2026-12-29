@@ -50,7 +50,7 @@ export function mount(s: Sim, a: Animal, sp: SpeciesDef, peers: readonly Animal[
   return true;
 }
 /** Let go of everything. Height is lost a little at a time by behave(), and it does nothing else until it is down. */
-export function letGo(s: Sim, a: Animal): void { delete a.aloft; a.plan = null; a.tz = 0; settle(s, a, 'idle', 13, 20); }
+export function letGo(s: Sim, a: Animal): void { a.aloft = undefined; a.plan = null; a.tz = 0; settle(s, a, 'idle', 13, 20); }
 
 /* ------------------------------------------------------------------ carried */
 const CARRIED = 0.42;                   // share of the way to being grown for which a baby rides

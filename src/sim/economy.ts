@@ -315,8 +315,8 @@ function closeMonth(s: Sim): void {
   for (const e of st.exhibits) {
     e.spentLast = e.spent ?? 0; e.spent = 0; e.donationsLast = e.donations; e.donations = 0;
     e.viewersLast = e.viewers; e.viewers = 0;
-    if(e.watching)e.watchingLast=e.watching;else delete e.watchingLast;
-    delete e.watching;
+    if(e.watching)e.watchingLast=e.watching;else e.watchingLast = undefined;
+    e.watching = undefined;
   }
   for(const t of st.trails??[]){
     if(t.current)t.previous=t.current;else delete t.previous;

@@ -186,6 +186,6 @@ export function mendLines(s:GameState) {
   for(const g of s.guests) if(g.journey) {
     const j=g.journey, l=keep.find(l=>l.id===j.line);
     if(!l?.open || j.from===j.to || !l.stops.some(p=>p.tile===j.from) || !l.stops.some(p=>p.tile===j.to) ||
-       j.to!==g.path[0] || j.car>=timetable(s.world,l).cars || j.since>s.tick || j.arrive>s.tick+2000) delete g.journey;
+       j.to!==g.path[0] || j.car>=timetable(s.world,l).cars || j.since>s.tick || j.arrive>s.tick+2000) g.journey = undefined;
   }
 }

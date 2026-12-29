@@ -26,7 +26,7 @@ export function dance(s:Sim,a:Animal,peers:readonly Animal[]) {
 }
 
 function stop(s:Sim,a:Animal) {
-  delete a.displayWith;
+  a.displayWith = undefined;
   if(a.plan==='court'){
     a.act='idle';a.plan=null;a.actUntil=s.state.tick+14;a.tx=a.x;a.ty=a.y;
   }

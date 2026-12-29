@@ -29,9 +29,9 @@ const fierce = (s: Sim, a: Animal) => SPECIES[a.species].danger >= 2 && grown(s,
 export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit | undefined): void {
   const v = visitOf(s, g), now = s.state.tick, going = g.state === 'leave';
   aimless(s, g, v);
-  delete v.yard;
-  delete v.passage;
-  delete v.passageAt;
+  v.yard = undefined;
+  v.passage = undefined;
+  v.passageAt = undefined;
   const tile=under(s,{x,y});
   if(ex?.tank&&galleryAt(s,tile)&&pathDistance(s,tile,entranceTile(s))!==Infinity){
     place(s,g,tx(s.state.world,tile)+.5,ty(s.state.world,tile)+.5);
@@ -116,13 +116,13 @@ function hunt(s: Sim, g: GuestGroup, v: Visit, y: Trespass, hunters: Animal[]): 
     a.plan = null; a.stimulation = Math.min(100, a.stimulation + 12); a.composure = Math.min(100, a.composure + 12);
     settle(s, a, 'enrich', 40, 70, g.x, g.y);
     y.laps = 0; g.path = [];
-    if (!y.hat) { y.hat = true; delete v.sunhat; feel(g, -20); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
+    if (!y.hat) { y.hat = true; v.sunhat = undefined; feel(g, -20); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
   }
 }
 /** Out again, and what they make of it. */
 function safe(s: Sim, g: GuestGroup, v: Visit, y: Trespass): void {
   const st = s.state, about = { species: y.who || undefined, exhibit: y.exhibit };
-  delete v.yard; v.off = false; g.path = [];
+  v.yard = undefined; v.off = false; g.path = [];
   if (y.chased || y.hat) {
     // The rest of the visit is off, and they want their money back.
     g.mood = Math.min(g.mood, 10); g.energy = Math.max(5, g.energy - 25);

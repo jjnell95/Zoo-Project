@@ -158,3 +158,5 @@ export function carve(ms: number): number {
 let toil = 0;
 /** Milliseconds gone on the queue since this was last asked. That time is not drawing and must not be taken for it. */
 export function carved(): number { const t = toil; toil = 0; return t; }
+/** Other work done ahead of time, which says as little about how heavy the picture is. */
+export const alsoCarved = (ms: number): void => { toil += ms; };
