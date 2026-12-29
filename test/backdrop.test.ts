@@ -185,3 +185,65 @@ test('a distance copy alone keeps a standing tree, but moving its instance still
   assert.equal(draw()[0],2);
   buffer.dispose();
 });
+
+test('staggered software refresh uses one colour/depth pair until the whole park is ready',()=>{
+  const scene=new THREE.Scene(),c=new THREE.OrthographicCamera();
+  const shape=()=>new THREE.Mesh(undefined,new THREE.MeshBasicMaterial());
+  const ground=shape(),plant=shape(),house=shape(),animal=shape();
+  const sky=scene.background=new THREE.Color(0x6688bb);
+  scene.add(ground,plant,house,animal);
+  const buffer=new Backdrop(scene,new Set([ground.material,plant.material,house.material]),0,
+    {ground:ground.material,plant:plant.material});
+  const plane=scene.children.at(-1) as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;
+  const shown=()=>plane.material.uniforms.picture.value;
+  let target:THREE.WebGLRenderTarget|null=null,stop=false;
+  const batches:number[]=[];
+  const gl={
+    getRenderTarget:()=>target,
+    setRenderTarget:(t:typeof target)=>{target=t;},
+    autoClear:true,
+    render:()=>{
+      const seen=(o:THREE.Object3D)=>c.layers.test(o.layers);
+      if(!target){
+        assert.ok(seen(animal)&&!seen(house)&&!seen(ground)&&!seen(plant));
+        assert.equal(scene.background,sky);
+        assert.equal(gl.autoClear,true);
+        return;
+      }
+      const bits=+seen(ground)+2*+seen(plant)+4*+seen(house);
+      assert.ok(!seen(animal));
+      assert.equal(gl.autoClear,seen(ground));
+      assert.equal(scene.background,seen(ground)?sky:null);
+      if(stop)throw Error('interrupted');
+      batches.push(bits);
+    },
+  };
+  const show=(edit='open')=>buffer.draw(gl as unknown as THREE.WebGLRenderer,c,800,450,edit,.1);
+  const start=()=>{
+    house.userData.edits=(house.userData.edits??0)+1;
+    for(let i=0;i<13;i++)show();
+    assert.equal(batches.at(-1),1);
+  };
+  show();
+  const first=shown(),depth=plane.material.uniforms.distanceMap.value;
+  start();show();
+  assert.equal(shown(),first);
+  assert.equal(plane.material.uniforms.distanceMap.value,depth);
+  show();
+  assert.notEqual(shown(),first);
+  assert.notEqual(plane.material.uniforms.distanceMap.value,depth);
+  assert.deepEqual(batches,[7,1,2,4]);
+  start();
+  c.position.x=12;c.updateMatrixWorld();
+  show();start();
+  show('built');
+  assert.deepEqual(batches.slice(-4),[1,7,1,7]);
+  show();start();
+  stop=true;assert.throws(()=>show(),/interrupted/);
+  assert.equal(target,null);assert.equal(gl.autoClear,true);
+  assert.equal(scene.background,sky);
+  assert.ok(scene.children.every(o=>o.layers.mask===1));
+  stop=false;show();
+  assert.equal(batches.at(-1),7);
+  buffer.dispose();
+});

@@ -680,7 +680,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     }
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp, s.sky.damp].join('/');
-    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]),0);
+    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]),0,{ground:ground.material,plant:s.stuff.plant});
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16,paint,rig.still?.35:1);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
