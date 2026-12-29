@@ -218,6 +218,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // signs
   exhibit_sign: b('exhibit_sign', 'Exhibit sign', 'decor', 45, 1, 1, 1, 1.09, 4, 'Shows the name of the exhibit beside it and who lives there. Or write your own words.', { onPath: true }),
   welcome_arch: b('welcome_arch', 'Welcome arch', 'decor', 260, 4, 1, 1, 2.32, 8, 'A big painted banner over the path. It says welcome, or anything you like.', { onPath: true }),
+  award_trophy: b('award_trophy', 'Award trophy', 'decor', 0, 0, 1, 1, 1.24, 8, 'Puts an award you have won on show, with its name and the day you won it. Gold for a collection, silver for guests and bronze for the rest.'),
   // posts for treetop animals, with ropes that tie themselves (core/treetops.ts)
   climbing_pole: b('climbing_pole', 'Climbing pole', 'enrich', 95, 2, 1, 1, 2.05, 2, 'Put up two or more. Ropes tie themselves to every pole and strong tree within 5 tiles.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.75 })),
   treetop_tower: b('treetop_tower', 'Treetop tower', 'enrich', 340, 6, 2, 2, 2.75, 5, 'Room for the whole family, with ropes to poles and trees nearby. A basket brings dinner up, so they can stay up.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.25, research: 'enrichment_1' })),

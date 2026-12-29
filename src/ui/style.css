@@ -449,6 +449,7 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .facts2 { padding-top: .25rem; border-top: 2px dashed var(--dash); }
 .advice { display: grid; gap: .4375rem; }
 .tip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; padding: .4375rem .5rem; border-radius: .5625rem; background: #FFFDF5; border: 1.5px solid #D9BB80; line-height: 1.25; }
+.nest-go { margin: .4375rem 0 .25rem; }
 .tip-row.spot { grid-template-columns: minmax(0, 1fr); justify-items: start; }
 .cure { position: relative; width: 2.875rem; height: 2.875rem; border-radius: .5625rem; border: 2px solid var(--line); background: linear-gradient(#E4F4CD, #A2CF78); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .8), inset 0 -3px 0 rgba(60, 100, 30, .4); display: grid; place-items: center; overflow: hidden; }
 .cure .portrait { width: 100%; height: 100%; }
@@ -621,6 +622,9 @@ button.msg:hover { background: #FFE9A6; }
 .award small { color: var(--soft); }
 .award.won { background: linear-gradient(#FFF7DC, #FFE9A6); border-color: #D79A22; }
 .award.won > .ic { color: #D98E0B; }
+.award-n { margin-left: .5rem; font-style: normal; font-size: .875rem; font-weight: 500; color: var(--soft); }
+.award-way { margin: .3125rem 0 .25rem; font-size: .875rem; font-weight: 600; } .award-way .gauge { height: .625rem; margin-top: .1875rem; }
+.award-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; } .award-foot .btn { font-size: .875rem; }
 .picks { display: grid; gap: .375rem; }
 .pick { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .5rem .75rem; border-radius: .625rem; border: 2px solid #D9BB80; background: #FFFDF5; line-height: 1.25; }
 .pick > i { width: 1.375rem; height: 1.375rem; border-radius: 50%; border: 2px solid var(--bark); background: #FFFDF5; box-shadow: var(--sunk); }
@@ -931,7 +935,7 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
   .mm :is(.btn, .seg button, .chip-f, .row, .tick, .menu-i, .over, .res-list .ref, .kids .ref) { min-height: 2.5rem; }
   .mm .speed button { min-height: 0; }
   .mm :is(.stepper, .toolcard, .det-opts) .sm, .mm .head-b.head-b, .mm .likes-for .ib { width: 2.5rem; height: 2.5rem; }
-  .mm .land-picker select { height: 2.5rem; }
+  .mm :is(.land-picker, .award-pick) select { height: 2.5rem; }
   .mm .chip { width: 2.5rem; height: 2.5rem; }
 }
 .mm-still .mm *, .mm-still .mm *::before, .mm-still .mm *::after { animation: none !important; transition: none !important; }
@@ -974,8 +978,8 @@ button.stamp:hover > span { border-color: #a04a11; background: #ffdd72; }
 .photo-light .seg button { flex: 1 1 0; }
 .photo-edit .tick { flex: none; min-height: 2.375rem; }
 
-.land-picker { display: flex; flex: 1 1 100%; gap: .375rem; }
-.land-picker select {
+.land-picker, .award-pick { display: flex; flex: 1 1 100%; gap: .375rem; }
+:is(.land-picker, .award-pick) select {
   flex: 1; min-width: 0; font: inherit; font-weight: 600; color: var(--deep);
   background: #fff9de; border: 1px solid #a68245; border-radius: .375rem; padding: .19rem .375rem;
 }

@@ -29,6 +29,7 @@ import { PAVING, PATH_MATH } from './view-paving.ts';
 import type { TransportKind, PaintId, StationRoof } from '../core/types.ts';
 import { coatOf, isPaint, PAINTS } from '../content/paints.ts';
 import type { Building } from '../core/types.ts';
+import type { Metal } from '../content/awards.ts';
 import { housePlan } from './models-workshop.ts';
 import { shopSign, shopTitle } from './view-signs.ts';
 import { paintedColors } from './models-paint.ts';
@@ -203,8 +204,8 @@ export class Studio {
       this.put(propShape(def as PropId,form==='2'?2:form==='1'?1:0,'summer'),this.leaf,clear);
     }
     else if (kind === 'building') {
-      // With its paint after its name: gift_shop:teal:cream. A dash is the color it was built in.
-      const [def, main, accent] = id.split(':'), s = buildingShape(def as BuildingId), can = (v?: string) => (isPaint(v) ? v : null), dress = (m: THREE.Mesh | null, g: THREE.BufferGeometry | null) => { if (m && g && (can(main) || can(accent))) m.geometry.setAttribute('color', paintedColors(g, can(main), can(accent))); };
+      // With its paint after its name: gift_shop:teal:cream. A dash is the color it was built in. After a trophy comes its metal.
+      const [def, main, accent] = id.split(':'), s = def === 'award_trophy' ? buildingShape(def, undefined, main as Metal | undefined) : buildingShape(def as BuildingId), can = (v?: string) => (isPaint(v) ? v : null), dress = (m: THREE.Mesh | null, g: THREE.BufferGeometry | null) => { if (m && g && (can(main) || can(accent))) m.geometry.setAttribute('color', paintedColors(g, can(main), can(accent))); };
       dress(this.put(s.body, this.mat, clear), s.body); dress(this.put(s.spin, this.mat, clear), s.spin); this.put(s.glow, this.lit, clear); this.put(s.glass, this.pane, clear); }
     else if (kind === 'barrier' && id !== 'moat') { for (const x of [-0.5, 0.5]) { const s = barrierShape(id as BarrierId, false,x>0?2:0); this.put(s.body, this.mat, clear, x); this.put(s.glass, this.pane, clear, x); } }
     else if (kind === 'species' || kind === 'staff') {

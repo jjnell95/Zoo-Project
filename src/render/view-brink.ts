@@ -1,6 +1,6 @@
 // Animals may stand hard against any barrier, and a moat's ditch is dug on their side of it. So that nobody treads on
 // air, animals beside a ditch are drawn a step back from it. The sim is not touched: the animal renderer is handed a
-// stand-in that differs from the real one only in those few positions.
+// stand-in that differs from the real one only in those few positions. A bird on its eggs in a tree platform goes up to them the same way.
 import type { Animal, Sim } from '../core/types.ts';
 import { BOUGHS } from '../core/canopy.ts';
 import { clamp, groundY, edgeInfo, lerp, tileEdges } from '../core/grid.ts';
@@ -14,6 +14,7 @@ interface Step {
   x: number;
   y: number;
   up: number;
+  high: boolean;
   seen: number;
 }
 
@@ -53,50 +54,58 @@ export function stepBack(r: Relief, x: number, y: number): [number, number] {
 export class Brink {
   private readonly steps = new Map<number, Step>();
   private stamp = 0;
+  /** Somebody is up on a platform, or on the way down from one. */
+  private high = false;
   private readonly animals: Animal[] = [];
   private stand: Sim | null = null;
   constructor(
     private real: Sim,
     private relief: () => Relief,
+    private roost: (a: Animal) => { x: number; y: number; up: number } | null = () => null,
   ) {}
   /** The sim to draw animals from this frame. */
   update(alpha: number, dt: number): Sim {
     const st = this.real.state,
       r = this.relief(),
       moats = r.world.barrier.includes(MOAT);
-    if (!moats && !r.flow?.fences?.moved.length && !st.animals.some((a) => a.act === 'fly' || a.act === 'perch')) {
+    if (!moats && !r.flow?.fences?.moved.length && !st.animals.some((a) => a.act === 'fly' || a.act === 'perch' || this.roost(a)) && !this.high) {
       this.steps.clear();
       return this.real;
     }
     this.stamp++;
     this.animals.length = 0;
+    this.high = false;
     const k = 1 - Math.exp(-dt * 6);
     let any = false;
     for (const a of st.animals) {
       const flying = a.act === 'fly' || a.act === 'perch';
-      const up = flying ? canopyDrop(r, this.real, a, alpha) : 0;
+      const roost = flying ? null : this.roost(a);
+      const up = flying ? canopyDrop(r, this.real, a, alpha) : (roost?.up ?? 0);
       const onGround = !flying && !a.aloft && a.exhibit;
       const x = lerp(a.px, a.x, alpha), y = lerp(a.py, a.y, alpha);
       const [bx, by] = onGround && moats ? stepBack(r, x, y) : [0, 0];
       // Carry the landing spot with its bank, keeping swimmers on the wet side of the glass too.
       const lines = onGround && r.flow?.fences;
       const [px, py] = lines ? lines.at(x + bx, y + by) : [x + bx, y + by];
-      const gx = px - x, gy = py - y;
+      const gx = (roost?.x ?? px) - x, gy = (roost?.y ?? py) - y;
       let s = this.steps.get(a.id);
       if (!s && !gx && !gy && !up) {
         this.animals.push(a);
         continue;
       }
-      if (!s) this.steps.set(a.id, (s = { a: Object.create(a) as Animal, x: gx, y: gy, up, seen: 0 }));
+      if (!s) this.steps.set(a.id, (s = { a: Object.create(a) as Animal, x: roost ? 0 : gx, y: roost ? 0 : gy, up: roost ? 0 : up, high: !!roost, seen: 0 }));
       else if (Object.getPrototypeOf(s.a) !== a) s.a = Object.create(a) as Animal;
       const snap = flying || (lines && lines.near[Math.floor(y) * r.world.w + Math.floor(x)]);
       s.x += (gx - s.x) * (snap ? 1 : k);
       s.y += (gy - s.y) * (snap ? 1 : k);
       s.seen = this.stamp;
-      s.up = up;
-      s.a.z = a.z + up;
-      s.a.pz = a.pz + up;
-      if (!up && !gx && !gy && Math.abs(s.x) + Math.abs(s.y) < 0.004) {
+      if (roost) s.high = true;
+      else if (flying || s.up < 0.02) s.high = false;
+      if (s.high) this.high = true;
+      s.up = s.high ? s.up + (up - s.up) * k : up;
+      s.a.z = a.z + s.up;
+      s.a.pz = a.pz + s.up;
+      if (!up && !s.high && !gx && !gy && Math.abs(s.x) + Math.abs(s.y) < 0.004) {
         this.steps.delete(a.id);
         this.animals.push(a);
         continue;

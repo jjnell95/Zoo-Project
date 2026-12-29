@@ -2,10 +2,11 @@
 // striped awnings, flags, flowers and the big painted signs. Colours are the zoo's own: warm wood, straw, stone, and toy-box brights.
 import * as THREE from 'three';
 import { Kit, type Place } from './kit.ts';
+import type { Metal } from '../content/awards.ts';
 import { lathe, orb, pipe, rod, disc, many, upper, decal, facet, rect, circle, TAU, type Tones, type V2, type V3 } from './models-util.ts';
 
 /** One building under construction: solid, lit, transparent and turning parts. */
-export interface Site { b: Kit; g: Kit; t: Kit; s: Kit; /** Stretches of `b` that plain copies must leave alone. */ keep: [from: number, count: number][] }
+export interface Site { b: Kit; g: Kit; t: Kit; s: Kit; /** Stretches of `b` that plain copies must leave alone. */ keep: [from: number, count: number][]; /** What a trophy is cast in. */ metal?: Metal }
 /** Draw something that has to stay readable from as far away as anybody can zoom: the sign over the gate. */
 export const whole = (q: Site, draw: () => void) => { const at = q.b.size; draw(); q.keep.push([at, q.b.size - at]); };
 export type Build = (q: Site) => void;

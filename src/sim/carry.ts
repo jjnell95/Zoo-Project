@@ -7,6 +7,7 @@ export function carryOver(s: Sim, next: Building, was: Building): void {
   const { price, open, condition, income, incomeLast, used, litterLoad } = was, soon = s.state.tick + EVENT_LEAD;
   Object.assign(next, { price, open, condition, income, incomeLast, used, litterLoad });
   if (was.sticks !== undefined) next.sticks = was.sticks;
+  if (was.award) next.award = was.award;
   if (was.program) next.program = structuredClone(was.program);
   if (was.inGuide) next.inGuide = true;
   if (was.eventDelay) next.eventDelay = was.eventDelay;

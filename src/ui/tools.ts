@@ -35,6 +35,8 @@ import { api } from './simapi.ts';
 import { catOf, frontOpen, guestFace, planOf, readyFor, speciesName, topComplaint } from './parts.ts';
 import { stillToDo } from '../sim/readiness.ts';
 import { exhibitBeside, isSign } from '../sim/signs.ts';
+import { awardIssue, isTrophy, nextOnShow } from '../sim/trophies.ts';
+import { AWARDS } from '../content/awards.ts';
 import { strung } from '../sim/treetops.ts';
 import { springWarning } from '../sim/spring-access.ts';
 import { isPost } from '../core/treetops.ts';
@@ -54,8 +56,8 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-/** `coat` is on the paint brush. `finish` is the paint copied with a building, for the next ones like it. */
-export interface ToolOpts { shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; plantForm?:PlantForm; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
+/** `award` is for the next trophy: null leaves its plaque blank, and without a choice the newest award not on show goes on it. `coat` is on the paint brush. `finish` is the paint copied with a building, for the next ones like it. */
+export interface ToolOpts { shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; award?: string | null; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; plantForm?:PlantForm; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -142,7 +144,7 @@ export class Tools {
     if (t?.kind === 'stamp') { if (this.hand?.id !== t.id) { this.hand = savedHand(t.id); this.opts.rot = 0; this.opts.flip = false; } if (!this.hand) t = null; }
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.borderOnly = false; this.opts.animalColor=undefined; this.opts.family=false; this.opts.composition=undefined; }
-    if (!same) { this.opts.plantForm=undefined; this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.finish = this.opts.facade = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
+    if (!same) { this.opts.plantForm=undefined; this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.finish = this.opts.facade = this.opts.award = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
     for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none';   // letting go of a drag begun with one tool puts nothing down with the next
@@ -167,6 +169,8 @@ export class Tools {
   }
   /** Is there a curve in hand, with a bend to choose? */
   bends() { return (this.tool?.kind === 'path' && this.opts.pathMode === 'curve') || (this.tool?.kind === 'barrier' && this.opts.barrier === 'curve'); }
+  /** What the next trophy will show. Once that stands, the next one not on show takes its turn. */
+  award(): string | undefined { const s = this.app.sim().state, { award } = this.opts; return award === null ? undefined : award && !awardIssue(s, award) ? award : nextOnShow(s); }
   /** Mirror the blueprint in hand. */
   flip() { this.setOpts({ flip: !this.opts.flip }); this.app.sfx('click'); }
   /** Take up the last copy again. False when there has been none. */
@@ -180,7 +184,7 @@ export class Tools {
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
-  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
+  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   /** Something done elsewhere that undo cannot take back. It says so once before it goes on to older work. */
   stays(text: string) { this.done({ stays: text }); }
   private done(d: Deed) { if ('undo' in d) this.undone = []; this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
@@ -557,17 +561,17 @@ export class Tools {
     const sim = this.app.sim(), w = sim.state.world, d = BUILDINGS[id];
     const spot = (rot: Rot) => { const [fw, fd] = footprint(d, rot); return { x: Math.round(p.fx - fw / 2), y: Math.round(p.fy - fd / 2) }; };
     const door = (rot: Rot) => { const s = spot(rot), f = frontTile(d, s.x, s.y, rot); return inside(w, f.x, f.y) && w.path[idx(w, f.x, f.y)] > 0; };
-    if (d.needsPath && !this.opts.rotSet && !door(this.opts.rot)) { const r = ([0, 1, 2, 3] as Rot[]).find(door); if (r != null) this.opts.rot = r; }  // turn the door to the walk until the player says otherwise
+    if ((d.needsPath || isTrophy(id)) && !this.opts.rotSet && !door(this.opts.rot)) { const r = ([0, 1, 2, 3] as Rot[]).find(door); if (r != null) this.opts.rot = r; }  // turn the door to the walk until the player says otherwise
     if (isSign(id) && !this.opts.rotSet) {                    // its back to an exhibit, or its face to the people coming along the path
       const on = (r: number) => { const s = spot(0), t = frontTile(d, s.x, s.y, ((r + 4) % 4) as Rot); return inside(w, t.x, t.y) ? idx(w, t.x, t.y) : -1; }, way = (r: number) => on(r) >= 0 && w.path[on(r)] > 0;
       const good = (r: number) => id === 'exhibit_sign' ? sim.d.exhibitAt[on(r + 2)] > 0 : way(r) && way(r + 2); if (!good(this.opts.rot)) this.opts.rot = ([0, 1, 2, 3] as Rot[]).find(good) ?? this.opts.rot;
     }
     const rot = this.opts.rot, at = spot(rot);
-    const old = move ? sim.d.byId.building(move) : undefined, paint = old ? old.paint : this.opts.finish, facade = old ? old.facade : this.opts.facade, words = old?.words;   // a building takes its looks along
-    const cmds: Command[] = [{ type: 'building', ...(move && { from: move }), def: id, x: at.x, y: at.y, rot, ...(paint && { paint }), ...(facade && { facade }), ...(words && { words }) }];
+    const old = move ? sim.d.byId.building(move) : undefined, paint = old ? old.paint : this.opts.finish, facade = old ? old.facade : this.opts.facade, words = old?.words, award = isTrophy(id) ? old ? old.award : this.award() : undefined;   // a building takes its looks along
+    const cmds: Command[] = [{ type: 'building', ...(move && { from: move }), def: id, x: at.x, y: at.y, rot, ...(paint && { paint }), ...(facade && { facade }), ...(words && { words }), ...(award && !awardIssue(sim.state, award, move) && { award }) }];
     const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
     const says = id === 'exhibit_sign' ? exhibitBeside(sim, { ...at, rot, def: id }) : undefined;
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, award, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : isTrophy(id) ? AWARDS.find(a => a.id === award)?.name ?? 'Trophy with a blank plaque' : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];

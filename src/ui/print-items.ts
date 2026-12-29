@@ -1,6 +1,7 @@
 // Blueprints as things in the catalog: the two tools that take one from the ground, those in the library, and the copy that is in hand.
 import type { Sim } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
+import { isTrophy, trophyLock } from '../sim/trophies.ts';
 import { printBan, printCost, printResearch, printUpkeep } from '../sim/blueprint.ts';
 import { contents, savedPrints, starters } from './blueprints.ts';
 import type { Item } from './catalogue.ts';
@@ -28,5 +29,6 @@ export const printItemOf = (id: string): Item | undefined => (held?.key === `bp:
 /** The first thing that stands in the way of building one here, or nothing. */
 export function printLock(sim: Sim, p: Blueprint, nodeName: (id: string) => string): string {
   const ban = printBan(sim, p); if (ban) return `This scenario does without a ${lower(ban.name)}.`;
+  if (p.stands.some(b => isTrophy(b.def)) && trophyLock(sim.state)) return trophyLock(sim.state);
   const need = printResearch(p).filter(research => !sim.unlocked({ research })); return need.length ? `Research ${nodeName(need[0])} first.${need.length > 1 ? ` There is more to research after that.` : ''}` : '';
 }

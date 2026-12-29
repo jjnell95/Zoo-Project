@@ -42,6 +42,8 @@ import { MASONRY_PARS, MASONRY, markMaterials, markSigns } from './view-masonry.
 import { GLSL_LAMPLIT } from './view-mood.ts';
 import { leafBoard, LEAF_GRID } from './view-texture.ts';
 import { isSign } from '../sim/signs.ts';
+import { isTrophy } from '../sim/trophies.ts';
+import { metalOf, type Metal } from '../content/awards.ts';
 import { coatOf, stainable } from '../content/paints.ts';
 import { GLSL_TAG, GLSL_UNTAG } from './surface-tag.ts';
 import { PAINT, PAINT_PARS, buildingMarks, workshopMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
@@ -342,13 +344,17 @@ export const barrierShape = (id: BarrierId, gate: boolean, edge=0, wet=2, ruin: 
   const way = edge % 3, worn = ruin && !gate ? `:${ruin}${way}` : '';
   return { variant, worn, body: solidShape(k + worn + ':body', () => (worn ? neglected(get().body, ruin as 1 | 2, way) : get().body), 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) };
 };
-const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
+const buildingParts = new Map<string, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
 /** Who hangs up bulbs and a lit sign in the evening (view-lamps.ts). */
 export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', 'drink', 'shop']);
 // A workshop can produce thousands of combinations. Cache only recent
 // models. Placed buildings have their own copies in the park's batches.
 const fitted = new Map<string, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: null; spin: null }>();
-export function buildingShape(id: BuildingId, facade?: Facade) {
+/** What tells two copies of one building apart: its design, or the metal of a trophy. */
+export const styleOf = (b: Pick<Building, 'def' | 'facade' | 'award'>): string => (isTrophy(b.def) ? metalOf(b.award) : facadeKey(b.facade));
+/** The shape a building stands in, in its own design or metal. */
+export const shapeOf = (b: Pick<Building, 'def' | 'facade' | 'award'>) => buildingShape(b.def, b.facade, isTrophy(b.def) ? metalOf(b.award) : undefined);
+export function buildingShape(id: BuildingId, facade?: Facade, metal?: Metal) {
   if (facade) {
     const key = id + '/' + facadeKey(facade), known = fitted.get(key);
     if (known) return known;
@@ -359,10 +365,10 @@ export function buildingShape(id: BuildingId, facade?: Facade) {
     fitted.set(key, parts);
     return parts;
   }
-  let p = buildingParts.get(id); if (p) return p;
-  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass, id==='show_stadium'?2:0), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
+  const cast = metal ? `${id}:${metal}` : id; let p = buildingParts.get(cast); if (p) return p;
+  const m = buildingModel(id, metal); p = { body: solidShape(`b:${cast}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass, id==='show_stadium'?2:0), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
   if (isSign(id) || FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, id === 'exhibit_sign' ? 0.3 : id === 'welcome_arch' ? 1.3 : 0.98);
-  buildingParts.set(id, p); return p;
+  buildingParts.set(cast, p); return p;
 }
 /** A trestle across the door of anything that is shut. */
 const trestle = () => { const k = new Kit(); for (const x of [-0.17, 0.17]) { k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, 0.045], r: [-0.35, 0, 0] }); k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, -0.045], r: [0.35, 0, 0] }); } for (let i = 0; i < 6; i++) k.box(0.075, 0.07, 0.03, i % 2 ? '#FFFFFF' : '#F2476A', { p: [-0.1875 + i * 0.075, 0.2, 0] }); return k.build(); };
@@ -671,8 +677,8 @@ export class Houses {
     this.version = sim.d.versions.buildings; this.edited = sim.edits;
     const live = new Set<number>();
     for (const b of sim.state.buildings) {
-      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot && h.style === facadeKey(b.facade)) { h.b = b; continue; }
-      if (h && h.style !== facadeKey(b.facade)) this.restyled++;
+      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot && h.style === styleOf(b)) { h.b = b; continue; }
+      if (h && h.style !== styleOf(b)) this.restyled++;
       if (h) this.drop(b.id, h); if (BUILDINGS[b.def]) this.put(sim, b);
     }
     for (const [id, h] of this.all) if (!live.has(id)) this.drop(id, h);
@@ -700,7 +706,7 @@ export class Houses {
     } else if (h.base >= 0) { this.solid.remove(h.base); h.base = -1; }
   }
   private put(sim: Sim, b: Building): void {
-    const style = facadeKey(b.facade), g = buildingShape(b.def, b.facade), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${style}:${part}`, () => geo), id) : -1;
+    const style = styleOf(b), g = shapeOf(b), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${style}:${part}`, () => geo), id) : -1;
     const h: House = { b, style, parts: b.def==='kelp_thicket'?[]:[add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
     if(b.def==='kelp_thicket'){
       // Use the plant material in the water, while the ordinary

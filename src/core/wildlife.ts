@@ -26,6 +26,9 @@ export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
   emerald_boa:['Coil and rest','Resting in a coil'],
 };
 export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
+/** Whole families, as the awards count them. test/awards.test.ts checks them against the Latin names. */
+export const GREAT_APES=new Set<SpeciesId>(['gorilla','orangutan','chimpanzee']);
+export const PENGUINS=new Set<SpeciesId>(['penguin','emperor_penguin']);
 
 export const SNAKES = new Set<SpeciesId>(['emerald_boa','gaboon_viper','king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
 /** A fork-supported crossbar has room for one small climber. */
