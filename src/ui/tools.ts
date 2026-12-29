@@ -9,6 +9,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS,
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { crossedTiles, edgeRun, edgesIn, outline, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { frontAccess } from '../sim/paths.ts';
 import { deckSite } from '../sim/browse-deck.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { previewCare, type CarePreview } from '../sim/preview-care.ts';
@@ -43,6 +44,8 @@ import { springWarning } from '../sim/spring-access.ts';
 import { isPost } from '../core/treetops.ts';
 import { ROLE, inline, join, lower, money, plural } from './text.ts';
 import { h } from './dom.ts';
+import { price } from '../core/money.ts';
+import { WorkSlip,reviewOrder,issuePoint,countOrder } from './work-slip.ts';
 import { face, faceFor } from './icons.ts';
 import type { App } from './app.ts';
 import type { Facade } from '../core/types.ts';
@@ -111,12 +114,29 @@ export class Tools {
   private shownRot = 0;                                     // how the last single plant stood in the preview
   private plan: Plan | null = null; private keyFore = ''; private fore: Forecast | null = null;
   private tag: HTMLElement; private tagKey = ''; private listeners = new Set<() => void>();
+  private slip:WorkSlip;
+  private locating=false;
+  private beforeIssue?:{x:number;y:number;zoom:number};
   private front: HTMLElement; private deeds: Deed[] = []; private undone: { deed?: Deed }[] = [];
   private cursor: Pt | null = null; private home: Pt | null = null;   // the tile the arrow keys are on, and where they were last
   private aloud = h('div', { class: 'sr', role: 'status' }); private hover = h('div', { class: 'hover', hidden: true, 'aria-hidden': 'true' }); private carried = h('div', { class: 'carried', hidden: true, 'aria-hidden': 'true' });
 
   constructor(private app: App, private world: HTMLElement) {
     this.opts.shape = brushShapeOf(app.prefs.brush);
+    this.slip=new WorkSlip(()=>app.sim().state.world,(edge,at)=>{
+      const p=issuePoint(app.sim().state.world,edge,at);
+      if(!p||this.stroke||this.ptrs.size)return;
+      if(!this.locating)this.beforeIssue=app.game.view.center();
+      this.locating=true;this.tag.hidden=this.carried.hidden=true;
+      const view=app.game.view;
+      view.focus?.(p.x,p.y,Math.min(view.center().zoom,17));
+      view.setGhost(edge?{kind:'edges',edges:[at],bad:[at],barrier:null}:{kind:'tiles',tiles:[at],bad:[at]});
+    },()=>{
+      const prev=this.beforeIssue;
+      if(this.locating&&prev&&this.app.playing())app.game.view.focus?.(prev.x,prev.y,prev.zoom);
+      this.beforeIssue=undefined;this.locating=false;this.clearGhost();this.dirty=true;
+    });
+    app.root.append(this.slip.root);
     this.tag = h('div', { class: 'tag', hidden: true, 'aria-hidden': 'true' }); this.front = h('div', { class: 'front-mark', hidden: true, 'aria-hidden': 'true' }, h('span')); app.root.append(this.front, this.hover, this.carried, this.tag, this.aloud);
     world.addEventListener('pointerdown', e => this.down(e)); world.addEventListener('pointermove', e => this.move(e));
     world.addEventListener('pointerup', e => this.up(e, true)); world.addEventListener('pointercancel', e => this.up(e, false));
@@ -134,6 +154,7 @@ export class Tools {
 
   mark(tiles: number[]) { if (tiles === this.marked || (!tiles.length && !this.marked.length)) return; this.marked = tiles; this.clearGhost(); }
   set(t: Tool | null) {
+    this.slip.reset();this.locating=false;
     this.marked = [];
     if (t?.kind !== 'terrain') this.exitPaint();
     if (t?.kind === 'prop' && this.opts.garden && t.id !== this.opts.garden.ids[0]) {
@@ -153,7 +174,8 @@ export class Tools {
   }
   /** Step back once: drop the stroke, then the tool. True if something was cancelled. */
   cancel(): boolean {
-    if (this.stroke) { this.stroke = null; this.dirty = true; for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none'; return true; }
+    if(this.locating){this.slip.reset();return true;}
+    if (this.stroke) { this.slip.clear();this.stroke = null; this.clearGhost();this.dirty = true; for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none'; return true; }
     if (this.pinned) { this.pinned = null; this.clearGhost(); this.changed(); return true; }
     if (this.paint.size) { this.discardPaint(); return true; }
     if (this.tool || this.marked.length) { this.set(null); this.app.sfx('close'); return true; }
@@ -197,7 +219,7 @@ export class Tools {
     if (top && 'stays' in top) { while (this.deeds.length && 'stays' in this.deeds[this.deeds.length - 1]) this.deeds.pop(); const next = this.undoing(); this.app.sfx('deny'); this.app.toast(`${top.stays} ${next ? `Press undo again to undo ${next}.` : 'There is nothing else to undo.'}`); return false; }
     const sim = this.app.sim(), o = sim.undo();
     if (!o.ok) { if (!sim.canUndo()) this.deeds = []; this.app.sfx('deny'); this.app.toast(o.reason ?? 'There is nothing to undo.'); return false; }
-    this.undone.push({ deed: top }); this.deeds.pop(); this.app.sfx('demolish'); if (top) this.app.toast(`Undid ${(top as { undo: string }).undo}.${!sim.state.freeBuild && o.cost < 0 ? ` You got ${money(-o.cost)} back.` : ''}`, 'info', undefined, 2600); this.nudge(); return true;
+    this.slip.clear();this.undone.push({ deed: top }); this.deeds.pop(); this.app.sfx('demolish'); if (top) this.app.toast(`Undid ${(top as { undo: string }).undo}.${!sim.state.freeBuild && o.cost < 0 ? ` You got ${money(-o.cost)} back.` : ''}`, 'info', undefined, 2600); this.nudge(); return true;
   }
   /** What redo would do again, for the button's label. */
   redoing(): string { if (this.paint.undone) return 'the brushstroke'; const d = this.undone[this.undone.length - 1]?.deed; return d && 'undo' in d && this.app.sim().canRedo() ? d.undo : ''; }
@@ -207,7 +229,7 @@ export class Tools {
     if (this.paint.undone) { this.paint.redo(); this.pricePaint(); this.app.sfx('click'); return true; }
     const sim = this.app.sim(), next = this.undone[this.undone.length - 1], o = sim.redo(), { cost } = o;
     if (!o.ok) { if (!sim.canRedo()) this.undone = []; this.app.sfx('deny'); this.app.toast(next?.deed && o.reason ? `That cannot be put back now. ${o.reason}` : o.reason ?? 'There is nothing to redo.', next ? 'bad' : 'info'); return false; }
-    this.undone.pop(); const { deed } = next ?? {}, paid = cost; if (deed) this.deeds.push(deed); this.app.sfx('place'); this.app.toast(`Put back ${deed && 'undo' in deed ? deed.undo : 'the last step'}.${!sim.state.freeBuild && paid > 0 ? ` That cost ${money(paid)}.` : ''}`, 'info', undefined, 2600); this.nudge(); return true;
+    this.slip.clear();this.undone.pop(); const { deed } = next ?? {}, paid = cost; if (deed) this.deeds.push(deed); this.app.sfx('place'); this.app.toast(`Put back ${deed && 'undo' in deed ? deed.undo : 'the last step'}.${!sim.state.freeBuild && paid > 0 ? ` That cost ${money(paid)}.` : ''}`, 'info', undefined, 2600); this.nudge(); return true;
   }
   /** Space goes down or comes up. While it is down a drag moves the view, whatever is in hand. Coming up, true if there was such a drag. */
   grip(on: boolean): boolean {
@@ -221,6 +243,7 @@ export class Tools {
   /** Move the tile cursor. The first press puts it on the ground: where it was last, or in the middle of the picture. False with empty hands. */
   step(dir: Arrow | null, by = 1): boolean {
     if (!this.tool || this.ptrs.size) return false; const w = this.app.sim().state.world, v = this.app.game.view;
+    if(this.locating)this.slip.clear();
     this.touch = false; this.app.root.classList.remove('is-touch'); this.pinned = null; this.rest = null; this.work();
     if (!this.cursor) { const c = v.center(), from = this.home ?? (this.at && this.safePick(this.at.x, this.at.y)?.tile) ?? { x: Math.floor(c.x), y: Math.floor(c.y) }; this.cursor = { x: clamp(from.x, 0, w.w - 1), y: clamp(from.y, 0, w.h - 1) }; }
     else if (dir) {
@@ -305,7 +328,7 @@ export class Tools {
       this.stroke = null; for (const q of this.ptrs.values()) q.mode = 'pinch'; this.pinch = null; this.clearGhost(); return;
     }
     if (e.button !== 0 || !this.tool || this.hold) { p.mode = 'pan'; this.used ||= this.hold; this.app.follow(null); return; }
-    p.mode = 'tool'; this.work(); if (!single(this.tool)) this.rest = null; this.look();
+    this.locating=false;this.slip.begin();p.mode = 'tool'; this.work(); if (!single(this.tool)) this.rest = null; this.look();
     if (!single(this.tool)) { this.begin(); this.drawing(!!this.stroke); }
     this.dirty = true;
   }
@@ -332,7 +355,7 @@ export class Tools {
     const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.app.root.classList.remove('panning'); this.drawing(false);
     if (p.type === 'touch' && p.mode !== 'tool') this.at = null;   // a finger that has been lifted points at nothing
     if (p.mode === 'pinch') { this.pinch = null; for (const q of this.ptrs.values()) q.mode = 'none'; return; }
-    if (!ok) { this.stroke = null; this.clearGhost(); return; }
+    if (!ok) { this.stroke = null; this.at=null;this.pinned=null;this.slip.clear();this.clearGhost(); this.changed();return; }
     if (p.mode === 'pan') {
       if (p.moved || this.app.root.classList.contains('scenic')) return;
       if (p.button === 2) { if (!this.cancel()) this.app.select(null); return; }
@@ -561,8 +584,12 @@ export class Tools {
   private planBuilding(id: BuildingId, move: number | undefined, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, d = BUILDINGS[id];
     const spot = (rot: Rot) => { const [fw, fd] = footprint(d, rot); return { x: Math.round(p.fx - fw / 2), y: Math.round(p.fy - fd / 2) }; };
-    const door = (rot: Rot) => { const s = spot(rot), f = frontTile(d, s.x, s.y, rot); return inside(w, f.x, f.y) && w.path[idx(w, f.x, f.y)] > 0; };
-    if ((d.needsPath || isTrophy(id)) && !this.opts.rotSet && !door(this.opts.rot)) { const r = ([0, 1, 2, 3] as Rot[]).find(door); if (r != null) this.opts.rot = r; }  // turn the door to the walk until the player says otherwise
+    const door=(rot:Rot)=>frontAccess(sim,{def:id,...spot(rot),rot});
+    if((d.needsPath||isTrophy(id))&&!this.opts.rotSet&&!door(this.opts.rot).open){
+      const turns=([0,1,2,3] as Rot[]).map(r=>({r,access:door(r)}));
+      const best=turns.find(q=>q.access.open)??(door(this.opts.rot).tile<0?turns.find(q=>q.access.tile>=0):null);
+      if(best)this.opts.rot=best.r;
+    }
     if (isSign(id) && !this.opts.rotSet) {                    // its back to an exhibit, or its face to the people coming along the path
       const on = (r: number) => { const s = spot(0), t = frontTile(d, s.x, s.y, ((r + 4) % 4) as Rot); return inside(w, t.x, t.y) ? idx(w, t.x, t.y) : -1; }, way = (r: number) => on(r) >= 0 && w.path[on(r)] > 0;
       const good = (r: number) => id === 'exhibit_sign' ? sim.d.exhibitAt[on(r + 2)] > 0 : way(r) && way(r + 2); if (!good(this.opts.rot)) this.opts.rot = ([0, 1, 2, 3] as Rot[]).find(good) ?? this.opts.rot;
@@ -573,7 +600,7 @@ export class Tools {
     const deck=id==='encounter'&&inside(w,at.x,at.y)?deckSite(sim,{...at,rot,def:id}):null;
     const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
     const says = id === 'exhibit_sign' ? exhibitBeside(sim, { ...at, rot, def: id }) : undefined;
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, award, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: deck&&!deck.issue?'Giraffe browse deck available · '+deck.room!.name:says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : isTrophy(id) ? AWARDS.find(a => a.id === award)?.name ?? 'Trophy with a blank plaque' : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk&&deck?.issue ? 'Place within five path tiles of a view of the animals.' : '' };
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, award, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: deck&&!deck.issue?'Giraffe browse deck available · '+deck.room!.name:says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : isTrophy(id) ? AWARDS.find(a => a.id === award)?.name ?? 'Trophy with a blank plaque' : d.name, front: d.needsPath ? door(rot) : undefined, warn: id === 'encounter' && !talk&&deck?.issue ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];
@@ -605,15 +632,18 @@ export class Tools {
   /** Preview every command. A moved building is judged as if the old one were already gone. */
   private judge(plan: Plan): Outcome {
     const sim = this.app.sim(); let cost = 0, ok = plan.cmds.length > 0, reason: string | undefined, caution: string | undefined, bad: number[] = [];
-    if (plan.cmds.length === 1 && ['buyAnimal','prop','building','terrain','sculpt','bulldoze','removeBuilding'].includes(plan.cmds[0].type))
-      return sim.preview(plan.cmds[0]);
+    const first=plan.cmds[0];
+    if(plan.cmds.length===1&&first.type!=='stamp'&&first.type!=='shift'){
+      const r=sim.preview(first);
+      if(r.ok&&first.type==='barrier'&&this.tool?.kind==='barrier'&&this.opts.barrier==='round'&&
+         r.bad?.some(e=>!sim.state.world.barrier[e])){
+        return {...r,ok:false,cost:0,accepted:undefined,reason:(r.reason??'This would leave a gap.')+' Move or resize the oval to close the fence.'};
+      }
+      return r;
+    }
     // A design of hundreds of parts is looked over once for every tile it is held over, not once for every wiggle of the mouse.
     if (plan.cmds[0]?.type === 'stamp' || plan.cmds[0]?.type === 'shift') { const { x, y, rot, flip } = plan.cmds[0], s = sim.state, key = [x, y, rot, flip, plan.cmds[0].join, sim.edits, s.money, s.research.done.length].join(); if (this.looked?.hand !== this.hand || this.looked?.key !== key) this.looked = { hand: this.hand, key, out: sim.preview(plan.cmds[0]) }; return this.looked!.out; }
     for (const c of plan.cmds) { const r = sim.preview(c); cost += r.cost; if (!r.ok) { ok = false; reason ??= r.reason; } if (r.bad) bad = bad.concat(r.bad); if (r.ok) caution ??= r.reason; }
-    // A round exhibit needs a complete rim. Reusing an existing panel is fine.
-    if (ok && this.tool?.kind === 'barrier' && this.opts.barrier === 'round' && bad.some(e => !sim.state.world.barrier[e])) {
-      return { ok: false, cost: 0, bad, reason: `${caution ?? 'This would leave a gap.'} Move or resize the oval to close the fence.` };
-    }
     if (ok && cost > 0 && plan.cmds.length > 1 && !sim.state.freeBuild && cost > sim.state.money) { ok = false; reason = `That costs ${money(cost)}. You have ${money(sim.state.money)}.`; }
     return { ok, cost, reason: ok ? caution : reason, bad };
   }
@@ -685,7 +715,7 @@ export class Tools {
     const next = raw.cmds[0], plan = this.planning && next?.type === 'terrain' ? this.proposal(next) : raw;
     const out = plan.cmds.length ? this.judge(plan) : { ok: false, cost: 0 } as Outcome;
     let g = plan.ghost;
-    if(next?.type==='sculpt'&&next.op==='mountain'&&out.ok&&out.earth){
+    if(next?.type==='sculpt'&&out.ok&&out.earth){
       const w=this.app.sim().state.world,heights=w.heights.slice(),changed=new Set<number>();
       const layers=new Map(out.soils);
       let peak=0;
@@ -697,8 +727,12 @@ export class Tools {
         const def=TERRAIN[layers.get(t)??TERRAIN_IDS[w.terrain[t]]],v=t+Math.floor(t/w.w);
         return heights[v]>heights[v+w.w+2]?def.colorB:def.color;
       });
+      if(out.bad)for(const t of out.bad)if(t>=0&&t<w.path.length&&!changed.has(t)){
+        tiles.push(t);colors.push('#EE3B28');
+      }
       g={kind:'habitat',tiles,heights,colors,ok:true,structures:[],plants:[]};
-      plan.note='Peak +'+(peak-BASE_LEVEL)+' · '+plural(tiles.length,'tile');
+      const field=next.op==='mountain'?'Peak +'+(peak-BASE_LEVEL):'Shape ground';
+      plan.note=field+' · '+plural(changed.size,'tile')+' · '+plural(out.earth.length,'corner')+(out.bad?.length?' · '+out.bad.length+' blocked':'');
     }
     if (!out.ok && !this.planning && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
       if (g?.kind === 'tiles' || g?.kind === 'edges') g.bad = []; if (g?.kind === 'tiles') g.color = '#FFFFFF';
@@ -715,11 +749,27 @@ export class Tools {
         plan.note = title + ' · ' + g.items.length + (skipped ? ' placed, ' + skipped + ' skipped' : '');
       }
     }
+    if(g?.kind==='prop'&&out.bad?.length)g.bad=out.bad;
+    if(g?.kind==='prop'&&!out.ok&&out.bad?.length)g.items=[];
+    const order=plan.cmds[0],job=order&&reviewOrder(order,out,plan.note,this.app.sim().state.freeBuild,false,plan.warn);
+    this.slip.update(job,!!(this.stroke||this.pinned||this.cursor));
+    if(job&&out.accepted&&out.ok&&order.type!=='sculpt'){
+      if(job.rejected.length||job.skipped)plan.note=countOrder(job);
+      if(job.skipped){
+        const paint=new Set([...out.accepted,...(out.bad??[])]);
+        if(g?.kind==='tiles'){
+          const keep=new Set(g.tiles.flatMap((t,k)=>paint.has(t)?[k]:[]));
+          if(g.colors)g.colors=g.colors.filter((_,k)=>keep.has(k));
+          g.tiles=g.tiles.filter((_,k)=>keep.has(k));
+        }
+        if(g?.kind==='edges')g.kept=g.edges.filter(e=>!paint.has(e));
+      }
+    }
     if (g?.kind === 'prop' && !this.opts.scatter) this.shownRot = g.items.at(-1)?.rot ?? 0;
     if (g) { if (g.kind === 'tiles' || g.kind === 'edges') g.bad = g.bad ?? (out.ok ? out.bad : out.bad?.length ? out.bad : g.kind === 'tiles' ? g.tiles : g.edges); else g.ok = out.ok; if (g.kind === 'habitat' || g.kind === 'stamp') g.bad = out.bad; if (g.kind === 'stamp') g.earth = out.earth; }
     this.app.game.view.setGhost(g);
     const care=out.ok && plan.cmds.length===1 ? previewCare(this.app.sim(),plan.cmds[0],out) : [];
-    this.readout = { care:care.length?care:undefined,cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok || !plan.cmds.length ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
+    this.readout = { care:care.length?care:undefined,cost: plan.free ?? (out.cost > 0 ? price(out.cost) : out.cost < 0 ? `${price(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok || !plan.cmds.length ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
     this.drawTag();
   }
   private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(this.paint.size ? this.proposal().ghost : this.marked.length ? { kind: 'tiles', tiles: this.marked, color: '#FFD02E' } : null); }
@@ -727,6 +777,8 @@ export class Tools {
   commit(): boolean {
     const plan = this.plan, t = this.tool; if (!plan || !t || !plan.cmds.length) return false;
     const sim = this.app.sim(), verdict = this.judge(plan), yards = new Set(sim.state.exhibits.map(e => e.id));
+    const job=plan.cmds.length===1?reviewOrder(plan.cmds[0],verdict,plan.note,sim.state.freeBuild,true,plan.warn):undefined;
+    this.slip.update(job,true);
     if (!verdict.ok) { this.app.sfx('deny'); if (verdict.reason) this.app.toast(verdict.reason, this.settled(verdict) ? 'info' : 'bad'); return false; }
     // Only announce newly blocked pools. A player may be drawing the rest of a
     // pond in several strokes, and the inspector keeps the warning until fixed.
@@ -749,6 +801,7 @@ export class Tools {
       if (open && !this.app.root.classList.contains('touring')) open();
     } else if (last.ok) {
       this.report(t, last, yards);
+      if(job?.rejected.length)this.app.toast(countOrder(job)+' · '+(last.cost<0?price(-last.cost)+' back':price(last.cost))+' · See construction details.','info');
       const spring = springs().find(b => !blocked.has(b.id));
       if (spring) this.app.toast(springWarning(sim, spring), 'info', () => this.app.show({ type: 'building', id: spring.id }));
     }
@@ -843,18 +896,19 @@ export class Tools {
 
   /** Once a frame: catch up with the pointer, and look again now and then because the zoo moves under it. */
   frame(dt: number) {
+    if(this.locating)return;
     this.markFront(); this.linger(dt); if (!this.tool || this.hold) return; this.stale += dt;
     if ((this.dirty || this.stale > 0.5) && (this.at || this.pinned) && ![...this.ptrs.values()].some(p => p.mode === 'pinch' || p.mode === 'pan')) this.refresh();
   }
   /** A pointer to the tile people come in from: of the building in hand, or of the chosen one while no path reaches it. */
   private markFront() {
     const sim = this.app.sim(), r = this.tool ? null : this.app.selected(), b = r?.type === 'building' ? sim.d.byId.building(r.id) : undefined;
-    const f: Plan['front'] | null = this.plan?.front ?? (b && !frontOpen(sim, b) ? { ...frontTile(BUILDINGS[b.def], b.x, b.y, b.rot), open: false } : null);
+    const f: Plan['front'] | null = this.plan?.front ?? (b && !frontOpen(sim, b) ? frontAccess(sim,b) : null);
     this.front.hidden = !f; if (!f) return;
-    const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.open ? f.word ?? 'Front' : 'Needs a path here', t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
+    const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.word ?? (f.open ? 'Front' : 'Needs a path here'), t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
     this.front.classList.toggle('open', f.open); this.front.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
   }
-  reset() { if (this.opts.garden) { this.opts.garden = undefined; this.opts.mix = this.opts.scatter = false; } this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.deeds = []; this.undone = []; this.hand = this.last = this.looked = null; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
+  reset() { this.beforeIssue=undefined;this.locating=false;if (this.opts.garden) { this.opts.garden = undefined; this.opts.mix = this.opts.scatter = false; } this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.deeds = []; this.undone = []; this.hand = this.last = this.looked = null; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
 }
 /** How a newcomer would like it there: a face, whether the fence holds, and the first thing it would ask for. */
 export const foreCard = (f: Forecast, danger = false) => { const who = f.total === 1 ? 'it' : 'them'; return h('div', { class: 'fore' }, face(f.risk || danger ? -1 : faceFor(f.score)), h('div', null, h('b', null, danger ? 'Check the exhibit first.' : f.score >= 85 ? f.first ? 'A great home.' : 'A perfect home.' : f.score >= 70 ? 'A good home.' : f.score >= 45 ? 'An okay home.' : 'Not a good home yet.'),

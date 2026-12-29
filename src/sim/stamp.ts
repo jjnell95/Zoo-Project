@@ -179,7 +179,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     }
     return null;
   });
-  if (s.bad.length) return no(s.why, s.bad);
+  if (s.bad.length) return s.denied();
   // Whoever is loose would find itself behind the new fence.
   if (p.rooms.length && !standing && c.state.animals.some(a => own.has(tileOf(w, a)))) return no('There is an animal in the way.', c.state.animals.map(a => tileOf(w, a)).filter(t => own.has(t)));
   if (label) for (const a of c.state.animals) { const l = label[tileOf(w, a)], e = c.d.byId.exhibit(a.exhibit); if (e && l >= 0 && tanks[l] !== e.tank) return no(`That would flood ${e.name} with the ${spoken(a.species)[1]} still in it. Move them out first.`); }
@@ -224,13 +224,15 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   for(const r of p.rooms)if(r.gallery&&!room(on(r.at)))cost+=galleryCost(p.w,r.gallery);
   if (!cost && !trims.length && !looks.length && !coats.length && !paths.length && !rails.length && !beds.length && !stands.length && !old.length && !lift.edges.size) return no(ALREADY);
   // What is picked up pays for half of itself, as if it had been cleared away. So a move costs half of what a copy does, like moving one building.
+  const gross=cents(cost);
   if (taken) { let back = taken.print.rooms.reduce((sum,r)=>sum+(r.gallery?galleryCost(taken.print.w,r.gallery):r.aviary?walkCost(taken.print.w,r.aviary):0),0); for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
 
   const walk = [...own].filter(([, i]) => cover[i] === 2).map(([t]) => t), shut = p.stands.find(b => BUILDINGS[b.def].needsPath && !front(b).some(([x, y]) => { const i = x0 + x, j = y0 + y, t = inside(w, i, j) ? idx(w, i, j) : -1, k = own.get(t); return t >= 0 && (k === undefined ? path(t) > 0 : cover[k] === 2); }));
   const message = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
   const reason=[shared&&joinLabel(shared),message].filter(Boolean).join(' · ')||undefined;
   const made = new Map<number, Building>(); let crew: Map<number, number[]> | undefined; const before = new Set(c.state.exhibits.map(e => e.id));
-  return { ok: true, cost: cents(cost) || 0, at: { x: x0 + p.w / 2, y: y0 + p.h / 2 }, reason, earth: job.moves.size ? [...job.moves] : undefined, build: ed => {
+  const parts={grading:job.steps*SCULPT,cleared:old.length,...(taken?{relocation:cents(gross-job.steps*SCULPT),credit:cents(gross-cents(cost))}:{})};
+  return { ok: true, cost: cents(cost) || 0, parts, at: { x: x0 + p.w / 2, y: y0 + p.h / 2 }, reason, earth: job.moves.size ? [...job.moves] : undefined, build: ed => {
     if(taken)ed.log.push(()=>moveStops(c.state,back));
     const bytes = (e: number, v: number) => { setByte(ed, w.barrier, e, v); setByte(ed, w.barrierCond, e, v ? 100 : 0); ed.touched.edges.add(e); };
     crew = ed.assigned; shed.clear(ed); if (rails.length || lift.edges.size) clearFallen(c, [...fences.keys(), ...lift.edges]);

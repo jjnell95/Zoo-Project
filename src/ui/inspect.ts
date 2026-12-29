@@ -1,3 +1,4 @@
+import { frontAccess } from '../sim/paths.ts';
 import { aviaryReport } from '../sim/aviary.ts';
 import { fixture } from '../sim/furnish.ts';
 import { showPanel } from './marine-show.ts';
@@ -322,7 +323,7 @@ export class Inspector {
     const warning = () => springWarning(sim, B());
     const shut = x.def === 'hot_spring'
       ? b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warning)), () => !!warning())
-      : b.show(h('div', { class: 'alarm' }, icon('alert'), h('span', null, 'Guests cannot get in. Build a path to the front.'), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
+      : b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'),()=>frontAccess(sim,B()).reason), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
       x.def==='ranger_club' ? h('div',{class:'field-trip'},
         btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),

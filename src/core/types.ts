@@ -489,7 +489,11 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+/** Gross work and offsetting credit in simulation currency. Clearing a
+ * footprint is free. Counts here are objects, never a second charge. */
+export interface BuildParts { grading?: number; credit?: number; relocation?: number; cleared?: number }
+export interface SiteIssue { at: number; reason: string }
+export interface Outcome { ok: boolean; cost: number; parts?: BuildParts; accepted?: number[]; declined?: SiteIssue[]; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -573,11 +577,11 @@ export type Ghost =
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
-  | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
+  | { kind: 'edges'; edges: number[]; bad?: number[]; kept?:number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade; award?: string;
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
-  | { kind: 'prop'; def: PropId; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
+  | { kind: 'prop'; def: PropId; bad?:number[]; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
   | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up

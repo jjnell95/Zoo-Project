@@ -17,6 +17,7 @@ import { unsavedSizes } from './herd-sizes.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
+import './work-slip.css';
 import './title.css';
 import './park.css';
 import './catalog-filters.css';

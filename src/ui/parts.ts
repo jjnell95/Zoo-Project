@@ -7,7 +7,7 @@ import type { App, Category, Client } from './app.ts';
 import { allItems } from './catalogue.ts';
 import type { Animal, Building, Exhibit, GuestGroup, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
 import { SPECIES, BUILDINGS } from '../content/index.ts';
-import { frontTile, idx, inside } from '../core/grid.ts';
+import { frontAccess } from '../sim/paths.ts';
 import { exhibitSpecies, plannedSpecies } from '../sim/adoption.ts';
 import { carersOf, type Readiness } from '../sim/readiness.ts';
 import { helpFor, JOB } from '../sim/staff-jobs.ts';
@@ -125,8 +125,7 @@ export const catOf = (s: SpeciesDef): Category => s.group === 'marine' ? 'ocean'
 
 /** Can guests get to the front of it? True for anything that needs no path. */
 export function frontOpen(sim: Sim, b: Building): boolean {
-  const d = BUILDINGS[b.def], w = sim.state.world; if (!d.needsPath) return true;
-  const f = frontTile(d, b.x, b.y, b.rot); return inside(w, f.x, f.y) && w.path[idx(w, f.x, f.y)] > 0;
+  return !BUILDINGS[b.def].needsPath||frontAccess(sim,b).open;
 }
 export function headcount(animals: readonly Animal[]): { species: SpeciesId; animals: Animal[] }[] {
   const m = new Map<SpeciesId, Animal[]>(); for (const a of animals) { const l = m.get(a.species); if (l) l.push(a); else m.set(a.species, [a]); }

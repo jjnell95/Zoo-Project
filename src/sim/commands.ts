@@ -12,7 +12,8 @@ import { busy, fixture, floorLocks, preservesAccess, type Furnish } from './furn
 import { patrolLayout } from './path-patrol.ts';
 import { validateDivision, type DivideOrder } from './division.ts';
 import { current } from '../core/currents.ts';
-import { doorTile, connected } from './paths.ts';
+import { walkIn } from './staff-nav.ts';
+import { doorTile, connected, frontAccess } from './paths.ts';
 import { serves } from './guest-services.ts';
 import { MAX_FACILITIES } from './guest-sites.ts';
 import { redraw, type ResizeOrder } from './resize-exhibit.ts';
@@ -38,7 +39,7 @@ import { recall } from './transport.ts';
 import type { Sim, LinePlan, TransitLine } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
-import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
+import { edgeMid, edgeTiles, tileEdges, footprint, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
@@ -105,14 +106,26 @@ const exhibitOn = (c: SimCore, t: number): Exhibit | undefined => (c.d.exhibitAt
 const levels = (c: SimCore, t: number) => corners(c.state.world, t).map(v => c.state.world.heights[v]);
 const slope = (c: SimCore, t: number) => { const l = levels(c, t); return Math.max(...l) - Math.min(...l); };
 
-/** Sorts candidate tiles or edges into usable and not, and remembers the first reason for a refusal. */
+/** The command keeps its own per-site decisions for preview and commit.
+ * Undefined means already correct, with neither a charge nor a tint. */
 class Sieve {
-  good: number[] = []; bad: number[] = []; why = '';
-  constructor(ids: number[], test: (id: number) => string | null | undefined) {   // text = refused, null = fine, undefined = nothing to do there
-    for (const id of new Set(ids)) { const r = test(id); if (r) { this.bad.push(id); this.why ||= r; } else if (r === null) this.good.push(id); }
+  good:number[]=[]; bad:number[]=[]; why='';
+  issues:NonNullable<Outcome['declined']>=[];
+  constructor(ids:number[],test:(id:number)=>string|null|undefined){
+    for(const id of new Set(ids)){
+      const r=test(id);
+      if(r){this.bad.push(id);this.issues.push({at:id,reason:r});this.why||=r;}
+      else if(r===null)this.good.push(id);
+    }
   }
-  /** Outcome fields for a job done in part. */
-  get rest(): { bad?: number[]; reason?: string } { return this.bad.length ? { bad: this.bad, reason: this.why } : {}; }
+  denied(other='',cost=0):Plan{
+    const p=no(this.why||other,this.bad,cost);
+    if(this.issues.length)p.declined=this.issues;
+    return p;
+  }
+  get rest(){
+    return this.bad.length?{accepted:this.good,bad:this.bad,reason:this.why,declined:this.issues}:{accepted:this.good};
+  }
 }
 
 /* ------------------------------------------------------------------ ground */
@@ -154,18 +167,19 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
     if (exhibitOn(c, t)?.tank) return 'That tank is already full of water.';
     return slope(c, t) ? 'Water needs flat ground.' : null;
   });
-  if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
-  if (paints && s.bad.length) return no(s.why, s.bad);
+  if (!s.good.length) return s.denied(`That is ${lower(def.name)} already.`);
+  if (paints && s.bad.length) return s.denied();
   const cost = paints ? s.good.reduce((n, t) => n + TERRAIN[surface(t)].cost, 0) : s.good.length * def.cost;
-  return { ok: true, cost, ...s.rest, build: ed => {
-    const drowned: Prop[] = [];
+  const drowned:Prop[]=[];
+  for(const t of s.good){
+    const plants=c.d.propsAt.get(t);
+    if(plants&&!exhibitOn(c,t)?.tank)for(const p of plants){
+      if(!growsOn(PROPS[p.def],TERRAIN[surface(t)].water??null))drowned.push(p);
+    }
+  }
+  return { ok: true, cost, ...s.rest, parts:{cleared:drowned.length}, build: ed => {
     for (const t of s.good) {
-      const soil = surface(t), def = TERRAIN[soil];
-      setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t);
-      const plants = c.d.propsAt.get(t);
-      if (plants && !exhibitOn(c, t)?.tank) for (const p of plants) {
-        if (!growsOn(PROPS[p.def], def.water ?? null)) drowned.push(p);
-      }
+      setByte(ed, w.terrain, t, terrainIndex(surface(t))); ed.touched.ground.add(t);
     }
     takeProps(c, ed, drowned);
   } };
@@ -177,7 +191,7 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     const w=c.state.world;
     const blocked=(t:number)=>!mine(c,t)||w.path[t]||c.d.buildingAt[t]||waterAt(w,t)||exhibitOn(c,t)?.tank;
     const stroke=new Sieve(cmd.tiles,t=>blocked(t)?'Draw the crest on open, dry land.':null);
-    if(!stroke.good.length)return no(stroke.why||'Choose a spot for a peak.',stroke.bad);
+    if(!stroke.good.length)return stroke.denied('Choose a spot for a peak.');
     // A range can cross empty ground or run inside a habitat. A stroke
     // outside the fence must never remodel the animal's home by accident.
     const yards=new Set(stroke.good.map(t=>c.d.exhibitAt[t]));
@@ -186,7 +200,8 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     if(!steps)return no('No room to rise. Choose a higher peak or move away from water, paths and buildings.',stroke.good);
     let cost=steps*SCULPT;
     for(const [t,id] of soils)if(w.terrain[t]!==terrainIndex(id))cost+=TERRAIN[id].cost;
-    return {ok:true,cost,...stroke.rest,earth:[...moves],soils,build:ed=>{
+    stroke.good.sort((a,b)=>a-b);
+    return {ok:true,cost,...stroke.rest,parts:{grading:steps*SCULPT},earth:[...moves],soils,build:ed=>{
       layEarth(c,ed,moves);
       for(const [t,id] of soils)setByte(ed,w.terrain,t,terrainIndex(id));
     }};
@@ -199,12 +214,12 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     const by = corners(w, t).map(holder);
     return by.every(Boolean) ? `${by[0]![0].toUpperCase()}${by[0]!.slice(1)} is in the way.` : null;
   });
-  if (!s.good.length) return no(s.why || 'Nothing to shape there.', s.bad);
+  if (!s.good.length) return s.denied('Nothing to shape there.');
   if (cmd.op === 'smooth') {
     const { want, rough } = easeEarth(w, s.good.flatMap(t => corners(w, t)), v => holder(v) !== null), job = moveEarth(w, want, v => holder(v) !== null);
     if ('stuck' in job) return no(`Too steep beside ${holder(job.stuck) ?? 'the next slope'}.`, s.good);
     if (!job.steps) return no(`That is as smooth as it gets.${rough.length ? ` ${cap(holder(rough[0])!)} holds the rest in place.` : ''}`, s.bad);
-    return { ok: true, cost: job.steps * SCULPT, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
+    return { ok: true, cost: job.steps * SCULPT, parts:{grading:job.steps*SCULPT}, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
   }
   const first = levels(c, s.good[0]), target = clamp(Math.round(cmd.level !== undefined && Number.isFinite(cmd.level) ? cmd.level : (first[0] + first[1] + first[2] + first[3]) / 4), 0, MAX_LEVEL);
   const want = new Map<number, number>();
@@ -212,7 +227,7 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
   const job = moveEarth(w, want, v => holder(v) !== null);
   if ('stuck' in job) return no(`Too steep beside ${heldBy(c, job.stuck) ?? 'the next slope'}.`, s.good);
   if (!job.steps) return no(cmd.op === 'level' ? 'That ground is flat already.' : cmd.op === 'raise' ? 'That is as high as it goes.' : 'That is as deep as it goes.', s.bad);
-  return { ok: true, cost: job.steps * SCULPT, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
+  return { ok: true, cost: job.steps * SCULPT, parts:{grading:job.steps*SCULPT}, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
 }
 
 /* ------------------------------------------------------------------ paths */
@@ -233,7 +248,7 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
       if (!mine(c, t)) return OUTSIDE;
       return w.path[t] && trims(t) ? null : undefined;
     });
-    if (!s.good.length) return no(s.why || 'Draw across existing paths to change their borders.', s.bad);
+    if (!s.good.length) return s.denied('Draw across existing paths to change their borders.');
     return { ok: true, cost: s.good.length * (trim?.cost ?? 0), ...s.rest, build: ed => {
       w.edging ??= new Uint8Array(w.path.length);
       for (const t of s.good) { setByte(ed, w.edging, t, edge); ed.touched.paths.add(t); }
@@ -250,9 +265,10 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
     if (waterAt(w, t) && cmd.path !== 'boardwalk') return 'Only a boardwalk can cross water.';
     return slope(c, t) > MAX_STEP ? 'That is too steep for a path.' : null;
   });
-  if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
+  if (!s.good.length) return s.denied(`That is ${lower(def.name)} already.`);
   const cost = s.good.reduce((n, t) => n + (w.path[t] === code ? 0 : def.cost) + (trim && trims(t) ? trim.cost : 0), 0);
-  return { ok: true, cost, ...s.rest, build: ed => {
+  const cleared=s.good.reduce((n,t)=>n+(c.d.propsAt.get(t)?.length??0),0);
+  return { ok: true, cost, ...s.rest, parts:{cleared}, build: ed => {
     if (trim) w.edging ??= new Uint8Array(w.w * w.h);
     for (const t of s.good) { setByte(ed, w.path, t, code); if (trims(t)) setByte(ed, w.edging!, t, edge); ed.touched.paths.add(t); }
     takeProps(c, ed, s.good.flatMap(t => c.d.propsAt.get(t) ?? []));
@@ -357,7 +373,7 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
     const through = wallsOn(c, a);
     return through && wallsOn(c, b) === through ? `A fence cannot run through ${the(through)}.` : null;
   });
-  if (!s.good.length) return no(s.why || (def ? `That is ${lower(def.name)} already.` : 'There is no fence there.'), s.bad);
+  if (!s.good.length) return s.denied(def ? `That is ${lower(def.name)} already.` : 'There is no fence there.');
   const wet = def?.tank ? drowners(c, s.good, code) : null;
   if (wet) return no(`That would flood ${wet.ex.name} with the ${spoken(wet.a.species)[1]} still in it. Move them out first.`, s.good);
   const shed = new Shed(c);
@@ -470,6 +486,7 @@ function rooted(c: SimCore, def: typeof PROPS[keyof typeof PROPS], t: number): s
 }
 function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [], shed = new Shed(c);
+  const declined:NonNullable<Outcome['declined']>=[];
   let why = '', cost = 0;
   /** Quarter cells in use, one bit each. */
   const plot = (t: number) => {
@@ -505,10 +522,10 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
         cost += shed.take(def.id) ? 0 : def.cost;
       }
     }
-    if (stop) { why ||= stop; if (t >= 0) bad.add(t); }
+    if (stop) { why ||= stop; declined.push({at:t,reason:stop}); if (t >= 0) bad.add(t); }
   }
-  if (!found.length) return no(why || 'Nothing to put there.', [...bad]);
-  return { ok: true, cost, ...(why ? { reason: why, bad: [...bad] } : {}), at: found[0], planting: found, build: ed => {
+  if (!found.length) return {...no(why || 'Nothing to put there.', [...bad]),...(why?{declined}:{})};
+  return { ok: true, cost, ...(why ? { reason: why, bad: [...bad], declined } : {}), at: found[0], planting: found, build: ed => {
     const made = found.map((p): Prop => ({ id: c.id(), ...p }));
     putProps(c, ed, made); shed.clear(ed);
     return made.map(p => p.id);
@@ -551,7 +568,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
     if (def.role !== 'enrich' && def.place!=='tank' && (waterAt(w, t) || ex?.tank)) return 'That needs dry land.';
     return null;
   });
-  if (s.bad.length) return no(s.why, s.bad, def.cost);
+  if (s.bad.length) return s.denied('',def.cost);
   const cut = tiles.filter(t => { const i = tx(w, t), j = ty(w, t); return (within.has(t + 1) && i < w.w - 1 && w.barrier[w.w * (w.h + 1) + j * (w.w + 1) + i + 1]) || (within.has(t + w.w) && w.barrier[t + w.w]); });
   if (cut.length) return no('There is a fence in the way.', cut, def.cost);
 
@@ -571,10 +588,13 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
       ({ moves, steps } = best);
     }
   }
-  const front = frontTile(def, x, y, rot), open = !def.needsPath || (inside(w, front.x, front.y) && w.path[idx(w, front.x, front.y)] !== 0);
-  const reason = !open ? 'Its front door needs a path before anyone can use it.'
+  const access=def.needsPath?frontAccess(c,cmd):null;
+  const blocked=!def.onPath&&!walkIn(def.id)&&c.state.exhibits.find(e=>e.gate>=0&&edgeTiles(w,e.gate).some(t=>within.has(t)));
+  const reason = blocked?'This would obstruct the '+(blocked.tank?'service ladder':'keeper gate')+' at '+blocked.name+'. Move it or keep a tile clear.'
+    : access&&!access.open?access.reason
     : isPost(def.id) ? strungSays(c, def.id, x, y, rot) : def.id === 'hot_spring' ? springWarning(c, cmd) : undefined;
-  return { ok: true, cost: def.cost + steps * SCULPT, at, reason, earth:moves.size?[...moves]:undefined, build: ed => {
+  const cleared=def.onPath?0:tiles.reduce((n,t)=>n+(c.d.propsAt.get(t)?.length??0),0);
+  return { ok: true, cost: def.cost + steps * SCULPT, parts:{grading:steps*SCULPT,cleared}, at, reason, earth:moves.size?[...moves]:undefined, build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
     if(old)takeBuildings(c,ed,[old]);
@@ -593,7 +613,7 @@ function planMoveBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }
   if (!old || !gone.ok) return gone;
   if (old.def !== cmd.def) return no('That building is already gone.');
   const p = planBuilding(c, cmd, old);
-  return p.ok ? { ...p, cost: cents(p.cost + gone.cost) } : p;
+  return p.ok ? { ...p, parts:{...p.parts,relocation:BUILDINGS[old.def].cost,credit:-gone.cost}, cost: cents(p.cost + gone.cost) } : p;
 }
 /** Turn or move a fixture for the cost of any leveling. On exchange
  * deduct the usual demolition refund. Keep everything in one edit. */
@@ -674,20 +694,22 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
     const b = buildingOn(c, t), plants = c.d.propsAt.get(t);
     if (b && BUILDINGS[b.def].role === 'entrance') return what === 'props' || what === 'paths' ? undefined : 'The zoo needs its front gate.';
     if(b&&working(b)&&(what==='all'||what==='buildings'))return WAIT_FOR_DECK;
+    // Reject a protected platform before collecting any contents or refunds.
+    if ((what==='all'||what==='paths')&&w.path[t]&&platformAt(c.state,t))
+      return 'Move the stop in Transport before clearing its path.';
     let hit = false;
     if (what !== 'buildings' && what !== 'paths' && plants) { for (const p of plants) props.add(p); hit = true; }
     if (b && what !== 'props' && (what !== 'paths' || BUILDINGS[b.def].onPath)) { buildings.add(b); hit = true; }
     if ((what === 'all' || what === 'paths') && w.path[t]) {
       if (t === gateTile(c)) return hit ? null : 'Guests need somewhere to step in from the gate.';
-      if (platformAt(c.state,t)) return 'Move the stop in Transport before clearing its path.';
       paths.push(t); hit = true;
     }
     return hit ? null : undefined;
   });
-  if (!props.size && !buildings.size && !paths.length) return no(s.why || (what === 'paths' ? 'No path there.' : 'Nothing to clear there.'), s.bad);
+  if (!props.size && !buildings.size && !paths.length) return s.denied(what === 'paths' ? 'No path there.' : 'Nothing to clear there.');
   // Whatever stood here before the zoo did was never paid for.
   const refund = worth([...props].filter(p => !p.wild && p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]])) + worth(paths.filter(t => w.edging?.[t]).map(t => EDGINGS[EDGING_IDS[w.edging![t] - 1]]));
-  return { ok: true, cost: -cents(refund) || 0, key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
+  return { ok: true, cost: -cents(refund) || 0, key: 'refunds', parts:{cleared:props.size+buildings.size+paths.length}, at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
     for (const t of paths) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);
   } };
@@ -745,6 +767,8 @@ function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan
   if(atPortal(c,cmd.edge,e.aviary))return no('Keep the visitor vestibules separate from the keeper gate.');
   if(atPortal(c,cmd.edge,e.gallery))return no('Keep the aquarium passage clear.');
   if (cmd.edge === e.gate && e.gateManual) return no('The gate is there already.');
+  const block=edgeTiles(c.state.world,cmd.edge).map(t=>wallsOn(c,t)).find(b=>b&&!walkIn(b.def));
+  if(block)return no(The(block)+' blocks the '+(e.tank?'service ladder':'keeper gate')+'. Choose another section or move the building.',[cmd.edge]);
   return { ok: true, cost: 0, at: edgeMid(c.state.world, cmd.edge), build: ed => {
     const { gate, gateManual, foodAt } = e;
     // Undo may come long after, when the exhibit or its old gate is gone. Then there is nothing to go back to.
@@ -813,7 +837,7 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
     if(!shed.take(key))cost+=BARRIERS[key].cost;
   }
   const at = { x: cmd.x + 0.5, y: cmd.y + 0.5 }, reason = [joinLabel(shared),old.length ? 'Replaces plants and rocks inside the outline.' : ''].filter(Boolean).join(' · ')||undefined;
-  return { ok: true, cost, at, reason, build: ed => {
+  return { ok: true, cost, at, reason, parts:{grading:job.steps*SCULPT,cleared:old.length}, build: ed => {
     shed.clear(ed);
     layEarth(c, ed, job.moves);
     takeProps(c, ed, old);
@@ -854,7 +878,7 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
     old.push(...here);
     return null;
   });
-  if (s.bad.length) return no(s.why, s.bad);
+  if (s.bad.length) return s.denied();
 
   // Foundations and ponds are leveled. Paths and beds follow the ground, which must not rise more than a building would stand.
   const steep = 'The ground is too steep here. Level it or try another spot.', high = (t: number) => corners(w, t).map(v => w.heights[v]), all = ids.flatMap(high).sort((a, b) => a - b), middle = all[all.length >> 1];
@@ -872,7 +896,7 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
   for (const b of stands) cost += BUILDINGS[b.def].cost;
   for (const p of plants) if (!shed.take(p.def)) cost += PROPS[p.def].cost;
   const way = reach(c, plan), reason = !way.joined ? 'Guests cannot get in yet. Join its path to one of yours.' : !way.open ? 'The path beside it does not lead to the gate yet.' : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
-  return { ok: true, cost, at, reason, build: ed => {
+  return { ok: true, cost, at, reason, parts:{grading:job.steps*SCULPT,cleared:old.length}, build: ed => {
     shed.clear(ed);
     layEarth(c, ed, job.moves);
     takeProps(c, ed, old);
@@ -1300,9 +1324,9 @@ function planExpedition(c: SimCore, id: string): Plan {
 export { Shed, Sieve, freshBuilding, heldBy, layEarth, mine, needs, no, OUTSIDE, SCULPT, REFUND, The, type Plan };
 function plan(c: SimCore, cmd: Command): Plan {
   const p = draft(c, cmd);
-  if (c.free) p.cost = 0;
+  if (c.free) {p.cost = 0;if(p.parts)p.parts={cleared:p.parts.cleared};}
   const short = p.ok ? c.shortBy(p.cost) : undefined;
-  return short ? { ok: false, cost: p.cost, reason: short, bad: p.bad } : p;
+  return short ? { ok: false, cost: p.cost, reason: short, bad: p.bad,declined:p.declined,parts:p.parts } : p;
 }
 function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
@@ -1377,6 +1401,9 @@ function draft(c: SimCore, cmd: Command): Plan {
 }
 const report = (p: Plan, created?: number[] | void): Outcome => {
   const o: Outcome = { ok: p.ok, cost: p.cost };
+  if(p.accepted)o.accepted=p.accepted;
+  if(p.declined)o.declined=p.declined;
+  if(p.parts)o.parts=p.parts;
   if (p.reason) o.reason = p.reason;
   if (p.bad?.length) o.bad = p.bad;
   if (created) o.created = created;

@@ -35,7 +35,7 @@ function grid(s: Sim): Grid {
   return q;
 }
 /** Low things a keeper steps over or round without a detour. */
-const walkIn = (def: keyof typeof BUILDINGS) => BUILDINGS[def].place !== 'grounds' && BUILDINGS[def].height < 0.6;
+export const walkIn = (def: keyof typeof BUILDINGS) => BUILDINGS[def].place !== 'grounds' && BUILDINGS[def].height < 0.6;
 
 /** Tile just outside an exhibit's service gate, and the tile just inside. -1 where there is none. */
 export function gateTiles(s: Sim, e: Exhibit): { out: number; in: number } {

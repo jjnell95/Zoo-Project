@@ -251,7 +251,7 @@ export class Marks {
         m.instanceMatrix.needsUpdate = true;
       });
     } else if (g.kind === 'edges' && g.barrier) {
-      const id = g.barrier, bad = new Set(g.bad ?? []), ok = g.edges.filter(e => !bad.has(e)).slice(0, 600), no = g.edges.filter(e => bad.has(e)).slice(0, 600), key = (n: number) => (n ? 1 << Math.ceil(Math.log2(n)) : 0), note = g.edges.join() + '/' + no.length;
+      const id = g.barrier, bad = new Set(g.bad ?? []), kept=new Set(g.kept), ok = g.edges.filter(e => !bad.has(e)&&!kept.has(e)).slice(0, 600), no = g.edges.filter(e => bad.has(e)).slice(0, 600), key = (n: number) => (n ? 1 << Math.ceil(Math.log2(n)) : 0), note = g.edges.join() + '/' + no.length;
       fresh(`e:${id}:${key(ok.length)}:${key(no.length)}`, () => { const s = barrierShape(id, false), out: THREE.Object3D[] = []; for (const [n, mat] of [[key(ok.length), this.good], [key(no.length), this.bad]] as const) for (const x of [s.body, s.glass]) if (n && x) { const m = new THREE.InstancedMesh(own(x), mat, n); m.renderOrder = ORDER.ghost; m.frustumCulled = false; m.userData.bad = mat === this.bad; out.push(m); } return out; });
       if (note !== this.ghostNote) { this.ghostNote = note; const mm = new THREE.Matrix4(); for (const c of root.children as THREE.InstancedMesh[]) { const list = c.userData.bad ? no : ok; c.count = list.length; list.forEach((e, i) => c.setMatrixAt(i, barrierMatrix(sim, e, mm, 0, barrierFlip(sim, this.ground, e, id), this.proposed))); c.instanceMatrix.needsUpdate = true; } }
     } else if (g.kind === 'animal' || g.kind === 'staff') {
@@ -289,7 +289,7 @@ export class Marks {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
       const bad = new Set(g.bad ?? []);                       // where it is known what is in the way, the rest of the plan stays pale
-      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03, this.proposed));
+      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok&&!bad.has(t) ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03, this.proposed));
       this.outline(plot, has, all, line * 2.3, g.ok ? CHALK : NO, 1, this.proposed);
       // An arrow at each way in: leaf green where the player's path is there to meet it.
       for (const j of g.joins ?? []) {
@@ -315,10 +315,11 @@ export class Marks {
       this.outline(w, has, all, line, CHALK, 0.95);
       if (g.frame) { const f = g.frame, box: number[] = []; for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) if (x === f.x || y === f.y || x === f.x + f.w - 1 || y === f.y + f.h - 1) box.push(y * w.w + x); this.outline(w, (x, y) => x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h, box, line * 2, CHALK, 1); }
     } else if (g.kind === 'edges') {
-      const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
+      const bad = new Set(g.bad ?? []), kept=new Set(g.kept), one = g.edges.length === 1;
       for (const e of g.edges) {
         const { x, y, horizontal } = edgeInfo(w, e), ex = x + +horizontal, ey = y + +!horizontal, b = bad.has(e) || g.barrier === null;
         const [x0, y0] = this.proposed?.at(x, y) ?? [x, y], [x1, y1] = this.proposed?.at(ex, ey) ?? [ex, ey];
+        if(kept.has(e)){this.strip(w,x0,y0,x1,y1,line+.12,GOLD,.7);continue;}
         this.strip(w, x0, y0, x1, y1, line * 2 + 0.36, BARK, 0.35);
         this.strip(w, x0, y0, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004);
         for (const [px, py] of [[x0, y0], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES);
@@ -337,7 +338,13 @@ export class Marks {
       if (b && BUILDINGS[b.def].onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.3, line, c, pulse); }
       else if (b) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), t = new Set<number>(); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) t.add((b.y + j) * w.w + b.x + i); this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, t, line * 1.3, c, pulse); }
       else if (e) { const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, c, pulse); }
-    } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
+    } else if (g.kind === 'prop') {
+      for(const t of g.bad??[]){
+        const x=t%w.w,y=Math.floor(t/w.w);
+        this.patch(w,x,y,NO,.56,.03);
+        this.strip(w,x+.2,y+.8,x+.8,y+.2,.113,BARK,.88,.004);
+      }
+      if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
     else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
     if((g.kind==='stamp'||g.kind==='habitat')&&g.ok){
       for(const [edges,tone] of [[g.reuse,'#46ffbc'],[g.change,'#ffc333']] as const){
