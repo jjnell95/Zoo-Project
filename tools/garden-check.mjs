@@ -133,6 +133,9 @@ try {
     console.log('Selected a pair under glass, adjusted eight sea fans, compared the evening view and checked undo and redo.');
   }else{
     const img=open.locator('.eg-stage img');
+    // modelTable draws on its next animation frame. Wait for that
+    // actual image before asking the browser to decode it.
+    await open.locator('.eg-stage img[src]').waitFor({state:'visible'});
     await img.evaluate(el=>el.decode());
     await shot('after');
     const imgKey=()=>img.evaluate(el=>el.src.length);
