@@ -101,6 +101,7 @@ export function previewGround(s:Sim,cmd:Command,quote:Outcome) {
       d.propsAt.set(t,[...d.propsAt.get(t)??[],p]);
     }
   }
+  if(cmd.type==='building'&&cmd.from!==undefined)remove.add(cmd.from);
   if(cmd.type==='building'||cmd.type==='furnish'){
     const old=cmd.type==='furnish'&&cmd.from!==undefined?s.d.byId.building(cmd.from):undefined;
     if(old)remove.add(old.id);

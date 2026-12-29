@@ -130,7 +130,7 @@ test('it says no with a reason, marks the tiles and changes nothing', () => {
   refused(s, stamp(all, 20.5, 20), /outside/, false); refused(s, stamp(all, NaN, 20), /outside/, false);
   // Research, and fences a scenario does without.
   const poor = land({ size: [64, 64], allResearch: false }), glass: Blueprint = { ...home, fence: home.fence.map(([q]) => [q, 'tank_glass']) }; assert.ok(printResearch(glass).length); refused(poor, stamp(glass, 20, 20), /^Research ".+" first\.$/, false);
-  const strict = SCENARIOS.find(q => q.noBarriers?.length)!, z = createSim({ scenario: strict, zooName: 'T', allResearch: true, money: 1e6 }), ban = strict.noBarriers![0]; refused(z, stamp({ ...home, fence: home.fence.map(([q]) => [q, ban]) }, 20, 20), /cannot use a .* in this scenario/, false);
+  const strict = SCENARIOS.find(q => q.noBarriers?.length)!, z = createSim({ scenario: strict, zooName: 'T', allResearch: true, money: 1e6 }), ban = strict.noBarriers![0]; refused(z, stamp({ ...home, fence: home.fence.map(([q]) => [q, ban]) }, 20, 20), /This scenario does not allow /, false);
 });
 
 test('hills come along, foundations are leveled, and a garden fits into an exhibit where the animals have their say', () => {

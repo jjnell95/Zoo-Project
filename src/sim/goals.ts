@@ -19,6 +19,8 @@ const SLIP = 1;                            // points under the mark that stop th
 
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
+/** How long a win took: a month that has begun counts. The message, the closing page and the record all say this. */
+export const monthsPlayed = (s: Sim): number => Math.max(1, Math.ceil(s.state.tick / TICKS_PER_MONTH));
 /** Where a goal stands. `value` is on the same scale as `target`, so the two can be drawn as one bar.
  *  `held` is there for goals that have to last: days in a row so far, out of DAYS_PER_MONTH. */
 export function goalProgress(s: Sim, g: Goal): { value: number; done: boolean; held?: number } {
@@ -113,7 +115,7 @@ export function checkGoals(s: Sim): void {
   }
   if (st.outcome === 'playing' && st.goalsDone.every(Boolean)) {
     st.outcome = 'won';
-    const months = Math.max(1, Math.ceil(st.tick / TICKS_PER_MONTH));
+    const months = monthsPlayed(s);
     s.say('good', `You did it! Every goal is finished, in ${months} ${months === 1 ? 'month' : 'months'}. You can keep playing as long as you like.`);
     s.emit('outcome', { outcome: 'won' });
   }

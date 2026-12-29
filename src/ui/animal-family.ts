@@ -2,6 +2,7 @@ import type { Animal } from '../core/types.ts';
 import { colorIndex, colorsFor, coatOfAnimal, offspringColors } from '../core/animal-colors.ts';
 import { SPECIES } from '../content/index.ts';
 import { waitingFor, raisingYoung, queen } from '../sim/breeding.ts';
+import { tooMany } from '../sim/animals.ts';
 import { api } from './simapi.ts';
 import type { App } from './app.ts';
 import { Binds, h, type Child } from './dom.ts';
@@ -73,7 +74,7 @@ function breeding(app:App,b:Binds,get:()=>Animal){
     if(p&&p.exhibit!==q.exhibit)return 'Bring the pair into the same exhibit.';
     const reason=check(q,herd)||(p?check(p,herd):'');
     if(reason)return reason;
-    if(herd.length>=SPECIES[a.species].groupMax*1.5)return 'Too many of this species in one exhibit.';
+    if(herd.length>=tooMany(SPECIES[a.species]))return 'Too many of this species in one exhibit.';
     if(!p&&!adults().some(other=>!check(other,herd)))return 'Needs an available adult partner in this exhibit.';
     return 'Ready for the monthly breeding check.';
   };

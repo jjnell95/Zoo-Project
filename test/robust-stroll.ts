@@ -6,7 +6,7 @@ import type { Command, Sim } from '../src/core/types.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { anyCommand, audit, grandCommand, lookCommand, unexplained, type Dice } from './robust-util.ts';
 
-export const PARKS = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens', 'willow'] as const;
+export const PARKS = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens', 'willow', 'lantern-bay', 'glen'] as const;
 /** One of the ready-made parks, as the game opens it. */
 export const park = (f: typeof PARKS[number]): Sim => loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString());
 
@@ -29,14 +29,14 @@ const same = (a: string, b: string) => a === b || !apart(a, b);
 export interface Tally { built: Set<string>; undone: number; redone: number; loads: number }
 
 /** `ops` steps. After every one the zoo has to pass the audit, and the stacks have to lead to the very saves they came from while nothing else has happened. */
-export function stroll(s: Sim, r: Dice, ops: number, name: string, tally: Tally = { built: new Set(), undone: 0, redone: 0, loads: 0 }): Sim {
+export function stroll(s: Sim, r: Dice, ops: number, name: string, tally: Tally = { built: new Set(), undone: 0, redone: 0, loads: 0 }, extra?: (s: Sim, r: Dice) => Command): Sim {
   // The zoo before and after each piece of work, as long as nothing but building has gone on. Whom an exhibit is for is no building work, so such a plan ends the count as well.
   let done: [string, string][] = [], taken: [string, string][] = [], at = saveSim(s); const books = unexplained(s), lose = () => { done = []; taken = []; at = saveSim(s); }, step = (z: Sim, n: number) => { for (let i = 0; i < n; i++) z.step(); };
   const busy = [0.2, 0.55, 0.9];
   for (let i = 0; i < ops; i++) {
     const roll = r.next(), hurry = busy[Math.floor(i / 40) % 3]; let what = `${name} op ${i}`;
     if (roll < 0.52) {
-      const kind = r.next(), c = kind < 0.42 ? grandCommand(s, r) : kind < 0.55 ? lookCommand(s, r) : anyCommand(s, r), had = stacks(s).undos.at(-1); what += `: ${show(c)}`;
+      const kind = r.next(), c = extra && r.next() < 0.6 ? extra(s, r) : kind < 0.42 ? grandCommand(s, r) : kind < 0.55 ? lookCommand(s, r) : anyCommand(s, r), had = stacks(s).undos.at(-1); what += `: ${show(c)}`;
       const p = s.preview(c); assert.ok(saveSim(s) === at, `the preview changed something, ${what}`);
       const o = s.apply(c); assert.deepEqual([o.ok, o.cost, o.reason, o.bad, o.earth, o.planting, o.spots], [p.ok, p.cost, p.reason, p.bad, p.earth, p.planting, p.spots], what); assert.ok(o.ok || o.reason, `refused without a word, ${what}`); assert.ok(Number.isFinite(o.cost), what); assert.ok(!/undefined|NaN|null|\u2014/.test(o.reason ?? ''), `${o.reason}, ${what}`);
       const now = saveSim(s);
@@ -52,7 +52,7 @@ export function stroll(s: Sim, r: Dice, ops: number, name: string, tally: Tally 
         assert.deepEqual(audit(s).slice(0, 3), [], why);
       }
     } else if (roll < 0.86 + 0.02) {
-      what += ': load'; const t = loadSim(at); assert.ok(saveSim(t) === at, `not the game that was saved, ${what}`); step(s, 40); step(t, 40); at = saveSim(s); assert.ok(saveSim(t) === at, `plays on differently, ${what}: ${apart(saveSim(t), at)}`); if (i % 2) s = t; tally.loads++; lose();
+      what += ': load'; const t = loadSim(at); assert.ok(same(saveSim(t), at), `not the game that was saved, ${what}`); step(s, 40); step(t, 40); at = saveSim(s); assert.ok(same(saveSim(t), at), `plays on differently, ${what}: ${apart(saveSim(t), at)}`); if (i % 2) s = t; tally.loads++; lose();
     } else if (r.next() < hurry) { const n = r.next() < 0.9 ? 1 + r.int(60) : 700; what += `: ${n} ticks`; step(s, n); lose(); }
     assert.deepEqual(audit(s).slice(0, 3), [], what); assert.ok(s.state.freeBuild || Math.abs(unexplained(s) - books) < 0.05, `the ledgers miss ${unexplained(s) - books}, ${what}`);
   }

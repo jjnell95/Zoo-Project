@@ -158,13 +158,15 @@ export class Lists {
       const s = app.sim(), c = s.scenario; if (S().sandbox || !c.goals.length) return h('p', { class: 'empty' }, 'This is freeform play. There are no goals: build any zoo you like.');
       const left = () => { const d = c.deadlineMonths; return d == null ? 'Take all the time you need.' : `${months(Math.max(0, d - api.calendar(app.sim()).monthsElapsed))} left.`; };
       return [h('div', { class: 'goals-top' }, h('b', null, c.name), bb.text(h('span'), left)), h('ol', null, c.goals.map((g, i) => {
+        // Only a goal to have animals counts heads. For the others `count` is how many it takes before the average means anything.
+        const aim = g.kind === 'have_species' ? g.count ?? g.target : g.target;
         const p = () => api.goalProgress(app.sim(), g);
         const staged=!!c.design?.staged, locked=()=>staged && i>0 && !S().goalsDone[i-1];
-        const done = () => !!S().goalsDone[i] || (!staged && p().done), share = () => { const v = p(); return v.done ? 100 : g.kind === 'no_loan' ? (S().loanLimit ? 100 - (S().loan / Math.max(1, c.loan || S().loanLimit)) * 100 : 0) : (v.value / Math.max(1, g.count ?? g.target)) * 100; };
+        const done = () => !!S().goalsDone[i] || (!staged && p().done), share = () => { const v = p(); return v.done ? 100 : g.kind === 'no_loan' ? (S().loanLimit ? 100 - (S().loan / Math.max(1, c.loan || S().loanLimit)) * 100 : 0) : (v.value / Math.max(1, aim)) * 100; };
         const row=h('div',{class:'goal-row'},
           h('span',{class:'gauge'},bb.css(h('i',{class:'m-good'}),'width',()=>Math.max(0,Math.min(100,Math.round(share())))+'%')),
           bb.text(h('em'),()=>g.kind==='no_loan'?(S().loan>0?money(S().loan)+' owed':'Paid off'):
-            goalText(g,p().value)+' of '+goalText(g,g.count??g.target)));
+            goalText(g,p().value)+' of '+goalText(g,aim)));
         const tip=()=>locked()?'Opens after stage '+i:
           staged && !done() && p().done?'Ready for the daily check':stillToHold(p(),g.target);
         const help=c.design&&goalLink(app,g,bb);

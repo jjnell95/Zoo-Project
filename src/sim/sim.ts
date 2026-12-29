@@ -14,6 +14,7 @@ import { tickFeedings } from './feedings.ts';
 import { tickGuests } from './guests.ts';
 import { openingPost, sortOldMail, tickLetters } from './letters.ts';
 import { redo } from './redo.ts';
+import { suits } from './ruins.ts';
 import { readState, writeState } from './save.ts';
 import { setupKit } from './setup.ts';
 import { settle, undo } from './sim-edit.ts';
@@ -98,6 +99,8 @@ export function loadSim(text: string): Sim {
       if (!p||p.breedWith!==a.id||p.species!==a.species||p.sex===a.sex) a.breedWith=0;
     }
   }
+  // Older saves can hold a zookeeper whose only exhibit became a tank, or a marine biologist whose tank was drained.
+  for (const p of state.staff) if (!p.assigned.every(id => suits(c, p, id))) p.assigned = p.assigned.filter(id => suits(c, p, id));
   if (dated) { sortOldMail(c); state.messages.length = 0; c.say('info', 'Welcome back! Your animals, your workers and your money are all here.'); }
   // Every value has been looked at by now. Whether they make a zoo that works is found out on a copy, not on the player's screen.
   try { const trial = new SimCore(structuredClone(state), scenario, engine); delete trial.state.planning; for (let i = 0; i < TICKS_PER_DAY; i++) trial.step(); } catch { throw new Error('This save is damaged: the zoo in it will not run.'); }

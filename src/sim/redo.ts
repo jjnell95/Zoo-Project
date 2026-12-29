@@ -64,6 +64,7 @@ export function spotOf(c: SimCore, cmd: Command): number | undefined {
     const b = cmd.from === undefined ? undefined : c.d.byId.building(cmd.from);
     return b ? b.x + b.y * c.state.world.w : cmd.x + cmd.y * c.state.world.w;
   }
+  if (cmd.type === 'building') { const b = cmd.from === undefined ? undefined : c.d.byId.building(cmd.from); return b && b.y * c.state.world.w + b.x; }
   if (cmd.type === 'removeLine' || (cmd.type === 'transport' && cmd.id !== undefined)) return c.state.transport?.find(l => l.id === cmd.id)?.stops[0].tile;
   if (cmd.type === 'removeBuilding' || 'building' in cmd) {
     const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building);
@@ -93,6 +94,7 @@ function readdress(c: SimCore, { cmd, spot, exhibits, trailName }: Edit): Comman
     return line ? { ...o, id: line.id } : o;
   }
   if (o.type === 'furnish') return { ...o, exhibit: c.d.exhibitAt[spot], from: o.from === undefined ? undefined : building };
+  if (o.type === 'building') return { ...o, from: building };
   if (o.type === 'removeBuilding') return { ...o, id: building };
   if (o.type === 'marineProgram' && o.program?.tank) return { ...o, building, program: { ...o.program, tank: home(o.program.tank) || -1 } };
   return 'building' in o ? { ...o, building } : o;

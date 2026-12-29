@@ -73,6 +73,8 @@ export function playOpening(sim:Sim):Sim {
   s.messages=[];s.history=[];
   delete s.counters.rides;
   delete s.counters.birthsBySpecies;
+  delete s.sent;s.counters.transfers=0;s.conservation=0;
+  for(const e of s.exhibits){e.spent=0;e.spentLast=0;}
   for(const line of s.transport??[]) {line.started=0;line.riders=0;}
   openingRating(start as SimCore);
   if(saveSim(start).length>MAX_SAVE_CHARS) throw Error('This park is too large to fit a replay in a zoo file.');

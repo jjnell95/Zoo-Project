@@ -1,3 +1,4 @@
+import { monthsPlayed } from '../sim/goals.ts';
 import { expansionSizes } from '../sim/expand.ts';
 import { expansionPanel } from './expand.ts';
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
@@ -195,7 +196,7 @@ export class Dialogs {
       };
       const draw = async () => {
         let all: SaveMeta[] = []; try { all = await game.saves(); updateContinue?.(all); } catch { note.textContent = 'Saved zoos could not be read in this browser.'; }
-        const auto = all.filter(s => s.auto), other = all.filter(s => !s.auto && !/^slot-[1-6]$/.test(s.slot));
+        const auto = all.filter(s => s.auto), other = mode === 'save' ? [] : all.filter(s => !s.auto && !/^slot-[1-6]$/.test(s.slot));
         const slots = Array.from({ length: SLOTS }, (_, i) => ({ m: all.find(s => s.slot === slotId(i)), n: String(i + 1) })).filter(s => mode === 'save' || s.m).map(s => line(s.m, slotId(Number(s.n) - 1), s.n));
         fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet. You can open a zoo file or code below.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
       };
@@ -302,7 +303,7 @@ export class Dialogs {
     const photo = won ? app.game.view.snapshot() : '', line = (n: string, w: string) => h('div', { class: 'big-n' }, h('strong', null, n), h('span', null, w));
     const leave = (to?: ScenarioDef) => { close(); toTitle(to); }, on = () => { app.run({ type: 'continue' }, 'open'); close(); };
     const cheer = () => [h('div', { class: 'party', 'aria-hidden': 'true' }, Array.from({ length: 26 }, () => h('i'))), photo && h('figure', { class: 'photo' }, h('img', { src: photo, alt: '' }), h('figcaption', null, `${s.zooName}, ${monthYear(s.startMonth, s.startYear, took)}`), h('span', { class: 'rosette' }, icon('star'))),
-      h('p', { class: 'lead cheer' }, `You finished ${c.name} in ${months(Math.max(1, took))}. ${c.design?'You reached every goal in your custom zoo.':next ? 'Your guests are cheering!' : 'That was the last one. You are a true zoo director!'}`)];
+      h('p', { class: 'lead cheer' }, `You finished ${c.name} in ${months(monthsPlayed(sim))}. ${c.design?'You reached every goal in your custom zoo.':next ? 'Your guests are cheering!' : 'That was the last one. You are a true zoo director!'}`)];
     const pity = () => [h('figure', { class: 'big-shot gray' }, shotFor(c)), h('p', { class: 'lead' }, late ? `Time is up, and ${met ? `${plural(c.goals.length - met, 'goal')} ${c.goals.length - met === 1 ? 'is' : 'are'} still not done` : 'the goals are not done yet'}. It was a good try!` : 'The zoo has run out of money, and the bank will not lend any more.'),
       h('ul', { class: 'brief-goals' }, c.goals.map((g, i) => h('li', { class: s.goalsDone[i] ? 'met' : '' }, icon(s.goalsDone[i] ? 'check' : 'flag'), h('span', null, g.label))))];
     const close = this.show(won ? 'You did it!' : late ? 'Out of time' : 'Out of money', () => [won ? cheer() : pity(),

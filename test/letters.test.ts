@@ -1,5 +1,6 @@
 // Offers and requests: that every message reads well, comes when it makes sense, does what it says, and can be left alone.
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { LAND_BIRDS } from '../src/core/wildlife.ts';
 import { createSim, loadSim, saveSim, type SimOptions } from '../src/sim/sim.ts';
 import { transferValue } from '../src/sim/animals.ts';
 import { arrivalRate } from '../src/sim/economy.ts';
@@ -238,6 +239,7 @@ test('requests are met by building what they ask for', () => {
   const met = (kind: LetterKind, build: (s: Sim, l: Letter) => void, o: Partial<SimOptions> = {}) => { const s = oneYard({ money: 60000, ...o }); quiet(s); const l = send(s, kind); assert.ok(say(s, l).ok); run(s, DAY); assert.equal(l.state, 'taken', `${kind} was met before anybody lifted a hand`); build(s, l); for (let i = 0; i < 25 * DAY && l.state === 'taken'; i++) s.step(); assert.equal(l.state, 'done', `${kind} stands at ${l.task!.progress}`); return s; };
   met('two_benches', s => { const { x, y } = s.state.entrance; for (const k of [3, 5]) { ok(s, { type: 'building', def: 'bench', x, y: y - k, rot: 0 }); ok(s, { type: 'prop', items: [{ def: 'birch', x: x - 0.5, y: y - k + 0.5 }] }); } });
   met('school_bird', s => { const { x, y } = s.state.entrance; fence(s, x - 9, y - 12, 7, 6); ok(s, { type: 'buyAnimal', species: 'ostrich', sex: 'm', x: x - 6, y: y - 9 }); });
+  met('school_bird', s => { const { x, y } = s.state.entrance; fence(s, x - 9, y - 12, 7, 6); ok(s, { type: 'buyAnimal', species: 'emu', sex: 'm', x: x - 6, y: y - 9 }); }, { allResearch: true });
   met('toy_test', (s, l) => { assert.match(l.task!.label, /^Toys that the animals like in an exhibit$/); const { x, y } = s.state.entrance; ok(s, { type: 'building', def: 'float_toy', x: x + 2, y: y - 8, rot: 0 }); run(s, DAY); assert.equal(l.state, 'taken', 'zebras do not play with that'); ok(s, { type: 'building', def: 'salt_lick', x: x + 4, y: y - 8, rot: 0 }); });
   met('first_picture', (s, l) => { assert.match(l.task!.label, /^An exhibit with four stars or more$/); yard(s).stars = 4.5; run(s, 1); yard(s).stars = 4.5; for (let i = 0; i < DAY && l.state === 'taken'; i++) { yard(s).stars = 4.5; s.step(); } });
 });
@@ -273,7 +275,7 @@ test('in every scenario, in every month of a good start, what people ask for can
         if (kind === 'reading_list') assert.ok(s.canBuy(sp.id).ok && sp.groupMin * sp.cost < s.state.money - 700, what);
         if (d.fence) assert.ok(s.unlocked(BARRIERS[d.fence as 'moat']) && !sc.noBarriers?.includes(d.fence as 'moat'), what);
         if (kind === 'worth_the_gas') assert.ok(Number(d.target) <= 80, what);
-        if (kind === 'new_blood') assert.ok(s.state.animals.some(a => a.species === d.species && (a.dam || a.pregnant)), what); if (kind === 'school_bird') assert.ok((['peafowl', 'ostrich', 'flamingo', 'penguin', 'emperor_penguin'] as const).some(b => s.canBuy(b).ok), what);
+        if (kind === 'new_blood') assert.ok(s.state.animals.some(a => a.species === d.species && (a.dam || a.pregnant)), what); if (kind === 'school_bird') assert.ok([...LAND_BIRDS].some(b => s.canBuy(b).ok), what);
       }
       p.month(); run(s, MONTH);
     }

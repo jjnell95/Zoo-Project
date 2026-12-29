@@ -1,6 +1,7 @@
 import type { Animal, Sim, SpeciesId } from '../core/types.ts';
 import { SPECIES, TERRAIN } from '../content/index.ts';
 import { groundGoals } from '../sim/ground-plan.ts';
+import { homeSpecies } from '../sim/coastal.ts';
 import { api } from './simapi.ts';
 import { btn, catOf, section } from './parts.ts';
 import type { App } from './app.ts';
@@ -13,8 +14,9 @@ import { plural } from './text.ts';
  * Forecast a full social group so the player can see how much room it takes. */
 export function companions(s: Sim, exhibit: number, species: SpeciesId) {
   const residents = new Set(s.d.animalsIn(exhibit).map(a => a.species));
+  const tank = !!s.d.byId.exhibit(exhibit)?.tank;            // a beach takes seals, and no dolphins
   return SPECIES[species].mixes.filter(id => {
-    if (residents.has(id) || (s.scenario.only && !s.scenario.only.includes(id))) return false;
+    if ((homeSpecies(id, tank).water === 'aquatic') !== tank || residents.has(id) || (s.scenario.only && !s.scenario.only.includes(id))) return false;
     return [...residents].every(other => SPECIES[other].mixes.includes(id) &&
       !SPECIES[other].prey.includes(id) && !SPECIES[id].prey.includes(other));
   }).map(id => ({ id, score: Math.round(api.forecast(s, exhibit, id).score) })).sort((a, b) => b.score - a.score);

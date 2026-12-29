@@ -1,3 +1,4 @@
+import { LAND_BIRDS } from '../core/wildlife.ts';
 // Offers and requests: who writes, when, what they want, and what comes of it. The words are in src/content/letters.ts.
 // A message carries all it needs in its own `data`, so a saved one can be judged by whatever version of the game opens it. (The code says letter, as saves do.)
 import type { Animal, Exhibit, LedgerKey, Letter, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -137,6 +138,7 @@ function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>): Bert
 }
 /** Newcomers go into their exhibit, and the message remembers which it was, for the thanks. */
 function moveIn(c: SimCore, l: Letter, id: SpeciesId, sexes: ('m' | 'f')[], { ex, at, beside }: Berth, over: (a: Animal) => void = () => {}, ageYears?: number): Animal[] {
+  const water = SPECIES[id].salinity; if (ex.tank && water && !c.d.animalsIn(ex.id).length) ex.salinity = water;   // an empty tank is filled for whoever moves in, as when buying
   const made = sexes.map((sex, i) => { const p = i ? beside : at, a = spawnAnimal(c, id, sex, p.x, p.y, { ageYears }); a.exhibit = ex.id; a.escaped = false; over(a); return a; });
   judge(c, ex);
   if (nameAfterResidents(c, ex)) c.emit('exhibits', { ids: [ex.id] });
@@ -145,7 +147,7 @@ function moveIn(c: SimCore, l: Letter, id: SpeciesId, sexes: ('m' | 'f')[], { ex
 }
 const SEXES = ['m', 'f'] as const;
 const sexOf = (l: Letter) => (l.data!.sex === 'm' ? 'm' : 'f');
-const BIRDS: SpeciesId[] = ['peafowl', 'ostrich', 'flamingo', 'penguin', 'emperor_penguin', 'dodo'], STRAYS: SpeciesId[] = ['gray_wolf', 'brown_bear', 'black_bear', 'bison', 'moose', 'pronghorn'];
+const BIRDS: SpeciesId[] = [...LAND_BIRDS, 'dodo'], STRAYS: SpeciesId[] = ['gray_wolf', 'brown_bear', 'black_bear', 'bison', 'moose', 'pronghorn'];
 const onShow = (c: SimCore) => new Set(c.state.animals.filter(a => a.exhibit).map(a => a.species));
 /** Zoos that have an animal too many, one a year. */
 const NEIGHBORS = [['Grace Miller', 'Riverside Zoo'], ['Hannah Cole', 'Blue Mountain Zoo'], ['Sam Whitaker', 'Green Valley Zoo'], ['Priya Nair', 'Harbor City Zoo'], ['Diego Santos', 'Sunset Park Zoo']];

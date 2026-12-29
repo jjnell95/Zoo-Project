@@ -56,7 +56,7 @@ export function editTrail(c:SimCore,cmd:Extract<Command,{type:'trail'}>):Plan{
 }
 
 /** Relocating an empty habitat can change its id. Move marker references
- * in the issued cards too, including a party in the middle of a visit. */
+ * and a stadium's chosen tank, and those in the issued cards too, including a party in the middle of a visit. */
 export function moveStops(s:GameState,moved:Map<number,number>){
   if(!moved.size)return;
   const update=(entry:{stops:number[]})=>{
@@ -65,4 +65,9 @@ export function moveStops(s:GameState,moved:Map<number,number>){
   };
   s.trails?.forEach(update);
   for(const g of s.guests)if(g.trail)update(g.trail);
+  // A new program object, because undo may still hold the old one.
+  for(const b of s.buildings){
+    const tank=b.program?.tank&&moved.get(b.program.tank);
+    if(tank)b.program={...b.program!,tank};
+  }
 }

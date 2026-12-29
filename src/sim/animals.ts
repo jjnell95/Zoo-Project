@@ -287,6 +287,8 @@ export function animalMonth(s: Sim): void {
   for (const f of [...st.animals]) if (f.sex === 'f') court(s, f);
   prunePedigree(s);
 }
+/** So many of a kind in one exhibit that none of them breed. A pair is never too many, even of animals that live alone. */
+export const tooMany = (sp: SpeciesDef): number => Math.max(3, sp.groupMax * 1.5);
 /** Does this pair start a family this month? */
 function court(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species];
@@ -296,7 +298,7 @@ function court(s: Sim, f: Animal): void {
   const males = here.filter(a => a.sex === 'm' && canPair(f,a) && !waitingFor(s,a));
   if (!males.length || raisingYoung(s,f,here)) return;
   const m = pick(st, males), close = kinship(s, f.id, m.id), room = suitability(s, f).parts.find(p => p.key === 'space')?.score ?? 0;
-  const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= sp.groupMax * 1.5 ? 0 : here.length > sp.groupMax ? 0.3 : 1);
+  const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= tooMany(sp) ? 0 : here.length > sp.groupMax ? 0.3 : 1);
   if (!chance(st, sp.breed * crowding * (1 - 2 * Math.min(0.5, close)) * (1 - Math.min(0.5, f.inbreeding)) * (studbooks(s) ? 1.3 : 1))) return;
   const carrier = father ? m : f;
   carrier.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH);

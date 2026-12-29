@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/types.ts';
 import { people, visitorMood, watching } from './admissions.ts';
 import { ACT_ON } from './guest-memory.ts';
 import { lineLimit, SERVICE_REACH, serves, services, type Service } from './guest-services.ts';
+import { roomInStands } from './show-seats.ts';
 import { FAR, entranceTile, nearestPath, serviceField, walkable } from './paths.ts';
 
 export const needs=['hunger','thirst','bladder','energy'] as const;
@@ -63,7 +64,7 @@ function desks(s:Sim,gate:Uint16Array){
   }
   for(const d of desks.values()){
     const c=d.service;
-    d.busy=!d.isolated&&c.b.open&&d.parties+d.queue+d.due>=(c.def.capacity??1)+lineLimit(c);
+    d.busy=!d.isolated&&c.b.open&&(d.parties+d.queue+d.due>=(c.def.capacity??1)+lineLimit(c)||c.def.role==='show'&&!roomInStands(s,c.b.id,1));
   }
   return desks;
 }

@@ -410,7 +410,11 @@ function startWork(s: Sim, p: Staff): void {
         if(p.diveFor===e.id)delete p.diveFor;
       }
     }
-    if(!p.dive&&t.type==='dive')drop(s,p);
+    if(!p.dive&&t.type==='dive'){
+      // Wait for a colleague who got there first. The player asked for this dive.
+      if(e&&s.state.staff.some(q=>q!==p&&q.dive&&q.task.id===t.id))p.diveFor=e.id;
+      drop(s,p);
+    }
   }
 }
 function work(s: Sim, p: Staff): void {

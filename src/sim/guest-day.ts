@@ -21,8 +21,8 @@ declare module './guest-memory.ts' { interface Visit { day?: Moment[] } }   // o
 
 export const MOST = 12;
 /** Things that happen at an exhibit are told apart by the exhibit. The rest by their kind: two benches are one line, and two hot dog stands as well. */
-const PLACED: readonly Did[] = ['saw', 'nosee', 'talk', 'feeding'], SEAT: readonly Did[] = ['bench', 'table'];
-const same = (m: Moment, did: Did, id: number, of: string) => m[0] === did && (PLACED.includes(did) ? m[2] === id : SEAT.includes(did) || m[3] === of);
+const PLACED: readonly Did[] = ['saw', 'nosee', 'talk', 'feeding'];
+const same = (m: Moment, did: Did, id: number, of: string) => m[0] === did && (PLACED.includes(did) ? m[2] === id : m[3] === of);
 
 export function note(s: Sim, g: GuestGroup, v: Visit, did: Did, id = 0, of = '', why = ''): void {
   const day = v.day ??= [], old = day.findIndex(m => same(m, did, id, of)), n = old < 0 ? 1 : Math.min(99, day[old][4] + 1);

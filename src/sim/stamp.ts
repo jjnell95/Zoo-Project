@@ -18,6 +18,7 @@ import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND,
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions, settleGates } from './exhibits.ts';
 import { program } from './feedings.ts';
+import { carryOver } from './carry.ts';
 import { platformAt } from '../core/transport.ts';
 import { dress, finish, hasWood, same } from './paint.ts';
 import { cutOff } from './paths.ts';
@@ -64,7 +65,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   for(const t of lift.paths) if(platformAt(c.state,t)) return no('Move the stop in Transport before moving its path.',[t]);
   if (cmd.type === 'stamp') {
     const locked = printResearch(p).find(research => !c.unlocked({ research })); if (locked) return no(needs(c, locked));
-    const ban = c.free ? undefined : printBan(c, p); if (ban) return no(`You cannot use a ${lower(ban.name)} in this scenario.`);
+    const ban = c.free ? undefined : printBan(c, p); if (ban) return no(`This scenario does not allow ${lower(ban.name)}.`);
   }
   if (taken) {
     if (cmd.x === taken.area.x && cmd.y === taken.area.y && !cmd.rot && !cmd.flip) return no(ALREADY);
@@ -232,14 +233,15 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     for (const { b, k } of stands) {
       const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
-      if(was?.program)next.program=structuredClone(was.program);
-      if(b.schedule?.inGuide)next.inGuide=true;
-      if(b.schedule?.delay){
-        next.eventDelay=b.schedule.delay;
-        if(b.def==='show_stadium')moveShow(next,c.state.tick+b.schedule.delay);
+      if (was) carryOver(c, next, was);
+      else {
+        if(b.schedule?.inGuide)next.inGuide=true;
+        if(b.schedule?.delay){
+          next.eventDelay=b.schedule.delay;
+          if(b.def==='show_stadium')moveShow(next,c.state.tick+b.schedule.delay);
+        }
+        if(b.def==='encounter'&&b.schedule)program(c,next).days=b.schedule.days??14;
       }
-      if(b.def==='encounter'&&b.schedule)program(c,next).days=b.schedule.days??14;
-      if (was) { const { price, open, condition, income, incomeLast, used, litterLoad } = was; Object.assign(next, { price, open, condition, income, incomeLast, used, litterLoad }); }
       putBuilding(c, ed, next); made.set(k, next);
     }
     putProps(c, ed, beds.map(q => ({ ...q, x: x0 + q.x, y: y0 + q.y, id: c.id() })));
