@@ -514,7 +514,7 @@ export class CustomZoo {
       m.thumb?.startsWith('data:image/jpeg;')?h('img',{src:m.thumb,alt:''}):icon('house'),
       h('div',null,h('b',null,title),h('small',null,info),
         lines!==undefined && exhibits!==undefined && h('small',null,lines,lines===1?' line · ':' lines · ',exhibits,exhibits===1?' exhibit':' exhibits'),
-        h('small',null,new Date(m.when).toLocaleString())),
+        h('small',null,new Date(m.when).toLocaleString(),m.where==='temporary'?' · This tab only':'')),
       m.plan?.brief&&h('p',null,m.plan.brief),
       h('div',{class:'zd-park-actions'},edit,save,play,remove));
   }

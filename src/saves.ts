@@ -84,8 +84,19 @@ export function openStore() {
     },
     async list(): Promise<SaveMeta[]> {
       await settled;
-      const out = new Map<string, SaveMeta>(); for (const s of await local.all()) out.set(s.meta.slot, s.meta);
-      if (cloud) try { for (const d of (await cloud.db.collection(cloud.base).get()).docs) { const m = d.data()?.meta as SaveMeta | undefined; if (m?.slot && (!out.has(m.slot) || out.get(m.slot)!.when < m.when)) out.set(m.slot, { ...m, where: 'account' }); } } catch { /* offline: show what is here */ }
+      const out = new Map<string, SaveMeta>();
+      for (const { meta } of await local.all()) {
+        out.set(meta.slot, memory.has(meta.slot) ? { ...meta, where: 'temporary' } : meta);
+      }
+      if (cloud) try {
+        for (const d of (await cloud.db.collection(cloud.base).get()).docs) {
+          const m = d.data()?.meta as SaveMeta | undefined;
+          if (!m?.slot) continue;
+          const localCopy = out.get(m.slot);
+          if (!localCopy || localCopy.when < m.when || (localCopy.where === 'temporary' && localCopy.when === m.when))
+            out.set(m.slot, { ...m, where: 'account' });
+        }
+      } catch { /* offline: show what is here */ }
       return [...out.values()].sort((a, b) => b.when - a.when);
     },
     async get(slot: string): Promise<string | null> {
@@ -103,7 +114,7 @@ export function openStore() {
         await db.doc(`${base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n });
       });
       if (kept || await uploaded) return { ok: true };
-      return { ok: false, reason: 'Kept only until this page closes. Export a code to keep it for good.' };
+      return { ok: false, reason: 'Kept only until this page closes. Choose Download zoo or Export as a code to keep a copy.' };
     },
     /** The title screen can delete or replace a save before its photo finishes. Check and attach it in one transaction. */
     async thumbnail(meta: SaveMeta, thumb: string) {

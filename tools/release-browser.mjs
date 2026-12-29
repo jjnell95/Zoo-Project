@@ -1,5 +1,7 @@
 // Shared browser harness. Load an actual HTML export, with no network,
 // storage shared with a player, or modifications to game logic.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +14,38 @@ export const launch = (extra={})=>chromium.launch({...flags,...extra});
 export const restart=(profile,width=1366,height=768)=>chromium.launchPersistentContext(profile,{
   ...flags,headless:true,viewport:{width,height},reducedMotion:'reduce',offline:true,
 });
+// Start an isolated local headless browser without focus emulation. A
+// standard automated page stays "visible" even when another tab is active.
+// The endpoint is chosen by this child and belongs only to this test run.
+export async function tabSwitch(profile,run){
+  const child=spawn(flags.executablePath||chromium.executablePath(),[
+    '--headless','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage',
+    '--disable-background-networking','--force-prefers-reduced-motion','--window-size=1366,768',
+    '--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',...flags.args,'about:blank',
+  ],{stdio:['ignore','ignore','pipe']});
+  const exit=once(child,'exit');
+  let browser;
+  try{
+    const endpoint=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Temporary test browser did not start')),30000);
+      let data='';
+      child.stderr.on('data',chunk=>{
+        data=(data+chunk).slice(-4096);
+        const ws=data.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\da-f-]+)\s/);
+        if(ws){clearTimeout(timer);resolve(ws[1]);}
+      });
+      exit.then(()=>{clearTimeout(timer);reject(Error('Browser exited'));},reject);
+    });
+    browser=await chromium.connectOverCDP(endpoint,{noDefaults:true,isLocal:true});
+    const context=browser.contexts()[0];
+    await context.setOffline(true);
+    return await run(context);
+  }finally{
+    if(browser)await browser.close();
+    if(child.exitCode===null)child.kill('SIGTERM');
+    await exit;
+  }
+}
 export async function harness({path=process.argv[2]||'dist/zoo-director.html', out=process.argv[3]||'.tmp/evidence',
   browser, context, init, prefs={}, width=1280, height=720, density=1, touch=false}={}) {
   mkdirSync(out,{recursive:true});

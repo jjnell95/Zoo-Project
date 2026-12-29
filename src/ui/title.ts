@@ -62,7 +62,7 @@ export class Title {
       const m = [...all].sort((a, b) => b.when - a.when)[0];
       open.classList.toggle('main', !m);
       this.page.classList.toggle('has-save', !!m);
-      fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`) : null);
+      fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}${m.where==='temporary'?' · This tab only':''}`) : null);
     };
     const designs = plank('book','My designs',()=>this.design(true),'saved-designs');
     const creative = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, '', SPECIES_IDS.length+' species at Suncrest');

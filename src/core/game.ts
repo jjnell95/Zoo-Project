@@ -20,7 +20,7 @@ export interface NewGame { planning?: boolean; scenario: ScenarioDef; zooName: s
 export const MAX_SAVE_CHARS = 24_000_000;
 export interface CopyOptions { name:string; animals:boolean; staff:boolean }
 export type PlanAction='edit'|'play';
-export interface SaveMeta { plan?: {name:string; goals:number; brief?:string; playing:boolean; exhibits?:number; lines?:number}; slot: string; zooName: string; scenario: string; label: string; when: number; thumb?: string; auto: boolean; where: 'browser' | 'account' }
+export interface SaveMeta { plan?: {name:string; goals:number; brief?:string; playing:boolean; exhibits?:number; lines?:number}; slot: string; zooName: string; scenario: string; label: string; when: number; thumb?: string; auto: boolean; where: 'browser' | 'account' | 'temporary' }
 /** The living picture behind the title page: the game's own animals round the sign. */
 export interface Front {
   show(on: boolean): void; animate(live: boolean): void; canAnimate(): boolean; ready(): boolean;                   // ready: it is on the screen, and the still picture can go

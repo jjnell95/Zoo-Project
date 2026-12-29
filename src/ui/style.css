@@ -747,6 +747,7 @@ button.msg:hover { background: #FFE9A6; }
   .load-parks .slot {grid-template-columns:4rem minmax(0,1fr) auto;}
   .load-parks img {width:4rem;}
 }
+.slot-w .slot-temp { color: var(--bad); font-weight: 800; }
 .slot-w { text-align: right; } .slot-w i { display: block; font-style: normal; }
 .slot-row > .ib { width: 2.25rem; height: 2.25rem; color: var(--soft); border-radius: .5rem; }
 .slot-row > .ib:hover { background: #F9C9B6; color: var(--bad); }

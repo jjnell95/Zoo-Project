@@ -108,7 +108,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (!r.ok) {
       // Retry even if the clock is paused and no more edits are made.
       if (park === sim && kept === now) kept = '';
-      if (!warned) { warned = true; ui?.toast('This page cannot keep saved zoos once it closes. To keep yours, open Options, Save, and export it as a code.'); }
+      if (!warned) { warned = true; ui?.toast('This browser could not keep your zoo. Open Save and choose Download zoo to keep a copy.'); }
       return;
     }
     if (park === sim) stored = now;
