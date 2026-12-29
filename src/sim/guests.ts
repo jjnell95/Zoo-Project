@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 import { vacateGlass } from './gallery-safety.ts';
 import { earnPin, finishPrint, printSubject } from './field-club.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
@@ -926,7 +927,7 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
     const doing = springUnder(s, a) ? null : lineOf(a), many = g.seen.length;
     if (love && first) remark(s, g, v, 'favourite', about, 0, true);
     else if (young && chance(s.state, 0.6)) remark(s, g, v, 'baby', about);
-    else if (v.via && chance(s.state, 0.6)) remark(s, g, v, s.d.byId.building(v.via)?.def === 'viewing_blind' ? 'blind' : 'deck', about);
+    else if (v.via && chance(s.state, 0.6)) remark(s, g, v, screenedHut(s.d.byId.building(v.via)?.def) ? 'blind' : 'deck', about);
     else if (first && many >= 6 && many % 3 === 0) remark(s, g, v, 'many', { n: many });
     else if (doing && chance(s.state, 0.5)) remark(s, g, v, doing, about);
     else if (/^(EN|CR|EW|VU)$/.test(def.status) && chance(s.state, 0.2)) remark(s, g, v, 'rare', about);

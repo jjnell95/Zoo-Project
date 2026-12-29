@@ -184,7 +184,7 @@ export interface Prop { wild?: true; form?:PlantForm; id: number; def: PropId; x
  * sign uses the facility's own name, or the zoo name on the front gate. */
 export interface Facade {
   roof: 'gable' | 'thatch' | 'terrace' | 'pagoda' | 'vault' | 'hip';
-  walls: 'boards' | 'brick' | 'stucco' | 'stone' | 'logs' | 'bamboo';
+  walls: 'boards' | 'brick' | 'stucco' | 'stone' | 'logs' | 'bamboo' | 'cedar';
   shade: 'bare' | 'stripes' | 'porch' | 'vine' | 'scallop';
   top: 'bare' | 'flags' | 'clock' | 'cupola' | 'chimney' | 'paw';
   flowers: boolean; lights: boolean; sign: string;
@@ -214,7 +214,7 @@ export interface Building {
   words?: string;                                  // what the player had written on a sign. Absent = it finds its own (src/sim/signs.ts)
 }
 /** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
-export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow';
+export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow' | 'fir' | 'honey';
 export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost';
 /** Main and accent. null follows the zoo's colors, 'own' is how the building came. */
 export type Coat = [main: PaintId | 'own' | null, accent: PaintId | 'own' | null];

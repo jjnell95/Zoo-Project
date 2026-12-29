@@ -20,7 +20,7 @@ const tops:Record<Facade['top'],string>={
   bare:'',
 };
 const colors:Record<Facade['walls'],string>={
-  boards:'#f3d89f',brick:'#c3714e',stucco:'#ffdf9f',stone:'#c5b797',logs:'#a96c46',bamboo:'#e4c576',
+  cedar:'#9f5f3b',boards:'#f3d89f',brick:'#c3714e',stucco:'#ffdf9f',stone:'#c5b797',logs:'#a96c46',bamboo:'#e4c576',
 };
 export function facadeArt(f:Facade,roof:string,trim:string){
   const out=h('i',{'aria-hidden':true});

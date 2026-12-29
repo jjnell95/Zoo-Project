@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 import { DECK_RISE, RAIL_X, LEAF_Y, RAIL_Z, presenting } from '../core/browse-deck.ts';
 import { birdWalkAt } from '../core/aviary.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
@@ -211,7 +212,7 @@ export class PeopleRenderer {
     else if (g.state === 'rest' && g.goal.type === 'building') { const b = sim.d.byId.building(g.goal.id); if (b?.def === 'bench') { house = b; mode = 'bench'; } else if (b && SEATS[b.def]) { house = b; seats = SEATS[b.def]; mode = 'seat'; } }
     else if (g.state === 'use' || g.state === 'view') {
       const id = sim.d.buildingAt[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)], b = id ? sim.d.byId.building(id) : undefined;
-      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && b.def !== 'viewing_blind' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
+      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && !screenedHut(b.def) ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
     }
     if(house?.def==='cedar_terrace'&&!seatedAt(house,g)){seats=undefined;mode='floor';}
     const deck=house?.feeding?.deck,queue=deck?.queue.indexOf(g.id)??-1;

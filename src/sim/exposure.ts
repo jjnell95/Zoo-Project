@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 // How hard the crowd presses on each animal, and how well the crowd sees it. Most animals hardly mind people. A few are shy.
 // Both questions walk the same line between two points, through barriers and planting.
 import type { Sim, Animal, GuestGroup, Sighting, SpeciesId } from '../core/types.ts';
@@ -59,7 +60,7 @@ function posts(s: Sim): Posts {
   for (const b of s.state.buildings) {
     if (!b.open || BUILDINGS[b.def].role !== 'view') continue;
     const def = BUILDINGS[b.def], [fw, fd] = footprint(def, b.rot), r = def.radius ?? 1.6;
-    (b.def === 'viewing_blind' ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
+    (screenedHut(b.def) ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
   }
   return c;
 }

@@ -5,6 +5,8 @@ import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
+/** Low screened huts shield visitors, unlike open elevated decks. */
+export const screenedHut=(id:BuildingId|undefined)=>id==='viewing_blind'||id==='cedar_hide';
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
   wildlife_studio: b('wildlife_studio','Wildlife studio','shop',1120,32,2,2,1.85,7,
@@ -66,6 +68,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   carousel: b('carousel', 'Carousel', 'ride', 3800, 130, 3, 3, 2.45, 12, 'Ride a lion, a zebra or a giraffe. Kids never want to get off.', stall(16, 44, 0.25, 0.85, { mood: 16, energy: 6 }, { research: 'amusements' })),
   education_pavilion: b('education_pavilion', 'Discovery Center', 'teach', 3200, 95, 3, 3, 2.6, 9, 'Bones to touch, buttons to push and a short movie. Guests learn a lot here.', { needsPath: true, capacity: 18, serveTicks: 60, relief: { learning: 45, energy: 15, mood: 7 }, research: 'interpretation' }),
   info_booth: b('info_booth', 'Information booth', 'teach', 460, 25, 1, 1, 1.7, 2, 'Free maps. Guests nearby find their way and learn more.', { needsPath: true, capacity: 2, serveTicks: 10, relief: { learning: 14, mood: 3 }, radius: 10, research: 'interpretation' }),
+  cedar_hide:b('cedar_hide','Cedar wildlife hide','view',960,16,3,1,1.38,4,
+    'A sheltered viewing window for shy animals. Face the low screened rail toward the exhibit and the entrance toward the path.',
+    {needsPath:true,capacity:8,serveTicks:30,relief:{mood:4,learning:6},radius:1.64,research:'blinds'}),
   viewing_blind: b('viewing_blind', 'Viewing hut', 'view', 640, 12, 2, 1, 1.3, 3, 'Guests watch from inside, so shy animals never see them.', { needsPath: true, capacity: 8, serveTicks: 30, relief: { mood: 4, learning: 6 }, radius: 1.6, research: 'blinds' }),
   overlook_deck: b('overlook_deck', 'Viewing platform', 'view', 980, 20, 2, 2, 2.15, 5, 'Climb up to see farther, right over the trees.', { needsPath: true, capacity: 10, serveTicks: 30, relief: { mood: 5 }, radius: 1.6, research: 'blinds' }),
   // furniture and decoration

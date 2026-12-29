@@ -17,7 +17,7 @@ export const ROOFS = {
   gable: 'Gable', hip: 'Hipped', thatch: 'Thatch', pagoda: 'Pagoda', terrace: 'Terrace', vault: 'Barrel vault',
 };
 export const WALLS = {
-  boards: 'Clapboard', brick: 'Red brick', stucco: 'Stucco', stone: 'Fieldstone', logs: 'Log cabin', bamboo: 'Bamboo',
+  boards: 'Clapboard', brick: 'Red brick', stucco: 'Stucco', stone: 'Fieldstone', logs: 'Log cabin', bamboo: 'Bamboo', cedar:'Cedar & stone',
 };
 export const SHADES = {
   bare: 'Open', stripes: 'Stripes', porch: 'Porch', vine: 'Grapevine', scallop: 'Scallops',
@@ -29,6 +29,7 @@ export interface Style { name: string; facade: Facade; paint: [PaintId, PaintId]
 function style(name: string, main: PaintId, accent: PaintId, roof: Facade['roof'], walls: Facade['walls'], shade: Facade['shade'], top: Facade['top'], flowers = true, lights = true): Style {
   return { name, facade: { roof, walls, shade, top, flowers, lights, sign: '' }, paint: [main, accent] };
 }
+export const REDWOOD_STYLE=style('Redwood lodge','fir','honey','gable','cedar','porch','bare');
 export const STYLES: readonly Style[] = [
   style('Park lodge', 'pine', 'cream', 'gable', 'logs', 'porch', 'paw'),
   style('Seaside', 'ocean', 'snow', 'hip', 'boards', 'stripes', 'flags'),
@@ -42,6 +43,7 @@ export const STYLES: readonly Style[] = [
   style('Citrus grove', 'tangerine', 'teal', 'terrace', 'stucco', 'scallop', 'cupola'),
   style('Orchid house', 'grape', 'rose', 'pagoda', 'stucco', 'vine', 'bare'),
   style('Island hut', 'cocoa', 'mint', 'thatch', 'bamboo', 'bare', 'flags', true, false),
+  REDWOOD_STYLE,
 ];
 const fits = (list: object, key: unknown) => typeof key === 'string' && Object.hasOwn(list, key);
 export function isFacade(value: unknown): value is Facade {

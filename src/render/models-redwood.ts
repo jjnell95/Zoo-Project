@@ -108,3 +108,37 @@ export const diningTerrace:Build=q=>{
   fieldstone(b,.36,1.88,.35,[-1.482,.14,.419],rock);
   b.box(.437,.06,.433,iron,{p:[-1.482,2.05,.419],top:rock.tones[2]});
 };
+
+// The quiet hide has a low plinth and a single long slit. A recessed
+// sill screens the row of visitors without turning it into an elevated deck.
+export const cedarHide:Build=q=>{
+  const {b,t}=q;
+  b.box(2.89,.038,.86,REDWOOD[0],{p:[0,.019,0]});
+  fieldstone(b,2.87,.23,.13,[0,.01,-.387],rock);
+  b.box(2.91,.038,.195,grain,{p:[0,.257,-.367]});
+  t.box(2.748,.474,.021,'#839993',{p:[0,.505,-.379]});
+  for(const x of [-1.4,-.473,.473,1.4]){
+    b.box(.077,.796,.078,timber,{p:[x,.582,-.38]});
+    b.box(.091,.043,.092,bronze,{p:[x,.304,-.38]});
+  }
+  for(const s of side){
+    const x=s*.939;
+    fieldstone(b,.977,.27,.193,[x,.03,.316],rock);
+    planks(b,.941,.636,.172,[x,.3,.316],REDWOOD,{size:.109,back:timber});
+    planks(b,.097,.719,.608,[s*1.362,.199,-.049],REDWOOD,{size:.106,back:timber});
+    b.box(1.035,.041,.191,grain,{p:[x,.303,.348]});
+    b.box(.085,.919,.127,rafter,{p:[s*.464,.514,.353]});
+    b.box(.076,.933,.16,rafter,{p:[s*1.405,.529,.354]});
+    b.add(rod([s*.483,.693,.389],[s*.735,.946,.389],.033,5),timber);
+    lodgeLight(q,s*.88,.69,.437);
+  }
+  b.box(2.939,.155,.099,timber,{p:[0,.836,-.386]});
+  b.box(2.949,.039,.178,LINEN[1],{p:[0,.766,-.397]});
+  for(const s of side)b.box(2.967,.089,.133,rafter,{p:[0,.946,s*.4]});
+  gable(b,{w:2.985,d:.998,y:.984,h:.348,tones:ROOF,edge:timber,courses:4,size:.19,board:grain,fill:REDWOOD});
+  b.box(.763,.148,.069,ROOF[2],{p:[0,.935,.447]});
+  for(const x of [-.163,0,.163]){
+    b.box(.018,.091,.016,LINEN[0],{p:[x,.931,.488]});
+    b.cone(.057,.092,LINEN[0],{p:[x,.91,.495],s:[1,1,.26],seg:5});
+  }
+};

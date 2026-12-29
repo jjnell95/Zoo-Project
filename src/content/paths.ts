@@ -13,5 +13,7 @@ export const PATHS: Record<PathId, PathDef> = {
   endgrain: { id: 'endgrain', name: 'Cedar rounds', cost: 5, color: '#B99168', speed: 0.96, appeal: 2 },
   fossil_walk: { id: 'fossil_walk', name: 'Fossil trail', cost: 10, color: '#E3C787', speed: 1, appeal: 4, research: 'fine_paving' },
   paw_stones: { id: 'paw_stones', name: 'Paw print walk', cost: 6, color: '#EDC58E', speed: 1.02, appeal: 2 },
+  limestone: {id:'limestone',name:'Cut limestone',cost:9,color:'#DBCCB5',speed:1.04,appeal:3,research:'fine_paving'},
+  hardwood: {id:'hardwood',name:'Hardwood deck',cost:9,color:'#A26643',speed:1,appeal:3,research:'fine_paving'},
   sunburst: { id: 'sunburst', name: 'Sunburst mosaic', cost: 12, color: '#E4AE85', speed: 1.08, appeal: 4, research: 'fine_paving' },
 };

@@ -183,7 +183,7 @@ export const TERRAIN_IDS = [
 export type TerrainId = typeof TERRAIN_IDS[number];
 
 /** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk','paw_stones','sunburst'] as const;
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk','paw_stones','sunburst','limestone','hardwood'] as const;
 export type PathId = typeof PATH_IDS[number];
 
 /** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */
@@ -350,7 +350,7 @@ export const BUILDING_IDS = [
   'plankton_spring','bubble_rock','kelp_thicket',
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
   'award_trophy',
-  'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace',
+  'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace','cedar_hide',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

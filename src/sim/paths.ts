@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 import { galleryAt, galleryEnds, galleryStride, galleryTiles } from '../core/gallery.ts';
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
 import { links, travelField, type Links } from './transport.ts';
@@ -402,7 +403,7 @@ export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined):
     const door = doorTile(s, b);
     if (door < 0) continue;
     const p = lookoutPoint(s, b, e.tiles);
-    if (p) lookouts.set(door, { ...p, id: b.id, deck: b.def !== 'viewing_blind' });
+    if (p) lookouts.set(door, { ...p, id: b.id, deck: !screenedHut(b.def) });
   }
   // Candidate path tiles: anything within reach of a perimeter tile, plus the doors of lookouts.
   const cand = new Set<number>();
@@ -456,7 +457,7 @@ export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined):
 
 /** Point inside a blind or deck closest to the exhibit, if it is close enough to be of use. */
 function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: number } | null {
-  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = b.def !== 'viewing_blind' ? 6 : 4;
+  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = !screenedHut(b.def) ? 6 : 4;
   let best = reach, at: { x: number; y: number } | null = null;
   for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) for (const t of tiles) {
     const d = dist(x, y, tx(w, t), ty(w, t));
@@ -505,7 +506,7 @@ export function shutLookout(s: Sim, exhibit: number): Building | undefined {
   const e = s.d.byId.exhibit(exhibit); if (!e) return undefined;
   return s.state.buildings.find(b => {
     if (b.open || BUILDINGS[b.def].role !== 'view') return false;
-    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1, deck = b.def !== 'viewing_blind';
+    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1, deck = !screenedHut(b.def);
     return !!p && door >= 0 && connected(s, door) && judge(s, p.x, p.y, e.tiles, deck).q > 0.03 && makesOut(s, p.x, p.y, e, deck);
   });
 }

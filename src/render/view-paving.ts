@@ -142,8 +142,20 @@ vec3 paving(int id, vec2 p, float turn, float fw, vec3 base){
     c *= (.92+.16*hash1(floor(p*12.)))-.32*ln(joint,.005,fw)*near;
     return mix(base,c,.68+.32*near);
   }
+  if (id == 14) {                                   // pale running ashlar with two rough-cut reveal bands
+    vec2 q = p * vec2(1.5, 3.0);
+    q.x += .5 * mod(floor(q.y), 2.);
+    vec2 key=floor(q), edge=(.5-abs(fract(q)-.5)) * vec2(.66667,.33333);
+    float cutEdge = min(edge.x,edge.y);
+    float height = .95+.09*hash1(key);
+    float shell = nz(p*2.93 + 4.6*hash1(key)).x - .5;
+    vec3 rock=base*(height+.082*shell);
+    rock *= 1.+.124*ln(cutEdge-.015,.005,fw)*near;
+    rock *= 1.-.043*ln(cutEdge-.032,.003,fw)*near;
+    return mix(rock,base*.45,ln(cutEdge,.006,fw));
+  }
                                                     // boardwalk: planks across the way you walk
-  const float w = 1. / 7.;
+  float w = id == 15 ? .111111 : 1. / 7.;
   float n = floor(b.x / w), across = fract(b.x / w) - .5;
   float row = b.y*.5 + .5*mod(n, 2.), along = fract(row);
   float h = hash1(vec2(n, floor(row)));

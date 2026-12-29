@@ -575,12 +575,12 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   return out;
 }
 
-const PLANKS = PATH_IDS.indexOf('boardwalk'), TRACKS = PATH_IDS.indexOf('fossil_walk');
+const HARDWOOD=PATH_IDS.indexOf('hardwood'), PLANKS = PATH_IDS.indexOf('boardwalk'), TRACKS = PATH_IDS.indexOf('fossil_walk');
 /** One raised path tile: patterned top, kerb where nothing adjoins, and an outer face down into the soil. */
 function slab(r: Relief, flow: Flow, x: number, y: number, out: Tris): void {
   const w = r.world, id = w.path[y * w.w + x] - 1, p = (i: number, j: number) => isPath(w, x + i, y + j);
   const n = [p(0, -1), p(1, -1), p(1, 0), p(1, 1), p(0, 1), p(-1, 1), p(-1, 0), p(-1, -1)], bent = flow.rims.get(y * w.w + x), rim = bent ?? slabOutline(n);
-  const runX = (n[2] ? 1 : 0) + (n[6] ? 1 : 0) >= (n[0] ? 1 : 0) + (n[4] ? 1 : 0), turn = (id === PLANKS || id === TRACKS) ? flow.way(x, y) : null;
+  const runX = (n[2] ? 1 : 0) + (n[6] ? 1 : 0) >= (n[0] ? 1 : 0) + (n[4] ? 1 : 0), turn = (id === HARDWOOD || id === PLANKS || id === TRACKS) ? flow.way(x, y) : null;
   // Planks lie across the way the path runs, and tracks go along it: 0 to 254 is half a turn.
   const aux = turn === null ? runX ? 0 : 127 : Math.round((Math.round(turn / Math.PI * 12) % 12) * 254 / 12);
   const at = (px: number, py: number, up: number) => groundY(w, x + px, y + py) + up, top = PATH_RISE, kerb = PATH_RISE + 0.018;
