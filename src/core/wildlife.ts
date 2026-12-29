@@ -1,6 +1,6 @@
 import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
-import { OUTCROP_ANIMALS } from '../content/ids.ts';
+import { PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LEGENDS_ANIMALS } from '../content/ids.ts';
@@ -14,6 +14,11 @@ export const DUET_TICKS=102;
 export const SCENT_TICKS=83;
 export const WATCH_TICKS=76;
 export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
+  guanaco:['Scan the horizon','Watching over the herd'],
+  patagonian_mara:['Listen for danger','Pricking up its ears'],
+  lesser_rhea:['Fan spotted wings','Fanning its wings'],
+  southern_pudu:['Test the air','Testing the air'],
+  culpeo:['Track a scent','Following a scent'],
   jackalope:['Sing to the hills','Singing to the hills'],
   sasquatch:['Drum on chest','Drumming on chest'],
   yeti:['Call across the pass','Calling across the pass'],
@@ -58,6 +63,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
   'guineafowl',
   ...CANOPY_BIRDS,
+  'lesser_rhea',
   'ostrich',
   'flamingo',
   'peafowl',
@@ -107,7 +113,8 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const PATAGONIA = new Set<SpeciesId>(PATAGONIA_ANIMALS);
+const RECENT = new Set<SpeciesId>([...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -116,7 +123,12 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='nessie'?'Nessie Loch Ness lake monster sea serpent legend':
+  const names=id==='guanaco'?'llama camelid':
+    id==='patagonian_mara'?'cavy rodent hare':
+    id==='lesser_rhea'?"Darwin's rhea nandu flightless bird":
+    id==='southern_pudu'?'deer pudú pudu':
+    id==='culpeo'?'Andean fox zorro':
+    id==='nessie'?'Nessie Loch Ness lake monster sea serpent legend':
     id==='sasquatch'?'Bigfoot big foot legend':
     id==='jackalope'?'horned rabbit jackrabbit antlered hare legend':
     id==='yeti'?'abominable snowman legend':
@@ -147,7 +159,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='cape_porcupine'?'South African porcupine':'';
   const habitat=biome==='boreal'?'taiga tagia boreal':
     biome==='temperate'?'temperate deciduous woodland':biome==='rainforest'?'rain forest tropical':'';
-  return [local??'',habitat,names].join(' ');
+  return [local??'',habitat,names,PATAGONIA.has(id)?'Patagonia steppe Andes Chile Argentina South America':''].join(' ');
 }
 
 /** The groups apply within the two living collections. A penguin is in Land
@@ -174,6 +186,7 @@ export function animalGroups({ id, group, salinity }: SpeciesDef): string[] {
   if (group==='marine'&&salinity==='fresh')tags.push('Freshwater');
   if (CANOPY_BIRDS.has(id)) tags.push('Flying birds');
   if (SNAKES.has(id)) tags.push('Snakes');
+  if (PATAGONIA.has(id)) tags.push('Patagonia');
   if (SHORES.has(id)) tags.push('Wild Shores');
   if (isNewArrival(id)) tags.push('New arrivals');
   return tags;

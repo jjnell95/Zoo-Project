@@ -548,6 +548,7 @@
 .zd-biomes .zd-brushes button { display:flex; flex-direction:column; gap:.05rem; padding:.14rem 0 .25rem; font-size:clamp(.78rem,1.32vw,.95rem); line-height:1.12; min-width:0; }
 .zd-biomes .zd-brushes button[aria-pressed=true] { background:linear-gradient(#b5d8d2,#f4f3dc 61%,#29644d 62%,#154632); }
 .zd-biomes .portrait { height:2.32rem; width:2.9rem; filter:drop-shadow(0 1px 1px #5f421938); }
+.zd-biomes button[data-region=patagonia] { background:linear-gradient(#95c9d0,#ffe3ae); }
 .zd-biomes button[data-region=taiga] { background:linear-gradient(#c9e1dd,#f1f5dc); }
 .zd-biomes button[data-region=rainforest] { background:linear-gradient(#aaceb8,#eef1c7); }
 .zd-biomes button[data-region=deciduous] { background:linear-gradient(#cfdb9a,#fbf5ce); }

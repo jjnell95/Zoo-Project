@@ -514,3 +514,17 @@ no three.js, no Math.random, no Date. The renderer and UI read state and issue `
 | src/render | view, terrain, barriers, overlays, props, buildings, people, animals, kit |
 | src/ui | interface, and the pictures its menus use |
 | src/audio | tunes, band, animal calls, effects |
+
+### Patagonia
+
+The steppe brush joins open slopes to rocky ground and pockets of lenga woodland. Its planting
+draws on the [Los Glaciares National Park field guide](https://www.argentina.gob.ar/sites/default/files/2019/06/folleto_informacion_gral_pnlg_ingles_2024.pdf#page=6).
+Soils are appended after the coastal set because older worlds store tile numbers.
+
+The five families each have a Nature plan and an action to try in the exhibit preview.
+The watchful [guanaco](https://animals.sandiegozoo.org/animals/guanaco), the burrow-sharing
+[Patagonian mara](https://nationalzoo.si.edu/animals/patagonian-mara) and the
+[lesser rhea](https://animaldiversity.org/accounts/Pterocnemia_pennata/) make up a mixed herd in the game.
+The [southern pudu](https://lazoo.org/explore-your-zoo/our-animals/mammals/southern-pudu/)
+gets a quiet forest clearing. The [culpeo](https://canids.org/canids/culpeo/) has a separate rocky ridge.
+Sharing rules, prices, enclosure sizes and the pace of breeding are gameplay choices.

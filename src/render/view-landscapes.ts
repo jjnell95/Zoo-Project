@@ -173,6 +173,15 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     float mineral=(smoothstep(.73,.841,s.g)-.913*(1.-smoothstep(.106,.29,s.g)))*(1.-smoothstep(.008,.043,footprint));
     g *= mix(vec3(.816,.862,.931),vec3(1.17,1.083,1.064),blocks.z)*(.966+.325*mineral-.177*seam);
     g = mix(g,g*vec3(.76,.973,.62),.63*smoothstep(.586,.719,patchiness));
+  } else if (id == ${TERRAIN_IDS.indexOf('steppe')}) {
+    // Wind bends the tufts in long sweeps with gaps of exposed earth.
+    float turf=smoothstep(.33,.66,.42*lo.b+.39*mid.a+.19*s.g);
+    g *= mix(vec3(.74,.66,.57),vec3(1.11,1.08,.91),turf);
+    g += vec3(.077,.061,.031)*smoothstep(.47,.72,.57*mid.r+.43*s.b);
+  } else if (id == ${TERRAIN_IDS.indexOf('lenga_floor')}) {
+    vec3 beech=mix(vec3(.19,.062,.027),vec3(.56,.178,.046),s.b);
+    g = mix(g,beech*(.51+s.r),.27+.29*season.w);
+    g = mix(g,vec3(.116,.18,.055)*(.55+s.r),smoothstep(.43,.69,.41*s.g+.59*mid.r)*.66);
   } else if (id == ${TERRAIN_IDS.indexOf('alpine_meadow')}) {
     float exposed=smoothstep(.419,.702,.66*lo.r+.25*mid.a+.09*s.r);
     g *= mix(vec3(.723,.909,.798),vec3(1.239,1.031,.896),exposed);

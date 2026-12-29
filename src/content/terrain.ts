@@ -74,6 +74,8 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   oyster_sand:t('oyster_sand','Oyster shell sand',4,'#ECD7AB','#B09974',['coast','reef']),
   basalt_shore:t('basalt_shore','Basalt shore',5,'#7C8083','#3F4049',['coast','alpine']),
   eelgrass_bay:t('eelgrass_bay','Eelgrass bay',12,'#74C2AC','#236477',['coast','reef'],'salt'),
+  steppe: t('steppe','Patagonian steppe',4,'#CCBA74','#756A46',['prairie','alpine']),
+  lenga_floor: t('lenga_floor','Lenga woodland',4,'#AD864E','#69523D',['temperate','alpine']),
 };
 /** Water column in tiles below the common water line. Adjacent paints
  * change bed elevation, never the surface or the salinity of a neighbour. */
@@ -92,6 +94,7 @@ const variants: Partial<Record<TerrainId, TerrainId>> = {
   pasture: 'lawn', tall_grass: 'savanna', wallow: 'mud', game_trail: 'redearth',
   redwood_duff:'woodland',sorrel_bed:'woodland',granite:'scree',alpine_meadow:'prairie',
   feather_moss:'taiga',bilberry_heath:'taiga',rain_litter:'jungle',laterite:'jungle',
+  steppe:'prairie',lenga_floor:'woodland',
   oak_litter:'woodland',bluebell_wood:'woodland',wind_sand:'sand',desert_pavement:'redearth',
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
   shale: 'scree', glacier: 'snow', peat: 'mud', lagoon: 'reef',

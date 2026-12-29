@@ -37,6 +37,7 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   moraine: [0.04, 0.053, 0.0041],
   feather_moss:[.83,.043,.0061], bilberry_heath:[.76,.078,.008,.039],
   rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
+  steppe:[.69,.138,.0068,.21],lenga_floor:[.32,.071,.0068],
   oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
   redwood_duff:[.216,.052,.0056],sorrel_bed:[.914,.064,.0076,.107],
   flood_meadow:[.87,.122,.0062,.031],peat_bank:[.316,.093,.0064,.009],
@@ -292,7 +293,7 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);
   const dry = id===savanna || id===straw || id===earth || id===sand || id===gravel;
-  const woods = id===woodland || id===jungle || id===moss || id===leaf || id===duff || id===sorrel || id===oak || id===bluebells || id===feather || id===heath;
+  const woods = id===woodland || id===jungle || id===moss || id===leaf || id===duff || id===sorrel || id===oak || id===lenga || id===bluebells || id===feather || id===heath;
   const count = id === meadow || id === alpine ? 8 : 7, flow = r.flow;
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
@@ -329,14 +330,14 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     }
     if (flowers && hash2(u, v, 140) < flowers){
       const stem=height*(.79+.74*hash2(u,v,141));
-      if(id===oats&&hash2(u>>1,v>>1,139)<.935)seedHead(out,id,px,py,pz,stem,a);
+      if((id===oats||id===steppe)&&hash2(u>>1,v>>1,139)<.935)seedHead(out,id,px,py,pz,stem,a);
       else bloom(out,id,px,py,pz,id===oats?stem*.42:stem,a,hash2(u>>1,v>>1,142));
     }
   }
 }
-const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats] = (
+const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats, steppe, lenga] = (
   ['savanna','straw','redearth','woodland','jungle','moss','meadow','bluebell_wood',
-    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass'] as const
+    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass','steppe','lenga_floor'] as const
 ).map((id) => TERRAIN_IDS.indexOf(id));
 
 /** One draw call only when close enough to see a blade. The geometry
@@ -442,7 +443,7 @@ export const COVER_VERTEX = /* glsl */ `
   // Green shoots keep something of the ground they stand in, or they look planted on a dry plain.
   if (materialId == ${GREEN}) c = mix(c, vec3(.101,.205,.044)*TONE, .74);
   if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
-  if(KIND.y==${oats} && materialId<=${STRAW})
+  if((KIND.y==${oats}||KIND.y==${steppe}) && materialId<=${STRAW})
     c=mix(c, mix(vec3(.28,.29,.056),vec3(.6,.404,.124),.3+.36*uMonthMix.z+.30*uMonthMix.w)*TONE,.4);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
   if(tag==${NACRE}||tag==${PINK_SHELL}||tag==${SHINGLE}){

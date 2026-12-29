@@ -66,6 +66,7 @@ function orchardTree(id:keyof typeof fruitTree):Grow{
 const bushes={
   blackberry:[.36,'#431B36','#B72C38',jade],gooseberry:[.45,'#D4D957','#E8823D',lime],
   blueberry:[.56,'#496AA2','#919BD5',foliageBlue],buckthorn:[.63,'#FF801B','#F9AB17',sage],
+  calafate:[.56,'#332957','#68649F',jade],
   buffaloberry:[.45,'#D5302B','#E57739',sage]
 } as const;
 function berries(id:keyof typeof bushes):Grow{
@@ -89,7 +90,7 @@ function berries(id:keyof typeof bushes):Grow{
         k.bunch(leaf,q,.065,ramp(leaves,.397+r()*.403),ray(b,.8,.82),i+j);
         if(j===1||j===4){
           if(s==='spring'||s==='winter'){
-            if(s==='spring')k.bunch('bloom',q,.059,rgb('#FFEEE3'),ray(b,.642,.43),v);
+            if(s==='spring')k.bunch('bloom',q,.059,rgb(id==='calafate'?'#FFD133':'#FFEEE3'),ray(b,.642,.43),v);
           }else{
             const place=ray(b,.024,-.04,q);
             k.add(orb(spread?.019:.017,5,2),r()<.58?fruit:tint,{p:place,s:[1,spread?1.58:1,1]});
@@ -141,19 +142,21 @@ function runners(id:'tsamma'|'wild_strawberry'|'bearberry'|'red_clover'|'resurre
   };
 }
 
-function grass(id:'blue_grama'|'cordgrass'|'red_oat'|'fountain_grass'):Grow{
+function grass(id:'coiron'|'blue_grama'|'cordgrass'|'red_oat'|'fountain_grass'):Grow{
   return (k,v,s,r)=>{
-    const shore=id==='cordgrass',brush=id==='fountain_grass',blue=id==='blue_grama';
+    const tussock=id==='coiron',shore=id==='cordgrass',brush=id==='fountain_grass',blue=id==='blue_grama';
     const tone=by(s,shore?jade:lime,blue?sage:shore?orchard:straw,straw,shore?straw:frost);
-    const plume=blue?'#986536':brush?'#F1D7A6':shore?'#B79F56':'#B33F2F';
+    const plume=tussock?'#EFE1A0':blue?'#986536':brush?'#F1D7A6':shore?'#B79F56':'#B33F2F';
     for(let i=0;i<4;i++){
       const a=v+TAU*i/4,p=ray(a,i===0?0:.122+r()*.034,.001);
-      rosette(k,r,13,.164,shore?.413:.338,shore?.039:.033,tone,'grass',p);
+      rosette(k,r,tussock?20:13,tussock?.12:.164,tussock?.245:shore?.413:.338,tussock?.022:shore?.039:.033,tone,'grass',p);
       for(let j=0;j<5;j++){
-        const b=j*2.4+i*.871,h=.28+r()*.169;
+        const b=j*2.4+i*.871,h=tussock?.235+r()*.083:.28+r()*.169;
         const tip=ray(b,.052+.075*r(),h,p);
         k.frond('strand',[p,ray(b,.016,h*.665,p),tip],.008,ramp(tone,.367));
-        if(blue){
+        if(tussock){
+          k.frond('plume',[tip,ray(b,.025,.043,tip),ray(b,.052,.078,tip)],.019,rgb(plume));
+        }else if(blue){
           // One-sided combs, held almost flat.
           k.frond('plume',[tip,ray(b,.049,.011,tip),ray(b,.097,-.021,tip)],.034,rgb(plume));
         }else if(!shore){
@@ -317,7 +320,8 @@ function rosettes(id:'frogbit'|'water_hawthorn'):Grow{
   };
 }
 
-export const WILD_BEDS:Record<typeof WILD_GARDEN[number],Grow>={
+export const WILD_BEDS:Record<typeof WILD_GARDEN[number]|'coiron'|'calafate',Grow>={
+  coiron:grass('coiron'),calafate:berries('calafate'),
   crabapple:orchardTree('crabapple'),persimmon:orchardTree('persimmon'),marula:orchardTree('marula'),
   guava:orchardTree('guava'),mulberry:orchardTree('mulberry'),mesquite:orchardTree('mesquite'),
   blackberry:berries('blackberry'),gooseberry:berries('gooseberry'),blueberry:berries('blueberry'),

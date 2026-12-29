@@ -75,6 +75,7 @@ const natural: Record<TerrainId, [number, number, number, number]> = {
   moraine: [8, 3.15, 0.6, 0.16], meltwater: [8, 2.2, 0.23, 0.27], pack_ice: [9, 2.7, 0.32, 0.34],
   feather_moss:[5,2.97,.32,.28], bilberry_heath:[2,2.65,.42,.32],
   rain_litter:[4,2.29,.54,.33], laterite:[10,3.2,.34,.27],
+  steppe:[2,2.68,.43,.36], lenga_floor:[4,2.81,.52,.35],
   oak_litter:[4,2.57,.56,.37], bluebell_wood:[2,2.73,.36,.24],
   redwood_duff:[5,3.14,.553,.38], sorrel_bed:[2,2.82,.36,.284],
   flood_meadow:[2,2.49,.38,.33],peat_bank:[10,2.58,.51,.31],

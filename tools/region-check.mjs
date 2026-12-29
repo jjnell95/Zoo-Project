@@ -118,12 +118,12 @@ try {
   console.log('Opened the empty map, the 49-resident building plan and the live tour.');
   await page.getByText('Custom zoo',{exact:true}).filter({visible:true}).first().click();
   await button('Lakes').click();
-  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','taiga']){
+  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','taiga']){
     await biome(id).click();
     assert.equal(await biome(id).getAttribute('aria-pressed'),'true');
   }
   await shot('land');
-  await button('Mix all eight').click();
+  await button('Mix all nine').click();
   await shot('mixed');
   await button('Clear patches').click();
   await button('Undo design edit').click();
@@ -178,7 +178,7 @@ try {
   });
   assert.deepEqual(back.plan,d);assert.ok(back.planning&&back.props>0&&!back.animals&&!back.clock);
   await shot('building');assert.deepEqual(errors,[]);
-  console.log('Mixed eight biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
+  console.log('Mixed nine biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
 } catch(e){
   console.error(errors);
   await shot('problem').catch(error=>console.error(error.message));

@@ -14,7 +14,7 @@ import { homeSpecies, pinniped } from './coastal.ts';
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
 import { featuredRegion, REGIONS } from '../content/regions.ts';
-import { HABITAT_TERRAIN, REGION_TERRAIN, WATERSIDE_TERRAIN } from '../content/ids.ts';
+import { HABITAT_TERRAIN, REGION_TERRAIN, WATERSIDE_TERRAIN, PATAGONIA_TERRAIN } from '../content/ids.ts';
 import { clearLane, lanes, type Course } from '../core/lure.ts';
 import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
@@ -92,7 +92,7 @@ function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) 
 
 // Keep the familiar variations for existing habitats. These extra
 // surfaces decorate a share of the same soil without changing care.
-const regionalSoils=new Set<TerrainId>([...REGION_TERRAIN,...WATERSIDE_TERRAIN]);
+const regionalSoils=new Set<TerrainId>([...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN]);
 // Never scatter purposeful features as colour variations. A single
 // shallow square can cut a penguin's dive lane across an ordinary pond.
 const reservedPaints=new Set<TerrainId>([...regionalSoils,...HABITAT_TERRAIN]);

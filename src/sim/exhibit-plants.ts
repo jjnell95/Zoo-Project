@@ -127,6 +127,10 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
     // The American roadrunner lives among cacti, across the ocean
     // from the African thorns and aloes of the dune brush.
     if(q.id==='roadrunner')return ['palo_verde','saguaro','ocotillo','yucca','opuntia','sandstone_slab'] as PropId[];
+    if(region==='patagonia'){
+      if(q.biome==='temperate')return ['lenga','calafate','sword_fern','blackberry','bracken','wild_strawberry'];
+      if(q.biome==='alpine')return ['lenga','juniper','lupine','calafate','coiron','bear_grass'];
+    }
     if(region==='redwoods')return [...REGIONS.redwoods.landscape.mix,'salmonberry','trillium','maidenhair'] as PropId[];
     if(region==='sierra')return [...REGIONS.sierra.landscape.mix,'granite_stack','lupine','glacier_lily'] as PropId[];
     return region?REGIONS[region].landscape.mix:palette[q.biome]??[];

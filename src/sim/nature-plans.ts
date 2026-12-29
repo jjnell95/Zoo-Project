@@ -19,6 +19,7 @@ export function plansForRegion(id:RegionId):PlanSpecies[] {
 export const planRegion=(id:SpeciesId)=>featuredRegion(id)??REGION_IDS.find(k=>extra[k]?.some(a=>a===id));
 
 const paving:Record<RegionId,[PathId,EdgingId]>={
+  patagonia:['gravel','timber'],
   floodplain:['boardwalk','rope'],headland:['boardwalk','timber'],
   redwoods:['boardwalk','timber'],sierra:['gravel','stone'],
   taiga:['boardwalk','rope'],rainforest:['boardwalk','timber'],
@@ -28,6 +29,11 @@ const group=(females:number,males:number,youngFemales=0,youngMales=0):AnimalGrou
   ({females,males,youngFemales,youngMales});
 type Plan=[name:string,width:number,depth:number,variation:number,group:AnimalGroup];
 const plans:Record<PlanSpecies,Plan>={
+  guanaco:['Windward Steppe',15,10,7,group(3,1,1)],
+  patagonian_mara:['Mara Warren',10,8,3,group(2,2,1,1)],
+  lesser_rhea:['Rhea Run',14,9,6,group(2,1,1,1)],
+  southern_pudu:['Pudu Hollow',11,9,2,group(1,1,1)],
+  culpeo:['Foxfire Ridge',12,9,5,group(1,1,0,1)],
   river_otter:['Otter Creek',13,9,6,group(2,1,1)],
   beaver:['Willow Island',11,9,4,group(1,1,1,1)],
   red_panda:['Bamboo Ridge',10,8,3,group(1,1,1)],
@@ -79,6 +85,14 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
     walk:'front',surface,edging,wide:true,lamps:true,
     pool:variation%2?'left':'right',shape:variation%3||species==='moose'?'oval':'soft',
   };
+  // Short grass and low shrubs keep the steppe visible from the front.
+  // A steep back wall and a deeper planted edge shelter the woodland pair.
+  if(species==='guanaco')return {...p,garden:'backdrop',clearing:.46,canopy:'lenga',pool:'left'};
+  if(species==='lesser_rhea')return {...p,garden:'drifts',clearing:.5,shape:'soft',pool:'right'};
+  if(species==='patagonian_mara')return {...p,garden:'islands',clearing:.42,shape:'soft'};
+  if(species==='southern_pudu')return {...p,garden:'backdrop',canopy:'lenga',clearing:.22,shape:'soft',lamps:false};
+  if(species==='culpeo')return {...p,garden:'islands',canopy:'lenga',clearing:.28,
+    surface:'flagstones',edging:'stone'};
   // Keep both feeders on the nest side, leaving an open diagonal flight
   // from the meadow to the fir. Either can be moved in Arrange in 3D.
   if(species==='great_grey_owl')p.arrangement={

@@ -82,6 +82,7 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
 // Life on bare ground, from sea cliffs and shingle beaches to desert outcrops.
+export const PATAGONIA_ANIMALS = ['guanaco','patagonian_mara','lesser_rhea','southern_pudu','culpeo'] as const;
 export const OUTCROP_ANIMALS = ['blue_footed_booby','elephant_seal','hamadryas_baboon'] as const;
 
 export const DUCKS = ['mallard','mandarin_duck','wood_duck','shoveler','pintail','ruddy_duck','hooded_merganser'] as const;
@@ -144,6 +145,7 @@ export const SPECIES_IDS = [
   ...WATERFOWL_IDS,
   ...REEF_FISH,
   ...OUTCROP_ANIMALS,
+  ...PATAGONIA_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -164,6 +166,7 @@ export const WATERSIDE_TERRAIN=[
   'flood_meadow','peat_bank','alder_litter','oxbow',
   'coastal_turf','oyster_sand','basalt_shore','eelgrass_bay',
 ] as const;
+export const PATAGONIA_TERRAIN=['steppe','lenga_floor'] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
@@ -173,6 +176,7 @@ export const TERRAIN_IDS = [
   ...REGION_TERRAIN,
   ...HABITAT_TERRAIN,
   ...WATERSIDE_TERRAIN,
+  ...PATAGONIA_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -288,6 +292,7 @@ export const PROP_IDS = [
   ...WATER_GARDEN,
   ...WILD_GARDEN,
   'clam_bed',
+  'lenga','calafate','coiron',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

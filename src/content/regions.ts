@@ -1,11 +1,12 @@
 // The same plant communities can cover a starting map, a hand-painted
 // district or a small exhibit. Only the landscape brush creates new ponds.
 import type { Biome, GameState, PropId, SpeciesId } from '../core/types.ts';
+import { PATAGONIA_ANIMALS } from './ids.ts';
 import type { WaterfowlId, LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
-export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland'] as const;
-export type NatureSpecies=WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
+export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia'] as const;
+export type NatureSpecies=typeof PATAGONIA_ANIMALS[number]|WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -20,6 +21,20 @@ export interface Region {
 }
 
 export const REGIONS:Record<RegionId,Region>={
+  patagonia:{
+    label:'Patagonia',climate:'temperate',biome:'prairie',
+    animals:[...PATAGONIA_ANIMALS],
+    landscape:{
+      name:'Patagonian steppe',group:'Patagonia',
+      hint:'Keep the windy uplands open. Sweep tall grass around granite outcrops, with pockets of woodland by the water.',
+      banks:['steppe','granite','lenga_floor'],pond:'fresh',waterline:.33,
+      mix:['coiron','calafate','lenga','pampas','lupine','boulder'],
+      also:['juniper','granite_stack','whitebark_pine','hazel','beech','sword_fern','blackberry','bracken'],
+      other:['prairie','fescue','meadow'],density:'light',layout:'open',
+    },
+    canopy:['juniper','lenga','beech','hazel'],
+    ground:['coiron','pampas','calafate','lupine','boulder'],
+  },
   floodplain:{
     label:'Wetlands',climate:'temperate',biome:'wetland',
     animals:['mallard','black_necked_swan','hooded_merganser','mandarin_duck','canada_goose',
