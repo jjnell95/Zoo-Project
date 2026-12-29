@@ -88,6 +88,11 @@ test('in a reed rookery the parent settles on the side where the eggs are, and a
   const { s, mum, dad } = pair('mallard'); s.state.tick = mum.pregnant - 100; layEggs(s, mum); assert.equal(motherOf(s, dad), undefined, 'a drake has no part in it');
 });
 
+test('no nest is made behind the wall of a shelter while there is another place', () => {
+  const { s, mum } = pair('crocodile'), den = build(s, 'rock_den', 17, 15); s.state.tick = mum.pregnant - 600; mum.x = mum.px = 20.5; mum.y = mum.py = 14.5; layEggs(s, mum);
+  const { x, y } = at(mum.nest!.tile); for (const [dx, dy] of [[-1, 0], [0, 1], [-1, 1]]) assert.notEqual(s.d.buildingAt[Math.floor(y + dy) * W + Math.floor(x + dx)], den.id, `${x}, ${y}`);
+});
+
 test('two mothers do not share a nest', () => {
   const { s, mum, dad } = pair('ostrich'), aunt = spawnAnimal(s, 'ostrich', 'f', 18, 18, { ageYears: 5 }); aunt.pregnant = mum.pregnant; aunt.sireOfYoung = dad.id; s.state.tick = 600;
   layEggs(s, mum); layEggs(s, aunt); assert.ok(Math.hypot(at(mum.nest!.tile).x - at(aunt.nest!.tile).x, at(mum.nest!.tile).y - at(aunt.nest!.tile).y) > 1.9);
@@ -126,6 +131,10 @@ test('a nest is saved, a damaged one is left out, and an older save gets one', (
     (mum as { nest: unknown }).nest = bad; const u = loadSim(saveSim(s)), a = u.d.byId.animal(mum.id)!; assert.equal(a.nest, undefined, JSON.stringify(bad)); assert.equal(a.pregnant, mum.pregnant);
   }
   mum.nest = { tile: 999999, laid: 0 }; run(loadSim(saveSim(s)), 1);        // off the map
+  // A sound nest on an animal that makes none.
+  for (const id of ['zebra', 'kiwi', 'emperor_penguin'] as const) {
+    const p = pair(id); p.mum.nest = { tile: 15 * W + 15, laid: 0 }; const u = loadSim(saveSim(p.s)), a = u.d.byId.animal(p.mum.id)!; assert.ok(a.nest, id); assert.equal(nestHolds(u, a), false, id); run(u, 1); assert.equal(a.nest, undefined, id); assert.equal(a.pregnant, p.mum.pregnant);
+  }
   mum.nest = undefined; const old = loadSim(saveSim(s)), m = old.d.byId.animal(mum.id)!; run(old, TICKS_PER_DAY); assert.ok(m.nest); birth(old, m);
   mum.nest = undefined; s.state.tick = mum.pregnant - 5; const late = loadSim(saveSim(s)), l = late.d.byId.animal(mum.id)!; birth(late, l);
 });

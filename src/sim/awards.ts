@@ -50,7 +50,7 @@ const TEST: Record<string, (z: Look) => Progress> = {
   hundred_thousand: z => ({ value: z.s.counters.guestsTotal, target: 100000 }),
   clean: z => ({ value: z.s.clean ?? 0, target: 3 }),
   safari: z => every(z, 'lion', 'zebra', 'giraffe', 'elephant'),
-  big_cats: z => every(z, 'lion', 'tiger', 'jaguar', 'cheetah', 'snow_leopard'),
+  big_cats: z => every(z, 'lion', z.kinds.has('amur_tiger') ? 'amur_tiger' : 'tiger', 'jaguar', 'cheetah', 'snow_leopard'),
   bears: z => whole(z, BEARS),
   apes: z => whole(z, GREAT_APES),
   penguins: z => whole(z, PENGUINS),

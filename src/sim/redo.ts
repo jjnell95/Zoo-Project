@@ -54,7 +54,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     // Earlier fence and planting edits still hold the live inventory for their next undo.
     if (shed) restore(s.post!.shed, shed);
     s.counters.escapes = escapes; s.nextId = nextId; s.money = money; c.rev = rev;
-    const again: Touched = { ...t, tiles: new Set() }; settle(c, again, null, known);
+    const again: Touched = { ...t, tiles: new Set(ed.cmd?.type === 'showAward' ? t.tiles : []) }; settle(c, again, null, known);
   };
 }
 

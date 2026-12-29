@@ -17,6 +17,7 @@ declare module '../core/types.ts' { interface Animal { nest?: Nest } }
 export const LAID = 0.4;                // the share of a pregnancy that has passed when the eggs are laid
 const TURN = 500;                       // ticks before the other of a pair takes over. The mother has the first turn
 const QUIET = 6;                        // tiles from where people stand. Farther than that is no quieter
+const LOOKS = 1200;                     // places weighed up at most. In a larger exhibit it looks at every second one, or third
 /** The ground each kind of nest is best made in. Anywhere dry will do. */
 const SOFT: Record<NestKind, ReadonlySet<TerrainId>> = {
   sand: new Set(['sand', 'redearth', 'savanna', 'mud']), sticks: new Set(['jungle', 'woodland', 'taiga', 'lawn', 'prairie']), stones: new Set(['scree', 'sand', 'redearth']),
@@ -39,8 +40,8 @@ function clear(s: Sim, exhibit: number, sp: SpeciesDef, t: number): boolean {
   const c = middle(s, t);
   return s.d.byId.exhibit(exhibit)!.foodAt !== t && standable(s, t, maskFor(sp, false)) && !s.d.propsAt.get(t)?.some(p => Math.abs(p.x - c.x) < 0.35 && Math.abs(p.y - c.y) < 0.35);
 }
-/** Is this animal's nest still there, in the exhibit it lives in? Between two ticks a nest may have been built over, so anybody who draws or names one asks here. */
-export const nestHolds = (s: Sim, a: Animal): boolean => !!a.nest && a.pregnant > 0 && a.exhibit > 0 && !s.d.byId.exhibit(a.exhibit)?.tank && clear(s, a.exhibit, SPECIES[a.species], a.nest.tile);
+/** Is this animal's nest still there, in the exhibit it lives in, and of a kind that makes one? Between two ticks a nest may have been built over, so anybody who draws or names one asks here. */
+export const nestHolds = (s: Sim, a: Animal): boolean => !!a.nest && !!nestingOf(a.species) && a.pregnant > 0 && a.exhibit > 0 && !s.d.byId.exhibit(a.exhibit)?.tank && clear(s, a.exhibit, SPECIES[a.species], a.nest.tile);
 
 /** Where people can stand and look in: the paths along the outside of the fence, or one step off it. */
 function rails(s: Sim, r: Region): { x: number; y: number }[] {
@@ -51,6 +52,8 @@ function rails(s: Sim, r: Region): { x: number; y: number }[] {
   }
   return [...out].map(t => middle(s, t));
 }
+/** Would the wall of a building stand before a nest here, seen from the southwest as the zoo is when it opens? */
+const hidden = (s: Sim, t: number) => { const w = s.state.world.w; return (t % w ? [t - 1, t + w, t + w - 1] : [t + w]).some(q => { const b = s.d.byId.building(s.d.buildingAt[q]); return !!b && BUILDINGS[b.def].height > 0.6; }); };
 /** The place it likes best: a nest the player put there, else soft ground among cover, away from people and from other nests. -1 for nowhere. */
 function choose(s: Sim, a: Animal, sp: SpeciesDef, r: Region): number {
   const w = s.state.world, n = nestingOf(sp.id)!, others = s.d.animalsIn(a.exhibit).flatMap(b => (b !== a && b.nest ? [b.nest.tile] : [])), here = tileAt(s, a.x, a.y), mask = maskFor(sp, false);
@@ -71,9 +74,9 @@ function choose(s: Sim, a: Animal, sp: SpeciesDef, r: Region): number {
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = t + j * w.w + i; if (x + i >= 0 && x + i < w.w && s.d.exhibitAt[q] === a.exhibit) cover = Math.max(cover, s.d.cover[q]); }
     for (const q of others) { const o = middle(s, q); kin = Math.min(kin, Math.hypot(o.x - c.x, o.y - c.y)); }
     return 1.6 * Math.sqrt(quiet) / QUIET + cover + (SOFT[n.kind].has(soilType(TERRAIN_IDS[w.terrain[t]])) ? 0.6 : 0) - (flat(w, x, y) ? 0 : 0.3) - Math.max(0, reach - roomAt(s, t)) - (kin < 1.9 ? 2 : 0)
-      - (Math.hypot(food.x - c.x, food.y - c.y) < 2.2 ? 0.8 : 0) - 0.05 * far(t) + 0.15 * hash2(t, a.id, s.state.seed);
+      - (Math.hypot(food.x - c.x, food.y - c.y) < 2.2 ? 0.8 : 0) - (hidden(s, t) ? 0.7 : 0) - 0.05 * far(t) + 0.15 * hash2(t, a.id, s.state.seed);
   };
-  const best = r.dry.filter(t => !others.includes(t) && clear(s, a.exhibit, sp, t)).map(t => [t, worth(t)]).sort((p, q) => q[1] - p[1] || p[0] - q[0]);
+  const skip = Math.ceil(r.dry.length / LOOKS), best = r.dry.filter((t, i) => i % skip === 0 && !others.includes(t) && clear(s, a.exhibit, sp, t)).map(t => [t, worth(t)]).sort((p, q) => q[1] - p[1] || p[0] - q[0]);
   return reached(best.slice(0, 6).map(p => p[0]));
 }
 

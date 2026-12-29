@@ -5,6 +5,7 @@ import type { Building, Coat, Facade, Command, Exhibit, GameState, Outcome } fro
 import { BUILDINGS } from '../content/buildings.ts';
 import { isCourse, type Course } from '../core/lure.ts';
 import { isCoat, isColors, isPaint, paintable, stainable, tidyCoat } from '../content/paints.ts';
+import { idx } from '../core/grid.ts';
 import { barrierAt, perimeter } from './exhibits.ts';
 import { cleanText, type Edit, type SimCore } from './sim-core.ts';
 import { isSign, MOST_WORDS } from './signs.ts';
@@ -58,7 +59,7 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
     if (!isTrophy(b.def)) return no('Only a trophy can show an award.');
     const award = cmd.award ?? undefined, issue = award !== undefined && awardIssue(c.state, award, b.id);
     if (issue) return no(issue);
-    return b.award === award ? no('It shows that already.') : dress<Building, 'award'>(find, 'award', award);
+    return b.award === award ? no('It shows that already.') : { ok: true, cost: 0, build: ed => { dress(find, 'award', award).build!(ed); ed.touched.tiles.add(idx(c.state.world, b.x, b.y)); } };      // a blank one is no sight
   }
   if (!isSign(b.def)) return no('There is no room for words on that.');
   const words = signWords(cmd.words);

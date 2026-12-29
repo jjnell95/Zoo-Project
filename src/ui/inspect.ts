@@ -57,7 +57,7 @@ type TabDef = { id: string; name: Child; make: (b: Binds) => Child };
 
 export class Inspector {
   el: HTMLElement; private b = new Binds(); private ref: Ref | null = null; private tab = '';
-  constructor(private app: App) { this.el = h('aside', { class: 'inspect wood', hidden: true, 'aria-label': 'Details' }); }
+  constructor(private app: App) { this.el = h('aside', { class: 'inspect wood', hidden: true, tabindex: '-1', 'aria-label': 'Details' }); }
   current() { return this.ref; }
   open(ref: Ref | null, tab?: string) {
     const same = !!ref && this.ref?.type === ref.type; this.ref = ref; this.tab = tab ?? (same ? this.tab : ''); this.el.hidden = !ref; this.app.root.classList.toggle('has-inspect', !!ref); this.b = new Binds(); this.el.replaceChildren(); if (!same) this.el.classList.remove('tall'); if (!ref) return;
@@ -113,7 +113,7 @@ export class Inspector {
     // Eggs: on the way, then in a nest that can be looked at. The panel of a father who sits on them says so too.
     const mother = () => motherOf(sim, A()), nest = () => { const m = mother(); return m && nestHolds(sim, m) ? m.nest : undefined; };
     const clutch = () => { const m = mother(); if (!m) return ''; const d = Math.ceil((m.pregnant - sim.state.tick) / TICKS_PER_DAY), at = nest() ? 'Eggs in a nest' : 'Eggs on the way'; return d <= 1 ? `${at}, hatching any day now!` : nest() ? `${at}, about ${plural(d, 'day')} left` : `${at}, hatching in about ${plural(d, 'day')}`; };
-    const showNest = () => { const n = nest(); if (!n) return; const w = sim.state.world.w; app.sfx('click'); app.go(n.tile % w + 0.5, Math.floor(n.tile / w) + 0.5, Math.min(app.game.view.center().zoom, 7.5)); };
+    const showNest = () => { const n = nest(); if (!n) return; const w = sim.state.world.w; app.sfx('click'); this.el.classList.remove('tall'); app.go(n.tile % w + 0.5, Math.floor(n.tile / w) + 0.5, Math.min(app.game.view.center().zoom, 7.5)); };
     /** What to build for a mother that nests in a hole or a burrow, where there is none. */
     const homeless = () => { const m = A(), n = nestingOf(m.species); return m.pregnant && !m.nest && home() && (n?.place === 'hollow' || n?.place === 'burrow') && !sim.state.buildings.some(q => nestBox(sp, q.def) && sim.d.exhibitAt[q.y * sim.state.world.w + q.x] === m.exhibit) ? BUILDING_IDS.find(q => nestBox(sp, q)) : undefined; };
     const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first), animalPlay(app,bb,A),

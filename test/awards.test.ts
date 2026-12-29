@@ -59,6 +59,12 @@ test('the words for a few of them', () => {
   s.state.history = year(1, { guests: 150, guestHappiness: 95 }); assert.equal(words('happy_guests'), 'Guests last month: 150 of 200'); s.state.history = year(1, { guests: 250, guestHappiness: 74.8 }); assert.equal(words('happy_guests'), 'Guest happiness last month: 74 of 80');
 });
 
+test('an Amur tiger is a tiger to a cat lover', () => {
+  const s = field(); yard(s, 6, 6, 14, 14, 'glass_wall', 'meadow'); for (const id of ['lion', 'amur_tiger'] as const) herd(s, id, 10, 10, 1);
+  assert.equal(progressOf(lookAt(s.state), 'big_cats').value, 2); assert.deepEqual(missingFor(lookAt(s.state), 'big_cats'), ['jaguar', 'cheetah', 'snow_leopard']);
+  herd(s, 'tiger', 10, 10, 1); assert.equal(progressOf(lookAt(s.state), 'big_cats').value, 2);
+});
+
 test('a whole group is written down with its size, big awards wait for the small ones, and both survive a save', () => {
   const s = field(); yard(s, 6, 6, 14, 14, 'glass_wall', 'meadow'); for (const id of BEARS) herd(s, id, 10, 10, 1); assert.deepEqual(missingFor(lookAt(s.state), 'bears'), []);
   s.state.counters.guestsTotal = 100; for (let i = 0; i < TICKS_PER_DAY; i++) s.step(); assert.deepEqual(s.state.awards!.map(a => a.id), ['opening']);

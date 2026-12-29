@@ -59,6 +59,17 @@ test('eggs lie still, rock at the end unless less motion is asked for, and leave
   mum.pregnant = 0; mum.nest = undefined; s.state.tick++; frame(); assert.ok(count(scene) > 1 && count(scene) <= n + 1); for (let i = 0; i < 160; i++) frame(); assert.equal(count(scene), 0);
 });
 
+test('eggs under a parent stay pressed down when the zoo is changed, and when it opens', () => {
+  const { s, mum, scene, nests, cull, frame } = stage('ostrich', 0.4), { tile } = mum.nest!, still = () => nests.frame(s, 0.1, false, false, cull); frame(); const loose = poses(scene);
+  Object.assign(mum, { x: tile % W + 0.5, y: Math.floor(tile / W) + 0.5, act: 'sit' } satisfies Partial<Animal>); s.state.tick++; for (let i = 0; i < 60; i++) frame(); const snug = poses(scene); assert.notDeepEqual(snug, loose);
+  ok(s, { type: 'terrain', terrain: 'sand', tiles: [3 * W + 3] }); still(); assert.deepEqual(poses(scene), snug, 'after an edit far away'); nests.dispose();
+  const again = new THREE.Scene(), fresh = new Nests(again, stuff, { relief: relief(s), footing: (x: number, y: number) => groundY(s.state.world, x, y) } as Ground); fresh.frame(s, 0.1, false, false, cull); const near = poses(again).flat(), was = snug.flat(); assert.equal(near.length, was.length); assert.ok(near.every((v, i) => Math.abs(v - was[i]) < 0.002), 'met with her on them');
+});
+
+test('snow and rain stay off a nest and its eggs', () => {
+  const { scene, frame } = stage('crowned_crane', 0.4); frame(); for (const m of meshes(scene)) { const a = m.geometry.getAttribute('aInst'); for (let i = 0; i < m.count; i++) assert.ok(a.getW(i) >= 40); }
+});
+
 test('a nest that is flooded goes from the picture at once, and undo puts it back', () => {
   const { s, mum, scene, nests, frame } = stage('penguin', 0.4); frame(); const { tile } = mum.nest!, x = tile % W + 0.5, y = Math.floor(tile / W) + 0.5, up = groundY(s.state.world, x, y);
   assert.equal(nests.pick(beam(x, up + 0.03, y))!.id, mum.id); assert.equal(nests.pick(beam(x + 1.5, up, y)), null);

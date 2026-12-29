@@ -53,7 +53,7 @@ export class Books {
     this.fossilQuery = arg?.startsWith('digs:') ? SPECIES[arg.slice(5) as SpeciesId]?.name ?? '' : '';
     this.tab = tab; this.el.hidden = !tab; this.app.root.classList.toggle('has-book', !!tab); this.b = new Binds(); this.onOpen(tab); if (!tab) { fill(this.body); if (was) this.onTurn(); if (was && held) this.back?.focus({ preventScroll: true }); return; }
     if (tab === 'zoo' && arg && ZOO.some(z => z.id === arg)) this.zooTab = arg as ZooTab; if (tab === 'species' && arg) this.sp = arg as SpeciesId; if (tab === 'research' && arg) { const n = RESEARCH.find(r => r.id === arg); this.node = n ? arg : ''; this.field = n?.track ?? 'digs'; }
-    this.title.textContent = TITLES[tab]; this.el.setAttribute('aria-label', TITLES[tab]); this.el.dataset.page = tab; this.draw(); if (was !== tab) this.el.focus({ preventScroll: true });
+    this.title.textContent = TITLES[tab]; this.el.setAttribute('aria-label', TITLES[tab]); this.el.dataset.page = tab; const { sought } = this; this.draw(); if (was !== tab) ((sought && this.el.querySelector<HTMLElement>(`[data-award="${sought}"] .btn`)) || this.el).focus({ preventScroll: true });      // back to the button that led away
   }
   private strips<T extends string>(defs: { id: T; name: Child }[], get: () => T, set: (v: T) => void) { this.strip.hidden = false; this.strip.classList.toggle('many', defs.length > 5); fill(this.strip, tabStrip(defs, get, v => { set(v as T); this.app.sfx('click'); this.draw(); })); }
   private draw() {
@@ -109,7 +109,7 @@ export class Books {
   }
   /** From the page to the trophy, or to a place for one. */
   private trophy(a: AwardDef, stand?: number) {
-    const { app } = this, go = stand ? () => { app.book(null); app.show({ type: 'building', id: stand }, Math.min(app.game.view.center().zoom, 9)); } : () => { app.sfx('open'); app.dock('scenery', 'u:award_trophy'); app.tools.setOpts({ award: a.id }); };
+    const { app } = this, on = (panel: string) => app.root.querySelector<HTMLElement>(`${panel}:not([hidden])`)?.focus({ preventScroll: true }), go = stand ? () => { app.book(null); app.show({ type: 'building', id: stand }, Math.min(app.game.view.center().zoom, 9)); on('.inspect'); } : () => { app.sfx('open'); app.dock('scenery', 'u:award_trophy'); app.tools.setOpts({ award: a.id }); on('.panel:not(.list)'); };
     return h('button', { class: 'btn btn-plain', 'aria-label': `${stand ? 'Show the trophy' : 'Place a trophy'} for ${a.name}`, onclick: go }, icon('trophy'), h('span', null, stand ? 'Show trophy' : 'Place trophy'));
   }
   private ads(b: Binds) {

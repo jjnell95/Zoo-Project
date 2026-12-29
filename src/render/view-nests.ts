@@ -20,6 +20,8 @@ import { packState } from './view-shade.ts';
 
 /** The share of a pregnancy that is left when the eggs begin to rock, and when the first of them breaks. */
 export const ROCKS = 0.1, BREAKS = 0.035;
+/** The parents keep snow and rain off a nest and the eggs in it. */
+const KEPT = 40 + packState(100, 1);
 const SHELLS_LIE = 14;                  // seconds of play that the empty shells stay
 /** What dug earth takes after the ground it was dug from. */
 const EARTH: Partial<Record<TerrainId, string>> = { redearth: '#CF9A85', savanna: '#EBD3AB', sand: '#FFF1D6', mud: '#D8C6B0', jungle: '#C3A488', woodland: '#C3A488', taiga: '#B9A08A', lawn: '#D3B795', prairie: '#D9BE98', scree: '#CFC8BC', snow: '#E9EEF4' };
@@ -74,29 +76,34 @@ export class Nests {
         continue;
       }
       const key = `${a.nest.tile}.${a.nest.laid}.${land}`; let c = have;
-      if (!c || c.key !== key || c.gone >= 0) { if (c) this.drop(a.id, c); this.all.set(a.id, c = this.lay(sim, a, key)); }
+      if (!c || c.key !== key || c.gone >= 0) { if (c) this.drop(a.id, c); this.all.set(a.id, c = this.lay(sim, a, key, have)); }
       c.a = a; const whole = SPECIES[a.species].gestation * TICKS_PER_MONTH, left = (a.pregnant - sim.state.tick) / whole; c.rocks = left < ROCKS;
       c.eggs.forEach((g, i) => { const shell: Shell = left < BREAKS * (1 - i / c.eggs.length * 0.7) ? 'broken' : left < ROCKS * (1 - (i * 0.618 % 1) * 0.5) ? 'cracked' : c.look.speckled ? 'speckled' : 'whole'; if (shell !== g.shell) this.shell(c, g, shell); });
-      const who = sitter(sim, a); c.under = !!who && !!nestingOf(a.species)?.sits && (who.act === 'sit' || who.act === 'sleep' || who.act === 'idle') && (Math.hypot(who.x - c.spot.x, who.y - c.spot.z) < 0.35 || !!this.roost(sim, who));
+      c.under = this.sat(sim, a, c.spot);
     }
     for (const [id, c] of this.all) if (c.gone < 0 && !sim.d.byId.animal(id)) this.drop(id, c);
   }
-  private lay(sim: Sim, a: Animal, key: string): Clutch {
+  /** Is a parent on the eggs? */
+  private sat(sim: Sim, a: Animal, spot: NestSpot): boolean {
+    const who = sitter(sim, a); return !!who && !!nestingOf(a.species)?.sits && (who.act === 'sit' || who.act === 'sleep' || who.act === 'idle') && (Math.hypot(who.x - spot.x, who.y - spot.z) < 0.35 || !!this.roost(sim, who));
+  }
+  /** `had` is the same clutch before the land about it changed. It stays pressed down as it was, and one that is met with a parent on it is pressed down already. */
+  private lay(sim: Sim, a: Animal, key: string, had?: Clutch): Clutch {
     const look = nestLook(a.species), spot = nestSpot(sim, a, this.ground), { rim, egg } = nestSize(a.species, drawnLength(a.species)), s = hash2(a.id, a.nest!.laid, 61), w = sim.state.world;
-    const c: Clutch = { a, key, look, spot, rim, egg, tilt: new THREE.Quaternion(), eggs: [], tone: new THREE.Color(look.color), snug: 0, under: false, rocks: false, gone: -1 };
+    const c: Clutch = { a, key, look, spot, rim, egg, tilt: new THREE.Quaternion(), eggs: [], tone: new THREE.Color(look.color), snug: had && had.gone < 0 ? had.snug : Number(this.sat(sim, a, spot)), under: false, rocks: false, gone: -1 };
     if (!spot.built) {
       const r = rim * 0.7, f = (x: number, z: number) => this.ground.footing(spot.x + x, spot.z + z), slope = (p: number, n: number) => clamp((p - n) / (2 * r), -0.5, 0.5);
       c.tilt.setFromUnitVectors(Y, up.set(-slope(f(r, 0), f(-r, 0)), 1, -slope(f(0, r), f(0, -r))).normalize());
       const tint = new THREE.Color(EARTHEN.has(look.bed) && EARTH[soilType(TERRAIN_IDS[w.terrain[a.nest!.tile]])] || '#FFFFFF'); if (EARTHEN.has(look.bed)) tint.multiplyScalar(1.16);
       c.bed = { pool: null, i: -1 };
-      m.compose(v.set(spot.x, spot.y, spot.z), q.setFromAxisAngle(Y, s * 6.28).premultiply(c.tilt), size.setScalar(rim)); this.pool(look.bed, () => bedShape(look.bed)).add(c.bed, m, tint.r, tint.g, tint.b, 20 + packState(100, 1));
+      m.compose(v.set(spot.x, spot.y, spot.z), q.setFromAxisAngle(Y, s * 6.28).premultiply(c.tilt), size.setScalar(rim)); this.pool(look.bed, () => bedShape(look.bed)).add(c.bed, m, tint.r, tint.g, tint.b, KEPT);
     }
     c.eggs = clutch(look, Math.floor(s * 997)).map(g => ({ ...g, slot: { pool: null, i: -1 }, shell: 'whole' as Shell }));
     c.eggs.forEach((g, i) => this.put(c, g, i, look.speckled ? 'speckled' : 'whole', 0)); return c;
   }
   private shell(c: Clutch, g: Egg, to: Shell) { g.slot.pool?.remove(g.slot); this.put(c, g, c.eggs.indexOf(g), to, 0); }
   private put(c: Clutch, g: Egg, i: number, to: Shell, sway: number) {
-    g.shell = to; const t = 0.94 + 0.12 * hash2(i, c.a.id, 62), { r, g: n, b } = c.tone; this.place(c, g, i, sway); this.shells(to).add(g.slot, m, r * t, n * t, b * t, 40 + packState(100, 1));
+    g.shell = to; const t = 0.94 + 0.12 * hash2(i, c.a.id, 62), { r, g: n, b } = c.tone; this.place(c, g, i, sway); this.shells(to).add(g.slot, m, r * t, n * t, b * t, KEPT);
   }
   /** Work out where one egg lies, into `m`. */
   private place(c: Clutch, g: Egg, i: number, sway: number) {

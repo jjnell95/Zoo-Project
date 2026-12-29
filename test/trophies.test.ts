@@ -61,6 +61,14 @@ test('a copy has a blank plaque, the original keeps its own, and a part of the z
   const o = land().apply({ type: 'stamp', print: read, x: 30, y: 19, rot: 0 }); assert.equal(o.ok, false); assert.match(o.reason!, /^Win your first award/);
 });
 
+test('only an award makes a trophy worth looking at', () => {
+  const s = winner(), look = () => s.d.scenery[20 * s.state.world.w + 20], was = look(), blank = put(s, 20, 20); assert.equal(look(), was);
+  const same = () => assert.deepEqual([...s.d.scenery], [...loadSim(saveSim(s)).d.scenery]); same();
+  ok(s, { type: 'showAward', building: blank.id, award: 'opening' }); const shows = look(); assert.ok(shows > was); same();
+  s.undo(); assert.equal(look(), was); same(); s.redo(); assert.equal(look(), shows); same(); s.undo(); s.step(); s.redo(); assert.equal(look(), shows); same(); s.undo(); assert.equal(look(), was); same();
+  ok(s, { type: 'showAward', building: blank.id, award: 'opening' }); ok(s, { type: 'showAward', building: blank.id, award: null }); assert.equal(look(), was); same();
+});
+
 test('a strange or a doubled award in a save opens with a blank plaque', () => {
   const s = winner(), a = put(s, 20, 20, 'opening'), b = put(s, 22, 20), c = put(s, 24, 20), d = put(s, 26, 20), lion = s.d.byId.building(ok(s, { type: 'building', def: 'lion_statue', x: 28, y: 20, rot: 0 }).created![0])!;
   b.award = 'opening'; c.award = 'from_a_later_version'; d.award = 7 as never; lion.award = 'species_10';
