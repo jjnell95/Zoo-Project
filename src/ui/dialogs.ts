@@ -31,11 +31,11 @@ export class Dialogs {
   constructor(private app: App) {}
   open() { return this.stack.length > 0; }
 
-  /** Show a modal sheet. Returns its closer. The zoo waits while any is up. */
-  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; locked?: boolean } = {}): () => void {
+  /** Show a modal sheet. Returns its closer. The zoo waits while any is up. `before` has a last look at the sheet while it still stands. */
+  show(title: string, make: (close: () => void) => Child, o: { cls?: string; onClose?: () => void; before?: (box: HTMLElement) => void; locked?: boolean } = {}): () => void {
     const game = this.app.game; if (!this.stack.length && this.app.playing() && this.held == null) { this.held = game.speed(); if (this.held) game.setSpeed(0); }
     let gone = false; const back = cameFrom();
-    const close = () => { if (gone) return; gone = true; this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.length && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } back?.focus({ preventScroll: true }); o.onClose?.(); };
+    const close = () => { if (gone) return; gone = true; o.before?.(box); this.stack = this.stack.filter(s => s.el !== veil); veil.remove(); if (!this.stack.length && this.held != null) { if (this.app.playing()) game.setSpeed(this.held); this.held = null; } back?.focus({ preventScroll: true }); o.onClose?.(); };
     const body = h('div', { class: 'modal-body paper' }), head = h('header', { class: 'head' }, h('h2', { class: 'sign', id: 'mt' + this.stack.length }, title), !o.locked && iconBtn('close', 'Close', () => { this.app.sfx('close'); close(); }, 'head-b'));
     const box = h('div', { class: `modal wood ${o.cls ?? ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mt' + this.stack.length, tabindex: '-1' }, head, body), veil = h('div', { class: 'veil', onpointerdown: (e: PointerEvent) => { if (e.target === veil && !o.locked) close(); } }, box);
     veil.addEventListener('keydown', e => { if (e.key !== 'Tab') return; const f = [...box.querySelectorAll<HTMLElement>('button,input,select,textarea,[tabindex="0"]')].filter(x => x.offsetParent && !(x as HTMLButtonElement).disabled); if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && (document.activeElement === a || document.activeElement === box)) { z.focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === z) { a.focus(); e.preventDefault(); } });

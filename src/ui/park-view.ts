@@ -15,7 +15,7 @@ interface Sign {
   width:number;
   height:number;
 }
-const PANELS='.side,.bar,.corner,.watch,.legend,.news>.line,.build-shortcuts,.view-actions,.pop,.newex,.coach,.bubble';
+const PANELS='.side,.bar,.corner,.watch,.legend,.news .line,.news>.back,.build-shortcuts,.view-actions,.pop,.newex,.coach,.bubble';
 const IDLE='.playing:not(.has-tool,.has-card,.has-inspect,.has-book,.touring,.following,.more-open,.routing,.shooting,.dock-open,.list-open,.scenic)';
 
 /** Nameplates stay attached to the world through zoom and rotation.

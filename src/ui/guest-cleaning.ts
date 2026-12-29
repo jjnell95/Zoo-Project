@@ -12,6 +12,7 @@ import { h, fill } from './dom.ts';
 import { guestMap, TINT, type GuestLayer } from './guest-map.ts';
 import { btn, iconBtn } from './parts.ts';
 import { money, num, plural } from './text.ts';
+import type { GuestMemory } from './sheet-memory.ts';
 import './guest-cleaning.css';
 
 const dirty='#fa7955',can='#184937',route='#a8cfff';
@@ -66,10 +67,12 @@ function layer(s:Sim,c:Cleanup,spots:number[],extra:Set<number>,walk:number[],ne
   };
 }
 
-export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport,worker?:number){
+export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport,worker?:number,m?:GuestMemory){
   const s=app.sim(),w=s.state.world;
-  let c=cleanPaths(s,r),spots:number[]=[];
-  let tile=c.trouble[0]??c.suggest(1)[0]??r.paths[0]??-1;
+  const was=m?.spot.clean,joined=(t:number)=>r.gate[t]!==FAR;
+  let c=cleanPaths(s,r),spots=was?.spots.filter(joined)??[];
+  if(m){m.spot.clean=undefined;m.page=()=>{m.spot.clean={tile,spots};};}
+  let tile=was&&joined(was.tile)?was.tile:c.trouble[0]??c.suggest(1)[0]??r.paths[0]??-1;
   const map=guestMap(s,r,choose);
   const meter=h('div',{class:'gm-detail'}),action=h('div',{class:'gm-preview cl-spot'}),
     planner=h('div',{class:'gm-preview cl-plan'});

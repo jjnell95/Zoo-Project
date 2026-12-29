@@ -11,6 +11,7 @@ import { icon } from './icons.ts';
 import { btn } from './parts.ts';
 import { districtMap } from './district-map.ts';
 import { num, plural } from './text.ts';
+import type { GuestMemory } from './sheet-memory.ts';
 
 const pace:Record<Visits,string>={regular:'Regular',featured:'Featured',quiet:'Quiet',pause:'Pause stops'};
 const info:Record<Visits,string>={
@@ -104,9 +105,10 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot|'insi
   return canvas;
 }
 
-export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?:number){
+export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?:number,m?:GuestMemory){
   const s=app.sim(),rows=viewingReport(s),paper=districtMap(s);
-  let compare=false,previous=false;
+  const was=m?.spot.exhibits;
+  let compare=was?.compare??false,previous=was?.previous??false;
   const order=h('select',{'aria-label':'Sort exhibits'},
     h('option',{value:'issues'},'Needs attention'),h('option',{value:'busy'},'Busiest now'),
     h('option',{value:'most'},'Most visits'),h('option',{value:'few'},'Fewest visits'),h('option',{value:'missed'},'Missed sightings'),
@@ -116,6 +118,8 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
   const filter=h('select',{'aria-label':'Viewing policy'},h('option',{value:'all'},'All visits'),
     VISITING.map(v=>h('option',{value:v},pace[v])));
   const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility gx-card'});
+  if(was){active=was.active;order.value=was.order;search.value=was.search;filter.value=was.filter;m!.spot.exhibits=undefined;}
+  if(m)m.page=()=>{m.spot.exhibits={order:order.value,search:search.value,filter:filter.value,active,compare,previous};};
   const rank=(r:Viewing)=>order.value==='issues'?concern(r):order.value==='busy'?arrivals(r):
     order.value==='last'?sightingStats(r.e.watchingLast).missed:order.value==='packed'?r.e.watching?.packed??0:
     order.value==='most'?r.e.viewers:order.value==='few'?-r.e.viewers:order.value==='missed'?r.missed:0;
@@ -161,7 +165,7 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
         e.tank&&btn('Aquarium passage',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         btn('Start trail',()=>{depart();app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
-        !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id);},{icon:'food'})));
+        !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id,true);},{icon:'food'})));
   }
   function render(){
     const text=search.value.toLowerCase().trim();

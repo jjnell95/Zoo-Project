@@ -6,6 +6,7 @@ import type { App } from './app.ts';
 import { fill, h, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, speciesName } from './parts.ts';
+import type { HerdMemory } from './sheet-memory.ts';
 import { herdSizes } from './herd-sizes.ts';
 import { api } from './simapi.ts';
 import { join, lower, mark, money, num, plural } from './text.ts';
@@ -15,22 +16,25 @@ const PAGE = 60;
 export type HerdTab = 'animals' | 'sizes';
 const some = (l: string[], most = 3) => l.length > most ? [...l.slice(0, most), `And ${l.length - most} more.`] : l;
 
-/** The whole collection at one desk: find the animals, tick them, and do one thing for all of them. The clock stands still meanwhile. */
-export function herdManager(app: App, close: () => void, need: NeedId = 'all', exhibit = 0, tab: HerdTab = 'animals') {
-  const s = app.sim(), st = s.state, q: Query = { need, sort: 'happiness', species: '', exhibit, text: '' }, chosen = new Set<number>();
-  let limit = PAGE, only: Set<number> | null = null, target: Place | undefined, shown: HTMLOptionElement[] = [];
+/** The whole collection at one desk: find the animals, tick them, and do one thing for all of them. The clock stands still meanwhile. `away` shuts it and leaves a way back to it. */
+export function herdManager(app: App, away: () => void, m: HerdMemory, need?: NeedId, exhibit = 0, tab?: HerdTab) {
+  const s = app.sim(), st = s.state, q: Query = m.spot.q ?? { need: need ?? m.look.need ?? 'all', sort: m.look.sort ?? 'happiness', species: '', exhibit, text: '' }, chosen = new Set([...m.spot.chosen ?? []].filter(id => s.d.byId.animal(id)));
+  let limit = m.spot.limit ?? PAGE, only = m.spot.only ?? null, now: HerdTab = 'animals', target: Place | undefined, shown: HTMLOptionElement[] = [];
+  const kept = m.spot.sizes ?? {}; m.keep = () => { m.look = { need: q.need, sort: q.sort }; m.spot = { q, chosen, only, limit, tab: now, sizes: kept }; };
+  if (q.exhibit && !s.d.byId.exhibit(q.exhibit)) q.exhibit = 0; if (!m.spot.q && !need && !findAnimals(s, q).length) q.need = 'all';      // last time's filter, and nobody it is for
   const status = h('div', { role: 'status', class: 'cr-status' }), tools = h('div', { class: 'hm-tools' }), body = h('div'), bar = h('div', { class: 'hm-bar' });
   const find = (o: Partial<Query> = {}) => { const l = findAnimals(s, { ...q, ...o }); return only ? l.filter(a => only!.has(a.id)) : l; };   // `only`: those a herd has too many of
   const group = () => [...chosen].map(id => s.d.byId.animal(id)).filter((a): a is Animal => !!a);
   const say = (text: string) => { status.textContent = text; };
   const told = (r: Result, did: string) => { app.sfx(r.done ? 'good' : 'deny'); say([r.done ? did : '', ...some([...new Set(r.refused)])].filter(Boolean).join(' ')); };
-  const visit = (a: Animal) => { close(); app.show({ type: 'animal', id: a.id }); };
+  const visit = (a: Animal) => { away(); app.show({ type: 'animal', id: a.id }); };
 
   const pick = <T extends string>(label: string, opts: [T, string][], now: T, set: (v: T) => void) => {
     const el = h('select', { 'aria-label': label }, opts.map(([value, name]) => h('option', { value, selected: value === now }, name)));
     el.value = now; el.onchange = () => { set(el.value as T); limit = PAGE; say(''); list(); }; return el;
   };
   const search = h('input', { type: 'search', maxlength: 60, placeholder: 'Find by name, species or exhibit', 'aria-label': 'Find by name, species or exhibit', autocomplete: 'off', spellcheck: 'false' });
+  search.value = q.text;
   search.addEventListener('input', () => { q.text = search.value; limit = PAGE; say(''); list(); });
   function filters() {
     const kinds = [...new Set(st.animals.map(a => a.species))].sort((a, b) => speciesName(a, 2).localeCompare(speciesName(b, 2))), needs = Object.keys(NEEDS) as NeedId[];
@@ -114,14 +118,15 @@ export function herdManager(app: App, close: () => void, need: NeedId = 'all', e
     told(r, `${plural(r.done, 'animal')} went to new homes for ${money(o.fee)}.`); if (r.done) app.tools.stays(n === 1 ? `${who} has moved to another zoo.` : `${plural(r.done, 'animal')} have moved to other zoos.`); filters(); list();
   }
 
-  const sizes = herdSizes(app, { tools, body, bar, say, exhibit, visit: (id, then) => { close(); app.show({ type: 'exhibit', id }); then?.(); },
+  const sizes = herdSizes(app, { tools, body, bar, say, exhibit, kept, visit: (id, then) => { away(); app.show({ type: 'exhibit', id }); then?.(); },
     choose(ids) { only = new Set(ids); chosen.clear(); for (const id of ids) chosen.add(id); Object.assign(q, { need: 'all', species: '', exhibit: 0, text: search.value = '' }); limit = PAGE; show('animals'); } });
   const pages: [HerdTab, HTMLButtonElement][] = [['animals', h('button', { onclick: () => { only = null; show('animals'); } }, icon('paw'), 'Animals')], ['sizes', h('button', { onclick: () => show('sizes') }, icon('family'), 'Herd sizes')]];
   function show(id: HerdTab) {
+    now = id;
     for (const [t, b] of pages) b.setAttribute('aria-pressed', String(t === id));
     say(''); tools.hidden = false; tools.classList.toggle('hs-tools', id === 'sizes');
     if (id === 'sizes') sizes(); else { filters(); list(); }
   }
-  show(tab);
+  show(tab ?? m.spot.tab ?? 'animals');
   return h('div', { class: 'gm-sheet hm-sheet' }, h('div', { class: 'gm-tabs' }, pages.map(p => p[1])), tools, body, h('div', { class: 'hm-foot' }, status, bar));
 }

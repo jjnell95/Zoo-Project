@@ -18,6 +18,7 @@ import { h, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn } from './parts.ts';
 import { cash, money, num, price } from './text.ts';
+import type { GuestMemory } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
 export type GuestPage='trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
@@ -40,15 +41,18 @@ const options=(labels:Record<string,string>,selected:string,change:(key:string)=
   return select;
 };
 
-export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:GuestNeed,exhibit?:number){
+/** `away` shuts the sheet and leaves a way back to it. */
+export function guestManager(app:App,away:()=>void,m:GuestMemory,open?:GuestPage,first?:GuestNeed,exhibit?:number){
   const s=app.sim(),st=s.state,w=st.world;
   let r=visitorReport(s);
   const initial=needs.slice().sort((a,b)=>{
     const rank=(key:GuestNeed)=>r.service[key].missed*5+r.service[key].longWalk*2+r.service[key].needing-r.service[key].seeking;
     return rank(b)-rank(a);
   });
-  let need=first??initial[0],pick=-1;
-  let filter='all',sort='issue',selected=0,query='';
+  let page:GuestPage=open??m.look.page??'map',need=first??m.spot.need??initial[0],pick=m.spot.pick??-1;
+  if(!r.paths.includes(pick))pick=-1;
+  let filter=m.look.filter??'all',sort=m.look.sort??'issue',selected=m.spot.selected??0,query=m.spot.query??'';
+  m.keep=()=>{m.look={page,filter,sort};m.spot={need,pick,selected,query};};
   const info=h('div',{class:'gm-top'}),tabs=h('div',{class:'gm-tabs'});
   const sheet=h('div',{class:'gm-content'}),status=h('small',{role:'status',class:'gm-notice'});
   const metric=(value:Child,label:string)=>h('div',null,h('strong',null,value),h('span',null,label));
@@ -66,7 +70,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
     }));
   }
   function depart(){
-    close();app.book(null);app.list(null);
+    away();app.book(null);app.list(null);
   }
   const moveTo=(tile:number)=>{
     const x=tile%w.w,y=Math.floor(tile/w.w);
@@ -155,7 +159,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
             app.portrait('building',id),h('span',null,item.name));
         })),
         p&&actions,
-        p&&!tool&&h('div',{class:'gm-acts'},go,btn('See guests',()=>{close();app.book(null);app.list('guests',it.filter);},{icon:'crowd'})),
+        p&&!tool&&h('div',{class:'gm-acts'},go,btn('See guests',()=>{away();app.book(null);app.list('guests',it.filter);},{icon:'crowd'})),
         p&&!tool&&h('small',null,'Select a facility above to preview a site, check the cost and build.'));
     }
     function update(){
@@ -303,8 +307,8 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
         h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
   function render(){
-    header();
-    fill(sheet,page==='trails'?guestTrails(app,depart,status,r,exhibit,need=>layers[need].choices,()=>{r=visitorReport(s);header();return r;}):page==='clean'?guestCleaning(app,depart,status,r,exhibit):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
+    header();m.page=undefined;
+    fill(sheet,page==='trails'?guestTrails(app,depart,status,r,exhibit,need=>layers[need].choices,()=>{r=visitorReport(s);header();return r;},m):page==='clean'?guestCleaning(app,depart,status,r,exhibit,m):page==='events'?guestEvents(app,depart,status,r,exhibit,m):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit,m):page==='gate'?entrance():facilities());
   }
   render();
   return h('div',{class:'gm-sheet'},info,tabs,sheet,status);

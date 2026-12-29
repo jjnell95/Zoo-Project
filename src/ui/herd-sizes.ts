@@ -21,8 +21,11 @@ const GAPS: Record<Gap, string> = {
 };
 export const relatedWord = (k: number) => k < 0.005 ? 'Not related' : k < 0.06 ? 'Distant relatives' : k < 0.2 ? 'Close relatives' : 'As close as brothers and sisters';
 
+export interface SizesPlace { show: Show; exhibit: number; text: string; limit: number }
 export interface SizesDesk {
   tools: HTMLElement; body: HTMLElement; bar: HTMLElement; exhibit: number; say(text: string): void;
+  /** Where the page was when the sheet was left. It is written down here as well. */
+  kept?: Partial<SizesPlace>;
   /** Leave the sheet for an exhibit. */
   visit(exhibit: number, then?: () => void): void;
   /** Go through these on the page of animals. */
@@ -34,7 +37,7 @@ type Show = 'all' | 'look' | 'unset' | 'send' | 'changed';
 /** A size for every herd, what to do with those over it, and what a herd lacks. Nothing changes until it is saved, and the foot of the sheet says first who would leave. */
 export function herdSizes(app: App, d: SizesDesk): () => void {
   const s = app.sim(), draft = drafts.get(s) ?? new Map<string, Size>(); drafts.set(s, draft);
-  const over = new Map<string, Extras['animals']>(); let rows: Row[] = [], waiting: number[] = [], show: Show = 'all', exhibit = d.exhibit, text = '', limit = PAGE, opened = false, shown: HTMLOptionElement[] = [];
+  const over = new Map<string, Extras['animals']>(); let rows: Row[] = [], waiting: number[] = [], show: Show = d.kept?.show ?? 'all', exhibit = d.kept?.exhibit ?? d.exhibit, text = d.kept?.text ?? '', limit = d.kept?.limit ?? PAGE, opened = !!d.kept?.show, shown: HTMLOptionElement[] = [];
 
   function read() {
     over.clear(); waiting = extras(s, 'ask').flatMap(x => x.animals.map(a => a.id));
@@ -126,7 +129,7 @@ export function herdSizes(app: App, d: SizesDesk): () => void {
 
   function list() {
     const found = rows.filter(r => matches(r) && SHOW[show][1](r));
-    counts();
+    counts(); if (d.kept) Object.assign(d.kept, { show, exhibit, text, limit });
     fill(d.body, waiting.length > 0 && h('div', { class: 'hs-note' }, h('span', null, `${plural(waiting.length, 'animal is', 'animals are')} over the sizes you set and could go to other zoos. They stay until you send them.`), btn('Choose who goes', () => d.choose(waiting), { icon: 'truck' })),
       h('p', null, 'A herd with a size stops breeding before it grows past it. Extras are the grown animals born here that are over the size. A herd with no size carries on as before.'),
       found.length ? h('div', { class: 'hm-rows hs-rows' }, found.slice(0, limit).map(r => { const el = h('div', { class: 'hm-row hs-row', role: 'group', 'aria-label': `${r.name}, ${r.where}` }); fillRow(r, el); return el; })) :

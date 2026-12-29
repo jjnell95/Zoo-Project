@@ -9,6 +9,7 @@ import { weather } from '../sim/weather.ts';
 import { MiniMap } from './minimap.ts';
 import { lightCard } from './daylight.ts';
 import type { App, ListId, Tone } from './app.ts';
+import { SHEET } from './sheet-memory.ts';
 import type { Goal, GuestGroup, LedgerKey, OverlayId, Sim } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
 import { boxOf, clearSpot, grow, meets, spotAt, spotBox, spots, within, type Box, type Spot } from './boxes.ts';
@@ -50,7 +51,10 @@ export class Hud {
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
     const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${app.daylight.name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.daylight.passing || app.daylight.light !== 'day'));
     this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'), app.watch.badge(b));
-    this.line = new Newsline(); this.news = this.line.el;
+    this.line = new Newsline();
+    // The way back to a sheet stands with the news, so whatever makes room for one makes room for both.
+    const left = () => app.left(), back = h('div', { class: 'back' }, h('button', { class: 'back-b', onclick: () => app.comeBack() }, icon('left'), b.text(h('span'), () => { const id = left(); return id ? `Back to ${SHEET[id]}` : ''; })), iconBtn('close', 'Stay in the park', () => { app.sfx('close'); app.setLeft(null); }, 'line-x'));
+    this.news = h('div', { class: 'news' }, this.line.el, b.show(back, () => !!left()));
     this.legend = h('div', { class: 'legend wood', hidden: true, role: 'status' }, this.legendText, this.ramp, iconBtn('close', 'Back to the plain view', () => { app.sfx('close'); app.setOverlay('none'); }, 'sm'));
     this.keep = new Keepoff(app); this.thoughts = new Bubbles(app, this.keep); this.float = new Floaters(app, this.keep, () => this.thoughts.boxes());
     app.root.append(this.float.el, this.thoughts.el, this.legend, this.news, this.bar, this.corner);
@@ -109,7 +113,7 @@ export class Hud {
 interface News { text: string; tone: Tone; go?: () => void; ms: number; mine?: boolean }
 const READ = 5;                                              // seconds that are enough to read a line when another is waiting
 export class Newsline {
-  el = h('div', { class: 'news', role: 'status', 'aria-live': 'polite' }); private now: (News & { left: number; shown: number }) | null = null; private wait: News[] = []; private held = false; private look = 0; private unseen = false;
+  el = h('div', { class: 'news-line', role: 'status', 'aria-live': 'polite' }); private now: (News & { left: number; shown: number }) | null = null; private wait: News[] = []; private held = false; private look = 0; private unseen = false;
   constructor() { this.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.held = true; }); this.el.addEventListener('pointerleave', () => { this.held = false; }); }
   say(n: News) {
     const now = this.now; if (now?.text === n.text) { now.left = n.ms / 1000; return; }
@@ -140,7 +144,7 @@ export class Newsline {
 /** Bills that come round by themselves. They are in the accounts, and over the animals they would only be in the way. */
 const ROUTINE = new Set<LedgerKey>(['feed', 'upkeep']);
 const RISE = 34;                                             // pixels a slip climbs in its life
-const PANELS = '.side,.panel,.corner,.watch,.bar,.inspect,.news>.line,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
+const PANELS = '.side,.panel,.corner,.watch,.bar,.inspect,.news .line,.news>.back,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
 
 /** What everything that floats keeps off: the animals first, then the panels. */
 class Keepoff {

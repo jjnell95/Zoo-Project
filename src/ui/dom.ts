@@ -26,7 +26,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props |
   return el;
 }
 
-const CONTROL = 'button,input,select,textarea,summary,[tabindex]', nameOf = (e: Element) => e.getAttribute('aria-label') ?? e.textContent;
+const CONTROL = 'button,input,select,textarea,summary,[tabindex]';
+export const nameOf = (e: Element) => e.getAttribute('aria-label') ?? e.textContent;
 /** Replace children. A keyboard player who was on one of them lands on its namesake, on the first control left, or on the panel. */
 export function fill(el: Element, ...kids: Child[]) {
   const at = document.activeElement, was = at && at !== el && el.contains(at) ? nameOf(at) : null;

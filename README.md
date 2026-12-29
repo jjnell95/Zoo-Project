@@ -55,6 +55,8 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the new park with
 - **Plan care rounds.** Press **Shift + E** and choose **Care rounds** to find sick animals, empty feeding spots, dirty exhibits and groups that need more room. **Local assignments** suggests nearby zookeepers and marine biologists. Pick which changes to apply. **Undo last batch** works during the same session while those assignments are unchanged.
 - **Manage your animals.** Press **Shift + A** and choose **Manage animals**, or select an exhibit and choose **Manage these animals**. Filter by need, species or exhibit, sort by age, health or happiness and tick as many as you like. Move them together after comparing space, neighbors and fences in each exhibit. Pause or resume breeding, or see the total fee before you send a group to other zoos.
 - **Set herd sizes.** Under **Manage animals → Herd sizes**, choose how many of each species an exhibit should hold. The herd stops breeding before it grows past that. **Suggest sizes for all** fills in every herd that has no size, once you have read what it would do. Extras stay until you choose who goes. Switch a herd to **Send** and its grown extras leave at the end of each month, except animals you named, adopted or paired. The monthly message reports extras and herds with no male, no female or only old animals, and opens this page.
+- **Look and come back.** Click an animal, exhibit or facility in **Care rounds**, **Manage animals** or **Guest management** and the camera goes there. A **Back to** button by the news line opens the sheet again with the same filters, search, ticks and place in the list. Close **Feeding spot** or **Resize** and the sheet returns by itself. The button goes away when you pick up a tool or open another sheet.
+- **Find the exhibits that need work.** Press **Shift + E** and choose **Needs work**, **No guests last month** or **Costs more than donations**. **Lowest first** turns any order around. Each row names the next thing to do and shows last month's donations less running cost. Wages, tickets and rating are not in that figure, so a popular exhibit can be worth more than it says.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals. There, **Crowd size** lets up to 800 groups walk the paths at once instead of 170.
 
 ## Build across eight biomes
@@ -362,7 +364,7 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | K / Shift + K | Change the light, or end a passing day |
 | Space, 1, 2, 3 | Pause or choose a speed |
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |
-| Right-click or Escape | Put away a tool or close a panel |
+| Right-click or Escape | Put away a tool or close a panel, then the button back to a sheet |
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Open the Park guide and find an animal or attraction |
