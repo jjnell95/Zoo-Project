@@ -192,7 +192,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   california_condor: ['I can see white triangles under those long wings.'],
   andean_condor: ['Look at the comb on his head and that white collar.'],
   blue_footed_booby: ['Its feet really are bright blue!', 'They dance by lifting one blue foot and then the other.'],
-  elephant_seal: ['The bull is as big as a truck!', 'That nose hangs right down over his mouth.'],
+  elephant_seal: ['They heave along the beach like giant caterpillars!', 'Something that heavy can dive a mile down?'],
   hamadryas_baboon: ['They pick through each other\'s fur so gently.', 'The big male looks like he is wearing a silver cape!'],
   brown_pelican: ['Water pours out before the fish goes down.'],
   australian_pelican: ['The pink bill is almost as long as its body.'],

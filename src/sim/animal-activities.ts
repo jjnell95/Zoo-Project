@@ -138,7 +138,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     list.push({key:'climb',label:'Climb into the canopy'});
   if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
   if(adult&&calls(id))
-    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey'||id==='elephant_seal')&&a.sex==='f'?'Call':voices[id]??'Call'});
+    list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey'||id==='elephant_seal'||id==='hamadryas_baboon')&&a.sex==='f'?'Call':voices[id]??'Call'});
   if(SPECIES[id].diet==='browser'){
     const food=larder(s,r,id,shareOf(s,a));
     if(food.some(p=>!wetAt(s,tileAt(s,p.x,p.y))))list.push({key:'browse',label:'Browse leaves'});

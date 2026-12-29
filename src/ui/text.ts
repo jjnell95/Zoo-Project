@@ -126,8 +126,8 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='trumpeter_swan'||species==='elephant'||species==='asian_elephant')return 'Trumpeting';
     if(species==='bighorn'||species==='blackbuck')return 'Bleating';
     if(species==='gaur')return 'Grunting';
-    if(species==='elephant_seal')return 'Bellowing';
-    if(species==='hamadryas_baboon')return 'Barking';
+    if(species==='elephant_seal')return 'Calling'; // only the bulls bellow, and a caption doesn't know the sex
+    if(species==='hamadryas_baboon')return 'Calling'; // only the males bark
     if(species==='painted_stork')return 'Clattering its bill';
     if(species==='lion_tailed_macaque')return 'Hooting';
     if(species==='sloth_bear')return 'Growling';
