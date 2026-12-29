@@ -53,3 +53,34 @@ test('a named Discovery trail takes precedence over the general gate map',()=>{
   assert.ok(s.state.guests.some(g=>g.visit?.mapStop));
   assert.ok(!s.state.guests.some(g=>g.trail && g.visit?.mapStop));
 });
+
+import { visitorReport } from '../src/sim/guest-report.ts';
+import { fromGate, tripTo } from '../src/sim/guest-reach.ts';
+import { stepOpen } from '../src/sim/paths.ts';
+
+test('the route map distinguishes missed views, intentional quiet, foot journeys and completed sightings by month',()=>{
+  const s=smallZoo(),st=s.state,[busy,quiet,rare]=st.exhibits;
+  const blind=yard(s,4,5,8,6,'moat','lawn');
+  herd(s,'capybara',7,8,3);
+  busy.watchingLast={...emptyVisits(),saw:800,hiding:20};
+  busy.watching={...emptyVisits(),saw:41,far:10};
+  rare.watching={...emptyVisits(),saw:2};
+  quiet.watching={...emptyVisits(),saw:0,plants:25};
+  must(s,{type:'viewPlan',exhibit:quiet.id,plan:{pace:'quiet'}});
+  const before=saveSim(s);
+  const report=fromGate(s,visitorReport(s).gate);
+  assert.deepEqual([report(1).reached,report(2).reached,report().reached,report().total],[2,1,2,843]);
+  const rows=report().rows;
+  const q=rows.find(q=>q.e.id===busy.id)!;
+  assert.deepEqual([q.failed,q.saw,q.level],[30,841,'busy']);
+  assert.equal(rows.find(q=>q.e.id===quiet.id)?.level,'limited');
+  const off=rows.find(q=>q.e.id===blind.id)!;
+  assert.equal(off.level,'cut');
+  assert.deepEqual(tripTo(s,off.rail).points,[]);
+  const trip=tripTo(s,q.rail);
+  assert.ok(trip.steps>0&&!trip.hops);
+  assert.equal(trip.points[0],entranceTile(s));
+  assert.equal(trip.points.at(-1),q.rail);
+  for(let i=1;i<trip.points.length;i++)assert.ok(stepOpen(s,trip.points[i-1],trip.points[i]));
+  assert.equal(saveSim(s),before);
+});

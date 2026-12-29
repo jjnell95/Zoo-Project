@@ -15,6 +15,8 @@ import { linkedTo } from '../sim/district.ts';
 import { paintable } from '../content/paints.ts';
 import { canDesign } from '../content/architecture.ts';
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
+import { guestFace as moodFace } from '../sim/guest-comfort.ts';
+import { guestSignal } from './guest-signals.ts';
 import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { adviceFor, adviceIn, adviceOf, btn, carers, careProgress, mealsLeft, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
@@ -450,9 +452,10 @@ export class Inspector {
       return groupState[party.state];
     };
     const kinds = (k: GuestGroup['members'][number]['kind']) => g.members.filter(m => m.kind === k).length, who = [kinds('adult') && plural(kinds('adult'), 'adult'), kinds('child') && plural(kinds('child'), 'child', 'children'), kinds('senior') && plural(kinds('senior'), 'grandparent')].filter((s): s is string => !!s);
-    const status = (bb: Binds) => [h('div', { class: 'bub-line' }, bb.swap(h('span'), () => String(faceFor(G().mood)), () => face(faceFor(G().mood))), bb.attr(bb.text(h('p', { class: 'bub' }), () => G().thought || 'What a nice day at the zoo.'), 'class', () => `bub b${G().thoughtTone}`)),
+    const status = (bb: Binds) => [h('div', { class: 'bub-line' }, bb.swap(h('span'), () => String(moodFace(G())), () => face(moodFace(G()))), bb.attr(bb.text(h('p', { class: 'bub' }), () => guestSignal(G(),sim.state.tick)||G().thought||'Arriving at the zoo'), 'class', () => 'bub b'+(guestSignal(G(),sim.state.tick)?-1:G().thoughtTone))),
       h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Fed', () => G().hunger), meter(bb, 'Refreshed', () => G().thirst), meter(bb, 'Restroom', () => G().bladder, { word: () => G().bladder < ACT_ON.bladder ? 'Now' : G().bladder < 70 ? 'Soon' : 'No need' }), meter(bb, 'Energy', () => G().energy)),
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
+        btn('Guest mood',()=>app.manageGuests('mood',undefined,G().id),{icon:'chart'}),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
         row(bb, 'Carrying', () => join([G().carry !== 'none' && !(G().visit?.portrait && G().carry==='souvenir') ? CARRY[G().carry] : '', G().visit?.portrait ? speciesName(G().visit!.portrait!)+' print' : '', G().visit?.ranger ? 'Junior ranger pin' : '', G().visit?.sunhat ? 'Safari hat' : '', G().visit?.umbrella ? 'Umbrella' : '', G().visit?.bottle ? 'Water bottle' : '', (G().visit?.cooledUntil??0)>sim.state.tick ? 'Cooling off' : ''].filter(Boolean)) || CARRY.none), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];

@@ -77,7 +77,7 @@ function provision(s:Sim,doors:Desk[],paths:number[],need:GuestNeed):Provision{
   const distance=serviceField(s,accessible.map(d=>d.service.door));
   const guests:Issue[]=[];
   for(const g of s.state.guests){
-    if(!watching(g)||g[need]>=ACT_ON[need])continue;
+    if(g[need]>=ACT_ON[need] || !watching(g) && !(g.state==='leave' && !g.visit?.refused && g[need]<14))continue;
     const at=position(s,g),size=people(g),m=g.visit?.missed;
     const to=g.goal.type==='building'&&s.d.byId.building(g.goal.id);
     const seeking=!!to&&to.open&&serves(BUILDINGS[to.def],need);
@@ -110,10 +110,10 @@ export function visitorReport(s:Sim){
   for(let i=0;i<gate.length;i++)if(gate[i]!==FAR)paths.push(i);
   const byId=desks(s,gate),doors=[...byId.values()];
   const service=Object.fromEntries(needs.map(need=>[need,provision(s,doors,paths,need)])) as Record<GuestNeed,Provision>;
-  const groups=s.state.guests.filter(watching),visiting=amount(groups),waiting=doors.reduce((sum,d)=>sum+d.waiting,0);
+  const groups=s.state.guests.filter(watching),visiting=amount(groups.filter(g=>!g.visit?.headingOut)),waiting=doors.reduce((sum,d)=>sum+d.waiting,0);
   const arriving=amount(s.state.guests.filter(g=>g.state==='arrive'));
   const leaving=amount(s.state.guests)-arriving-visiting;
-  const mood=visitorMood(groups);
+  const mood=visitorMood(s.state.guests);
   const load=new Uint32Array(gate.length);
   for(const g of groups){
     const at=position(s,g);

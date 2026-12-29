@@ -1,4 +1,6 @@
 // Money, guests at the gate, reputation, research and the calendar.
+import { blankResponses, closeFeedback } from './guest-feedback.ts';
+import { people } from './admissions.ts';
 import type { Exhibit, GameState, Ledger, LedgerKey, MonthStat, Sim, SpeciesId } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SPECIES } from '../content/index.ts';
@@ -144,20 +146,24 @@ function setRating(st: GameState, pace: number, to: GameState['ratingParts']): v
 export const openingRating = (s: Sim): void => setRating(s.state, 1, ratingTarget(s));
 
 const REPUTATION = 0.022;                  // share of the gap a rating closes in a day: half in a month, nearly all in half a year
-const WELL_TAUGHT = 50;                    // learning a visitor goes home with that counts as full marks
-/** Ask everybody how the day is going, and the ones on their way out what they learned. The last impression is the one that gets about. */
+/** One on-site vote per visitor each day, plus a heavier final vote
+ * once, when a visitor actually leaves. Include quiet days when the
+ * last visitors exited between surveys. */
 function surveyGuests(s: Sim): void {
-  const st = s.state, k = booksOf(st);
-  let mood = 0, heads = 0, votes = 0, learned = 0, leaving = 0;
+  const st=s.state, k=booksOf(st), survey=st.guestSurvey;
+  const out=survey?.today, leaving=out?.n??0;
+  let mood=8*(out?.mood??0), heads=0;
   for (const g of st.guests) {
-    const n = g.members.length * (g.visit?.parties ?? 1);
-    const say = g.state === 'leave' ? 8 * n : n;
-    mood += g.mood * say; votes += say; heads += n;
-    if (g.state === 'leave') { learned += Math.min(1, g.learning / WELL_TAUGHT) * n; leaving += n; }
+    const n=people(g);
+    mood+=g.mood*n;heads+=n;
   }
-  // A handful of people is not a trend, so small numbers move the figures slowly.
-  if (heads) { k.mood += (mood / votes - k.mood) * Math.min(0.12, heads / 150); k.moodSum += mood / votes; k.moodDays++; }
-  if (leaving) k.learning += ((100 * learned) / leaving - k.learning) * Math.min(0.06, leaving / 250);
+  const votes=heads+8*leaving;
+  if(votes){
+    k.mood+=(mood/votes-k.mood)*Math.min(.12,(heads+leaving)/150);
+    k.moodSum+=mood/votes;k.moodDays++;
+  }
+  if(out && leaving)k.learning+=(100*out.learning/leaving-k.learning)*Math.min(.06,leaving/250);
+  if(survey && leaving)survey.today=blankResponses();
 }
 
 /* ------------------------------------------------------------------ bills */
@@ -324,6 +330,7 @@ function closeMonth(s: Sim): void {
   noteLooks(s);
   st.ledger = {} as Ledger;
   st.counters.explorerBadges = 0;
+  closeFeedback(st);
   st.counters.guestsLastMonth = st.counters.guestsThisMonth; st.counters.guestsThisMonth = 0; st.refused = 0;
   for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0;
     if(b.lines)b.linesLast=b.lines;else delete b.linesLast;

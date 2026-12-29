@@ -23,6 +23,8 @@ export type CareMemory = Memory<{ filter: number }, { exhibit: number; plan: boo
 export type HerdMemory = Memory<Pick<Query, 'need' | 'sort'>, { q: Query; chosen: Set<number>; only: Set<number> | null; limit: number; tab: HerdTab; sizes: Partial<SizesPlace> }>;
 export interface GuestSpot {
   need: GuestNeed; pick: number; selected: number; query: string; previous:boolean;
+  mood: { id?:number; segment:import('../sim/guest-comfort.ts').Segment; reason?:import('../sim/guest-comfort.ts').Problem; history:boolean };
+  reach: { id?:number; filter:number; period:number };
   exhibits: { order: string; search: string; filter: string; active?: number; compare: boolean; previous: boolean };
   trail: { id?: number; plan: TrailPlan; mode: 'report' | 'edit'; previous: boolean; layer?:GuestNeed; stop?:number };
   clean: { tile: number; spots: number[] }; event: { selected?: number; show: string };

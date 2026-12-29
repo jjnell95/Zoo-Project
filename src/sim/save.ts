@@ -26,6 +26,7 @@ import { AWARDS } from '../content/awards.ts';
 import { DOLLARS, START_YEAR } from '../core/types.ts';
 import { yearOne } from './economy.ts';
 import { modernName } from './exhibit-names.ts';
+import { validLosses } from './guest-feedback.ts';
 import { mendDay } from './guest-day.ts';
 import { validDistricts } from './district.ts';
 import { mendLooks } from './paint.ts';
@@ -258,6 +259,7 @@ export function readState(text: string): Loaded {
        !Array.isArray(a.seats)||a.seats.length!==g.members.length||
        new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))v!.aisle = undefined;
     mendDay(v);
+    if (v?.losses!==undefined && !validLosses(v.losses)) v.losses=undefined;
   }
   for(const p of state.staff)if(p.patrol){
     const {stops,reach,next}=p.patrol;

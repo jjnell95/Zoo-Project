@@ -3,6 +3,7 @@
 import type { BuildingDef, BuildingId, GuestComment, GuestGroup, GuestNeed, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
+import { recordLoss, type Cost, type Loss } from './guest-feedback.ts';
 import { note } from './guest-day.ts';
 import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
 
@@ -13,6 +14,10 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
+  losses?:Loss[];                // total points lost per cause, plus most recent location
+  refused?:true;                 // ticket declined, no exit survey
+  headingOut?:true;              // return to the gate after a comfort stop
+  breaks?:number;                // bounded number of short breaks on long exits
   mapStop?:number;               // first exhibit recommended on admission
   aviary?:import('../core/aviary.ts').BirdVisit; // only while admitted to a supervised route
   passage?:number;              // exhibit ID, negative when entering at the far end
@@ -77,9 +82,11 @@ export function shun(s: Sim, v: Visit, building: number, ticks: number): void {
 }
 
 /** Good news lifts a gloomy party more than a happy one, and the other way round, so mood settles instead of sticking to the ends. */
-export function feel(g: GuestGroup, d: number): void {
+export function feel(g: GuestGroup, d: number, reason?:Cost): void {
+  const before=g.mood;
   g.mood += d > 0 ? d * Math.min(1, Math.max(0.12, (100 - g.mood) / 45)) : d * Math.min(1, Math.max(0.2, g.mood / 40));
   g.mood = Math.min(100, Math.max(0, g.mood));
+  if (reason && before>g.mood) recordLoss(g,reason,before-g.mood);
 }
 
 function count(s: Sim, key: string, text: string, tone: Tone, families: number): void {

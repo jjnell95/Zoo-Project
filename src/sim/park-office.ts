@@ -83,7 +83,7 @@ export function parkCheck(s: Sim) {
   if (repairs > Math.max(6, maintenance * 2)) hold('safety', 'Fence repairs are piling up.');
   if (litter > Math.max(3, maintenance) || full > Math.floor(maintenance / 4))
     hold('clean', 'The paths need more cleanup.');
-  if (mood !== null && mood < HAPPY_ENOUGH) hold('services', 'Guest happiness is below ' + HAPPY_ENOUGH + '%.');
+  if (mood !== null && mood < HAPPY_ENOUGH) hold('services', 'Average mood is below ' + HAPPY_ENOUGH + ' out of 100.');
   return {
     here, mood, closed, holds, loose, sick: sick.length, waiting, hungry, empty, missed, starving, water, dirty, filthy,
     litter, full, bins, maintenance, repairs, broken, failing, weak,

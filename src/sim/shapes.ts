@@ -47,7 +47,7 @@ export function shapedVisit(v: Visit): Visit {
     at: v.at, parties: v.parties, plan: v.plan, sx: v.sx, sy: v.sy, off: v.off, line: v.line, slot: v.slot,
     via: v.via, best: v.best, seen: v.seen, looked: v.looked, shown: v.shown, looks: v.looks, snack: v.snack, pause: v.pause,
     plain: v.plain, spoke: v.spoke, told: v.told, shun: v.shun, gripe: v.gripe, hurt: v.hurt, scared: v.scared, passage: v.passage, aviary:v.aviary,
-    portrait: v.portrait, ranger: v.ranger, mapStop:v.mapStop,
+    portrait: v.portrait, ranger: v.ranger, mapStop:v.mapStop, refused:v.refused, headingOut:v.headingOut, breaks:v.breaks, losses:v.losses,
     passageAt: v.passageAt, bottle: v.bottle, cooledUntil: v.cooledUntil, sunhat: v.sunhat, umbrella: v.umbrella, aisle: v.aisle, ticket: v.ticket, appointment: v.appointment,
     feeding: v.feeding, stamps: v.stamps, fed: v.fed, meal: v.meal, missed: v.missed, day: v.day, yard: v.yard,
   };

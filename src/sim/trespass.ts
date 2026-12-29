@@ -43,14 +43,14 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
     // Splash, and out again at the nearest edge.
     const out = gateTiles(s, ex).out, to = nearestPath(s, x, y, 12), at = to >= 0 ? to : out >= 0 ? out : entranceTile(s), who = s.d.animalsIn(ex.id)[0]?.species;
     place(s, g, tx(s.state.world, at) + 0.5, ty(s.state.world, at) + 0.5);
-    feel(g, -22); g.carry = 'none';
+    feel(g, -22, 'danger'); g.carry = 'none';
     remark(s, g, v, 'splash', { species: who, exhibit: ex.id }, 12, true);
     resume(s, g, v, going);
     return;
   }
   if (!ex) {
     place(s, g, x, y);
-    feel(g, -2);
+    feel(g, -2, 'danger');
     remark(s, g, v, 'lifted', {}, 0, true);
     resume(s, g, v, going);
     return;
@@ -60,7 +60,7 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
   const herd = s.d.animalsIn(ex.id), hunters = herd.filter(a => fierce(s, a)), who = (hunters[0] ?? herd[0])?.species ?? '';
   v.yard = { exhibit: ex.id, since: now, laps: hunters.length ? LAPS : 0, who, chased: false, hat: false };
   g.state = 'flee'; g.until = now + 6; v.scared = now;
-  feel(g, hunters.length ? -25 : -8);
+  feel(g, hunters.length ? -25 : -8, 'danger');
   if (hunters.length) note(s, g, v, 'scare', ex.id, who);
   for (const a of herd) { a.composure = Math.max(0, a.composure - 12); if (hunters.includes(a) && a.act === 'sleep') { a.plan = null; a.actUntil = now + 8; } }
   if (who) remark(s, g, v, hunters.length ? 'dropped' : 'mingled', { species: who, exhibit: ex.id }, hunters.length ? 20 : 0, true); else remark(s, g, v, 'lifted', {}, 0, true);
@@ -117,7 +117,7 @@ function hunt(s: Sim, g: GuestGroup, v: Visit, y: Trespass, hunters: Animal[]): 
     a.plan = null; a.stimulation = Math.min(100, a.stimulation + 12); a.composure = Math.min(100, a.composure + 12);
     settle(s, a, 'enrich', 40, 70, g.x, g.y);
     y.laps = 0; g.path = [];
-    if (!y.hat) { y.hat = true; v.sunhat = undefined; feel(g, -20); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
+    if (!y.hat) { y.hat = true; v.sunhat = undefined; feel(g, -20, 'danger'); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
   }
 }
 /** Out again, and what they make of it. */

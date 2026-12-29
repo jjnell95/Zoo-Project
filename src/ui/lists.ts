@@ -1,3 +1,6 @@
+import { guestFace } from '../sim/guest-comfort.ts';
+import { angry } from '../sim/guest-feedback.ts';
+import { guestSignal } from './guest-signals.ts';
 import { residentsByExhibit } from '../sim/care-plan.ts';
 import { residentSitter } from './animal-study.ts';
 import type { NeedId } from '../sim/herd-plan.ts';
@@ -26,7 +29,7 @@ const PAGE = 60;
 const HUNGRY = 35;
 type Filter<T> = { id: string; name: string; on: (x: T) => boolean };
 const ANIMALS: Filter<Animal>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'named', name: 'Named', on: a => !!a.named }, { id: 'unhappy', name: 'Unhappy', on: a => a.happiness < 50 }, { id: 'habitat', name: 'Poor habitat', on: a => a.suitability < 70 }, { id: 'angry', name: 'Angry', on: a => a.happiness < 30 }, { id: 'hungry', name: 'Hungry', on: a => a.hunger < HUNGRY }, { id: 'sick', name: 'Sick', on: a => !!a.sick }, { id: 'loose', name: 'Escaped', on: a => a.escaped }];
-const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => watching(g)&&g.hunger < ACT_ON.hunger }, { id: 'thirsty', name: 'Thirsty', on: g => watching(g)&&g.thirst < ACT_ON.thirst }, { id: 'restroom', name: 'Restroom', on: g => watching(g)&&g.bladder < ACT_ON.bladder }, { id: 'tired', name: 'Tired', on: g => watching(g)&&g.energy < ACT_ON.energy }, { id: 'angry', name: 'Angry', on: g => watching(g)&&g.mood < 40 }];
+const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => watching(g)&&g.hunger<ACT_ON.hunger || g.state==='leave'&&!g.visit?.refused&&g.hunger<14 }, { id: 'thirsty', name: 'Thirsty', on: g => watching(g)&&g.thirst<ACT_ON.thirst || g.state==='leave'&&!g.visit?.refused&&g.thirst<14 }, { id: 'restroom', name: 'Restroom', on: g => watching(g)&&g.bladder<ACT_ON.bladder || g.state==='leave'&&!g.visit?.refused&&g.bladder<14 }, { id: 'tired', name: 'Tired', on: g => watching(g)&&g.energy<ACT_ON.energy || g.state==='leave'&&!g.visit?.refused&&g.energy<14 }, { id: 'angry', name: 'Angry', on: angry }];
 const EXHIBITS: Filter<Exhibit>[] = [{ id: 'stars', name: 'Stars', on: () => true }, { id: 'money', name: 'Donations', on: () => true }, { id: 'happy', name: 'Happiness', on: () => true }];
 /** What the list of exhibits can be cut down to, beside its orders. */
 const CHECKS = [{ id: 'work', name: 'Needs work' }, { id: 'quiet', name: 'No guests last month' }, { id: 'cost', name: 'Costs more than donations' }] as const;
@@ -105,11 +108,11 @@ export class Lists {
     return [manage, this.careButton(), this.browse(b, all, a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), bb.swap(h('span',{class:'row-p'}),()=>residentSitter(app.sim(),g()),()=>app.portrait('species',residentSitter(app.sim(),g()))), () => g().name, () => this.query ? speciesName(g().species) : why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!')];
   }
   private guests(b: Binds) {
-    const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && this.matches(g.name, g.thought)).sort((x, y) => x.mood - y.mood);
+    const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && (!this.query||this.matches(g.name,g.thought,guestSignal(g,S().tick)))).sort((x, y) => x.mood - y.mood);
     const remedies: Record<string, string[]> = {
       hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'cedar_terrace', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
       restroom: ['restroom', 'family_room', 'trail_lodge'], tired: ['bench', 'quiet_garden', 'forest_table', 'gazebo', 'picnic_table'],
-      angry: ['carousel', 'playground', 'butterfly_dome'],
+
     };
     const choices = (remedies[f.id] ?? []).map(id => itemOf('u:' + id)!).filter(it => !lockReason(app.sim(), it));
     const help = choices.length ? h('div', { class: 'guest-help' }, h('b', null, 'Build nearby'),
@@ -120,7 +123,8 @@ export class Lists {
     const service={hungry:'hunger',thirsty:'thirst',restroom:'bladder',tired:'energy'} as const;
     const need=service[f.id as keyof typeof service],manage=btn('Manage guests',()=>app.manageGuests(need&&'map',need),{icon:'map',kind:'main',cls:'gm-open'});
     const office=btn('Park office',()=>app.manageGuests('office'),{icon:'chart',title:'Attendance and staff workload (Shift + P)'});
-    return [h('div',{class:'po-open'},manage,office), f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' guests':''), () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
+    const mood=btn('Guest mood',()=>app.manageGuests('mood'),{icon:'heart',kind:f.id==='angry'?'main':undefined});
+    return [h('div',{class:'po-open'},manage,office),mood, f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(guestFace(g())), () => face(guestFace(g()))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' guests':''), () => guestSignal(g(),S().tick)||g().thought||'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
   }
   private exhibits(b: Binds) {
     const { app } = this, sim = app.sim(), by = this.by.exhibits!, free = !!sim.state.freeBuild, low = this.low.has(by);

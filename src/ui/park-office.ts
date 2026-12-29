@@ -130,12 +130,12 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       num(d.mending)+' of '+num(d.maintenance)+' on repairs',
       urgent ? 'Problems' : 'View crew',()=>urgent ? list('problems') : list('staff','groundskeeper')),
     row('services','crowd','Guest comfort',
-      (d.mood===null?'No rating yet':d.mood+'% happy')+' · '+num(report.waiting)+' in line',
+      (d.mood===null?'No rating yet':d.mood+'/100 mood')+' · '+num(report.waiting)+' in line',
       num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',
-      'Service map',()=>show('map')),
+      'Guest mood',()=>show('mood')),
     h('div',{class:'po-actions'},
       !st.planning && btn('Live map',()=>{depart('map');app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
-      cans,btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
+      cans,btn('Guest routes',()=>show('reach'),{icon:'signpost'}),btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
       affected('gate') ? btn('Open gate settings',()=>show('gate'),{icon:'gate'}) :
         btn('Events',()=>show('events'),{icon:'calendar'})));
   return h('div',{class:'po'},target,board);

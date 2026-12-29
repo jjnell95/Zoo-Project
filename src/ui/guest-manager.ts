@@ -1,3 +1,5 @@
+import { guestRoutes } from './guest-routes.ts';
+import { guestMood, type OpenReport } from './guest-mood.ts';
 import { parkOffice } from './park-office.ts';
 import { guestTrails } from './guest-trails.ts';
 import { guestCleaning } from './guest-cleaning.ts';
@@ -22,15 +24,16 @@ import { cash, money, num, price } from './text.ts';
 import type { GuestMemory, LeaveSheet } from './sheet-memory.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
+export type GuestPage=Tab|'mood'|'reach';
+type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
   thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
   bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
   energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
 };
-const pages:Record<GuestPage,[string,IconId]>={office:['Park office','chart'],map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
-const shortPage:Record<GuestPage,string>={office:'Office',map:'Map',exhibits:'Exhibits',trails:'Trails',facilities:'Facilities',events:'Events',clean:'Cleanup',gate:'Tickets'};
+const pages:Record<Tab,[string,IconId]>={office:['Park office','chart'],map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
+const shortPage:Record<Tab,string>={office:'Office',map:'Map',exhibits:'Exhibits',trails:'Trails',facilities:'Facilities',events:'Events',clean:'Cleanup',gate:'Tickets'};
 const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
 const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
  const options=(labels:Record<string,string>,selected:string,change:(key:string)=>void,aria:string)=>{
@@ -43,6 +46,8 @@ const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 /** `away` shuts the sheet and leaves a way back to it. */
 export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPage,first?:GuestNeed,exhibit?:number){
   const s=app.sim(),st=s.state,w=st.world;
+  let moodGuest=open==='mood'?exhibit:undefined;
+  if(open==='mood')exhibit=undefined;
   let r=visitorReport(s);
   const initial=needs.slice().sort((a,b)=>{
     const rank=(key:GuestNeed)=>r.service[key].missed*5+r.service[key].longWalk*2+r.service[key].needing-r.service[key].seeking;
@@ -67,10 +72,11 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
     fill(info,h('div',{class:'gm-title'},icon('crowd'),h('div',null,h('b',null,st.zooName),
       h('span',null,active,limit?' · Limit '+num(limit):'', ' · '+num(st.guests.length)+' groups'))),
       metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),metric(num(r.waiting),'In line'),
-      metric(r.mood===null?'—':r.mood+'%','Happiness'));
-    fill(tabs,(Object.keys(pages) as GuestPage[]).map(key=>{
+      h('div',null,h('button',{class:'mc-open',onclick:()=>show('mood'),'aria-label':'Guest mood breakdown'},
+        h('strong',null,r.mood===null?'—':r.mood+'/100'),h('span',null,'Mood details'))));
+    fill(tabs,(Object.keys(pages) as Tab[]).map(key=>{
       const [label,symbol]=pages[key];
-      return h('button',{'aria-pressed':String(page===key),'aria-label':label,onclick:()=>show(key)},
+      return h('button',{'aria-pressed':String(page===key || page==='reach'&&key==='exhibits' || page==='mood'&&key==='office'),'aria-label':label,onclick:()=>show(key)},
         icon(symbol),h('span',{class:'gm-tab-wide'},label),h('span',{class:'gm-tab-small'},shortPage[key]));
     }));
   }
@@ -357,6 +363,19 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
         h('h3',null,icon('crowd'),'Crowd size'),line('Groups on the paths',num(st.guests.length)+' / '+num(mostParties(st))),size,
         h('p',null,'A popular zoo fills up to this many groups. A bigger crowd brings more guests and income, with longer lines and more litter. It also asks more of your computer.')));
   }
+  const link:OpenReport=(to,id,category)=>{
+    if(to==='map' && category){
+      need=category;pick=id!==undefined&&r.paths.includes(id)?id:-1;
+    }else if(to==='facilities'){
+      selected=id??0;query='';filter='all';previous=false;
+    }else if(to==='exhibits' || to==='reach' || to==='trails'){
+      exhibit=id;
+      if(to==='exhibits')m.spot.exhibits=undefined;
+      if(to==='reach')m.spot.reach=undefined;
+      if(to==='trails')m.spot.trail=undefined;
+    }
+    show(to,to==='clean'&&id!==undefined?[id]:undefined);
+  };
   function show(next:GuestPage,spots?:number[]){
     if (page!==next) m.page?.();
     if(spots?.length)m.spot.clean={tile:spots[0],spots};
@@ -365,6 +384,15 @@ export function guestManager(app:App,away:LeaveSheet,m:GuestMemory,open?:GuestPa
   function render(){
     if(page==='office')r=visitorReport(s);
     header();m.page=undefined;
+    if(page==='reach'){
+      fill(sheet,guestRoutes(app,depart,r,status,link,m,exhibit));
+      return;
+    }
+    if(page==='mood'){
+      fill(sheet,guestMood(app,depart,r,link,m,moodGuest));
+      moodGuest=undefined;
+      return;
+    }
     if(page==='office'){
       fill(sheet,parkOffice(app,r,status,depart,show));
       return;

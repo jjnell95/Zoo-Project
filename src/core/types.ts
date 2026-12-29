@@ -372,6 +372,7 @@ export interface GameState {
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
+  guestSurvey?:import('../sim/guest-feedback.ts').GuestSurvey;
   explorerMaps?:'some'|'many';  // optional suggested first stops at the front gate
   guestLimit?:number;            // people on site including parties on the way to the gate
   growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
