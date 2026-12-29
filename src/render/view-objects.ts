@@ -767,7 +767,7 @@ export class Houses {
     this.all.delete(id);
   }
   reseat(sim: Sim): void {
-    for (const i of this.heaps.values()) this.solid.remove(i);
+    for (const i of this.heaps.values()) this.turning.remove(i);
     this.heaps.clear();
     for (const h of this.all.values()) {
       h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot);
@@ -813,6 +813,8 @@ export class Houses {
     this.clock = 0; this.sweepTick = sim.state.tick;
     this.feed(sim); this.muck(sim); this.sweep(sim);
   }
+  // Trays, floating morsels and droppings share the live ride batch.
+  // A bite or a broom stroke should not invalidate stationary buildings.
   private feed(sim: Sim): void {
     const w = sim.state.world, live = new Set<string>();
     for (const e of sim.state.exhibits) {
@@ -830,18 +832,18 @@ export class Houses {
         live.add(id);
         const {z,sx,sz}=traySurface(w,{x,y,scale});
         if(had&&had.left===left&&had.x===x&&had.y===y&&had.z===z&&had.scale===scale&&had.sx===sx&&had.sz===sz)continue;
-        if(had&&had.left!==left)this.solid.remove(had.i);
+        if(had&&had.left!==left)this.turning.remove(had.i);
         this.tiltTray.setFromUnitVectors(Y,v1.set(-sx,1,-sz).normalize());
         q.setFromAxisAngle(Y,e.id).premultiply(this.tiltTray);
         mA.compose(v1.set(x,z,y),q,v2.setScalar(scale));
         const key='food:'+what+':'+left,same=had?.left===left;
-        const i=same?had!.i:this.solid.add(this.solid.shape(key,()=>solidShape(key,()=>left===3?itemModel(what):eaten(itemModel(what),left))!),mA);
-        if(same)this.solid.move(i,mA);
-        else this.solid.look(i,1,1,1,20+packState(100,1));
+        const i=same?had!.i:this.turning.add(this.turning.shape(key,()=>solidShape(key,()=>left===3?itemModel(what):eaten(itemModel(what),left))!),mA);
+        if(same)this.turning.move(i,mA);
+        else this.turning.look(i,1,1,1,20+packState(100,1));
         this.piles.set(id,{i,x,y,z,scale,sx,sz,left});
       }
     }
-    for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }
+    for (const [id, p] of this.piles) if (!live.has(id)) { this.turning.remove(p.i); this.piles.delete(id); }
   }
   /** What has been thrown to a tank floats about the feeding spot, less and less of it. */
   private scatter(sim: Sim, e: Exhibit, herd: readonly Animal[], live: Set<string>): void {
@@ -849,9 +851,9 @@ export class Houses {
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + e.id, r = 0.95 * Math.sqrt((k + 0.4) / 16), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (sim.d.exhibitAt[Math.floor(y) * w.w + Math.floor(x)] !== e.id) continue;
       const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + TANK_DEPTH - 0.02, left = RATION_IDS.indexOf(what); live.add(id);
-      if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.solid.remove(had.i);
-      const key = 'bite:' + what, i = this.solid.add(this.solid.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
-      this.solid.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });
+      if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.turning.remove(had.i);
+      const key = 'bite:' + what, i = this.turning.add(this.turning.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
+      this.turning.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });
     }
   }
   /** What the keepers have to clear away. */
@@ -861,9 +863,9 @@ export class Houses {
       live.add(p); if (this.heaps.has(p)) continue;
       const scale = Math.min(1.8, 0.62 + 0.6 * Math.sqrt(p.size)), { z, sx, sz } = traySurface(w, { x: p.x, y: p.y, scale }), key = p.meat ? 'heap:meat' : 'heap:plants';
       this.tiltTray.setFromUnitVectors(Y, v1.set(-sx, 1, -sz).normalize()); q.setFromAxisAngle(Y, p.x * 40 + p.y * 9).premultiply(this.tiltTray);
-      const i = this.solid.add(this.solid.shape(key, () => solidShape(key, () => heap(!!p.meat))!), mA.compose(v1.set(p.x, z, p.y), q, v2.setScalar(scale))); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.heaps.set(p, i);
+      const i = this.turning.add(this.turning.shape(key, () => solidShape(key, () => heap(!!p.meat))!), mA.compose(v1.set(p.x, z, p.y), q, v2.setScalar(scale))); this.turning.look(i, 1, 1, 1, 20 + packState(100, 1)); this.heaps.set(p, i);
     }
-    for (const [p, i] of this.heaps) if (!live.has(p)) { this.solid.remove(i); this.heaps.delete(p); }
+    for (const [p, i] of this.heaps) if (!live.has(p)) { this.turning.remove(i); this.heaps.delete(p); }
   }
   /** Paper on the paths: up to five scraps a tile, always in the same places. */
   private sweep(sim: Sim, force = false): void {
@@ -872,7 +874,7 @@ export class Houses {
     if (!force && sum === this.litterSum) return; this.litterSum = sum;
     if (this.litter && this.litter.instanceMatrix.count < n) { this.scene.remove(this.litter); this.litter.dispose(); this.litter = null; }
     if (!n) { if (this.litter) this.litter.visible = false; return; }
-    if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
+    if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.userData.stationary = false; this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
     const inst = this.scrap.attributes.aInst as THREE.InstancedBufferAttribute, C = [[1, 1, 1], [0.95, 0.88, 0.7], [0.92, 0.35, 0.42], [0.55, 0.8, 0.86]]; let j = 0;
     for (let i = 0; i < L.length; i++) if (L[i]) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
       const [x, y] = clearOf(w, (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, 0.17), s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];

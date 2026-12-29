@@ -41,7 +41,7 @@ function background() {
  * season: LATE catches those, and is used up faster under heavy cloud, so
  * that the shade never moves on by more at once than it did on a grey day
  * with the shorter wait. Once something that stands in the picture has
- * itself changed (a tree has turned with the season, paper lies on a path, a
+ * itself changed (a tree has turned with the season, a
  * fence has weathered) it is drawn again as soon as it always was. */
 export const SOON = 1.45,
   LATE = 2.9;
@@ -52,7 +52,11 @@ function mark(o: THREE.Object3D): number {
   if (o instanceof THREE.Light) return Math.round(o.intensity * 50) + o.color.getHex();
   const mesh = o as THREE.Mesh,
     g = mesh.geometry;
-  let n = g.id * 7 + ((g.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0) + (mesh.userData.edits ?? 0);
+  // Pools publish a stable shape when only its distance copy changes.
+  // Instance edits, different materials, seasonal changes and real
+  // building replacements still invalidate the captured surfaces.
+  const shape=mesh.userData.backdropShape;
+  let n = (shape===undefined ? g.id * 7 + ((g.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0) : shape*7) + (mesh.userData.edits ?? 0);
   if (o instanceof THREE.InstancedMesh) n += o.count * 13 + o.instanceMatrix.version * 17 + ((g.attributes.aInst as THREE.BufferAttribute | undefined)?.version ?? 0) * 19;
   return n;
 }
@@ -81,7 +85,7 @@ export class Backdrop {
     this.stamp = '';
   }
   /** `drift` is how deep the cloud shade is, as a multiple of a fair day's. */
-  draw(gl: THREE.WebGLRenderer, c: THREE.Camera, w: number, h: number, stamp: string, dt: number, drift = 1, prepare?:()=>void) {
+  draw(gl: THREE.WebGLRenderer, c: THREE.Camera, w: number, h: number, stamp: string, dt: number, drift = 1, prepare?:()=>void, motion = 1) {
     if (!this.target || this.target.width !== w || this.target.height !== h) {
       this.drop();
       const target = (this.target = new THREE.WebGLRenderTarget(w, h, {
@@ -96,7 +100,9 @@ export class Backdrop {
       this.plane.material.uniforms.distanceMap.value = target.depthTexture;
     }
     this.age += dt;
-    this.drifted += dt * Math.max(1, drift);
+    // Motion settings slow sky time. Keep the same maximum shift in
+    // shade between refreshes. Wall-clock age still governs real edits.
+    this.drifted += dt * motion * Math.max(1, drift);
     const layers = c.layers.mask,
       destination = gl.getRenderTarget();
     // Layer 1 contains only standing objects and ground. Keep all lights
@@ -106,7 +112,7 @@ export class Backdrop {
       this.scene.traverseVisible((o) => {
         if (o.layers.mask !== 1) return;
         if (o instanceof THREE.Light) this.lamps.push(o);
-        else if (o instanceof THREE.Mesh && this.surfaces.has(o.material) && (!(o instanceof THREE.BatchedMesh) || o.userData.stationary)) {
+        else if (o instanceof THREE.Mesh && this.surfaces.has(o.material) && o.userData.stationary!==false && (!(o instanceof THREE.BatchedMesh) || o.userData.stationary)) {
           o.layers.set(1);
           this.changed.push(o);
         } else return;

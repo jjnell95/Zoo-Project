@@ -53,9 +53,9 @@ function sample() {
     assert.ok(scene.children.every((o) => o.layers.mask === 1));
     assert.ok(!scene.children.at(-1)?.visible);
   };
-  let drift = 1, prepared = 0;
+  let drift = 1, prepared = 0, motion = 1;
   const draw = (stamp = 'spring', w = 864) => {
-    buffer.draw(gl, c, w, 540, stamp, 0.1, drift, () => prepared++);
+    buffer.draw(gl, c, w, 540, stamp, 0.1, drift, () => prepared++, motion);
     assert.equal(prepared, captures, 'Only repaint the ground on an actual scenery capture');
     check();
     return [captures, frames];
@@ -71,6 +71,7 @@ function sample() {
     house,
     rides,
     herd,
+    slowSky: ()=>{motion=.35;},
     fail: (on: boolean) => {
       broken = on;
     },
@@ -153,6 +154,17 @@ test('kept scenery is drawn again sooner once something standing in it has chang
   buffer.dispose();
 });
 
+test('reduced sky motion defers cloud redraws but preserves prompt building updates',()=>{
+  const {buffer,draw,slowSky,house}=sample();
+  slowSky();draw();
+  for(let n=0;n<40;n++)assert.equal(draw()[0],1);
+  house.userData.edits=1;
+  assert.equal(draw()[0],2);
+  for(let n=0;n<82;n++)assert.equal(draw()[0],2);
+  assert.equal(draw()[0],3);
+  buffer.dispose();
+});
+
 test('an interrupted scenery pass restores the camera, lights and render target', () => {
   const { draw, fail, check, buffer } = sample();
   fail(true);
@@ -160,5 +172,16 @@ test('an interrupted scenery pass restores the camera, lights and render target'
   check();
   fail(false);
   assert.deepEqual(draw(), [2, 1]);
+  buffer.dispose();
+});
+
+test('a distance copy alone keeps a standing tree, but moving its instance still changes the grove',()=>{
+  const {draw,buffer,grove}=sample();
+  grove.userData.backdropShape=grove.geometry.id;
+  draw();
+  grove.geometry=new THREE.BufferGeometry();
+  for(let k=0;k<18;k++)assert.equal(draw()[0],1);
+  grove.instanceMatrix.needsUpdate=true;
+  assert.equal(draw()[0],2);
   buffer.dispose();
 });

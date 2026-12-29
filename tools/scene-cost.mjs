@@ -14,8 +14,22 @@ try{
     const load=await g.importCode(code);if(!load.ok)throw Error(load.reason);
     g.setSpeed(0);
     const state=g.sim.state;
-    const all=[],frames=[];
+    const all=[],frames=[],surfaces=[];
     const sync=()=>r.getRenderTarget()?gl.finish():gl.readPixels(1,1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+    const drawScene=r.render.bind(r),old=new Map();
+    r.render=(root,camera)=>{
+      if(camera.layers.mask===2){
+        root.traverseVisible(o=>{
+          if(o.layers.mask!==2||!o.isMesh)return;
+          const geo=o.geometry;
+          const pack=[geo.id,geo.attributes.position?.version??0,o.userData.edits??0,o.count||0,o.instanceMatrix?.version??0,geo.attributes.aInst?.version??0].join('/');
+          const before=old.get(o.id);
+          if(before&&pack!==before)surfaces.push({n,obj:o.id,material:o.material?.id,name:o.name||o.parent?.name,kind:o.type,before,pack,attributes:Object.keys(geo.attributes).join(',')});
+          old.set(o.id,pack);
+        });
+      }
+      return drawScene(root,camera);
+    };
     const prev=r.renderBufferDirect.bind(r);
     let n=0,trace=false;
     r.renderBufferDirect=(camera,scene,geo,material,obj,group)=>{
@@ -32,7 +46,7 @@ try{
     const now=()=>performance.now();
     sync();
     for(n=0;n<20;n++){
-      trace=n===10||n===17;
+      trace=n===10||n===15||n===17;
       const t=now();
       g.sim.step();
       const t1=now();draw(.1,1,false);
@@ -42,7 +56,7 @@ try{
         calls:r.info.render.calls,tris:r.info.render.triangles});
       console.log('cost '+JSON.stringify(frames.at(-1)));
     }
-    return {frames,all,tick:state.tick,settings:gl.getContextAttributes(),error:gl.getError()};
+    return {frames,all,surfaces,tick:state.tick,settings:gl.getContextAttributes(),error:gl.getError()};
   },readFileSync(join(out,file+'.zoo.txt'),'utf8'));
   console.log('GL status',report.error);
   writeFileSync(process.argv[5]||join(out,'cost.json'),JSON.stringify(report,null,2));

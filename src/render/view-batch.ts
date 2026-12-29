@@ -87,6 +87,9 @@ export class Pool {
     const m = this.mesh = new THREE.InstancedMesh(g, this.o.material, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false;
     m.receiveShadow = this.o.receive ?? true; m.renderOrder = this.o.order ?? 0; if (this.o.depth) m.customDepthMaterial = this.o.depth;
     m.onBeforeShadow = () => { m.count = this.cast; m.geometry.setDrawRange(0, m.geometry.userData.cast ?? Infinity); }; m.onAfterShadow = () => { m.count = this.shown; m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity); };
+    // Distance copies share a silhouette. The detail queue can finish
+    // between captures without invalidating a still, full-detail grove.
+    m.userData.backdropShape=this.base.id;
     this.parent.add(m); this.fit(); for (const c of CELLS) plainer(this.base, c, 0, true); return m;
   }
   /** Put on the plainest copy the distance allows that has been made. */
@@ -135,7 +138,7 @@ export class Batch {
   /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
   private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false; private cull: Culler | null = null;
   constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material; stationary?: boolean }) {
-    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.userData.edits = 0; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
+    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.userData.backdropShape=m.id; m.userData.edits = 0; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
   }
   /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
   shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {
@@ -150,9 +153,10 @@ export class Batch {
   }
   /** Swap every copy for one as plain as the distance allows. */
   commit(cull: Culler): void {
-    this.cull = cull; if (cull.level === this.level && !this.rough) return; this.level = cull.level; this.rough = false;
+    this.cull = cull; if (cull.level === this.level && !this.rough) return;
+    if(this.level!==cull.level)this.mesh.userData.edits++;
+    this.level = cull.level; this.rough = false;
     for (let i = 0; i < this.shapeOf.length; i++) if (this.shapeOf[i] >= 0) this.mesh.setGeometryIdAt(i, this.geometry(this.shapeOf[i]));
-    this.mesh.userData.edits++;
   }
   add(shape: number, m: THREE.Matrix4): number {
     if (this.mesh.instanceCount + 1 > this.mesh.maxInstanceCount) this.mesh.setInstanceCount(this.mesh.maxInstanceCount * 2);
