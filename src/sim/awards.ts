@@ -2,6 +2,8 @@
 import type { GameState } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { PATAGONIA_ANIMALS } from '../content/ids.ts';
+import { inGrounds, visitorMood } from './admissions.ts';
 import { AWARDS, type AwardDef } from '../content/awards.ts';
 import { booksOf, dollars, type SimCore } from './sim-core.ts';
 
@@ -34,6 +36,9 @@ const TEST: Record<string, (c: SimCore) => boolean> = {
   endangered: c => (c.state.rareBirths ?? 0) > 0,
   conservation: c => c.state.conservation >= 250,
   best_zoo: c => c.state.rating >= 80,
+  steppe: c => all(c.state, ...PATAGONIA_ANIMALS),
+  rangers: c => (c.state.counters.rangerPins ?? 0) >= 100,
+  high_season: c => inGrounds(c.state) >= 10000 && (visitorMood(c.state.guests) ?? 0) >= 80,
 };
 /** Is there a test for every award? For the tests of the tests. */
 export const tested = (id: string): boolean => Object.prototype.hasOwnProperty.call(TEST, id);

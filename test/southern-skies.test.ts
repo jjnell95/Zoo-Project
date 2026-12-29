@@ -8,6 +8,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { connected } from '../src/sim/paths.ts';
 import { editOpening } from '../src/sim/opening.ts';
 import { tourChallenge } from '../src/sim/tour-challenge.ts';
+import { hasAward } from '../src/sim/awards.ts';
 import { inGrounds } from '../src/sim/admissions.ts';
 import { goalProgress } from '../src/sim/goals.ts';
 import { readiness } from '../src/sim/readiness.ts';
@@ -50,6 +51,9 @@ test('Southern Skies opens with staffed exhibits, connected trails and separate,
     }
   }
   assert.equal(game.state.outcome,'won');
+  assert.ok(hasAward(game.state, 'steppe'));
+  assert.ok(hasAward(game.state, 'rangers'));
+  assert.equal(hasAward(game.state, 'high_season'),false);
   assert.ok(game.scenario.goals.every(g=>goalProgress(game,g).done));
   assert.equal(game.state.counters.deaths,0);
   assert.equal(game.state.counters.rangerPins,game.state.buildings.find(b=>b.def==='ranger_club')?.pins);

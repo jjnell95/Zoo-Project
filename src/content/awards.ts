@@ -26,4 +26,7 @@ export const AWARDS: AwardDef[] = [
   a('endangered', 'Hope for the Future', 'Have a baby born to an endangered kind of animal.', 200, 4),
   a('conservation', 'Friend of the Wild', 'Earn 250 conservation points.', 300, 5),
   a('best_zoo', 'Zoo of the Year', 'Reach a zoo rating of 80.', 600),
+  a('steppe', 'Southern Crossing', 'Keep a guanaco, Patagonian mara, lesser rhea, southern pudu and culpeo in your exhibits.', 400),
+  a('rangers', 'Field Day', 'Help guests earn 100 junior ranger pins after seeing three species.', 200),
+  a('high_season', 'High Season', 'Host 10,000 guests at once with guest happiness of at least 80%.', 1000),
 ];

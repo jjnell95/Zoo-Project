@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { idx, hEdge } from '../src/core/grid.ts';
 import { MAX_GUEST_LIMIT, TICKS_PER_DAY, type Sim } from '../src/core/types.ts';
 import { available, gateLimit, inGrounds, mostParties } from '../src/sim/admissions.ts';
+import { AWARDS } from '../src/content/awards.ts';
+import type { SimCore } from '../src/sim/sim-core.ts';
+import { hasAward, tickAwards } from '../src/sim/awards.ts';
 import { spawnGroup } from '../src/sim/guests.ts';
 import { parkCheck, STEADY_DAYS, tickGrowth } from '../src/sim/park-office.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
@@ -119,6 +122,27 @@ test('manual settings survive growth, a manual change ends it, and bad plans are
   must(s, {type:'crowd',size:'usual'});
   assert.equal(st.growth,undefined);
   assert.equal(mostParties(st),170);
+});
+
+test('High Season needs 10,000 guests together and a happy visit, not just a ticket target', () => {
+  const s = field(), st = s.state;
+  st.awards = AWARDS.filter(a => a.id !== 'high_season').map(a => ({id:a.id,tick:0}));
+  st.counters.guestsTotal = 20000;
+  must(s,{type:'growth',target:10000});
+  st.tick = TICKS_PER_DAY * 10 + 11;
+  tickAwards(s as SimCore);
+  assert.equal(hasAward(st,'high_season'), false);
+  const guest = spawnGroup(s)!;
+  guest.state = 'view'; guest.mood = 79;
+  guest.members = [guest.members[0]];
+  guest.visit!.parties = 20;
+  st.guests = Array.from({length:500}, (_,i) => ({...guest, id:guest.id+i}));
+  assert.equal(inGrounds(st), 10000);
+  tickAwards(s as SimCore);
+  assert.equal(hasAward(st,'high_season'), false);
+  for (const g of st.guests) g.mood = 80;
+  tickAwards(s as SimCore);
+  assert.ok(hasAward(st,'high_season'));
 });
 
 test('a lower target lets the park empty naturally without losing income or splitting groups', () => {
