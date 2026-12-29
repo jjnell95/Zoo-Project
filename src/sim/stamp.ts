@@ -1,5 +1,6 @@
 import { askingFor } from './population.ts';
 import { plantedForm } from '../core/plant-forms.ts';
+import { working, newDeck, WAIT_FOR_DECK } from '../core/browse-deck.ts';
 import { walkCost, walkSpan } from '../core/aviary.ts';
 import { galleryCost, galleryFits, mapGallery, onGallery, sameGallery } from '../core/gallery.ts';
 import { moveStops } from './trail-edit.ts';
@@ -73,6 +74,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   }
   if (taken) {
     if (cmd.x === taken.area.x && cmd.y === taken.area.y && !cmd.rot && !cmd.flip) return no(ALREADY);
+    if(taken.stands.some(working))return no(WAIT_FOR_DECK);
     const home = taken.rooms.find(e => c.d.animalsIn(e.id).length);
     if (home) return no(`Animals live in ${home.name}. Move them out first, and then the exhibit can go.`, home.tiles);
   }
@@ -255,7 +257,11 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
           next.eventDelay=b.schedule.delay;
           if(b.def==='show_stadium')moveShow(next,c.state.tick+b.schedule.delay);
         }
-        if(b.def==='encounter'&&b.schedule)program(c,next).days=b.schedule.days??14;
+        if(b.def==='encounter'&&b.schedule){
+          const f=program(c,next);
+          f.days=b.schedule.days??14;
+          if(b.schedule.browse)f.deck=newDeck();
+        }
       }
       putBuilding(c, ed, next); made.set(k, next);
     }

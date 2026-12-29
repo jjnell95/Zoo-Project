@@ -1,3 +1,4 @@
+import { browseDeck } from './models-browse.ts';
 import { eaten, heap, helping, neglected, ruinOf } from './models-worn.ts';
 import { morsel } from './models-rations.ts';
 import { rationFor, RATIONS } from '../content/rations.ts';
@@ -351,10 +352,19 @@ export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', '
 // models. Placed buildings have their own copies in the park's batches.
 const fitted = new Map<string, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: null; spin: null }>();
 /** What tells two copies of one building apart: its design, or the metal of a trophy. */
-export const styleOf = (b: Pick<Building, 'def' | 'facade' | 'award'>): string => (isTrophy(b.def) ? metalOf(b.award) : facadeKey(b.facade));
+export const styleOf = (b: Pick<Building, 'def' | 'facade' | 'award' | 'feeding'>): string => b.feeding?.deck?'browse':(isTrophy(b.def) ? metalOf(b.award) : facadeKey(b.facade));
 /** The shape a building stands in, in its own design or metal. */
-export const shapeOf = (b: Pick<Building, 'def' | 'facade' | 'award'>) => buildingShape(b.def, b.facade, isTrophy(b.def) ? metalOf(b.award) : undefined);
-export function buildingShape(id: BuildingId, facade?: Facade, metal?: Metal) {
+export const shapeOf = (b: Pick<Building, 'def' | 'facade' | 'award' | 'feeding'>) => buildingShape(b.def, b.facade, isTrophy(b.def) ? metalOf(b.award) : undefined,!!b.feeding?.deck);
+export function buildingShape(id: BuildingId, facade?: Facade, metal?: Metal,browse=false) {
+  if(id==='encounter'&&browse){
+    const key='b:encounter:browse';
+    let p=buildingParts.get(key);
+    if(!p){
+      p={body:solidShape(key,browseDeck,0,g=>buildingMarks(id,g))!,glow:null,glass:null,spin:null};
+      buildingParts.set(key,p);
+    }
+    return p;
+  }
   if (facade) {
     const key = id + '/' + facadeKey(facade), known = fitted.get(key);
     if (known) return known;

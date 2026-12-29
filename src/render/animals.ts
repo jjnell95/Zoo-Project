@@ -1,3 +1,5 @@
+import { LEAF_Y, presenting } from '../core/browse-deck.ts';
+import { stations } from '../sim/feedings.ts';
 import { riverAt } from '../core/hippos.ts';
 import { clamAt } from '../core/clams.ts';
 import { beachStride } from './animals-pinnipeds.ts';
@@ -478,7 +480,16 @@ export class AnimalRenderer {
         const local=(i:number)=>(x*root[i]+y*root[i+4]+z*root[i+8])/(k.scale*k.scale);
         c.clams={...dive,forward:local(0),bed:local(1),side:local(2)};
       }
-      c.meal=undefined;
+      c.meal=undefined;c.twigAim=undefined;
+      if(a.plan==='handfeed'&&a.species==='giraffe'&&a.act!=='walk'){
+        const deck=stations(sim).find(b=>b.feeding?.animal===a.id&&b.feeding.deck)?.feeding?.deck;
+        if(deck){
+          const weight=presenting(deck,st.tick-1+alpha);
+          const x=a.tx-root[3],y=groundY(w,a.tx,a.ty)+LEAF_Y-root[7],z=a.ty-root[11];
+          const axis=(i:number)=>(x*root[i]+y*root[i+4]+z*root[i+8])/(k.scale*k.scale);
+          c.twigAim={x:axis(0),y:axis(1),z:axis(2),weight};
+        }
+      }
       const plant=c.act==='eat'&&a.plan==='fruit'&&!a.aloft?fruitSource(sim,a):undefined;
       if(plant){
         const radius=biteRadius(plant,k.rig.spec.len*k.scale);

@@ -1,3 +1,4 @@
+import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
 import { inUse } from './garden-style.ts';
 import { vacateGlass } from './gallery-safety.ts';
 import { busy } from './furnish.ts';
@@ -130,6 +131,7 @@ export function commit(c: SimCore, ed: Edit): void {
 export function undo(c: SimCore): Outcome {
   const ed = c.undos[c.undos.length - 1], { state, d } = c, no = (reason: string): Outcome => ({ ok: false, cost: 0, reason });
   if (!ed) return no('Nothing to undo.');
+  if(ed.touched.buildingsIn.some(b=>working(c.d.byId.building(b.id)??b)))return no(WAIT_FOR_DECK);
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
   if(!clean&&ed.cmd?.type==='stylePlants'){

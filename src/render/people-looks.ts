@@ -98,6 +98,7 @@ export const souvenirFor = (id: number) => { if (hash2(id, 66, 77) < 0.65) { con
 export const handbagFor = (look: number) => { const c = pickOf(['#C22F55', '#6B4226', '#F7F7F4', '#22A0A6', '#F0A830'], look, 64); return piece('bag', 'handL', c, '#4A3A35', c); };
 /** A stroller, with who sits in it: skin and shirt are the child's own. */
 export const strollerFor = (o: Outfit, look: number) => { const s = pickOf(['#E8403A', '#2F7FD6', '#3FAE4F', '#F0862B', '#8E4FC0'], look, 67), hex = (d: Float32Array, i: number) => '#' + col.setRGB(d[i], d[i + 1], d[i + 2]).getHexString(); return piece('stroller', 'ground', s, hex(o.pieces.find(e => e.part === 'head')!.dye, 0), hex((o.pieces.find(e => e.part === 'torso' || e.part === 'stripes') ?? o.pieces[0]).dye, 0)); };
+export const TWIG = piece('twig','handR','#744329','#92c04c','#4f9238');
 export const CAMERA = piece('camera', 'handR', '#3A2F40');
 export const BARROW = [piece('barrow', 'ground', '#4F9A53', '#8D969C', '#5E4727')], BARROW_BY = [piece('barrowBy', 'ground', '#4F9A53', '#8D969C', '#5E4727')];
 export const TOOL: Record<'shovel' | 'hammer' | 'bucket' | 'pail' | 'broom' | 'case' | 'flag' | 'notes' | 'bottle', Piece> = {

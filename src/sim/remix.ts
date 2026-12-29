@@ -11,6 +11,7 @@ import { cleanText } from '../core/text.ts';
 import { MAP_SIZES, newDesign } from '../content/zoo-design.ts';
 import { customGame } from './designer.ts';
 import { calendar, openingRating } from './economy.ts';
+import { newDeck } from '../core/browse-deck.ts';
 import { LEAD } from './feedings.ts';
 import { suitability } from './suitability.ts';
 import { askingFor, sizesOf } from './population.ts';
@@ -33,7 +34,7 @@ function facility(b:Building):Building {
     ...(b.eventDelay&&def==='show_stadium'?{show:{next:b.eventDelay,tank:0,until:0,performers:[],
       ...(b.program?{gap:b.program.days}:{})}}:{}),
     ...(course?{course:[...course]}:{}),
-    ...(feeding?{feeding:{days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
+    ...(feeding?{feeding:{...(feeding.deck?{deck:newDeck()}:{}),days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
 function home(e:Exhibit,intended=e.intended):Exhibit {
   const {id,name,tiles,gate,gateManual,tank,salinity,foodAt,stain}=e;

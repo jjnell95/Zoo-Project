@@ -201,6 +201,7 @@ export interface Building {
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
     animal: number; guide: number; sessions: number; last: number; watched: number;
+    deck?:import('./browse-deck.ts').BrowseDeck;
   };
   program?: import('./marine.ts').MarineProgram;  // absent = traditional stadium show
   show?: import('./marine.ts').ShowRun;
@@ -477,6 +478,7 @@ export type Command =
   | { type:'featureEvent'; building:number; on:boolean }
   | { type:'eventDates'; dates:import('./events.ts').Booking[] }
   | { type:'staffTalk'; building:number; staff:number } // zero hires a guide at this station
+  | { type:'browseDeck'; building:number; mode:'open'|'talk'|'cancel' }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }

@@ -30,6 +30,7 @@ import { ACT_ON, attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVi
 import { groupName } from './guest-names.ts';
 import { SERVICE_REACH as FAR_ENOUGH, serves, goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
+import { deckLimit, joinDeck } from './browse-deck.ts';
 import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
@@ -627,7 +628,7 @@ function talkFor(s: Sim, g: GuestGroup, v: Visit, passing: boolean): Service | u
       if(hash2(g.id,b.id,71)>=keen)continue;
     }
     const c = services(s).byId.get(b.id);
-    if (!c || c.door < 0 || c.serving.length + (today(s).bound.get(b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
+    if (!c || c.door < 0 || c.serving.length + (today(s).bound.get(b.id) ?? 0) >= deckLimit(b,c.def.capacity??1)) continue;
     const steps = pathDistance(s, v.at, c.door);
     if (steps >= best) continue;
     const arrival = s.state.tick + steps / (WALK * pace(g));
@@ -1003,7 +1004,7 @@ const LEDGER: Partial<Record<string, LedgerKey>> = { food: 'food', drink: 'food'
 /** How many in the party will pay this price for this. */
 function buyers(s: Sim, g: GuestGroup, c: Service): number {
   const { def, b } = c, base = def.price ?? 0;
-  if (b.price <= 0) return g.members.length;
+  if (b.price <= 0||b.feeding?.deck) return g.members.length;
   // Up to the usual price almost everybody buys. At double, hardly anybody does.
   const ratio = base > 0 ? b.price / base : 1 + b.price * 4, will = clamp(1.95 - ratio * 0.95 + (g.mood - 60) / 250, 0, 1);
   if (b.def === 'umbrella_cart' || b.def === 'safari_hats') {
@@ -1036,7 +1037,7 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
     v.appointment = undefined;
   }
   tally(today(s), g, -1);                                  // here now, so no longer on the way
-  if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick, true) || c.serving.length >= (c.def.capacity ?? 1))) {
+  if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick, true) || c.serving.length >= deckLimit(c.b,c.def.capacity??1))) {
     shun(s, v, c.b.id, 90); decide(s, g, v); return;
   }
   if (!c || !c.b.open || (c.def.role === 'show' && !boarding(s, c.b))) { decide(s, g, v); return; }
@@ -1054,7 +1055,7 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   [v.sx, v.sy] = linePoint(s, c, c.waiting.length - 1);
 }
 function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
-  const { b, def } = c, price = b.price, gift = b.def === 'sponsor' ? beneficiary(s, g) : undefined;
+  const { b, def } = c, price = b.feeding?.deck?0:b.price, gift = b.def === 'sponsor' ? beneficiary(s, g) : undefined;
   const seats=def.role==='show'?allocateSeats(s,b.id,g):undefined;
   if(seats&&!seats.length){
     lineOutcome(b,g,s.state.tick,'full');
@@ -1074,6 +1075,7 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     decide(s, g, v);
     return;
   }
+  if(b.feeding?.deck&&!joinDeck(b,g)){shun(s,v,b.id,90);decide(s,g,v);return;}
   if(seats)v.aisle={venue:b.id,entered:s.state.tick,seats};
   const reserved = def.role==='show' && b.show?.bill;
   if (reserved) v.ticket={ start:b.show!.next, count:n, price };
@@ -1144,6 +1146,8 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
       const a = s.d.byId.animal(f.watched);
       if (a && a.exhibit === f.exhibit && (a.ateAt ?? -1) >= f.last) {
         remark(s, g, v, 'feeding', { animal: a.id, exhibit: f.exhibit, species: a.species }, 0, true);
+        if(f.deck&&a.browsedAt!==undefined&&a.browsedAt>=f.last)
+          g.thought=v.slot===0?'The giraffe took a leafy branch right from our hands!':'We saw a giraffe take a branch from the feeding deck.';
       } else remark(s, g, v, 'taught', about, 0, true);
       note(s, g, v, 'feeding', f.exhibit, a?.species, a && (a.ateAt ?? -1) >= f.last ? 'fed' : '');
     } else used(s, g, v, b, def);
@@ -1322,6 +1326,9 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
         v.ticket = undefined; shun(s,v,c.b.id,90); leaveStadium(s,g,v); return;
       }
       if (c.b.def === 'encounter' && (!c.b.open || !v.feeding || (v.feeding !== c.b.feeding?.next && v.feeding !== c.b.feeding?.last))) {
+        if(c.b.feeding?.deck){
+          g.thought='The guide called off this feeding. We’ll try another time.';g.thoughtTone=0;
+        }
         shun(s, v, c.b.id, 90); decide(s, g, v); return;
       }
       if (v.line) {

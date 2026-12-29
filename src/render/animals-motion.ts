@@ -213,6 +213,7 @@ export interface Cue {
   ledge?:LedgePose;
   tend?:Tending&Coat;   // grooming a companion, or being groomed, and where the fur is
   meal?:Meal;
+  twigAim?:{x:number;y:number;z:number;weight:number};
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
@@ -1436,6 +1437,7 @@ export function animate(r: Rig, c: Cue): Joints {
   compose(J, 1);
   if(L.swimmer?.haul && (c.dry>0||c.footing))onBeach(J,c,L.swimmer.haul,compose);
   else if (c.footing) levelFeet(J, c.footing);
+  if(c.twigAim)reachBranch(J,c.twigAim);
   if(c.clams?.down)probeClam(J,c,c.clams,compose);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
   if(c.puzzle!==undefined){
@@ -1476,6 +1478,45 @@ export function animate(r: Rig, c: Cue): Joints {
   return J;
 }
 /** What this leap is: 0 a plain one, 1 with a spin, 2 on its tail. */
+/** Solve just the neck chain towards the actual end of the twig.
+ * Start with the usual browse pose. Small, bounded adjustments absorb
+ * stride, breathing, sex and size variation without sliding the feet. */
+function reachBranch(J:Joints,target:NonNullable<Cue['twigAim']>){
+  const r=J.rig,h=r.head,[n,m]=r.neck;
+  if(h<0||n===undefined||m===undefined||target.weight<=0)return;
+  const w=smooth(target.weight),aim=r.aim(target.y);
+  const base=[J.rz[n],J.rz[m],J.rz[h],J.ry[n],J.ry[m],J.ry[h]];
+  J.rz[n]=aim.neck*r.w(0);J.rz[m]=aim.neck*r.w(1);J.rz[h]=aim.head;
+  J.ry[n]=J.ry[m]=J.ry[h]=0;
+  const M=J.m,o=h*12,a=r.parts[h].at,u=r.muzzle[0]-a[0],v=r.muzzle[1]-a[1];
+  const forward=()=>{
+    compose(J,n,n+1);compose(J,m,m+1);compose(J,h,h+1);
+  };
+  const point=(i:number)=>M[o+i]*u+M[o+i+1]*v+M[o+i+3];
+  // Damped least squares in the sagittal plane, with a separate yaw.
+  // Enough freedom to give the upper neck a gentle, continuous arc.
+  for(let pass=0;pass<6;pass++){
+    forward();
+    const x=point(0),y=point(4),z=point(8);
+    const dx=target.x-x,dy=target.y-y,dz=target.z-z;
+    if(dx*dx+dy*dy+dz*dz<.0001)break;
+    let xx=.018,xy=0,yy=.018;
+    for(const i of [n,m,h]){
+      const px=M[i*12+7]-y,py=x-M[i*12+3];
+      xx+=px*px;xy+=px*py;yy+=py*py;
+    }
+    const det=xx*yy-xy*xy,hx=(yy*dx-xy*dy)/det,hy=(xx*dy-xy*dx)/det;
+    for(const i of [n,m,h]){
+      const d=(M[i*12+7]-y)*hx+(x-M[i*12+3])*hy;
+      J.rz[i]=clamp(J.rz[i]+clamp(d,-.204,.204),i===h?-.31:-1.31,i===h?1.21:.33);
+    }
+    J.ry[n]=clamp(J.ry[n]-dz/Math.max(.85,x-M[n*12+3]),-.35,.35);
+  }
+  let k=0;
+  for(const table of [J.rz,J.ry])for(const i of [n,m,h])table[i]=mix(base[k++],table[i],w);
+  compose(J,1);
+}
+
 export const trick = (c: Cue): 0 | 1 | 2 => { const q = hash2(c.leaps, (c.seed * 997) | 0, 11); return q < 0.4 ? 0 : q < 0.75 ? 1 : 2; };
 /** Tank animals: a travelling wave down the body, nose up to climb and down to dive, and a lean into every turn. */
 /** Resolve both palms against the live mouth and the actual picking spot.

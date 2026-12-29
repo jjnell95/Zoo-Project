@@ -1,6 +1,8 @@
 import { placeOnReef } from './reef-contact.ts';
 import { stylePlants } from './garden-style.ts';
 import { plantForm, mixedForm } from '../core/plant-forms.ts';
+import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
+import { changeDeck, closeDeck } from './feedings.ts';
 import { planAviary } from './aviary.ts';
 import { birdWalkAt, WALK_BIRDS } from '../core/aviary.ts';
 import { planGallery } from './gallery.ts';
@@ -526,6 +528,7 @@ function freshBuilding(c: SimCore, { def, x, y, rot }: Pick<Building, 'def' | 'x
 function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, old?:Building): Plan {
   const moving = cmd.from !== undefined ? old : undefined, def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
+  if(moving&&working(moving))return no(WAIT_FOR_DECK);
   if (def.role === 'entrance') return no('One front gate is enough.');
   if (cmd.facade !== undefined && !(canDesign(cmd.def) && isFacade(cmd.facade))) return no('Check the building design.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
@@ -660,6 +663,7 @@ function planRemoveBuilding(c: SimCore, id: number): Plan {
   const b = c.d.byId.building(id);
   if (!b) return no('That building is already gone.');
   if (BUILDINGS[b.def].role === 'entrance') return no('The zoo needs its front gate.');
+  if(working(b))return no(WAIT_FOR_DECK);
   const [fw, fd] = footprint(BUILDINGS[b.def], b.rot);
   return { ok: true, cost: -cents(BUILDINGS[b.def].cost * REFUND), key: 'refunds', at: { x: b.x + fw / 2, y: b.y + fd / 2 }, build: ed => takeBuildings(c, ed, [b]) };
 }
@@ -669,6 +673,7 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
     if (!mine(c, t)) return OUTSIDE;
     const b = buildingOn(c, t), plants = c.d.propsAt.get(t);
     if (b && BUILDINGS[b.def].role === 'entrance') return what === 'props' || what === 'paths' ? undefined : 'The zoo needs its front gate.';
+    if(b&&working(b)&&(what==='all'||what==='buildings'))return WAIT_FOR_DECK;
     let hit = false;
     if (what !== 'buildings' && what !== 'paths' && plants) { for (const p of plants) props.add(p); hit = true; }
     if (b && what !== 'props' && (what !== 'paths' || BUILDINGS[b.def].onPath)) { buildings.add(b); hit = true; }
@@ -1197,6 +1202,12 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const assign=staffTalk(c,cmd.building,cmd.staff);
       return typeof assign==='string'?no(assign):act(assign);
     }
+    case 'browseDeck':{
+      const b=c.d.byId.building(cmd.building);
+      if(!b||b.def!=='encounter')return no('Choose a feeding talk.');
+      const change=changeDeck(c,b,cmd.mode);
+      return typeof change==='string'?no(change):act(change);
+    }
     case 'talkInterval': {
       const b = c.d.byId.building(cmd.building);
       if (!b || b.def !== 'encounter' || ![7, 14, 30].includes(cmd.days)) return no('Choose a feeding talk and a schedule.');
@@ -1216,7 +1227,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       return Number.isFinite(cmd.price) ? act(() => { b.price = cents(clamp(cmd.price, 0, 10)); }) : no('That is not a price.');
     }
     // Where people stand to watch, and what that does to the animals, is worked out ahead and kept until something is built. A lookout that shuts is as good as gone.
-    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
+    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if(!b.open&&b.feeding?.deck)closeDeck(c,b); if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
     case 'planGroup': {
       const e=c.d.byId.exhibit(cmd.exhibit), {species,composition}=cmd;
       if(!e || !plannedSpecies(e).includes(species))return no('Choose a species in this plan.');

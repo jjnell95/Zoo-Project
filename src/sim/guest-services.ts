@@ -1,6 +1,7 @@
 // Buildings as visitors see them: where the door is, where the line forms, who is being served.
 import type { Building, BuildingDef, GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
+import { deckStop } from '../core/browse-deck.ts';
 import { DIRS, footprint, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { doorTile, pathRevision, stepOpen } from './paths.ts';
@@ -65,6 +66,10 @@ export function linePoint(s: Sim, v: Service, n: number): [number, number] {
 /** Where a party stands or sits while being served. */
 export function servePoint(s: Sim, v: Service, g: GuestGroup, place: number): [number, number] {
   const w = s.state.world, { b, def } = v;
+  if(b.feeding?.deck){
+    const p=deckStop(b,b.feeding.deck.queue.indexOf(g.id));
+    return [p.x,p.y];
+  }
   if (def.onPath) return [b.x + 0.5, b.y + 0.5];
   // While the party is inside the stadium, the path simulation keeps
   // its place at the door. The stands give each person a separate route.

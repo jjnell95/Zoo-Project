@@ -375,6 +375,14 @@ export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || (a.hunger < 
 export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY || (a.hunger < 85 && a.hunger < 35 + haul(s, a)) ||
   (!!a.offeredUntil && a.offeredUntil > s.state.tick && a.hunger < 84 && a.composure > 30 && !a.sick && !a.escaped);
 /** Is there anything to eat in its exhibit? */
+/** All keeper meals and supervised portions come out of the same stock.
+ * Only complete, available portions may be handed over. */
+export function takeRation(s:Sim,a:Animal,bite:number){
+  const ex=s.d.byId.exhibit(a.exhibit);
+  if(!ex||bite<=0||ex.food<bite||!Number.isFinite(bite))return false;
+  ex.food-=bite;a.hunger=Math.min(100,a.hunger+50*bite);
+  return true;
+}
 export const served = (s: Sim, a: Animal) => { const ex = s.d.byId.exhibit(a.exhibit); return !!ex && ex.food > 0.05 && s.d.exhibitAt[ex.foodAt] === a.exhibit; };
 /** Set out for the food. False if there is none, or no way to it. */
 function toTable(s: Sim, a: Animal, sp: SpeciesDef): boolean {
@@ -673,6 +681,9 @@ const cragOf = (r: Region, a: Animal): Crag | undefined => (a.plan==='branch'?r.
 function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
   const st = s.state, t = tileAt(s, a.x, a.y), slow = SLOW.has(sp.id) || sp.diet === 'carnivore' ? 1.8 : 1;
   switch (a.plan) {
+    case 'handfeed':
+      // Wait at the rail. Only the live session can transfer the ration.
+      settle(s,a,'idle',24,24);break;
     case 'sticks':arriveWithSticks(s,a,r,peers);break;
     case 'dabble':atBed(s,a,r,peers);break;
     case 'fruit':
@@ -702,7 +713,7 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
         a.plan=null;settle(s,a,'idle',6,15);return;
       }
       if(!bite){a.plan=null;settle(s,a,'idle',6,15);return;}
-      ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite);
+      takeRation(s,a,bite);
       settle(s, a, 'eat', 45, 80, c.x, c.y);
       // Make room for the turn before the final bite. A large animal
       // can approach with the tray on the far side of its shoulder.
@@ -927,6 +938,9 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     if (a.plan === 'feed' && a.act === 'walk' && a.hunger < HURRY_FOR_FOOD &&
         Math.hypot(a.tx - a.x, a.ty - a.y) > 2 && !wetAt(s, tileAt(s, a.x, a.y))) a.act = 'run';
     const intent = a.act, g = gaitFor(s, a, sp, maskFor(sp, false));
+    if(a.plan==='handfeed'){
+      g.direct=true;g.stop=.058;g.glide=.045;g.turn=Math.max(g.turn,.23);
+    }
     if(a.plan==='trail') {
       g.direct=true;g.stop=.266;g.turn=Math.max(.274,g.turn);g.glide=.11;
     }

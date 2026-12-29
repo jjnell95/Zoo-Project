@@ -29,7 +29,11 @@ import { mendDay } from './guest-day.ts';
 import { mendLooks } from './paint.ts';
 import { MAX_LEVEL } from './world.ts';
 
-const APP = 'modern-menagerie', VERSION = 1;      // an old name, and it stays: every save there is has it
+const APP = 'modern-menagerie', VERSION = 2;
+// The MM1 envelope is stable. Version 2 adds resident walks, supervised
+// programs and reserve design data. Every added field is optional. Old
+// rows use their original keys and the ordinary program/land defaults.
+// A v1 reader should decline a newer park rather than lose its bookings.
 
 /* ------------------------------------------------------------------ bytes */
 /** Run-length pairs when that is shorter, plain bytes otherwise. */
@@ -171,7 +175,7 @@ export function readState(text: string): Loaded {
   if (typeof text !== 'string' || text.length > MAX_SAVE_CHARS) throw new Error('This file is far too large to be a zoo.');
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
   if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error(`This is not a ${NAME} save.`);
-  if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
+  if (raw.v !== 1 && raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
   const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
   if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
   const w = num(rw.w, 0), h = num(rw.h, 0);
@@ -251,6 +255,10 @@ export function readState(text: string): Loaded {
       new Set(stops).size===stops.length&&stops.every(whole(0,n-1)),'invalid maintenance patrol');
   }
   for(const b of state.buildings) {
+    if(b.feeding?.deck){
+      must(b.def==='encounter','invalid browse deck');
+      b.price=0;
+    }
     if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');
     if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
     if(b.sticks!==undefined)must(b.def==='beaver_lodge'&&Number.isSafeInteger(b.sticks)&&b.sticks>=0,'invalid branch count');

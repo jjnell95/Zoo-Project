@@ -108,6 +108,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
     let ok = true; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) ok &&= usable(idx(w, b.x + i, b.y + j)); if (!ok) continue;
     const schedule:Schedule={};
     if(b.def==='encounter'&&b.feeding?.days)schedule.days=b.feeding.days;
+    if(b.def==='encounter'&&b.feeding?.deck)schedule.browse=true;
     if(b.eventDelay)schedule.delay=b.eventDelay;
     if(b.inGuide)schedule.inGuide=true;
     stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(schedule.days||schedule.delay||schedule.inGuide?{schedule}:{}), ...(b.program?{program:tourProgram(b.program)}:{}), ...(b.course ? {course:[...b.course]} : {}), ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}), ...(b.facade ? { facade: { ...b.facade } } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;

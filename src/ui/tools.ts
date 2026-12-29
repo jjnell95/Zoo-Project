@@ -9,6 +9,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS,
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { crossedTiles, edgeRun, edgesIn, outline, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { deckSite } from '../sim/browse-deck.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { previewCare, type CarePreview } from '../sim/preview-care.ts';
 import { careCard } from './care-preview.ts';
@@ -569,9 +570,10 @@ export class Tools {
     const rot = this.opts.rot, at = spot(rot);
     const old = move ? sim.d.byId.building(move) : undefined, paint = old ? old.paint : this.opts.finish, facade = old ? old.facade : this.opts.facade, words = old?.words, award = isTrophy(id) ? old ? old.award : this.award() : undefined;   // a building takes its looks along
     const cmds: Command[] = [{ type: 'building', ...(move && { from: move }), def: id, x: at.x, y: at.y, rot, ...(paint && { paint }), ...(facade && { facade }), ...(words && { words }), ...(award && !awardIssue(sim.state, award, move) && { award }) }];
+    const deck=id==='encounter'&&inside(w,at.x,at.y)?deckSite(sim,{...at,rot,def:id}):null;
     const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
     const says = id === 'exhibit_sign' ? exhibitBeside(sim, { ...at, rot, def: id }) : undefined;
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, award, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : isTrophy(id) ? AWARDS.find(a => a.id === award)?.name ?? 'Trophy with a blank plaque' : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, facade, award, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: deck&&!deck.issue?'Giraffe browse deck available · '+deck.room!.name:says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : isTrophy(id) ? AWARDS.find(a => a.id === award)?.name ?? 'Trophy with a blank plaque' : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk&&deck?.issue ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];

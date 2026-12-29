@@ -140,7 +140,7 @@ export function printCode(p: Blueprint): string {
   }
   if(dates.length||galleries.length||sizes.length||walks.length){
     o.num(SCHEDULES);o.num(dates.length);
-    for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num((plan.days??0)+(plan.inGuide?32:0));}
+    for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num((plan.days??0)+(plan.inGuide?32:0)+(plan.browse?64:0));}
   }
   if(galleries.length||sizes.length||walks.length){
     o.num(PASSAGES);o.num(galleries.length);
@@ -305,8 +305,8 @@ export function readPrintCode(text: unknown): Blueprint | string {
       if(i.num()!==SCHEDULES)return newer;
       for(let k=i.num(stands.length);k>0;k--){
         const b:PrintStand=pick(stands,i.num());
-        const delay=i.num(MAX_DELAY),flags=i.num(62),days=flags&31;
-        const plan={...(delay?{delay}:{}),...(days?{days}:{}),...(flags&32?{inGuide:true}:{})};
+        const delay=i.num(MAX_DELAY),flags=i.num(126),days=flags&31;
+        const plan={...(delay?{delay}:{}),...(days?{days}:{}),...(flags&32?{inGuide:true}:{}),...(flags&64?{browse:true}:{})};
         if(b.schedule||!isSchedule(b.def,plan))return damaged;
         b.schedule=plan;
       }

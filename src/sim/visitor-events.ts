@@ -4,6 +4,7 @@ import { EVENT_LEAD, validDelay, type Booking } from '../core/events.ts';
 import { runTime } from '../core/marine.ts';
 import { tx, ty } from '../core/grid.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH, type Building, type Sim } from '../core/types.ts';
+import { deckSite } from './browse-deck.ts';
 import { FEEDING_LENGTH, nearestExhibit, program, stations } from './feedings.ts';
 import { connected, doorTile } from './paths.ts';
 import { EVERY, LENGTH, monthlySlot, moveShow, nextShow, stageFor, stadiums } from './shows.ts';
@@ -86,7 +87,7 @@ export function events(s:Sim){
     const next=talk?f?.next??now+(b.eventDelay??EVENT_LEAD):nextShow(s,b);
     const length=talk?FEEDING_LENGTH:b.program?runTime(b.program):LENGTH;
     const interval=days==='monthly'?TICKS_PER_MONTH:talk?(days??14)*TICKS_PER_DAY:days===undefined?EVERY:days?length+days*TICKS_PER_DAY:0;
-    const issue=!b.open?'Closed':away?'No path to entrance':!home?talk?'Needs a viewing spot':'Needs a cast and tank':
+    const issue=!b.open?'Closed':away?'No path to entrance':!home?talk?f?.deck?deckSite(s,b).issue:'Needs a viewing spot':'Needs a cast and tank':
       talk&&!guides.length?'Needs a guide':'';
     return {b,talk,door,home,guides,local,guide,days,until,next,length,interval,issue,
       locked:locked(b),earliest:earliest(s,b),sessions:venue?.sessions??0,

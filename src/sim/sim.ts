@@ -12,7 +12,7 @@ import { noticeLitter } from './derive.ts';
 import { openingRating, tickEconomy } from './economy.ts';
 import { collapse, judge, reconcile, settleGates, tickExhibits } from './exhibits.ts';
 import { tickExposure } from './exposure.ts';
-import { tickFeedings } from './feedings.ts';
+import { tickFeedings,resumeDecks } from './feedings.ts';
 import { tickGrowth } from './park-office.ts';
 import { tickGuests } from './guests.ts';
 import { openingPost, sortOldMail, tickLetters } from './letters.ts';
@@ -106,6 +106,7 @@ export function loadSim(text: string): Sim {
   }
   // Older saves can hold a zookeeper whose only exhibit became a tank, or a marine biologist whose tank was drained.
   for (const p of state.staff) if (!p.assigned.every(id => suits(c, p, id))) p.assigned = p.assigned.filter(id => suits(c, p, id));
+  resumeDecks(c);
   if(state.guests.some(g=>g.visit?.aviary))vacateGlass(c);
   if (dated) { sortOldMail(c); state.messages.length = 0; c.say('info', 'Welcome back! Your animals, your workers and your money are all here.'); }
   // Every value has been looked at by now. Whether they make a zoo that works is found out on a copy, not on the player's screen.
