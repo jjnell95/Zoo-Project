@@ -427,10 +427,17 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (starved(s, a) && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW && isTreetop(sp.id) && !a.sick && toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit), true)) return;
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
+  const restedAshore = a.plan === 'haul' && a.act === 'sit';
   a.plan = null;
   if (hungry(s, a) && toTable(s, a, sp)) return;
   if(pinniped(sp.id)&&r.shore.length){
     const wet=wetAt(s,tileAt(s,a.x,a.y));
+    // A rested bull announces his return to the colony before heading back out.
+    if (restedAshore && sp.id === 'elephant_seal' && a.sex === 'm' && !wet && !a.sick &&
+        a.energy >= 44 && grown(s, a) && !hungry(s, a) && peers.some(b => b !== a && b.species === sp.id)) {
+      call(s, a, peers);
+      return;
+    }
     if(sp.id==='walrus'&&!a.sick&&a.energy>=44&&!hungry(s,a)&&reefMenu(s,a)&&chance(st,wet?.51:.28)){
       const hunt=reefVisit(s,a,peers);
       if(hunt){hunt();return;}

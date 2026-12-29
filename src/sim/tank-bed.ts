@@ -23,19 +23,19 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-// Only rigid plants and rocks can obstruct a swimmer. Compute the profile
-// once per layout, keeping each tile in id order (the first equal turn wins).
-interface Obstacle { prop: Prop; radius: number; height: number }
-const beds = perSim(() => ({ version: -1, lists: [] as (Obstacle[] | undefined)[] }));
+// Keep live occupants in id order (the first equal turn wins). An editor
+// can swap a coral for seagrass in place, so cache geometry by plant type.
+const profiles: Partial<Record<Prop['def'], { radius: number; height: number }>> = {};
+function profile(id: Prop['def']) {
+  return profiles[id] ??= { radius: bedRadius(PROPS[id]), height: PROPS[id].height };
+}
+const beds = perSim(() => ({ version: -1, lists: [] as (Prop[] | undefined)[] }));
 function plantLists(s: Sim) {
   const bed = beds(s), version = s.d.versions.props;
   if (bed.version !== version) {
     bed.version = version;
     bed.lists = new Array(s.d.exhibitAt.length);
-    for (const [t, plants] of s.d.propsAt) for (const prop of plants) {
-      const def = PROPS[prop.def], radius = bedRadius(def);
-      if (radius) (bed.lists[t] ??= []).push({ prop, radius, height: def.height });
-    }
+    for (const [t, plants] of s.d.propsAt) bed.lists[t] = plants;
   }
   return bed.lists;
 }
@@ -78,8 +78,10 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
     if(d.exhibitAt[t]!==home)continue;
     const list=props[t];
     if(list)for(let k=0;k<list.length;k++){
-      const {prop:p,radius,height}=list[k];
-      if(p!==food)sample(p.x-x,p.y-y,radius*p.scale,height*p.scale);
+      const p=list[k];
+      if(p===food)continue;
+      const {radius,height}=profile(p.def);
+      if(radius)sample(p.x-x,p.y-y,radius*p.scale,height*p.scale);
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
     if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,b.def==='kelp_thicket'?.142:BUILDINGS[b.def].height);

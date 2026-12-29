@@ -85,6 +85,8 @@ test('a swimmer can pass inside one side of a planted tile, turn away or rise ov
   assert.ok(tankBed(s,a,body,.066).floor>.1);
   p.def='shoal_grass';
   assert.deepEqual(tankBed(s,a,body,.066),{floor:0,ahead:0,bend:0});
+  p.def='brain_coral';
+  assert.ok(tankBed(s,a,body,.066).floor>.1,'a replacement coral blocks the same tile again');
 });
 
 test('a spinner completes both rotations in the air, independent of playback speed',()=>{
