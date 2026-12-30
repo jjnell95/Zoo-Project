@@ -1,12 +1,16 @@
 // A breakout from start to finish: who could get out, the emergency while they are out, and the way home.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Animal, Sim } from '../src/core/types.ts';
+import type { Animal, Ref, Sim } from '../src/core/types.ts';
+import { TICKS_PER_DAY } from '../src/core/types.ts';
 import { SPECIES } from '../src/content/index.ts';
 import { setLoose } from '../src/sim/animal-escape.ts';
-import { removeAnimal } from '../src/sim/animals.ts';
+import { removeAnimal, spawnAnimal } from '../src/sim/animals.ts';
 import { breakout } from '../src/sim/emergency.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { helpFor } from '../src/sim/staff-jobs.ts';
+import { allClear, EmergencyBanner, heading, reading, subject } from '../src/ui/emergency.ts';
+import { desk, withPage, type Fake } from './fixture-dom.ts';
 import { field, herd, hire, must, pave, rim, yard } from './fixture-people.ts';
 
 const fed = (s: Sim) => { for (const a of s.state.animals) { a.health = 95; a.hunger = 90; a.happiness = 90; } for (const e of s.state.exhibits) { e.food = 30; } };
@@ -104,3 +108,47 @@ test('a record that cannot be read is dropped on opening, and the next tick star
   const bad = JSON.parse(saveSim(s)); assert.deepEqual(bad.rest.emergency, { since, out: [lions[0].id] }); bad.rest.emergency = { since: 'yesterday', out: [lions[0].id] };
   const t = loadSim(JSON.stringify(bad)); assert.equal(t.state.emergency, undefined); t.step(); assert.deepEqual(t.state.emergency, { since: t.state.tick, out: [lions[0].id] }); assert.ok(t.state.tick > since);
 });
+
+/* ------------------------------------------------------------------ the banner */
+test('the banner says who is out, who is coming and what only the player can do, and is right while the game stands still', () => {
+  const { s, lions, x, y } = park(false); assert.equal(reading(s), null);
+  out(s, lions[0], x + 0.5, y - 3.5);                              // not one tick has passed: the fence came down with the game paused
+  let r = reading(s)!; assert.equal(r.title, `${lions[0].name} the lion is loose`); assert.equal(r.lack, 'vet'); assert.equal(r.says, 'Hire a veterinarian, quick!'); assert.equal(r.since, 'Just got out'); assert.equal(r.mood, 'out');
+  out(s, lions[1], x + 0.5, y - 5.5); out(s, lions[2], x + 0.5, y - 7.5); assert.equal(heading(reading(s)!), `${lions[0].name} the lion is loose and 2 more`); assert.equal(reading(s)!.more, 2);
+  run(s, 3 * TICKS_PER_DAY + 2); assert.equal(reading(s)!.since, 'Out for 3 days'); assert.equal(reading(s)!.animal, lions[0]);
+  const vet = hire(s, 'vet'); assert.equal(reading(s)!.lack, null); assert.match(reading(s)!.says, new RegExp(`^${vet.name} `));
+  run(s, 20000, () => vet.duty?.carry === subject(s)?.id); r = reading(s)!; assert.equal(r.mood, 'carried'); assert.match(r.says, / is bringing h(im|er) back now\.$/);
+});
+
+test('an animal with nowhere to go asks for an exhibit, a hungry one says so, and the one on show stays on show', () => {
+  const { s, lions, den, x, y } = park(); for (const l of lions.slice(2)) removeAnimal(s, l.id);
+  const wolf = spawnAnimal(s, 'gray_wolf', 'f', x + 0.5, y - 9.5); assert.ok(SPECIES.lion.danger > SPECIES.gray_wolf.danger); wolf.exhibit = 0; wolf.escaped = true;
+  assert.equal(subject(s)!.id, wolf.id);
+  // A more dangerous one does not take the banner over while it sleeps, and does the moment it is up. An equal that gets out later never does.
+  out(s, lions[0], x + 0.5, y - 3.5); lions[0].sedated = s.state.tick + 50; assert.equal(subject(s, wolf.id)!.id, wolf.id); assert.equal(subject(s)!.id, lions[0].id, 'with nobody on show yet, the worst');
+  lions[0].sedated = 0; assert.equal(subject(s, wolf.id)!.id, lions[0].id); out(s, lions[1], x + 0.5, y - 5.5); assert.equal(subject(s, lions[1].id)!.id, lions[1].id); assert.equal(subject(s, lions[0].id)!.id, lions[0].id);
+  removeAnimal(s, wolf.id); removeAnimal(s, lions[1].id);
+  must(s, { type: 'barrier', edges: rim(s, x - 14, y - 22, 10, 10), barrier: null }); assert.equal(s.d.byId.exhibit(den.id), undefined); s.state.ruins = []; s.state.fallen = [];
+  run(s, 2000, () => lions[0].sedated > s.state.tick && helpFor(s, 'capture', lions[0].id).state === 'nowhere');
+  let r = reading(s)!; assert.equal(r.lack, 'exhibit'); assert.equal(r.says, 'Asleep, and needs an exhibit.'); assert.equal(r.mood, 'asleep');
+  lions[0].hunger = 12; r = reading(s)!; assert.equal(r.mood, 'hungry'); assert.match(r.says, /^Asleep, and needs an exhibit\. He is going hungry out here\.$/);
+});
+
+test('the all clear names one animal and counts many, and says plainly when one did not come back', () => {
+  const over = (ending: 'caught' | 'fenced' | 'gone', n: number, lost = 0, by?: string) => allClear({ state: 'over', animals: Array.from({ length: n }, (_, i) => i + 1), ending, lost, by, since: 0 }, ['Duke', 'Nala', 'Zuri'].slice(0, n));
+  assert.deepEqual(over('caught', 1, 0, 'Ann Lee'), { glad: true, text: 'All clear! Ann Lee brought Duke home.' }); assert.equal(over('caught', 3, 0, 'Ann Lee').text, 'All clear! All 3 animals are back in their exhibits.');
+  assert.equal(over('fenced', 1).text, 'All clear! Duke is behind a fence again.'); assert.equal(over('fenced', 2).text, 'All clear! All 2 animals are behind a fence again.');
+  assert.deepEqual(over('gone', 1, 1), { glad: false, text: 'The emergency is over. Duke did not come back.' }); assert.equal(over('gone', 3, 1).text, 'The emergency is over. 1 of the 3 animals did not come back.'); assert.equal(over('gone', 2, 2).text, 'The emergency is over. None of them came back.');
+});
+
+test('one banner from the first animal out to the all clear, which takes itself down', () => withPage(() => {
+  const { s, lions, x, y } = park(), d = desk(s), went: Ref[] = []; let ms = 0, following: Ref | null = null;
+  Object.assign(d.app, { show: (r: Ref) => { went.push(r); }, follow: (r: Ref | null) => { following = r; }, following: () => following, habitat() {} });
+  const banner = new EmergencyBanner(d.app, () => ms), el = banner.el as unknown as Fake, text = (c: string) => el.all(c)[0]?.textContent ?? '', tick = (n: number) => { run(s, n); ms += 250; banner.update(); };
+  banner.attach(s); assert.equal(el.hidden, true);
+  out(s, lions[0], x + 0.5, y - 3.5); banner.update(); assert.equal(el.hidden, false, 'before the clock has moved'); assert.equal(text('em-title'), `${lions[0].name} the lion is loose`, 'one animal: no count'); assert.equal(el.all('em-main').length, 0);
+  el.all('em-show')[0].fire('click'); assert.deepEqual(went, [{ type: 'animal', id: lions[0].id }]); el.all('em-follow')[0].fire('click'); assert.deepEqual(following, { type: 'animal', id: lions[0].id }); assert.equal(el.all('em-follow')[0].getAttribute('aria-pressed'), 'true');
+  tick(1); assert.ok(s.state.emergency); for (let i = 0; i < 4000 && s.state.emergency; i++) tick(5);
+  assert.equal(s.state.emergency, undefined); assert.equal(el.hidden, false); assert.equal(el.all('em-live')[0].hidden, true); assert.match(text('em-done'), new RegExp(`^All clear! .+ brought ${lions[0].name} home\\.$`)); assert.ok(el.classList.contains('em-clear'));
+  banner.frame(8); assert.equal(el.hidden, false); banner.frame(2); assert.equal(el.hidden, true);
+}));

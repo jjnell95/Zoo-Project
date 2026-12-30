@@ -145,6 +145,19 @@ coefficient of inbreeding from the pedigree (full sib or parent-offspring = .25,
 Escapes: daily tries at the fence, force vs strength*cond, jump vs height, climbs vs climbable under 4 m; unhappy animals try far more often. Also a hole in the
 barrier merges the exhibit with the grounds (exhibit id 0) and residents wander out. Danger >= 1 makes guests flee.
 
+Breakouts (`src/sim/emergency.ts`): a loose animal of danger 2 or 3 that does not live in water opens one emergency, however many follow it out.
+It is worked out from the animals each tick, never from the code that set them loose. It ends when nobody is out and nobody is on a vet's
+trolley for 10 ticks, with one of three endings: caught (staff carried one home), fenced (back behind a fence some other way) or gone (one
+did not come back). It is saved as `emergency: { since, out, quiet?, by? }`, announced by the `emergency` event and never by `say()`, draws
+no random numbers and changes nothing else, so a park plays out the same with it. The banner (`src/ui/emergency.ts`) reads `breakout()`
+directly and is right while the game is paused.
+
+An animal on a vet's trolley belongs to no exhibit until it reaches the one the walk ends in. A walk that crosses another exhibit does not
+leave it there, and it is not counted among that exhibit's animals on the way.
+
+The problems list names one fence fault per exhibit: too low, climbable or too weak, for the most dangerous animal with a way out
+(`waysOut()`). Tank glass is listed only at condition 4 or less. The repair crew's own limits are separate and unchanged.
+
 **Guests** (src/sim/guests.ts) are groups of 1 to 5 with one mind. They pay admission each, pick targets by utility: needs under threshold
 first, then exhibits by appeal (popularity of residents, babies, favourites, novelty, distance), walk on paths, stop at
 view spots, look, learn, donate, spend, litter, rest, comment, leave when tired, broke, satisfied or fed up. Mood ends the month as guest

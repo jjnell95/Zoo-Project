@@ -2,6 +2,8 @@
 
 Written 29 December 2026 against main at `0e948b1`, the last version before Stage 4 (nests, awards and trophies). Nothing here has been built, and line numbers may have moved a little.
 
+**Status, 30 December 2026:** the four faults below, part 1 and part 2 are built and tested. Parts 3 and 4, the helicopter and the alarm, are not. Two things turned out differently from this plan. The `haul()` fault was wider than described: the carried animal also counted as a resident of the exhibit it crossed, and a sedated lion ate a zebra on the way, so `moveAnimals()` now leaves a carried animal's exhibit to the vet. The tank warning was real: a Livyatan tank warned at 95% condition.
+
 The findings come from reading the code, plus one short read-only run of the fence checks. No Stage 5 timing has been measured. Function names are given instead of line numbers, because lines will move.
 
 ## The short version

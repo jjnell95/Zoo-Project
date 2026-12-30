@@ -192,7 +192,7 @@ export class Newsline {
 /** Bills that come round by themselves. They are in the accounts, and over the animals they would only be in the way. */
 const ROUTINE = new Set<LedgerKey>(['feed', 'upkeep']);
 const RISE = 34;                                             // pixels a slip climbs in its life
-const PANELS = '.side,.panel,.corner,.watch,.bar,.inspect,.news .line,.news>.back,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
+const PANELS = '.side,.panel,.corner,.watch,.bar,.emergency:not([hidden]),.inspect,.news .line,.news>.back,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
 
 /** What everything that floats keeps off: the animals first, then the panels. */
 class Keepoff {
