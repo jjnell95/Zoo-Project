@@ -44,6 +44,12 @@ test('a snack wrapper can reach a can round a corner, never across a fence or a 
   assert.ok(!binRange(s,t).has(t+1));
   assert.ok(s.undo().ok);
   assert.equal(canFor(s,t),near);
+  near.litterLoad=62;
+  assert.equal(canFor(s,t),near);
+  near.litterLoad=86;
+  assert.equal(canFor(s,t),far,'use the emptier bin a step farther along');
+  far.litterLoad=90;
+  assert.equal(canFor(s,t),near,'neither has much room');
   near.litterLoad=100;
   assert.equal(canFor(s,t),far);
   ok(s,{type:'setOpen',building:far.id,open:false});

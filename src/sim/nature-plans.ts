@@ -19,6 +19,7 @@ export function plansForRegion(id:RegionId):PlanSpecies[] {
 export const planRegion=(id:SpeciesId)=>featuredRegion(id)??REGION_IDS.find(k=>extra[k]?.some(a=>a===id));
 
 const paving:Record<RegionId,[PathId,EdgingId]>={
+  andes:['flagstones','stone'],
   patagonia:['gravel','timber'],
   floodplain:['boardwalk','rope'],headland:['boardwalk','timber'],
   redwoods:['boardwalk','timber'],sierra:['gravel','stone'],
@@ -29,6 +30,12 @@ const group=(females:number,males:number,youngFemales=0,youngMales=0):AnimalGrou
   ({females,males,youngFemales,youngMales});
 type Plan=[name:string,width:number,depth:number,variation:number,group:AnimalGroup];
 const plans:Record<PlanSpecies,Plan>={
+  chilean_flamingo:['Rosewater Lagoon',13,10,3,group(5,4,1,1)],
+  southern_viscacha:['Sunstep Crags',10,8,4,group(3,1,1)],
+  huemul:['Antler Ridge',14,10,6,group(2,1,1)],
+  kodkod:['Hidden Glade',11,9,5,group(1,1,0,1)],
+  darwins_fox:['Chiloé Crossing',12,9,1,group(1,1,1)],
+  south_american_sea_lion:['Pelican Sound',16,12,3,group(3,1,1)],
   guanaco:['Windward Steppe',15,10,7,group(3,1,1)],
   patagonian_mara:['Mara Warren',10,8,3,group(2,2,1,1)],
   lesser_rhea:['Rhea Run',14,9,6,group(2,1,1,1)],
@@ -85,6 +92,14 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
     walk:'front',surface,edging,wide:true,lamps:true,
     pool:variation%2?'left':'right',shape:variation%3||species==='moose'?'oval':'soft',
   };
+  if(species==='chilean_flamingo')return {...p,shape:'soft',garden:'islands',pool:'left',
+    shelter:'reed_rookery',surface:'boardwalk',edging:'rope',clearing:.43};
+  if(species==='southern_viscacha')return {...p,stone:'sun_ledge',garden:'islands',clearing:.44,shape:'soft',surface:'gravel'};
+  if(species==='huemul')return {...p,garden:'backdrop',canopy:'lenga',clearing:.36,shape:'soft',lamps:false};
+  if(species==='kodkod')return {...p,stone:'sun_ledge',garden:'drifts',canopy:'lenga',clearing:.27,lamps:false};
+  if(species==='darwins_fox')return {...p,garden:'backdrop',canopy:'lenga',clearing:.24,pool:'right'};
+  if(species==='south_american_sea_lion')return {...p,shore:true,filter:false,window:'reinforced_glass',
+    garden:'islands',surface:'boardwalk',edging:'timber',walk:'corner',pool:'left',shape:'soft'};
   // Short grass and low shrubs keep the steppe visible from the front.
   // A steep back wall and a deeper planted edge shelter the woodland pair.
   if(species==='guanaco')return {...p,garden:'backdrop',clearing:.46,canopy:'lenga',pool:'left'};

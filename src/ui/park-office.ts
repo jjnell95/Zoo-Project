@@ -127,8 +127,10 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       num(d.tidying)+' of '+num(d.maintenance)+' on cleanup · '+num(paths.covered.size)+' of '+num(report.paths.length)+' path tiles covered',
       'Cleanliness',()=>show('clean')),
     row('safety','wrench','Fence repairs',
-      plural(d.repairs,'panel') + ' due · ' + num(d.broken) + ' down',
-      num(d.mending)+' of '+num(d.maintenance)+' on repairs',
+      d.broken||d.failing ? num(d.broken)+' down · '+num(d.failing)+' at risk' :
+        plural(d.repairs-d.early,'panel')+' due · '+num(d.early)+' preventive',
+      num(d.mending)+' of '+num(d.maintenance)+' on repairs'+
+        (d.broken||d.failing?' · '+num(d.repairs)+' panels in all':''),
       urgent ? 'Problems' : 'View crew',()=>urgent ? list('problems') : list('staff','groundskeeper')),
     row('services','crowd','Guest comfort',
       (d.mood===null?'No rating yet':d.mood+'/100 mood')+' · '+num(report.transit.waiting)+' for transit · '+num(report.serviceWaiting)+' at counters',

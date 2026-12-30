@@ -10,10 +10,10 @@ import { PROPS } from '../content/props.ts';
 import { PATHS } from '../content/paths.ts';
 import { turnPrint } from './blueprint.ts';
 
-export const CENTERS = ['station','open','garden','gazebo','picnic_pavilion','forest_table','quiet_garden','fountain','whale_fountain','lion_statue','mammoth_statue','sculpture'] as const;
-export const SHOPS = ['snack_kiosk','soda_fountain','gift_shop','restroom','family_room','info_booth','lemonade','coffee','pizza_stand','smoothie','face_paint','safari_hats','sponsor','orchard_cart','trail_lodge','coral_nursery'] as const;
-export const TREES = ['cherry','oak','stone_pine','maple','coconut','japanese_maple','royal_palm'] as const;
-export const BLOOMS = ['azalea','lavender','hydrangea'] as const;
+export const CENTERS = ['station','open','garden','gazebo','picnic_pavilion','forest_table','quiet_garden','orchid_court','cloud_glasshouse','valley_market','fountain','whale_fountain','lion_statue','mammoth_statue','sculpture'] as const;
+export const SHOPS = ['snack_kiosk','soda_fountain','gift_shop','restroom','family_room','info_booth','lemonade','coffee','pizza_stand','smoothie','face_paint','safari_hats','sponsor','orchard_cart','trail_lodge','coral_nursery','spring_washrooms','tide_lab'] as const;
+export const TREES = ['cherry','oak','stone_pine','maple','coconut','japanese_maple','royal_palm','monkey_puzzle','lenga'] as const;
+export const BLOOMS = ['azalea','lavender','hydrangea','copihue','mountain_puya','inca_lily','firebush'] as const;
 export const ARCHES = ['flower_arch','welcome_arch','trail_sign','mist_arch'] as const;
 export interface PlazaStyle { name:string; facade:Facade; paint:Coat }
 export interface PlazaPlan {

@@ -93,6 +93,29 @@ export class Herd {
   private readonly bends = { value: null as THREE.DataTexture | null };
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
+  /** The CPU pass can paint from joint frames directly. No concatenation,
+   * repacking or upload. Each limb can take its lighter mesh as soon as
+   * it is ready, even if the animal next door just came into view. */
+  private readonly plainParts = new WeakMap<THREE.BufferGeometry,THREE.BufferGeometry[]>();
+  direct(pixels:number, draw:(mesh:THREE.InstancedMesh,g:THREE.BufferGeometry)=>void) {
+    this.mesh.visible=false;
+    const level=pixels<46 ? 2 : pixels<86 ? 1 : 0;
+    for (const o of this.pen.children) if (this.fits(o)) {
+      o.layers.set(HIDDEN);
+      if (!o.count) continue;
+      const g=o.geometry;
+      if(!level) { draw(o,g); continue; }
+      let levels=this.plainParts.get(g);
+      if(!levels)this.plainParts.set(g,levels=[]);
+      const known=levels[level];
+      if(known) { draw(o,known);continue; }
+      const rough=facets(g);
+      const [edge,min]=CUTS[level-1];
+      const cut=plainer(rough,edge/(g.userData.scale??1),min);
+      if(cut) levels[level]=cut;
+      draw(o,cut??rough);
+    }
+  }
   /** A capture should show the requested mesh after deferred work. */
   detail(){return this.waiting?'pending':this.level===CLOSE?'close':this.level?'distant':'normal';}
   constructor(private scene: THREE.Scene, shade: Shade) {

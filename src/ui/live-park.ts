@@ -220,7 +220,7 @@ export function livePark(app: App, close: () => void) {
         put(number,d.sick+' sick · '+plural(d.dirty,'dirty exhibit'));
         put(caption,d.feeding+' feeding · '+d.cleaning+' cleaning · '+d.treating+' treating');
       } else if (id==='grounds') {
-        put(number,plural(d.litter,'littered tile')+' · '+plural(d.repairs,'repair')+' due');
+        put(number,plural(d.litter,'littered tile')+' · '+plural(d.repairs,'panel')+' on rounds');
         put(caption,d.tidying+' cleaning · '+d.mending+' repairing · '+plural(d.full,'full can'));
       } else if(id==='guests'){
         let upset=0,waiting=0;

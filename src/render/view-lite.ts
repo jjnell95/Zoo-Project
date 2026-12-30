@@ -2,6 +2,8 @@
 // each form is treated by its own size: specks go, stems become a stick, leaves a single cut, clumps a cut stone, and anything
 // else has its corners gathered on a coarse grid. Colours and wind come along.
 import * as THREE from 'three';
+import { embeddedWorker } from '../core/embedded-worker.ts';
+import { type Packet, type Cut as Work, pack, unpack } from './raster/model-wire.ts';
 import { soften } from './kit.ts';
 import { WINDOW, lampOf } from './surface-tag.ts';
 
@@ -144,15 +146,69 @@ const made = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry 
 export function plainer(g: THREE.BufferGeometry, cell: number, least = 0, later = false): THREE.BufferGeometry | null {
   let m = made.get(g); if (!m) made.set(g, m = new Map()); const key = Math.round(cell * 1e6) * 1000 + Math.min(999, Math.round(least * 10)), have = m.get(key); if (have instanceof THREE.BufferGeometry) return have;
   if (!have) { const job = { g, cell, least, now: !later, to: m }; m.set(key, job); later ? queue.unshift(job) : queue.push(job); }
-  else if (!later && !have.now) { have.now = true; queue.splice(queue.indexOf(have), 1); queue.push(have); }
+  else if (!later && !have.now) {
+    have.now = true;
+    const i=queue.indexOf(have);
+    if(i>=0){queue.splice(i,1);queue.push(have);} // work already in flight stays there
+  }
   return null;
+}
+// A large park can introduce hundreds of shapes in the same frame. Send
+// bounded batches to one worker. Keep the originals in the current scene
+// and transfer only the new geometry back. The synchronous queue can
+// always finish the jobs if workers are blocked or unavailable.
+declare const ZOO_MODEL_WORKER:string;
+let helper: Worker|null|undefined, pending:Job[]=[];
+function finish(j:Job,g:THREE.BufferGeometry) {
+  for(const [k,v] of j.to) if(v===j) j.to.set(k,g);
+}
+function recover() {
+  helper?.terminate(); helper=null;
+  for(const j of pending.reverse()) j.now?queue.push(j):queue.unshift(j);
+  pending=[];
+}
+function send() {
+  if(!helper||pending.length||!queue.length)return;
+  try {
+    const list:Work[]=[];
+    let vertices=0;
+    while(queue.length && vertices<36000 && list.length<24) {
+      const j=queue.pop()!;
+      pending.push(j);
+      vertices+=j.g.attributes.position.count;
+      list.push({input:pack(j.g),cell:j.cell,least:j.least});
+    }
+    helper.postMessage(list);
+  } catch {recover();}
+}
+export function carvePark(moving:boolean) {
+  if(!queue.length)return;
+  if(helper===undefined) {
+    helper=null;
+    if(typeof ZOO_MODEL_WORKER!=='undefined'&&typeof Worker!=='undefined'){
+      try {
+        helper=embeddedWorker(ZOO_MODEL_WORKER,'Zoo scenery');
+        helper.onmessage=({data}:MessageEvent<Packet[]>)=>{
+          for(let i=0;i<data.length;i++) {
+            const j=pending[i];
+            finish(j,unpack(data[i],j.g));
+          }
+          pending=[];send();
+        };
+        helper.onerror=e=>{e.preventDefault();recover();};
+        helper.onmessageerror=recover;
+      } catch {recover();}
+    }
+  }
+  if(helper)send();
+  else if(!moving)carve(1);
 }
 /** Is anything on screen waiting for its copy? */
 export const wanted = (): boolean => queue.length > 0 && queue[queue.length - 1].now;
 /** Work on the queue for about this long. Returns how many are left. */
 export function carve(ms: number): number {
   if (!queue.length) return 0;
-  const from = performance.now(), until = from + ms; while (queue.length && performance.now() < until) { const j = queue.pop()!; for (const [k, v] of j.to) if (v === j) j.to.set(k, version(j.g, j.cell, j.least)); }
+  const from = performance.now(), until = from + ms; while (queue.length && performance.now() < until) { const j = queue.pop()!; finish(j,version(j.g,j.cell,j.least)); }
   toil += performance.now() - from; return queue.length;
 }
 let toil = 0;

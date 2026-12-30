@@ -85,6 +85,8 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   cleaner_wrasse:['bubble',1.71,.38], barracuda:['bubble',1.39,.38], discus:['bubble',1.67,.38],
   cardinal_tetra:['bubble',1.71,.38], arapaima:['bubble',0.80,.38], piranha:['bubble',1.63,.38],
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
+  huemul:['snort',1.23,.67], kodkod:['mew',1.38,.55], southern_viscacha:['squeak',1.45,.54],
+  darwins_fox:['yip',1.42,.68],south_american_sea_lion:['seal',.77,.94],chilean_flamingo:['wildGoose',1.28,.6],
   humboldt_penguin:['bray',1.67,.62], lowland_tapir:['whistle',.86,.68], tufted_capuchin:['giggle',1.57,.55],
   black_howler:['bellow',.91,.82], atlantic_horseshoe_crab:['bubble',1.32,.27], quetzalcoatlus:['rasp',.81,.79],
   guanaco:['whistle',.78,.56], patagonian_mara:['squeak',1.41,.52], lesser_rhea:['grunt',.93,.7], southern_pudu:['squeak',.66,.44], culpeo:['wolf',1.62,.72],

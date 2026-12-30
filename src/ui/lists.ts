@@ -111,8 +111,8 @@ export class Lists {
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(g => f.on(g) && (!this.query||this.matches(g.name,g.thought,guestSignal(g,S().tick)))).sort((x, y) => x.mood - y.mood);
     const remedies: Record<string, string[]> = {
-      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'cedar_terrace', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain'],
-      restroom: ['restroom', 'family_room', 'trail_lodge'], tired: ['bench', 'quiet_garden', 'forest_table', 'gazebo', 'picnic_table'],
+      hungry: ['snack_kiosk', 'orchard_cart', 'picnic_table', 'steppe_kitchen', 'cedar_terrace', 'valley_market', 'rainforest_cafe'], thirsty: ['refill_station', 'lemonade', 'soda_fountain', 'drinking_fountain', 'spring_washrooms'],
+      restroom: ['restroom', 'family_room', 'trail_lodge', 'spring_washrooms'], tired: ['bench', 'quiet_garden', 'orchid_court', 'forest_table', 'gazebo', 'picnic_table'],
 
     };
     const choices = (remedies[f.id] ?? []).map(id => itemOf('u:' + id)!).filter(it => !lockReason(app.sim(), it));

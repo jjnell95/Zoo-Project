@@ -47,6 +47,19 @@ const keywords = (id: SpeciesId) => {
   return [sp.latin, ...animalGroups(sp), ...fossilGroups(sp), fossilWords(sp)].join(' ');
 };
 
+// Include destinations big enough to plan a walk around. Listing every
+// bench and picnic table makes the large parks difficult to browse.
+const plazaOrder: BuildingId[] = [
+  'valley_market','cloud_glasshouse','orchid_court','tide_lab','spring_washrooms',
+  'butterfly_dome','firefly_glade','tea_garden','quiet_garden',
+];
+const plazas = new Set(plazaOrder);
+const districts = ['Northwest','North','Northeast','West','Central','East','Southwest','South','Southeast'];
+function district(p:Point,world:{w:number;h:number}) {
+  const band=(v:number,length:number)=>Math.max(0,Math.min(2,Math.floor(v*3/length)));
+  return districts[band(p.x,world.w)+3*band(p.y,world.h)];
+}
+
 export function directory(s: Sim) {
   const { state: st } = s;
   const places: Stop[] = [],
@@ -91,7 +104,8 @@ export function directory(s: Sim) {
     const def = BUILDINGS[b.def],
       { role } = def;
     const feature = b.def === 'encounter' || role === 'show';
-    const ride = ['entrance', 'ride', 'house', 'show', 'teach', 'view'].includes(role);
+    const plaza = plazas.has(b.def);
+    const ride = (plaza && role === 'rest') || ['entrance', 'ride', 'house', 'show', 'teach', 'view'].includes(role);
     if (!ride && !['food', 'drink', 'restroom', 'firstaid', 'shop', 'staff', 'vet', 'research', 'paleo'].includes(role)) continue;
     const ref: Ref = { type: 'building', id: b.id };
     const site = role === 'show' ? stageFor(s, b) : feature ? s.d.byId.exhibit(nearestExhibit(s, b)) : null;
@@ -105,13 +119,15 @@ export function directory(s: Sim) {
         : b.queue
           ? b.queue + ' in line'
           : 'Open';
+    const point = refPoint(s, ref)!;
     places.push({
-      ...refPoint(s, ref)!,
+      ...point,
       ref,
       group: ride ? 'Attractions' : 'Services',
       building: b.def,
       title: b.show?.bill?.title || b.program?.title || b.facade?.sign || def.name,
-      sub: (b.facade?.sign ? def.name+' · ' : '') + (b.open ? detail : 'Closed'),
+      sub: (plaza ? district(point,st.world)+' · ' : '') + (b.facade?.sign ? def.name+' · ' : '') + (b.open ? detail : 'Closed'),
+      keywords: plaza ? 'plaza' : undefined,
       score: !b.open ? 0 : role === 'entrance' ? 160 : feature ? 145 : ride ? 68 : 0,
     });
   }
@@ -158,13 +174,40 @@ export function directory(s: Sim) {
     if (!best) break;
     highlights.push(best);
   }
-  return { places: places.sort(order), individuals: individuals.sort(order), highlights };
+  places.sort(order);
+  // Show the first of each kind before a row of identical destinations.
+  const byKind = new Map<BuildingId,Stop[]>();
+  for (const p of places) if (p.building && plazas.has(p.building)) {
+    const group=byKind.get(p.building);
+    if (group) group.push(p);
+    else byKind.set(p.building,[p]);
+  }
+  const gardens:Stop[]=[];
+  for (let i=0,more=true;more;i++) {
+    more=false;
+    for (const id of plazaOrder) {
+      const stop=byKind.get(id)?.[i];
+      if (stop) {gardens.push(stop);more=true;}
+    }
+  }
+  // Resolve trail IDs once while the clock is stopped. Missing exhibits
+  // should leave a gap in the numbering, not point to a different stop.
+  const exhibits = new Map(places.flatMap(p=>p.ref.type==='exhibit' ? [[p.ref.id,p] as const] : []));
+  const trails = (st.trails??[]).map(t=>({
+    name:fold(t.name),
+    stops:t.stops.flatMap((id,i)=>{
+      const stop=exhibits.get(id);
+      return stop ? [{...stop,sub:'Stop '+(i+1)+' · '+t.name+' · '+stop.sub}] : [];
+    }),
+  }));
+  return { places, individuals: individuals.sort(order), highlights, gardens, trails };
 }
-type Tab = Group | 'Highlights' | 'Flight';
+type Tab = Group | 'Highlights' | 'Flight' | 'Plazas';
 export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: string): Stop[] {
   const q = fold(text.trim());
   if (!q) {
     if (tab === 'Highlights') return book.highlights;
+    if (tab === 'Plazas') return book.gardens;
     if (tab === 'Flight') return book.individuals.filter((a) => a.flight).sort((a, b) => b.flight! - a.flight! || order(a, b));
     if (tab === 'Transport') return book.places.filter(p=>p.group===tab).sort((a,b)=>
       a.ref.id-b.ref.id || (a.ref.type==='station' && b.ref.type==='station'?a.ref.index-b.ref.index:0));
@@ -184,9 +227,12 @@ export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: 
     if (matches(p.title)) named.push(p);
     else if (matches(p.title + ' ' + p.sub + ' ' + (p.keywords ?? ''))) rest.push(p);
   }
+  const trail=book.trails.filter(t=>t.name===q).flatMap(t=>t.stops);
+  const onTrail=trail.length ? new Set(trail.map(p=>p.ref.id)) : null;
   return [
     ...named.sort((a, b) => Number(fold(b.title) === q) - Number(fold(a.title) === q) || b.score - a.score),
-    ...book.places.filter((p) => matches(p.title + ' ' + p.sub + ' ' + (p.keywords ?? ''))),
+    ...trail,
+    ...book.places.filter((p) => (!onTrail||p.ref.type!=='exhibit'||!onTrail.has(p.ref.id)) && matches(p.title + ' ' + p.sub + ' ' + (p.keywords ?? ''))),
     ...rest,
   ];
 }
@@ -223,7 +269,7 @@ export function parkGuide(app: App, close: () => void) {
   let tab: Tab = 'Highlights';
   const query = h('input', {
     type: 'search',
-    placeholder: 'Find names, groups or places',
+    placeholder: 'Find names, trails or places',
     'aria-label': 'Search the zoo',
     autocomplete: 'off',
     'data-first': !app.touch() && innerWidth > 690,
@@ -244,6 +290,7 @@ export function parkGuide(app: App, close: () => void) {
   const directoryList = h('div', { class: 'guide-list', role: 'list' });
   const status = h('small', { role: 'status' });
   const tabs: Tab[] = ['Highlights', 'Animals', 'Named', 'Attractions', 'Services'];
+  if (book.gardens.length) tabs.push('Plazas');
   if (s.state.transport?.length) tabs.push('Transport');
   if (book.individuals.some((a) => a.flight)) tabs.splice(2, 0, 'Flight');
   const buttons = tabs.map((t) =>

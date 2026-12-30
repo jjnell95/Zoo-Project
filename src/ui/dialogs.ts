@@ -190,7 +190,7 @@ export class Dialogs {
           h('span',null,p.description),h('span',{class:'tour-go'},icon('play'),'Visit zoo'));
         grid.append(p.design?h('div',{class:'tour-feature'},visit,
           h('div',{class:p.challenge?'tour-build tour-modes':'tour-build'},
-            p.challenge&&btn('Play Ranger Days',()=>open(p,'challenge'),{icon:'star',kind:'main'}),
+            p.challenge&&btn('Play '+p.challenge.name.split(' · ').pop(),()=>open(p,'challenge'),{icon:'star',kind:'main'}),
             p.challenge&&h('small',null,'Four stages, unlimited funds and no time limit.'),
             btn('Build on this map',()=>open(p,'land'),{icon:'brush',kind:'main'}),
             h('small',null,'Edit the landscape and paths. Choose your own animals.'),
@@ -221,7 +221,7 @@ export class Dialogs {
         fill(list, mode === 'load' && !all.length ? h('p', { class: 'empty' }, 'No zoos are saved in this browser yet.') : null, mode === 'load' && auto.length ? [h('h3', null, 'Saved automatically'), auto.map(m => line(m, m.slot, ''))] : null, slots.length || other.length ? h('h3', null, mode === 'load' ? 'Saved by you' : 'Pick a slot') : null, slots, other.map(m => line(m, m.slot, '')));
       };
       const included=mode==='load'?includedParks():[];
-      const onMap = h('input',{ type: 'checkbox', checked:!!included.length, 'aria-label': 'Start on live map' });
+      const onMap = h('input',{ type: 'checkbox', checked:false, 'aria-label': 'Start on live map' });
       // Selection, file reading and decompression are separate awaits.
       // A later choice wins even while a previous file is still being read.
       let choice = 0;
@@ -307,11 +307,15 @@ export class Dialogs {
   /* ---- settings ---- */
   settings() {
     const { app } = this, p = app.prefs, b = new Binds();
+    const rate=app.playing()?app.game.view.frameRate?.():undefined;
     const slide = (name: string, get: () => number, set: (v: number) => void) => { const out = h('output', null, `${Math.round(get() * 100)}%`), i = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(get() * 100), oninput: () => { set(Number(i.value) / 100); out.textContent = `${i.value}%`; app.prefsChanged(); }, onchange: () => app.sfx('click') }); return h('label', { class: 'field range' }, h('span', null, name), i, out); };
     const flip = (name: string, note: string, get: () => boolean, set: (v: boolean) => void) => { const i = h('input', { type: 'checkbox', onchange: () => { set(i.checked); app.prefsChanged(); app.sfx('click'); } }); i.checked = get(); return h('label', { class: 'tick' }, i, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, name), h('small', null, note)); };
     this.show(app.playing() ? 'Settings' : 'Options', () => h('div', { class: 'settings' }, slide('Music', () => p.music, v => { p.music = v; }), slide('Effects', () => p.effects, v => { p.effects = v; }),
-      h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
-      app.game.view.softwareGraphics&&h('small',null,'This browser uses software graphics. Try Live map for a busy zoo. For smoother edges, choose Best and reopen the game after saving.'),
+      h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }, { v: 'crowd' as const, text: 'Crowds' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
+      app.playing()&&h('small',{class:'recent-fps'},rate?
+        'Last '+Math.round(rate.seconds)+' s of play · '+(rate.crowd?'Crowds 3D':'Standard 3D')+' · '+rate.fps.toFixed(1)+' FPS':
+        'Play in 3D for a few seconds to see the frame rate here.'),
+      h('small',null,'Crowds keeps a busy park in 3D with simpler lighting and scenery. Wildlife close-ups still use the detailed models.'),
       h('div', { class: 'field' }, h('span', null, 'Light'), lightRow(b, () => app.daylight.light, v => setLight(app, v))),
       h('div', { class: 'field' }, h('span', null, 'Text size'), segmented(b, 'Text size', [{ v: 'normal' as const, text: 'Normal' }, { v: 'large' as const, text: 'Large' }], () => p.size, v => { p.size = v; app.prefsChanged(); })),
       flip('Quiet news', 'Show warnings and replies to your actions. Read routine news in Messages.', () => p.quietNews, v => { p.quietNews = v; }),

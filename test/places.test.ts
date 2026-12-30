@@ -150,9 +150,9 @@ test('uneven ground is leveled under a building or a pond, for the same price as
 
 test('research locks it by name, the catalog shows it, and plants in the shed are used first', () => {
   const s = land({ size: [48, 48], allResearch: false }); s.state.world.heights.fill(2);
-  assert.deepEqual(PLACE_IDS.filter(id => placeResearch(id).length), ['wetland_overlook', 'cafe_courtyard']);
+  assert.deepEqual(PLACE_IDS.filter(id => placeResearch(id).length), ['wetland_overlook', 'cafe_courtyard', 'market_square', 'tide_court']);
   for (const id of PLACE_IDS) placeResearch(id).length ? refused(s, at(id), /^Research ".+" first\.$/, false) : assert.ok(s.preview(at(id)).ok, id);
-  assert.deepEqual(PLACE_IDS.map(id => lockReason(s, itemOf('k:' + id)!)), ['', '', 'Research Nicer paths first.', 'Research Better food first.', '']); assert.ok(PLACE_IDS.every(id => !lockReason(field(), itemOf('k:' + id)!)));
+  assert.deepEqual(PLACE_IDS.map(id => lockReason(s, itemOf('k:' + id)!)), ['', '', 'Research Nicer paths first.', 'Research Better food first.', '', 'Research Better food first.', '', 'Research Nicer paths first.']); assert.ok(PLACE_IDS.every(id => !lockReason(field(), itemOf('k:' + id)!)));
   const g = field(), n = placeFor(at('savanna_bay')).tiles.flatMap(t => t.plants).filter(p => p.def === 'elephant_grass').length; g.state.post = { ...g.state.post!, shed: { elephant_grass: n + 2 } } as typeof g.state.post;
   const before = hash(g); assert.equal(ok(g, at('savanna_bay')).cost, placeBill('savanna_bay').cost - n * PROPS.elephant_grass.cost); assert.equal(g.state.post!.shed.elephant_grass, 2); g.undo(); assert.ok(hash(g) === before);
   // Some places can be afforded and built from the first day of every zoo.

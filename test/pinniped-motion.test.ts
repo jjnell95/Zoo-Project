@@ -80,7 +80,7 @@ test('slope and bank contact keep flippers, tusks and bellies clear on approach 
 });
 
 test('sea lions and fur seals turn their hind flippers out on land and lower their heads to sleep',()=>{
-  for(const id of ['sea_lion','fur_seal'] as const)for(const young of [false,true]){
+  for(const id of ['sea_lion','south_american_sea_lion','fur_seal'] as const)for(const young of [false,true]){
     const r=rigOf(id,true,young);
     let upright=0;
     for(const act of ['sit','sleep','walk'] as const)for(let i=0;i<24;i++){
@@ -111,7 +111,7 @@ test('paired flipper marks differ from a sliding belly and fade when the ground 
     assert.ok(m&&m.count>2&&m.count<100,id);
     const marks=new Set<number>();
     for(let i=0;i<m.count;i++)marks.add(m.instanceColor!.getX(i));
-    assert.equal(marks.size,id==='fur_seal'||id==='sea_lion'?1:2,id);
+    assert.equal(marks.size,id==='fur_seal'||id==='sea_lion'||id==='south_american_sea_lion'?1:2,id);
     r.world.terrain.fill(TERRAIN_IDS.indexOf('lawn'));
     step(0);
     assert.equal(tracks(),undefined);

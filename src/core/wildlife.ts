@@ -1,6 +1,6 @@
 import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
-import { RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
+import { ANDEAN_ANIMALS, RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LEGENDS_ANIMALS } from '../content/ids.ts';
@@ -14,6 +14,11 @@ export const DUET_TICKS=102;
 export const SCENT_TICKS=83;
 export const WATCH_TICKS=76;
 export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
+  huemul:['Watch the hillside','Watching the hillside'],
+  chilean_flamingo:['Show wing feathers','Showing its wing feathers'],
+  southern_viscacha:['Listen on the rocks','Listening for danger'],
+  kodkod:['Look into the canopy','Watching the canopy'],
+  darwins_fox:['Sniff for food','Sniffing for food'],
   guanaco:['Scan the horizon','Watching over the herd'],
   patagonian_mara:['Listen for danger','Pricking up its ears'],
   lesser_rhea:['Fan spotted wings','Fanning its wings'],
@@ -68,7 +73,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   ...CANOPY_BIRDS,
   'lesser_rhea',
   'ostrich',
-  'flamingo',
+  'flamingo','chilean_flamingo',
   'peafowl',
   'penguin','humboldt_penguin',
   'emperor_penguin',
@@ -117,7 +122,8 @@ export const BONY_FISH = new Set<SpeciesId>([
 const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'atlantic_horseshoe_crab', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
 const PATAGONIA = new Set<SpeciesId>(PATAGONIA_ANIMALS);
-const RECENT = new Set<SpeciesId>([...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const ANDES=new Set<SpeciesId>(ANDEAN_ANIMALS);
+const RECENT = new Set<SpeciesId>([...ANDEAN_ANIMALS,...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -126,7 +132,13 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='quetzalcoatlus'?'pterosaur azhdarchid flying reptile big bend':
+  const names=id==='chilean_flamingo'?'flamenco austral salt lagoon':
+    id==='southern_viscacha'?'mountain vizcacha chinchilla rodent':
+    id==='huemul'?'south Andean deer Patagonian':
+    id==='kodkod'?'guiña guina forest cat':
+    id==='darwins_fox'?'darwin darwins fox zorro chilote Chiloé':
+    id==='south_american_sea_lion'?'otaria byronia maned sea lion Patagonian':
+    id==='quetzalcoatlus'?'pterosaur azhdarchid flying reptile big bend':
     id==='black_howler'?'black and gold howler southern black howler primate monkey':
     id==='tufted_capuchin'?'brown capuchin monkey primate black capped capuchin':
     id==='lowland_tapir'?'south american tapir brazilian tapir anta':
@@ -167,7 +179,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='cape_porcupine'?'South African porcupine':'';
   const habitat=biome==='boreal'?'taiga tagia boreal':
     biome==='temperate'?'temperate deciduous woodland':biome==='rainforest'?'rain forest tropical':'';
-  return [local??'',habitat,names,PATAGONIA.has(id)?'Patagonia steppe Andes Chile Argentina South America':''].join(' ');
+  return [local??'',habitat,names,ANDES.has(id)?'Andes Pacific coast Chile South America':'',PATAGONIA.has(id)?'Patagonia steppe Andes Chile Argentina South America':''].join(' ');
 }
 
 /** The groups apply within the two living collections. A penguin is in Land
@@ -194,6 +206,7 @@ export function animalGroups({ id, group, salinity }: SpeciesDef): string[] {
   if (group==='marine'&&salinity==='fresh')tags.push('Freshwater');
   if (CANOPY_BIRDS.has(id)) tags.push('Flying birds');
   if (SNAKES.has(id)) tags.push('Snakes');
+  if (ANDES.has(id)) tags.push('Andes & Pacific');
   if (PATAGONIA.has(id)) tags.push('Patagonia');
   if (SHORES.has(id)) tags.push('Wild Shores');
   if (isNewArrival(id)) tags.push('New arrivals');

@@ -22,16 +22,35 @@ try{
     const detail=quality==='high'?v.hold(0):null;
     v.gl.debug.checkShaderErrors=true;
     const s=g.sim.state;
-    window.takeShot=(x,y,zoom,rot,light)=>{
+    window.takeShot=async(x,y,zoom,rot,light)=>{
       const gl=v.gl,canvas=gl.domElement;
       v.light(light,true);v.showGrid(false);v.setOverlay('none');v.select(null);v.follow(null);
       v.focus(x,y,zoom);
       for(let count=0;count<4&&rot!==v.center().rot;count++)v.rotate(1);
       // Let the scene settle, keeping precisely the same interval and tick.
       for(let n=0;n<3;n++)frame(.09,1,false);
-      const info={camera:v.center(),light,tick:s.tick,size:[canvas.width,canvas.height],
-        calls:gl.info.render.calls,triangles:gl.info.render.triangles};
-      const image=canvas.toDataURL('image/webp',.91);
+      let source=canvas, stats=v.parkStats?.();
+      if(stats?.direct){
+        // The input canvas can be transparent in Crowds. Let the motion
+        // worker present the requested view, then turn its rows upright.
+        const seen=stats.draws,until=performance.now()+3500;
+        while(stats.draws===seen){
+          if(performance.now()>until)throw Error('No new park picture');
+          await new Promise(requestAnimationFrame);
+          if(stats.draws===seen)frame(.09,1,false);
+        }
+        stats=v.parkStats?.();
+        const pixels=document.querySelector('.park-pixels');
+        if(stats?.direct&&pixels&&!pixels.hidden){
+          source=document.createElement('canvas');
+          source.width=pixels.width;source.height=pixels.height;
+          const c=source.getContext('2d');
+          c.translate(0,pixels.height);c.scale(1,-1);c.drawImage(pixels,0,0);
+        }
+      }
+      const info={camera:v.center(),light,tick:s.tick,size:[source.width,source.height],
+        calls:gl.info.render.calls,triangles:stats?.triangles??gl.info.render.triangles};
+      const image=source.toDataURL('image/webp',.91);
       return {...info,image,error:gl.getContext().getError()};
     };
     return {tick:s.tick,name:s.zooName,animals:s.animals.length,staff:s.staff.length,

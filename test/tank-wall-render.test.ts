@@ -2,14 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vEdge } from '../src/core/grid.ts';
-import { BARRIERS, BARRIER_IDS } from '../src/content/index.ts';
+import { BARRIERS, BARRIER_IDS, SPECIES } from '../src/content/index.ts';
 import { barrierHeight } from '../src/content/barriers.ts';
 import { barrierModel } from '../src/render/models.ts';
 import { Ground } from '../src/render/view-ground.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { Barriers, Houses, Stuff } from '../src/render/view-objects.ts';
-import { field, yard } from './fixture-people.ts';
+import { Stage } from '../src/render/view.ts';
+import { tryFence } from '../src/sim/animal-escape.ts';
+import { build, field, herd, yard } from './fixture-people.ts';
 
 test('the planted side changes when the next tank comes and goes without replacing the existing panel',()=>{
   const s=field(),edge=vEdge(s.state.world,17,14);
@@ -74,6 +76,65 @@ test('a paused park shows fence repairs and undo before the view goes to sleep',
   } finally {
     walls.dispose(); ground.dispose(); stuff.dispose(); shade.dispose();
   }
+});
+
+test('Crowds defers hidden wear, shows real damage and refreshes before a paused condition check',()=>{
+  const sim=field(),w=sim.state.world,edge=vEdge(w,17,14);
+  yard(sim,9,10,8,7,'stockade');
+  const b=build(sim,'spring_washrooms',21,21);
+  const scene=new THREE.Scene(),shade=new Shade(),stuff=new Stuff(shade),ground=new Ground(scene,shade,sim);
+  const walls=new Barriers(scene,stuff,ground),houses=new Houses(scene,stuff,ground);
+  const panel=()=>walls['all'].get(edge)!;
+  const eye=new THREE.Vector3(1,1,1);
+  const paint=(crowd:boolean)=>houses.tick(sim,1/60,false,[],eye,false,undefined,crowd);
+  try {
+    ground.readTiles(sim);walls.sync(sim);houses.sync(sim);
+    const house=houses['all'].get(b.id)!;
+    const original=panel();
+    assert.equal(original.cond,100);
+    w.barrierCond[edge]=81;b.condition=81;
+    walls.weather(sim,.85,false,false);paint(true);
+    assert.equal(panel().cond,100);assert.equal(house.cond,10);
+    // The clock and camera stay still when the layer is switched on.
+    walls.weather(sim,0,false,true);paint(false);
+    assert.equal(panel().cond,81);assert.equal(house.cond,8);
+    b.open=false;w.barrierCond[edge]=19;
+    walls.weather(sim,.85,false,false);paint(true);
+    assert.equal(house.open,false);assert.equal(panel().ruin,2);
+    w.barrierCond[edge]=100;
+    walls.weather(sim,.85,false,false);
+    assert.equal(panel().ruin,0);assert.equal(panel().cond,100);
+  } finally {
+    walls.dispose();houses.dispose();ground.dispose();stuff.dispose();shade.dispose();
+  }
+});
+
+test('a knock tests the damaged panel without rebuilding every tank and house',()=>{
+  const s=field(),w=s.state.world;
+  yard(s,9,10,8,7,'concrete_wall');
+  const [animal]=herd(s,'giraffe',12,13,1);
+  animal.happiness=0;
+  const view=new Stage(s,true);
+  const frame=()=>view.frame(.016,1,null,null);
+  try {
+    frame();
+    let reseated=0,tanks=0,edge=-1;
+    const place=view.houses.reseat.bind(view.houses),fill=view.water.buildTanks.bind(view.water);
+    view.houses.reseat=(...args)=>{reseated++;place(...args);};
+    view.water.buildTanks=(...args)=>{tanks++;fill(...args);};
+    const off=s.on('barriers',e=>{if (e.wearOnly)edge=e.edges[0];});
+    for(let i=0;i<500&&edge<0;i++)tryFence(s,animal,SPECIES.giraffe);
+    off();
+    assert.ok(edge>=0 && w.barrierCond[edge]<100);
+    // The same frame shows a shove crossing the visible damage threshold.
+    w.barrierCond[edge]=19;
+    frame();
+    assert.equal(view.barriers['all'].get(edge)?.ruin,2);
+    assert.equal(reseated,0);assert.equal(tanks,0);
+    yard(s,23,19,7,7,'tank_glass');
+    frame();
+    assert.ok(reseated>0&&tanks>0);
+  } finally {view.dispose();}
 });
 
 test('pausing after staff finish a job shows the last repair and cleanup', () => {

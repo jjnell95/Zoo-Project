@@ -7,7 +7,7 @@ import { waterAt } from './world.ts';
 import { HARD, ROCK, DEN, standable } from './animal-nav.ts';
 import { DIRS, tileEdges } from '../core/grid.ts';
 
-export const PINNIPEDS:readonly SpeciesId[]=['walrus','sea_lion','fur_seal','harbor_seal','ribbon_seal','leopard_seal','elephant_seal'];
+export const PINNIPEDS:readonly SpeciesId[]=['walrus','south_american_sea_lion','sea_lion','fur_seal','harbor_seal','ribbon_seal','leopard_seal','elephant_seal'];
 export const pinniped=(id:SpeciesId)=>PINNIPEDS.includes(id);
 const profiles=new Map<SpeciesId,SpeciesDef>();
 

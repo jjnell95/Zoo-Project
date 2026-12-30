@@ -187,6 +187,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // Put water down first to get a continuous pool with a gently irregular shore.
   const mix = (Object.entries(exhibitSoils(residents,cells.length,drawing?.water)) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
   const region=featuredRegion(sp.id);
+  // The Andean district includes salt lagoons and a coastal colony.
+  // Their salt and sand use the same materials as a seaside district.
+  const coast=region==='andes'&&(sp.biome==='coast'||sp.biome==='wetland');
+  const landscape=coast?REGIONS.headland.landscape:region&&REGIONS[region].landscape;
   let remaining = cells.slice(), share = 0, pool: Spot | undefined;
   for (const [n, [soil, fraction]] of mix.entries()) {
     const wet = TERRAIN[soil].water, colors = tones.get(soil)!.filter(k => TERRAIN[k].biomes.includes(sp.biome));
@@ -199,8 +203,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     share += fraction;
     const count = Math.max(wet ? 1 : 0, Math.round(cells.length * share) - (cells.length - remaining.length));
     const patch = remaining.splice(0, n === mix.length - 1 ? remaining.length : count);
-    const native=region&&!box?REGIONS[region].landscape.banks.filter(id=>regionalSoils.has(id)&&soilType(id)===soil):[];
-    const pond=region&&REGIONS[region].landscape.pond;
+    const native=landscape&&!box?landscape.banks.filter(id=>regionalSoils.has(id)&&soilType(id)===soil):[];
+    const pond=landscape&&landscape.pond;
     if(pond&&wet&&!box&&regionalSoils.has(pond)&&soilType(pond)===soil)native.push(pond);
     const deepPool=wet==='fresh'&&!drawing?.poolPlan&&residents.some(q=>hippoKind(q.id));
     for (const [i, t] of patch.entries()) {

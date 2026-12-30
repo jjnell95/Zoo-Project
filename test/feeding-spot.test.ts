@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idx } from '../src/core/grid.ts';
 import { feedingSite, openForMeals } from '../src/sim/feeding-spot.ts';
+import { hungry, starved } from '../src/sim/animal-mind.ts';
 import { automaticFood } from '../src/sim/exhibits.ts';
 import { gateTiles } from '../src/sim/staff-nav.ts';
 import { saveSim, loadSim } from '../src/sim/sim.ts';
@@ -11,6 +12,29 @@ import { turnPrint, soundPrint, takeArea } from '../src/sim/blueprint.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { field, yard, herd, hire } from './fixture-people.ts';
 import { box, ok } from './core-util.ts';
+
+test('a slow turtle leaves enough time to cross a pond for a meal on shore',()=>{
+  const s=field(),e=yard(s,8,8,20,12);
+  ok(s,{type:'terrain',tiles:box(s,13,9,14,10),terrain:'fresh'});
+  const [a]=herd(s,'mata_mata',24.5,14.5,1);
+  a.hunger=52;a.energy=a.composure=90;e.food=3;
+  ok(s,{type:'feedingSpot',exhibit:e.id,tile:idx(s.state.world,24,8)});
+  assert.equal(starved(s,a),false);
+  ok(s,{type:'feedingSpot',exhibit:e.id,tile:idx(s.state.world,12,14)});
+  assert.equal(starved(s,a),true);
+  a.hunger=70;
+  assert.equal(hungry(s,a),false,'a long swim does not interrupt a well-fed animal');
+  a.hunger=52;
+  let previous=0;
+  for(let t=0;t<500&&a.hunger<=52;t++){
+    previous=e.food;
+    s.step();
+    assert.ok(a.hunger>10);
+  }
+  assert.equal(a.act,'eat');
+  assert.ok(Math.hypot(a.x-12.5,a.y-14.5)<1);
+  assert.ok(Math.abs(previous-e.food-1)<.05);
+});
 
 test('a chosen feeding spot is free, predictable and reversible, including when construction displaces it',()=>{
   const s=field(),e=yard(s,8,8,15,12),w=s.state.world;

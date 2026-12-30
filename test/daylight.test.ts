@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idx } from '../src/core/grid.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/core/types.ts';
+import { monthFloat, plantSeason } from '../src/render/view-shade.ts';
 import { Stage } from '../src/render/view.ts';
 import { field, build } from './fixture-people.ts';
 import { ok } from './core-util.ts';
@@ -43,4 +45,40 @@ test('contact shade follows construction, clearing, preview, direction and graph
     frame();assert.equal(at(14.5,10.5,0),0,'no shade left after cancelling a draft');
   }finally{scene.dispose();}
   assert.equal(disposed,true);
+});
+
+test('Crowds updates the land and every loaded tree together when winter arrives',()=>{
+  const sim=field(),s=sim.state;
+  s.startMonth=10;
+  s.tick=TICKS_PER_MONTH-2*TICKS_PER_DAY;
+  ok(sim,{type:'prop',items:Array.from({length:120},(_,i)=>({
+    def:'oak' as const,x:12.5+i%12,y:12.5+Math.floor(i/12),scale:1,rot:0 as const,
+  }))});
+  const stage=new Stage(sim,true);
+  stage.rig.resize(1100,750);
+  stage.rig.place(18,17,36);
+  stage.quick=true;
+  const frame=()=>stage.frame(.016,1,null,null);
+  const match=()=>{
+    const m=monthFloat(s,stage.quick);
+    const plants=stage.plants['list'];
+    assert.ok(plants.length>90);
+    for (const p of plants) assert.equal(p.season,plantSeason(m,s.climate,p.lag));
+  };
+  try{
+    frame();match();
+    const before=stage.shade.stamp;
+    s.tick=TICKS_PER_MONTH-1;
+    assert.ok(monthFloat(s)>monthFloat(s,true));
+    frame();match();assert.equal(stage.shade.stamp,before);
+    s.tick++;
+    frame();match();assert.ok(stage.shade.stamp>before);
+    s.tick+=TICKS_PER_DAY;
+    stage.quick=false;
+    frame();match();
+    stage.quick=true;
+    s.tick=2*TICKS_PER_MONTH;
+    assert.equal(monthFloat(s,true),0);
+    frame();match();
+  }finally{stage.dispose();}
 });

@@ -19,7 +19,7 @@ import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
 import { joins } from './population.ts';
-import { canPickUp, handOff, homeFor, type Job, jobsFor, larder, LOOK_ROUND, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, treatmentTile, workTile } from './staff-jobs.ts';
+import { canPickUp, coworkers, handOff, homeFor, type Job, jobsFor, larder, LOOK_ROUND, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, urgentPanel, served, serves, type Task, treatmentTile, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
@@ -217,7 +217,7 @@ function relieve(s: Sim, p: Staff): boolean {
   const localCrew=p.role==='groundskeeper' && s.state.reliefPosts;
   const w = s.state.world, longCalls = p.role === 'groundskeeper' || p.role === 'vet';
   let best: Staff | undefined, saving = 0;
-  for (const q of s.state.staff) {
+  for (const q of coworkers(s,p.role)) {
     if (p===q || p.role!==q.role || q.state!=='walk' || q.path.length<8 || q.duty?.manualCleanup) continue;
     // A worker finishing a delivery at the rim can save several days of
     // waiting even when a second worker is only a dozen tiles away.
@@ -328,7 +328,8 @@ function stride(s: Sim, p: Staff): number {
   const task = p.task.type;
   const site=careSite(s,p.task), rush=urgentCare(site,task);
   const urgent = p.task.type === 'heal' ? ((animalOf(s, p)?.health ?? 100) < 30 ? 2.5 : 1.55)
-    : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
+    : task==='repair' && urgentPanel(s,p.task.id) ? 2.5
+    : p.task.type === 'capture' ? 1.55
     : p.task.type === 'patrol' ? (s.state.reliefPosts && roaming(p) ? 1.5 : 0.62)
     : p.task.type === 'clean' && s.d.exhibitAt[tile] === p.task.id ? 2.5 : rush ? 1.55 : 1; // Brisk from heap to heap.
   // Vets and maintenance can jog on a clear path. Keep the slower footing

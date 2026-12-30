@@ -159,6 +159,26 @@ test('starving whales reach food beside a spring between a neighbour\u2019s feed
   assert.ok(passes>0,'the feeder still had its turn');
 });
 
+test('a whale shark can turn back to food before a manta starts its loop',()=>{
+  const s=field(),e=yard(s,8,8,20,12,'tank_glass');
+  const [shark]=herd(s,'whale_shark',13.9,14.3,1),[ray]=herd(s,'manta_ray',21.8,11,1);
+  const spring=build(s,'plankton_spring',14,16);
+  e.foodAt=13*s.state.world.w+17;e.food=8;
+  const invite=inviteCurrent(s,ray,region(s,e.id)!,'plankton_spring',spring.id);
+  assert.ok(invite);
+  invite();
+  shark.composure=ray.composure=95;shark.energy=ray.energy=96;ray.hunger=95;
+  shark.actUntil=0;shark.hunger=23;shark.heading=-2.5;
+  for(let t=0;t<100&&shark.hunger<60;t++){
+    s.state.tick++;moveAnimals(s);
+    assert.equal(s.d.exhibitAt[tileAt(s,shark.x,shark.y)],e.id);
+  }
+  assert.equal(shark.hunger,73);
+  assert.equal(e.food,7);
+  assert.equal(ray.plan,'current');
+  assert.equal(ray.act,'swim');
+});
+
 test('large neighbours yield across the width and depth of an occupied line',()=>{
   for(const id of ['humpback','manta_ray','leedsichthys','blue_whale','whale_shark'] as const){
     for(const v of [0,3,10,19,26]){

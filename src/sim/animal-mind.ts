@@ -60,6 +60,7 @@ export const HIDE_BELOW = 55, PACE_BELOW = 35, SETTLED_AT = 68, REFUGE = 0.4;
 /** What a species is known for, and how often it feels like it against the other things it could do. Everybody does everything now and then. */
 type Fondness = Partial<Record<SpeciesId, number>>;
 const VOICES: Fondness = {
+  huemul:.37,kodkod:.19,southern_viscacha:.43,chilean_flamingo:.61,darwins_fox:.59,
   humboldt_penguin:.55,lowland_tapir:.29,tufted_capuchin:.47,black_howler:1.37,quetzalcoatlus:.42,
   javan_rhino:.37,sumatran_rhino:.42,amur_leopard:.39,crab_raccoon:.55,raccoon:.51,mole_rat:.37,
   cape_porcupine:.19,brush_tailed_porcupine:.17,scottish_wildcat:.22,sand_cat:.16,canada_lynx:.24,
@@ -77,7 +78,7 @@ const VOICES: Fondness = {
   king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
   lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
 const TIDY: Fondness = { tufted_capuchin:1.5,black_howler:.78,humboldt_penguin:1.18,lowland_tapir:.48, crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,1.12])),sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, hamadryas_baboon:1.6, pallas_cat: .9, gerenuk: .3, blue_footed_booby:1.12,pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries([...SHORES_REPTILES,...HERPS_ANIMALS].map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
-  lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
+  lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, chilean_flamingo: 1.46, kodkod:1.2, darwins_fox:.62, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
 const TALL: Fondness = { sun_bear:.84,spectacled_bear:.8,sloth_bear:1.1,lion_tailed_macaque:.31,bighorn:.6,whitetail:.38, gerenuk: .35, japanese_macaque: .3, hamadryas_baboon:.27, blue_footed_booby:.28,pelican: .3,brown_pelican:.37,australian_pelican:.35, mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
 /** Always up for a game, grown or not. */
 const PLAYFUL = new Set<SpeciesId>(['tufted_capuchin','hamadryas_baboon','crab_raccoon','amur_leopard','blackbuck','sloth_bear','lion_tailed_macaque','coyote','wild_ass','honey_badger','japanese_macaque','river_otter', 'siamang', 'spider_monkey', 'golden_lion_tamarin', 'dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
@@ -365,10 +366,18 @@ const middleOf = (b: Building) => { const [fw, fd] = footprint(BUILDINGS[b.def],
 
 const HURRY_FOR_FOOD = 25;
 export const HUNGRY = 58, STARVED = 42;   // below the first it eats when it is free to, below the second it eats whatever else is going on
-/** About how much hungrier it will be by the time it gets to its dinner. For life in a tank and on the ropes, where some are so slow that they have to set out in time. */
+/** Hunger spent travelling to the food. Slow swimmers can have a long
+ * return trip to the bank even in a mixed land and water exhibit. */
 export function haul(s: Sim, a: Animal): number {
-  const ex = s.d.byId.exhibit(a.exhibit); if (!ex || a.hunger > 90 || !(ex.tank || isTreetop(a.species))) return 0;
-  const c = centre(s, ex.foodAt); return Math.min(50, Math.hypot(c.x - a.x, c.y - a.y) / SPECIES[a.species].speed * 0.85);
+  const ex = s.d.byId.exhibit(a.exhibit), sp = SPECIES[a.species];
+  if (!ex || a.hunger > 90) return 0;
+  // A well-fed bird should still return to its nest after a swim. Start
+  // planning the swim back at the same threshold used by nesting parents.
+  if (!ex.tank && !isTreetop(a.species) &&
+      (sp.water !== 'swim' || sp.speed >= .5 || a.hunger >= HUNGRY + EARLY ||
+        !wetAt(s, tileAt(s, a.x, a.y)))) return 0;
+  const c = centre(s, ex.foodAt);
+  return Math.min(50, Math.hypot(c.x - a.x, c.y - a.y) / sp.speed * .85);
 }
 // The travel allowance is capped, so well-fed animals need no distance check.
 export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || (a.hunger < 70 && a.hunger < 20 + haul(s, a));
@@ -433,7 +442,7 @@ const HABITS = {
 } as const;
 /** Cold-blooded or simply unhurried: they lie where they are most of the day. */
 const SLOW = new Set(['box_turtle','tuatara','thorny_devil','jacksons_chameleon','gaboon_viper','saltwater_crocodile','spectacled_caiman','mata_mata','sulcata','two_toed_sloth', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'megatherium', 'ankylosaurus', 'stegosaurus', 'giant_panda']);
-const dozesStanding = (sp: SpeciesDef) => sp.group === 'prehistoric' ? sp.size > 1.2 : sp.diet === 'grazer' || sp.diet === 'browser' ? sp.size > 0.8 && !SLOW.has(sp.id) : sp.id === 'ostrich' || sp.id === 'flamingo';
+const dozesStanding = (sp: SpeciesDef) => sp.group === 'prehistoric' ? sp.size > 1.2 : sp.diet === 'grazer' || sp.diet === 'browser' ? sp.size > 0.8 && !SLOW.has(sp.id) : sp.id === 'ostrich' || sp.id === 'flamingo'||sp.id==='chilean_flamingo';
 
 const toysFor = (s: Sim, sp: SpeciesDef, r: Region) => r.toys.filter(b =>
   likedToys(sp.id).includes(b.def) && (b.def !== 'hot_spring' || canBathe(springAccess(s, b), sp.id)));
@@ -836,7 +845,7 @@ export function live(s: Sim, a: Animal, sheltered: boolean): void {
 }
 export function gaitFor(s: Sim, a: Animal, sp: SpeciesDef, mask: number): Gait {
   const body = bodyFor(s, a), tired = (a.sick ? 0.7 : 1) * (0.92 + 0.16 * hash2(a.id, 9)) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1);
-  const wet = mask !== 0 && wetAt(s, tileAt(s, a.x, a.y)), quick = pinniped(sp.id) ? wet ? 1.5 : sp.id==='sea_lion'||sp.id==='fur_seal'?.77:.57 : a.act === 'run' ? 3 : a.act === 'play' ? 2.1 : a.plan === 'pace' ? 1.3 : wet && penguin(sp.id) ? 2.4 : 1;
+  const wet = mask !== 0 && wetAt(s, tileAt(s, a.x, a.y)), quick = pinniped(sp.id) ? wet ? 1.5 : sp.id==='sea_lion'||sp.id==='south_american_sea_lion'||sp.id==='fur_seal'?.77:.57 : a.act === 'run' ? 3 : a.act === 'play' ? 2.1 : a.plan === 'pace' ? 1.3 : wet && penguin(sp.id) ? 2.4 : 1;
   return { mask, speed: STRIDE * sp.speed / 10 * quick * tired, stop: a.displayWith?.162:atBank(a)?.09:a.plan==='family'||a.groomWith?.046:a.plan==='dabble'||a.plan==='sticks'?.065:a.plan==='fruit'?.087:a.plan==='feed'&&longBody(body)?.128:0.1 + sp.size * 0.08, turn: (0.15 / (0.35 + sp.size * 0.6)) * (quick > 1.5 ? 1.4 : 1), glide: (a.plan==='family'||a.displayWith||a.groomWith)?.06:.3, direct: !!a.displayWith||!!a.groomWith||a.plan==='family' || atBank(a) || a.act === 'run' || a.plan === 'pace' || a.plan === 'hide' || a.plan === 'fish', clear: Math.max(0.16, Math.min(1.6, body.fore * 0.95)), girth: Math.min(0.32, body.half * 0.9), body };
 }
 /** One tick of a land animal in its exhibit. */
@@ -938,6 +947,11 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     if (a.plan === 'feed' && a.act === 'walk' && a.hunger < HURRY_FOR_FOOD &&
         Math.hypot(a.tx - a.x, a.ty - a.y) > 2 && !wetAt(s, tileAt(s, a.x, a.y))) a.act = 'run';
     const intent = a.act, g = gaitFor(s, a, sp, maskFor(sp, false));
+    // A ledge has one safe launch point. Use the short, deliberate
+    // approach through the rocks even when a herd is close by.
+    if(a.plan==='perch'&&a.ledge){
+      g.direct=true;g.stop=.16;g.turn=Math.max(.26,g.turn);g.glide=.085;
+    }
     if(a.plan==='handfeed'){
       g.direct=true;g.stop=.058;g.glide=.045;g.turn=Math.max(g.turn,.23);
     }

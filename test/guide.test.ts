@@ -85,3 +85,26 @@ test('transport names, line colors, and custom shop signs are searchable on the 
   assert.equal(p.ref.type,'station');
   assert.equal(searchStops(book,'Highlights','stripe corner')[0].ref.id,shop.id);
 });
+
+test('the guide distinguishes plazas, omits loose furniture and follows a named trail in order',async()=>{
+  const {field,build,yard,pave}=await import('./fixture-people.ts');
+  const s=field();
+  const west=build(s,'tide_lab',11,22),east=build(s,'tide_lab',40,22);
+  const flowers=build(s,'orchid_court',39,17);
+  const spring=build(s,'spring_washrooms',19,19);
+  build(s,'forest_table',19,12);
+  build(s,'picnic_table',20,25);
+  pave(s,21,23,1,1);build(s,'bench',21,23);
+  const first=yard(s,11,32,7,7),last=yard(s,29,32,7,7);
+  first.name='Yellow Hills';last.name='Blue Heights';
+  s.state.trails=[{id:13980,name:'Hilltop Walk',color:'ochre',offer:'regular',stops:[first.id,last.id]}];
+  const book=directory(s);
+  assert.deepEqual(searchStops(book,'Plazas','').map(p=>p.ref.id),[flowers.id,west.id,spring.id,east.id]);
+  assert.equal(searchStops(book,'Plazas','east tide')[0].ref.id,east.id);
+  assert.equal(searchStops(book,'Plazas','west tide')[0].ref.id,west.id);
+  assert.equal(searchStops(book,'Highlights','ORCHID')[0].ref.id,flowers.id);
+  const trail=searchStops(book,'Animals','hilltop walk');
+  assert.deepEqual(trail.map(p=>p.ref.id),[first.id,last.id]);
+  assert.match(trail[1].sub,/^Stop 2/);
+  assert.ok(!searchStops(book,'Highlights','Blue Heights')[0].sub.includes('Stop'));
+});

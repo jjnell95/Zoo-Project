@@ -7,8 +7,8 @@ import { blot, nosePad, shade, stripe, type RigBuilder, type Shape } from './ani
 
 const ink='#221F23';
 
-export function whiskers(s:Shape,x:number,y:number,width:number,length:number,colour:string){
-  const rows=s.detail>1?2:1,n=s.detail>1?7:s.fine?5:2;
+export function whiskers(s:Shape,x:number,y:number,width:number,length:number,colour:string,sparse=false){
+  const rows=s.detail>1&&!sparse?2:1,n=s.detail>1?7:s.fine?(sparse?4:5):2;
   for(const d of [-1,1])for(let row=0;row<rows;row++)for(let i=0;i<n;i++){
     const t=(i+.43*row)/n,u=length*(.79+.21*Math.sin(i*7.83+row)**2-.131*row);
     const a=x+.022*row-.042*t,b=y+.016-.029*t-.012*row,z=width*(.867+.06*Math.sin(i*3))*d;
@@ -33,12 +33,12 @@ function walkingFoot(s:Shape,c:string,dark:string){
   }
 }
 
-export function seaLionBody(b:RigBuilder) {
+export function seaLionBody(b:RigBuilder, southern=false) {
   const pup=b.v.young,bull=b.v.male&&!pup,k=bull?1:0;
   const tag=pup?'pup':bull?'bull':'cow';
-  const back=pup?'#533C31':bull?'#482E26':'#866348';
-  const coat=pup?'#86614A':bull?'#654336':'#AC8056';
-  const throat=pup?'#AC876A':bull?'#956646':'#D5AB7A';
+  const back=southern?pup?'#30272B':bull?'#3C2520':'#886046':pup?'#533C31':bull?'#482E26':'#866348';
+  const coat=southern?pup?'#4B3B32':bull?'#754527':'#CA8753':pup?'#86614A':bull?'#654336':'#AC8056';
+  const throat=southern?pup?'#7C6452':bull?'#B2723C':'#EDBA83':pup?'#AC876A':bull?'#956646':'#D5AB7A';
   const dark=pup?'#372C2B':bull?'#322220':'#5C4032';
   const sand=pup?'#C2A083':bull?'#B98B66':'#E2C495';
   const body=profile([
@@ -49,16 +49,29 @@ export function seaLionBody(b:RigBuilder) {
     [.641,.177+.039*k,-.045,.101+.016*k],[.688,.19+.042*k,-.029,.095+.006*k],
     [.742,.209+.017*k,-.028,.109],[.795,.185,-.006,.093],[.841,.138,-.004,.078],
     [.915,.105,.002,.069],[.975,.085,.017,.047],[.997,.072,.036,.02]
-  ],(a,i)=>{
+  ].map(([x,top,low,wide])=>{
+    if(!southern)return [x,top,low,wide] as [number,number,number,number];
+    const ruff=bull&&x>.21&&x<.74;
+    const thick=ruff?1.33:x>=.74?1.19:x>-.45?1.07:1;
+    return [x,top*thick,low*(ruff?1.21:1),wide*thick] as [number,number,number,number];
+  }),(a,i)=>{
     if(i>=15)return a<82?throat:sand;
     if(i>=12)return a<57?coat:a>135?sand:throat;
     return a<50?back:a>134?throat:coat;
-  },{seg:11,soft:14});
+  },{seg:southern?9:11,soft:southern?11:14});
   b.part('torso',null,[0,0,0],s=>body(s,3,7),{tag});
   b.part('tail','torso',[-.438,0,0],s=>body(s,0,3),{tag});
   b.part('neck','torso',[.326,.008,0],s=>{
     body(s,7,11);
-    if(bull&&s.detail>1)for(const {at:p,out:n} of s.roots(31,52,r=>r.at[1]>.067)){
+    // The bull's shaggy, ochre ruff follows the swimming neck joint.
+    if(southern&&bull){
+      for(const {at:p,out:n} of s.roots(s.fine?26:17,68,r=>r.at[1]>.007)){
+        const l=.097+.078*Math.abs(n[2]);
+        s.lock(p,[p[0]-l,p[1]+n[1]*.038-.034,p[2]+n[2]*.049],.08,n,
+          n[1]>.55?'#53321D':'#89512F',n[1]>.55?'#955629':'#B37B47',true);
+      }
+    }
+    if(!southern&&bull&&s.detail>1)for(const {at:p,out:n} of s.roots(31,52,r=>r.at[1]>.067)){
       s.stud(p,n,.016,.004,n[1]>.57?'#563A2E':'#67432C',{long:2.35,sides:6});
     }
   },{tag});
@@ -69,13 +82,13 @@ export function seaLionBody(b:RigBuilder) {
     for(const d of [-1,1]){
       s.limb([[.75,.093,.014],[.706,.102,.025],[.671,.127,.017],[.657,.139,.006]],coat,
         {z:[.087*d,.102*d,.124*d,.131*d],seg:7});
-      if(s.fine)s.limb([[.731,.099,.007],[.702,.105,.013],[.686,.119,.007]],dark,
+      if(s.fine&&(!southern||s.detail>1))s.limb([[.731,.099,.007],[.702,.105,.013],[.686,.119,.007]],dark,
         {z:[.102*d,.121*d,.132*d],seg:5});
       s.limb([[.846,.045,.028,.033],[.901,.042,.044,.042],[.946,.044,.039,.037],
         [.979,.044,.023,.023]],sand,{z:[.036*d,.043*d,.039*d,.037*d],seg:8});
     }
     nosePad(s,.971,.079,.04,.667);
-    whiskers(s,.944,.049,.079,.127,'#F3DDC1');
+    whiskers(s,.944,.049,.079,.127,'#F3DDC1',southern);
   },{tag});
   b.part('jaw','head',[.846,.009,0],s=>{
     s.hull([[.805,.023,-.018,.052],[.87,.019,-.038,.057],[.938,.012,-.029,.052],
@@ -91,9 +104,9 @@ export function seaLionBody(b:RigBuilder) {
       [[.217,-.107,.415],[.017,-.139,.409],.049],[[.195,-.119,.464],[.014,-.134,.454],.035]],
       [0,1,.13],[coat,coat,back,dark],dark);
     s.limb([[.014,-.133,.009,.028],[.06,-.133,.042,.051],[.151,-.123,.046,.053],
-      [.199,-.11,.012,.029]],back,{z:.442,seg:7});
+      [.199,-.11,.012,.029]],back,{z:.442,seg:southern?5:7});
     s.limb([[.029,-.118,.047,.068],[.172,-.077,.091,.109],[.277,-.079,.067,.07],
-      [.309,-.08,.021,.027]],coat,{z:[.145,.167,.176,.183],seg:7});
+      [.309,-.08,.021,.027]],coat,{z:[.145,.167,.176,.183],seg:southern?5:7});
   },{chiral:true,tag});
   b.pair('palm','fin',[.106,-.126,.447],s=>{
     s.foil([[[.206,-.109,.408],[.029,-.128,.407],.029],[[.182,-.111,.456],[.006,-.138,.459],.04],

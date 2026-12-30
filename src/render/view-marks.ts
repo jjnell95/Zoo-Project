@@ -67,6 +67,10 @@ export class Marks {
   }
 
   /* ---- overlays ---- */
+  /** Ground ink and heat maps can use the fast 3D pass. Construction
+   * models still need their transparent WebGL preview materials. */
+  get previewModels() {return this.ghost?.kind==='stamp'||this.ghostRoot.children.length>0;}
+  get selectionInk() { return this.draw.visible ? this.ink.geo : null; }
   get guides() { return [this.draw, this.through, this.ghostRoot, this.drawing.root]; }
   setOverlay(o: OverlayId): void { this.overlay = o; this.overClock = 9; }
   get wantsWear() { return this.overlay === 'barriers'; }

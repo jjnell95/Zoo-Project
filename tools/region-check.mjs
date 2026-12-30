@@ -36,10 +36,18 @@ try {
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
     await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await page.locator('.tour-choice').count(),13);
+    assert.equal(await page.locator('.tour-choice').count(),16);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');
+  await card('Andean Gardens').getByText('Play Garden Festival').click();
+  await page.locator('.brief-goals').waitFor();
+  assert.deepEqual(await page.evaluate(()=>{
+    const g=window.menagerie;
+    return [g.sim.state.animals.length,g.sim.state.exhibits.length,g.sim.scenario.goals.map(t=>t.kind)];
+  }),[31,6,['facilities','animal_happiness','attendance','guest_happiness']]);
+  await shot('garden-festival');
+  await reload();await tours();
   await wildwood.getByText('Build on this map').click();
   await page.waitForSelector('.zd-biomes');
   assert.equal(await page.getByLabel('Custom zoo name').inputValue(),'Wildwood Reserve');
@@ -74,6 +82,8 @@ try {
   await planPic();await shot('wet-plans');
   await button('Coast').click();await button('Nēnē').click();
   await planPic();await shot('coast-plans');
+  await button('Andes & Pacific').click();await button('Huemul').click();
+  await planPic();await shot('andes-plans');
   await button('Deciduous').click();await button('Scottish wildcat').click();
   await planPic();await shot('wood-plans');
   await button('Edit this plan').click();
@@ -88,7 +98,7 @@ try {
   assert.equal(await name.inputValue(),'My pond');
   const unchanged=await page.evaluate(()=>{const s=window.menagerie.sim.state;return [s.tick,s.animals.length,s.exhibits.length];});
   assert.deepEqual(unchanged,[0,0,0]);
-  console.log('Previewed six biomes, edited Bluebell Brae, restored an earlier draft and left the park untouched.');
+  console.log('Previewed seven biomes, edited Bluebell Brae, restored an earlier draft and left the park untouched.');
   for(const edit of [true,false]){
     await reload();await tours();
     if(edit)await wildwood.getByText('Edit this zoo').click();
@@ -118,12 +128,12 @@ try {
   console.log('Opened the empty map, the 49-resident building plan and the live tour.');
   await page.getByText('Custom zoo',{exact:true}).filter({visible:true}).first().click();
   await button('Lakes').click();
-  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','taiga']){
+  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','andes','taiga']){
     await biome(id).click();
     assert.equal(await biome(id).getAttribute('aria-pressed'),'true');
   }
   await shot('land');
-  await button('Mix all nine').click();
+  await button('Mix all 10').click();
   await shot('mixed');
   await button('Clear patches').click();
   await button('Undo design edit').click();
@@ -178,7 +188,7 @@ try {
   });
   assert.deepEqual(back.plan,d);assert.ok(back.planning&&back.props>0&&!back.animals&&!back.clock);
   await shot('building');assert.deepEqual(errors,[]);
-  console.log('Mixed nine biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
+  console.log('Mixed all ten biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
 } catch(e){
   console.error(errors);
   await shot('problem').catch(error=>console.error(error.message));

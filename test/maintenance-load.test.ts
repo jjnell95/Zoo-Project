@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SPECIES } from '../src/content/index.ts';
 import { hEdge, idx } from '../src/core/grid.ts';
 import { TICKS_PER_DAY } from '../src/core/types.ts';
+import { parkCheck } from '../src/sim/park-office.ts';
 import { tickStaff } from '../src/sim/staff.ts';
-import { hire, smallZoo } from './fixture-people.ts';
+import { dueRepairs, failingFences, mendBelow, urgentPanel } from '../src/sim/staff-jobs.ts';
+import { field, herd, hire, smallZoo, yard } from './fixture-people.ts';
 
 test('maintenance prioritizes a failing fence and keeps up with repeated rushes of litter, full bins and repairs', () => {
   const s = smallZoo({ staff: false, opts: { seed: 3412 } });
@@ -62,4 +65,37 @@ test('maintenance prioritizes a failing fence and keeps up with repeated rushes 
       for (const t of previous.spills) assert.equal(w.litter[t], 0, `litter at ${t} from rush ${i}`);
     }
   }
+});
+
+test('A strong herd gets a preventive visit before one impact can leave its fence in danger',()=>{
+  const s=field({freeBuild:true}),w=s.state.world;
+  const e=yard(s,12,14,14,13,'rampart');
+  const [a]=herd(s,'triceratops',17,18,1);
+  assert.equal(a.exhibit,e.id);
+  const edge=hEdge(w,19,14);
+  const limit=mendBelow(s,edge);
+  assert.equal(limit,SPECIES.triceratops.force+6);
+  // A sound fence at the threshold can take one four-point knock.
+  w.barrierCond[edge]=limit;
+  assert.ok(!urgentPanel(s,edge));
+  w.barrierCond[edge]--;
+  const early=parkCheck(s);
+  assert.equal(early.early,1);
+  assert.equal(early.repairs-early.early,0);
+  assert.equal(early.failing,0);
+  w.barrierCond[edge]-=3;
+  assert.equal(parkCheck(s).early,0);
+  assert.ok(dueRepairs(s).some(p=>p.edge===edge));
+  assert.ok(!urgentPanel(s,edge));
+  w.barrierCond[edge]--;
+  assert.ok(failingFences(s).some(p=>p.edge===edge));
+  assert.ok(urgentPanel(s,edge));
+  // The crew can mend it, and pausing for a repair leaves the enclosure intact.
+  hire(s,'groundskeeper',19,13);
+  for(let i=0;i<120&&w.barrierCond[edge]!==100;i++){
+    s.state.tick++;tickStaff(s);
+  }
+  assert.equal(w.barrierCond[edge],100);
+  assert.ok(!urgentPanel(s,edge));
+  assert.ok(!a.escaped);
 });
