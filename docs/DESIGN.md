@@ -155,6 +155,12 @@ A day out (`src/sim/park-reach.ts`): a visit lasts `outing(exhibits)` ticks, by 
 that three quarters of the reachable exhibits are nearer than. `closingTime()` moves with it, for visits and for trails. Zoos within 45
 steps are unchanged. On a 90-exhibit zoo with the far side at 122 steps, parties went from 2.7 exhibits seen to 5.3.
 
+Transport and the far side: rides already count in every route as steps of `(trip + wait) / 4`, so guests take one whenever it is
+quicker. On the same 90-exhibit zoo, raising the monorail from 0.61 to 1.5 tiles a tick and the gondola from 0.41 to 0.9 changed
+nothing in the far corners and lowered stops per party from 5.3 to 4.2, because the day shortens as the far side comes nearer. What
+did work was coverage: one monorail from the gate to the unserved side brought the far side from 122 steps to 97 and left no exhibit
+with five parties or fewer in 200 days, where eight had been. Speed is not the lever. A line from the gate to each side is.
+
 Breakouts (`src/sim/emergency.ts`): a loose animal of danger 2 or 3 that does not live in water opens one emergency, however many follow it out.
 It is worked out from the animals each tick, never from the code that set them loose. It ends when nobody is out and nobody is on a vet's
 trolley for 10 ticks, with one of three endings: caught (staff carried one home), fenced (back behind a fence some other way) or gone (one
