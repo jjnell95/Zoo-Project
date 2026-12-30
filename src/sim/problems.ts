@@ -3,7 +3,7 @@
 import type { Animal, Exhibit, Ref, Sim, SpeciesId, Staff } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { edgeMid, edgeTiles, idx } from '../core/grid.ts';
-import { waysOut } from './animal-escape.ts';
+import { waysOut, type Means, type WayOut } from './animal-escape.ts';
 import { spoken } from './animal-names.ts';
 import { careNeeds, residentsByExhibit } from './care-plan.ts';
 import { FILTER_REACH, hasFilter } from './exhibits.ts';
@@ -24,8 +24,12 @@ export interface Problem {
   /** What the picture beside it shows. */
   species?: SpeciesId;
   /** Whom or what somebody has to come for: an animal, an exhibit, or a stretch of fence. */
-  job: { need: Need | 'reachFood' | 'mend' | 'replace' | 'path'; id: number; name?: string };
+  job: { need: Need | 'reachFood' | 'mend' | 'replace' | 'taller' | 'unclimbable' | 'path'; id: number; name?: string };
 }
+/** Condition at which a tank's glass is worth a warning. Nothing breaks out of a tank, so the crew's own, earlier, limit is routine. */
+const TANK_GIVES = 4;
+/** Which way out to name when one animal has several: over the top is the one a mended fence does nothing about. */
+const HOW: Record<Means, number> = { jump: 0, climb: 1, force: 2 };
 const RANK: Record<Cause, number> = { loose: 900, down: 800, sick: 600, hungry: 500, water: 400, weak: 300, cut: 200 };
 
 export function problems(s: Sim): Problem[] {
@@ -70,18 +74,32 @@ export function problems(s: Sim): Problem[] {
   for (const [id, { name, list }] of down) add({ key: 'down:' + id, cause: 'down', urgent: !!id, ref: s.d.byId.exhibit(id) ? { type: 'exhibit', id } : null, tile: beside(s, list[0].edge), many: list.length,
     text: `${list.length > 1 ? `${list.length} sections of fence have` : 'A section of fence has'} fallen${name && ` at ${name}`}`, job: { need: 'mend', id: list[0].edge } });
 
+  // Glass holds water whatever swims behind it: only a panel that is all but gone is worth a line there.
+  const tank = (id: number) => !!s.d.byId.exhibit(id)?.tank;
   const weak = new Map<number, { edge: number; tile: number; n: number }>();
   for (const p of failingFences(s)) {
     const id = [p.ea, p.eb].find(x => herds.has(x) && x); if (!id) continue;      // nobody lives behind it: that is routine
+    if (tank(id) && w.barrierCond[p.edge] > TANK_GIVES) continue;
     const o = weak.get(id); if (!o) weak.set(id, { edge: p.edge, tile: p.tile, n: 1 }); else { o.n++; if (w.barrierCond[p.edge] < w.barrierCond[o.edge]) { o.edge = p.edge; o.tile = p.tile; } }
   }
-  // Too weak for whoever lives there, and it was so when it was new.
-  for (const id of feebleFences(s)) {
-    const herd = herds.get(id) ?? [], kinds = [...new Set(herd.map(a => a.species))], at = kinds.map(k => ({ k, out: waysOut(s, id, SPECIES[k]).find(x => x.how === 'force' && x.barrier.strength < SPECIES[k].force) })).find(x => x.out);
-    if (!at) continue;
-    weak.delete(id); add({ key: 'weak:' + id, cause: 'weak', urgent: false, ref: { type: 'exhibit', id }, tile: at.out!.tile, species: at.k, text: `The fence at ${s.d.byId.exhibit(id)!.name} is too weak for the ${spoken(at.k)[1]}`, job: { need: 'replace', id: at.out!.edge } }, 99);
+  // A fence that cannot keep whoever lives there, and could not when it was new: too weak, too low, or a ladder. Mending is no help,
+  // so one line for the exhibit names the most dangerous animal that has a way out, and says what kind of fence would hold it.
+  const feeble = new Set(feebleFences(s));
+  for (const [id, herd] of herds) {
+    const e = s.d.byId.exhibit(id); if (!e || e.tank) continue;
+    let worst: { k: SpeciesId; out: WayOut } | undefined;
+    for (const k of new Set(herd.map(a => a.species))) {
+      const sp = SPECIES[k], ways = sp.jump || sp.climbs || feeble.has(id) ? waysOut(s, id, sp) : [];
+      const out = ways.find(x => x.how === 'jump') ?? ways.find(x => x.how === 'climb') ?? ways.find(x => x.how === 'force' && x.barrier.strength < sp.force);
+      if (out && (!worst || sp.danger > SPECIES[worst.k].danger || sp.danger === SPECIES[worst.k].danger && HOW[out.how] < HOW[worst.out.how])) worst = { k, out };
+    }
+    if (!worst) continue;
+    const { k, out } = worst, many = spoken(k)[1], name = e.name;
+    weak.delete(id); add({ key: 'weak:' + id, cause: 'weak', urgent: false, ref: { type: 'exhibit', id }, tile: out.tile, species: k,
+      text: out.how === 'jump' ? `The fence at ${name} is too low for the ${many}` : out.how === 'climb' ? `The ${many} can climb the fence at ${name}` : `The fence at ${name} is too weak for the ${many}`,
+      job: { need: out.how === 'jump' ? 'taller' : out.how === 'climb' ? 'unclimbable' : 'replace', id: out.edge } }, 99);
   }
-  for (const [id, o] of weak) add({ key: 'weak:' + id, cause: 'weak', urgent: false, ref: { type: 'exhibit', id }, tile: o.tile, text: `The fence at ${s.d.byId.exhibit(id)!.name} could give way`, job: { need: 'mend', id: o.edge } }, o.n);
+  for (const [id, o] of weak) add({ key: 'weak:' + id, cause: 'weak', urgent: false, ref: { type: 'exhibit', id }, tile: o.tile, text: `The ${tank(id) ? 'glass' : 'fence'} at ${s.d.byId.exhibit(id)!.name} could give way`, job: { need: 'mend', id: o.edge } }, o.n);
 
   for (const id of cutOff(s)) {
     const b = s.d.byId.building(id); if (!b?.open) continue;
@@ -112,6 +130,8 @@ export function problemHelp(s: Sim, p: Problem): string {
     : 'Check the route to the feeding spot. Clear obstacles or move the food closer.';
   if (need === 'path') return 'Connect its door to a path from the gate, or close it.';
   if (need === 'replace') return 'Build a stronger fence.';
+  if (need === 'taller') return 'Build a taller fence.';
+  if (need === 'unclimbable') return 'Build a fence that cannot be climbed.';
   if (need === 'mend') return mending(s, id, p);
   if (need === 'filter') { const e = s.d.byId.exhibit(id); if (e && !hasFilter(s, e)) return `Build a water filter within ${FILTER_REACH} tiles.`; }
   return on(helpSays(s, need, id));
