@@ -39,3 +39,41 @@
   .mm .panel .cq {row-gap:.12rem}
   .mm .panel .grid-top {max-height:32cqh;overflow-y:auto;overscroll-behavior:contain}
 }
+
+/* At 200% zoom a short landscape window can use the phone controls.
+   Leave the bottom toolbar free. Put the two rows of filters beside the
+   cards so the picture, name and price can fit above it. */
+@container mm (max-width:44.99rem) and (max-height:26rem) {
+  .mm.playing .panel:not(.list)>.paper {overflow-y:auto;overscroll-behavior:contain}
+}
+@container mm (min-width:28rem) and (max-width:44.99rem) and (max-height:26rem) {
+  .mm.playing .panel:not(.list):has(.cq:not([hidden])) {
+    height:clamp(9rem,calc(100% - var(--foot) - 2.65rem),62%);
+    min-height:0;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,41fr) minmax(0,59fr);
+    grid-template-rows:minmax(5rem,1fr) auto;
+    column-gap:.4rem;
+    padding-block:.28rem;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden]))>.grid-top {
+    max-height:none;min-width:0;min-height:0;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden]))>.grid {
+    min-width:0;min-height:0;
+  }
+  .mm.playing .panel .cq :is(.cq-row select,.cq-more,.cq-row .unfilter) {
+    height:2rem;min-height:2rem;min-width:2rem;
+  }
+  .mm.playing .panel .cq .cq-count {min-width:0;flex:0 1 auto}
+  .mm.playing .panel .cq .cq-choices>select:first-child {flex:1.25}
+  .mm.playing .panel .cq select {font-size:.86rem;padding-right:1.08rem}
+  .mm.playing .panel .cq :is(.cq-choices,.cq-row) {gap:.2rem}
+  .mm.playing .panel .it:not(.it-wide) .it-pic {height:2.45rem}
+  .mm.playing .panel .it-label {height:1.9rem}
+  .mm.playing .panel .paper:has(.cq:not([hidden]))>.det:not(.det-none) {
+    grid-column:1/-1;max-height:6rem;
+  }
+}

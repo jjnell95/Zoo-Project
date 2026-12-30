@@ -3,8 +3,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const flags={executablePath:process.env.CHROMIUM_PATH||undefined,
@@ -14,6 +15,25 @@ export const launch = (extra={})=>chromium.launch({...flags,...extra});
 export const restart=(profile,width=1366,height=768)=>chromium.launchPersistentContext(profile,{
   ...flags,headless:true,viewport:{width,height},reducedMotion:'reduce',offline:true,
 });
+// A real Chromium 200% default zoom, with no viewport or density
+// emulation. This temporary profile is never used for personal browsing.
+export async function atDoubleZoom(run){
+  const profile=mkdtempSync(join(tmpdir(),'zoo-zoom-'));
+  let context;
+  try{
+    mkdirSync(join(profile,'Default'));
+    const level=Math.log(2)/Math.log(1.2);
+    writeFileSync(join(profile,'Default','Preferences'),JSON.stringify({
+      partition:{default_zoom_level:{x:level}},browser:{default_zoom_level:level}
+    }));
+    context=await chromium.launchPersistentContext(profile,{
+      ...flags,headless:true,offline:true,reducedMotion:'reduce',viewport:null,args:[...flags.args,'--window-size=1280,720'],
+    });
+    return await run(context);
+  }finally{
+    try{await context?.close();}finally{rmSync(profile,{recursive:true,force:true});}
+  }
+}
 // Start an isolated local headless browser without focus emulation. A
 // standard automated page stays "visible" even when another tab is active.
 // The endpoint is chosen by this child and belongs only to this test run.

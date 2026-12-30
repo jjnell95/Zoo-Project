@@ -846,6 +846,9 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       return ()=>{
         if (stage!==scene) return;
         scene.rig.place(x,y,span,rot);
+        // The returned report may cover the zoo and defer drawing. Align
+        // pick rays and projections to the same pixels as the last frame.
+        if(canvas.width&&canvas.height)snap(scene.rig.camera,canvas.width,canvas.height);
         demand.wake();
       };
     },
