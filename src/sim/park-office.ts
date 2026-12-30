@@ -2,7 +2,8 @@
 // still supplies the demand, charges tickets and provides every service.
 import { TICKS_PER_DAY, type GameState, type Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
-import { inGrounds, visitorMood } from './admissions.ts';
+import { angry } from './guest-feedback.ts';
+import { inGrounds, people, visitorMood } from './admissions.ts';
 import { careNeeds, residentsByExhibit } from './care-plan.ts';
 import { gaps } from './ruins.ts';
 import { dueRepairs, failingFences, feebleFences } from './staff-jobs.ts';
@@ -10,6 +11,9 @@ import { dueRepairs, failingFences, feebleFences } from './staff-jobs.ts';
 export const STEADY_DAYS = 5;
 export const FULL_ENOUGH = .85;
 export const HAPPY_ENOUGH = 72;
+// A strong average can conceal a whole platform of stranded visitors.
+// Let a handful of unhappy guests in a small park go through normally.
+export const ANGRY_PERCENT=5, ANGRY_MINIMUM=10;
 export function growthStep(limit: number) {
   return limit < 250 ? 25 : limit < 1000 ? 100 : limit < 3000 ? 250 : limit < 12000 ? 500 : 1000;
 }
@@ -29,6 +33,7 @@ export type Hold = { area: Concern; reason: string };
 export function parkCheck(s: Sim) {
   const st = s.state, w = st.world, staff = st.staff;
   const here = inGrounds(st), mood = visitorMood(st.guests);
+  const upset=st.guests.reduce((sum,g)=>sum+(angry(g)?people(g):0),0);
   const closed = st.buildings.some(b => b.def === 'entrance' && !b.open);
   const herds = residentsByExhibit(st.animals);
   const active = (type: string) => staff.filter(p => p.task.type === type && !p.dive?.served);
@@ -84,8 +89,10 @@ export function parkCheck(s: Sim) {
   if (litter > Math.max(3, maintenance) || full > Math.floor(maintenance / 4))
     hold('clean', 'The paths need more cleanup.');
   if (mood !== null && mood < HAPPY_ENOUGH) hold('services', 'Average mood is below ' + HAPPY_ENOUGH + ' out of 100.');
+  else if(upset>=ANGRY_MINIMUM && upset*100>=ANGRY_PERCENT*here)
+    hold('services','At least '+ANGRY_PERCENT+'% of guests are angry. Check Guest mood.');
   return {
-    here, mood, closed, holds, loose, sick: sick.length, waiting, hungry, empty, missed, starving, water, dirty, filthy,
+    here, mood, upset, closed, holds, loose, sick: sick.length, waiting, hungry, empty, missed, starving, water, dirty, filthy,
     litter, full, bins, maintenance, repairs, broken, failing, weak,
     feeding: working('feed'), cleaning: working('clean') + working('filter'), treating: patients.size,
     tidying: working('sweep') + working('empty'), mending: working('repair'),

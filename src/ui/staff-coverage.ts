@@ -13,7 +13,7 @@ import { guestMap } from './guest-map.ts';
 import { taskWord,num,plural } from './text.ts';
 import './staff-coverage.css';
 
-const titles:Record<PostRole,string>={keeper:'Keepers',vet:'Vets',aquarist:'Marine care',groundskeeper:'Maintenance'};
+const titles:Record<PostRole,string>={keeper:'Zookeepers',vet:'Vets',aquarist:'Marine care',groundskeeper:'Maintenance'};
 const jobs:Record<string,string>={sweep:'Sweeps',empty:'Bins emptied',repair:'Repairs',feed:'Feedings',clean:'Cleanings',
   filter:'Filters',dive:'Dives',heal:'Treatments',capture:'Captures'};
 const fillColor={busy:'#69d6ff',standby:'#aafb88',post:'#ffcf64'};

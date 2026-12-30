@@ -154,6 +154,6 @@ export function guestRoutes(app:App,depart:LeaveSheet,r:VisitorReport,status:HTM
   }
   render();settings();
   return h('div',{class:'gm-plan gr-routes'},h('div',{class:'gm-figure'},summary,map.el,legend,
-      h('small',null,'Each visitor counts once per completed stop. Dashes mark a ride. Both months includes this month so far and last month.')),
+      h('small',null,'Each guest counts once per completed stop. Dashes mark a ride. Choose Both months to include last month and this month so far.')),
     h('div',{class:'gm-side'},options,h('div',{class:'gr-filters'},group,when),info));
 }

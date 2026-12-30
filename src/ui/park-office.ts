@@ -1,9 +1,8 @@
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
 import { gateLimit, mostParties } from '../sim/admissions.ts';
-import { comfort } from '../sim/guest-comfort.ts';
 import { cleanPaths } from '../sim/clean-paths.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
-import { FULL_ENOUGH, STEADY_DAYS, growthStep, parkCheck, startGrowth, type Concern } from '../sim/park-office.ts';
+import { ANGRY_PERCENT, ANGRY_MINIMUM, FULL_ENOUGH, STEADY_DAYS, growthStep, parkCheck, startGrowth, type Concern } from '../sim/park-office.ts';
 import type { LeaveSheet } from './sheet-memory.ts';
 import type { App } from './app.ts';
 import { h, fill, type Child } from './dom.ts';
@@ -85,7 +84,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
         }},'Try '+num(next))),
       h('div',{class:'po-form'},input,go)),
     explain,
-    h('p',{class:'po-note'},'Growth waits for healthy animals, safe fences, clean paths and happy guests.'),
+    h('p',{class:'po-note'},'Growth waits for healthy animals, safe fences, clean paths and happy guests. It also pauses if '+ANGRY_PERCENT+'% or more are angry ('+ANGRY_MINIMUM+' people minimum).'),
     h('label',{class:'tick po-quiet'},quiet, h('i',{'aria-hidden':'true'},icon('check')),
       h('span',null,'Quiet news'),h('small',null,'Keep warnings. Read routine news in Messages.')),
     h('div',{class:'po-links'},
@@ -107,7 +106,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       btn(link,click,{kind:'quiet'}));
   }
   const paths = cleanPaths(s, report);
-  const feelings=comfort(st),waitingAngry=report.transit.lines.reduce((n,q)=>n+q.angry,0);
+  const waitingAngry=report.transit.lines.reduce((n,q)=>n+q.angry,0);
   const cans = btn('Plan trash cans', () => {
     const spots = paths.suggest(12);
     if (!spots.length) { status.textContent = 'No uncovered path has room for another can.'; return; }
@@ -133,7 +132,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       urgent ? 'Problems' : 'View crew',()=>urgent ? list('problems') : list('staff','groundskeeper')),
     row('services','crowd','Guest comfort',
       (d.mood===null?'No rating yet':d.mood+'/100 mood')+' · '+num(report.transit.waiting)+' for transit · '+num(report.serviceWaiting)+' at counters',
-      feelings.upset?num(feelings.upset)+' angry · '+num(waitingAngry)+' of them waiting for transit':
+      d.upset?num(d.upset)+' angry · '+num(waitingAngry)+' of them waiting for transit':
         num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',
       'Guest mood',()=>show('mood')),
     h('div',{class:'po-actions'},
