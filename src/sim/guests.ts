@@ -461,10 +461,15 @@ function lastBite(s: Sim, g: GuestGroup, v: Visit): boolean {
   if (v.fed) return false;
   v.fed = true;
   const want = g.hunger < 74 ? 'hunger' : g.thirst < 74 ? 'thirst' : null, found = want && findService(s, g, v, want);
+  // The walk home lowers the threshold for an urgent detour. Record
+  // a real failed search at the usual need threshold even then. A
+  // casual preference for a snack is not a complaint or a mood cost.
+  if(want&&!found&&g[want]<ACT_ON[want]&&v.missed?.tick!==s.state.tick)
+    unserved(s,g,v,want,true);
   return !!found && visitService(s, g, v, found);
 }
 /** Say why a need goes unmet: nothing of the kind within reach, too dear, or too long a line. */
-function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
+function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need, ending=false): void {
   v.missed = { need, tick: s.state.tick };
   const steps = field(s, v.at);
   let near: Service | null = null, bd = FAR_ENOUGH;
@@ -480,9 +485,10 @@ function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
   // A steep price keeps them from setting out at all, so it counts even if they never stood at the counter. One reason, for what they say and for their day so far.
   const why = !near ? 'none' : near.b.price > g.money || near.b.price > (near.def.price ?? 0) * 1.15 && !full ? 'price' : full ? 'line' : spurned ? '' : 'far';
   note(s, g, v, 'need', near?.b.id, need, why);
-  if (near && why === 'price') remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy);
-  else if (near && why === 'line' && near.def.role !== 'rest') remark(s, g, v, 'line', { building: near.b.def }, heavy);
-  else remark(s, g, v, UNMET[need], {}, heavy);
+  const mode=ending?'report':false;
+  if (near && why === 'price') remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy,mode);
+  else if (near && why === 'line' && near.def.role !== 'rest') remark(s, g, v, 'line', { building: near.b.def }, heavy,mode);
+  else remark(s, g, v, UNMET[need], {}, heavy,mode);
 }
 /** A family can stop at a nearby cart on the way to another exhibit.
  * Keep the detour short and only make it while the weather calls for it. */

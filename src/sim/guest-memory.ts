@@ -108,7 +108,7 @@ function remember(subject: { comments?: GuestComment[] } | undefined, line: Gues
 }
 
 /** A party notices something. The report counts it once per party. It is said aloud when they have been quiet for a while, or `aloud` insists. */
-export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud = false): void {
+export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud:boolean|'report' = false): void {
   const key = subject(cause, about), known = v.told.includes(key), tone = toneOf(cause);
   // A report entry needs a receipt for this party. At the save limit
   // guests can still speak, but cannot add an untrackable vote.
@@ -116,6 +116,9 @@ export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: Abo
     v.told.push(key);
     count(s, key, summary(s, cause, about), tone, v.parties);
   }
+  // Preserve their farewell and the same random sequence when recording
+  // a missed stop that doesn't warrant another spoken complaint.
+  if(aloud==='report')return;
   const gripe = weight > 0 ? gripeOf(s, cause, about) : null;
   if (gripe && weight > v.hurt) { v.hurt = weight; v.gripe = gripe; }
   if (!aloud && (known || s.state.tick - v.spoke < QUIET)) return;

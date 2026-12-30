@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnGroup } from '../src/sim/guests.ts';
+import { decide,spawnGroup } from '../src/sim/guests.ts';
 import { visitorReport } from '../src/sim/guest-report.ts';
 import { feel } from '../src/sim/guest-memory.ts';
 import { recordExit, closeFeedback, validResponses } from '../src/sim/guest-feedback.ts';
@@ -88,6 +88,27 @@ test('long walks home can use a real open water tap and still exit, with a singl
     assert.equal(c.state.guestSurvey!.month.n,0);
     assert.equal(c.state.guestSurvey!.last.n,people(g));
   }
+});
+
+test('a hungry group records a failed final search without losing points or changing the farewell',()=>{
+  const go=(hunger:number)=>{
+    const s=field(),st=s.state,g=spawnGroup(s)!,v=g.visit!;
+    st.tick=60;
+    v.plan=59;
+    g.hunger=hunger;
+    g.thirst=g.energy=g.bladder=90;
+    g.state='walk';g.mood=75;
+    decide(s,g,v);
+    assert.equal(g.state,'leave');
+    assert.equal(g.mood,75);
+    assert.equal(v.losses,undefined);
+    return {note:v.day?.find(m=>m[0]==='need'),farewell:g.thought,rng:st.rng};
+  };
+  const failed=go(41),casual=go(60);
+  assert.deepEqual(failed.note?.slice(3),['hunger',1,'none']);
+  assert.equal(casual.note,undefined);
+  assert.equal(failed.farewell,casual.farewell);
+  assert.equal(failed.rng,casual.rng);
 });
 
 test('a departing guest who has not left has one daily vote, even when stuck on the way to the gate',()=>{
