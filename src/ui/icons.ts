@@ -5,6 +5,7 @@ const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 
 const oval = (x: number, y: number, rx: number, ry: number) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
 
 const G = {
+  pin: { p:'M14 3l7 7-3 1-4 5v3l-9-9h3l5-4zM9.5 14.5L3 21' },
   clear: { f: disc(12, 12, 5.5), p: 'M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2' },
   cloudy: { f: 'M6 20a5.5 5.5 0 0 1-.4-11A7 7 0 0 1 19 10a5 5 0 0 1-1 10z' },
   rain: { f: 'M5 14a4.5 4.5 0 0 1 .5-9A7 7 0 0 1 18 6a4 4 0 0 1 0 8z', p: 'M7 17l-1 3M13 17l-2 5M19 17l-1 3' },

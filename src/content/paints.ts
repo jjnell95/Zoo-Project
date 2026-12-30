@@ -8,6 +8,7 @@ export const PAINTS: Record<PaintId, { name: string; hex: string }> = {
   cream: { name: 'Cream', hex: '#F7E8C3' }, leaf: { name: 'Leaf green', hex: '#7FB23E' }, pine: { name: 'Pine green', hex: '#2C6A40' }, mint: { name: 'Mint', hex: '#8FD0B2' }, teal: { name: 'Teal', hex: '#1C8F8B' },
   sky: { name: 'Sky blue', hex: '#7DC2E6' }, ocean: { name: 'Ocean blue', hex: '#3A7FBB' }, navy: { name: 'Navy', hex: '#2D4870' }, grape: { name: 'Grape', hex: '#774CAB' }, lilac: { name: 'Lilac', hex: '#B79CDA' },
   rose: { name: 'Rose', hex: '#E76F99' }, cocoa: { name: 'Cocoa', hex: '#7B4C30' }, storm: { name: 'Storm gray', hex: '#5A6970' }, snow: { name: 'Snow white', hex: '#F7F6F0' },
+  fir: {name:'Dark fir',hex:'#27433C'}, honey:{name:'Linden honey',hex:'#DBAC70'},
 };
 export const PAINT_IDS = Object.keys(PAINTS) as PaintId[];
 
@@ -34,13 +35,13 @@ export const PAINTED = [
   'rainforest_cafe', 'pizza_stand', 'pretzel_cart', 'lemonade', 'coffee', 'photo_booth', 'face_paint', 'gazebo', 'family_room', 'trail_sign', 'wildlife_express', 'petting_farm', 'fossil_store', 'cotton_candy', 'lighthouse', 'tree_house',
   'taco_truck', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats', 'umbrella_cart', 'sponsor', 'picnic_pavilion', 'washrooms', 'swan_lake', 'nursery', 'pan_mine', 'encounter', 'high_walk',
   'balloon_safari', 'panda_buns', 'track_lab',
-  'wildlife_studio', 'ranger_club', 'steppe_kitchen',
+  'wildlife_studio', 'ranger_club', 'steppe_kitchen','cedar_terrace','cedar_hide','bench','lamp','drinking_fountain','viewing_blind',
   'orchard_cart', 'trail_lodge', 'coral_nursery', 'fossil_gallery', 'forest_table', 'refill_station', 'mist_arch',
   'keeper_station', 'vet_hospital', 'research_lab', 'compost', 'filtration_plant', 'exhibit_sign', 'welcome_arch',
 ] as const satisfies readonly BuildingId[];
 export type Painted = typeof PAINTED[number];
 const painted = new Set<string>(PAINTED);
-const single = new Set<BuildingId>(['soda_fountain', 'rainforest_cafe', 'restroom', 'bin', 'touch_pool', 'picnic_pavilion', 'washrooms', 'pan_mine', 'vet_hospital', 'research_lab', 'compost']);
+const single = new Set<BuildingId>(['bench','lamp','soda_fountain', 'rainforest_cafe', 'restroom', 'bin', 'touch_pool', 'picnic_pavilion', 'washrooms', 'pan_mine', 'vet_hospital', 'research_lab', 'compost']);
 /** Does it have a second color to choose? */
 export const hasAccent = (def: BuildingId) => !single.has(def);
 export const paintable = (def: BuildingId): def is Painted => painted.has(def);

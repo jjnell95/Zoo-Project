@@ -1,3 +1,4 @@
+import { RESERVE_LIFE } from './species-reserve.ts';
 import { PATAGONIA_LIFE } from './species-patagonia.ts';
 import { OUTCROP_LIFE } from './species-outcrops.ts';
 import { REEF_LIFE } from './species-reef.ts';
@@ -1817,10 +1818,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...REEF_LIFE,
   ...OUTCROP_LIFE,
   ...PATAGONIA_LIFE,
+  ...RESERVE_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE),...Object.values(OUTCROP_LIFE),...Object.values(PATAGONIA_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE),...Object.values(OUTCROP_LIFE),...Object.values(PATAGONIA_LIFE),...Object.values(RESERVE_LIFE)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

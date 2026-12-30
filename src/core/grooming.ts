@@ -4,11 +4,16 @@ import { BABOON_FEMALE } from './bodies.ts';
 import { clamp } from './grid.ts';
 
 /** Species that settle down in pairs, one to groom and one to be groomed. */
-export const ALLOGROOM=new Set<SpeciesId>(['hamadryas_baboon']);
+export const ALLOGROOM=new Set<SpeciesId>(['hamadryas_baboon','tufted_capuchin','black_howler']);
 export const GROOM_TICKS=190;
 
 /** Drawn size beside a grown male. */
-export const groomingFrame=(male:boolean,grown:number)=>(BABY+(1-BABY)*grown)*(male?1:1+(BABOON_FEMALE-1)*grown);
+const frames={tufted_capuchin:{baby:.426,female:.883},black_howler:{baby:.355,female:.814},hamadryas_baboon:{baby:.36,female:BABOON_FEMALE}};
+export const groomingScale=(id:SpeciesId)=>id==='tufted_capuchin'||id==='black_howler'?frames[id]:frames.hamadryas_baboon;
+export const groomingFrame=(male:boolean,grown:number,id:SpeciesId='hamadryas_baboon')=>{
+  const {baby,female}=groomingScale(id);
+  return (baby+(1-baby)*grown)*(male?1:1+(female-1)*grown);
+};
 export const BABY=.36;
 
 const ease=(u:number)=>{const q=clamp(u,0,1);return q*q*(3-2*q);};

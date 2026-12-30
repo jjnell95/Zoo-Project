@@ -1,18 +1,17 @@
-import { groundDancer, displayGround } from '../core/display-ground.ts';
+import { gardenAccess } from './garden-access.ts';
+import { scatterMix, type GardenMix } from './planting.ts';
 import { forageMenus } from '../core/foraging.ts';
 // Grow into the gaps in an existing enclosure. Work in a local drawing
 // but quote and build ordinary world-space props in a single edit.
-import { BUILDINGS, PROP_IDS, PROPS, TERRAIN_IDS } from '../content/index.ts';
+import { PROP_IDS, PROPS } from '../content/index.ts';
 import type { Command, Exhibit, PropDef, PropId, Sim } from '../core/types.ts';
-import { DIRS, edgeTiles, inside, tx, ty } from '../core/grid.ts';
+import { DIRS, inside, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { growsOn, tankPlant, type Water } from '../core/roots.ts';
 import { exhibitSpecies } from './adoption.ts';
-import { wallsOf } from './animal-nav.ts';
 import { homeSpecies } from './coastal.ts';
 import { tileOf } from './derive.ts';
 import { exhibitDrawing } from './exhibit-terrain.ts';
-import { reserveCourse } from './lure-lane.ts';
 import { fringe, plantingBeds, underplant, type Pattern } from './plant-beds.ts';
 import { assess, previewCare } from './preview-care.ts';
 import { facts, greenery, leafOf, plenty, suits } from './suitability.ts';
@@ -23,36 +22,13 @@ type Style=Exclude<Pattern,'classic'>|'shore'|'forage';
 export interface Garden {
   style?:Style;
   plant?:PropId;
+  mix?:GardenMix;
   seed?:number;
   count?:number; // omitted for a mix limited by the least tolerant species
   clearing?:number;
 }
 type Order=Extract<Command,{type:'prop'}>;
 type Site={i:number;j:number;key:number;at:number;water:Water;bank:boolean;glass:boolean;free:number};
-
-// Resolve doors, food and chase lanes before ranking the remaining spaces.
-// The two open ends of a tank refuge can both be used by a swimmer.
-function reserved(s:Sim,e:Exhibit){
-  const w=s.state.world;
-  const skip=new Set<number>([e.foodAt,e.feedingSpot??-1]);
-  if(e.gate>=0)for(const t of edgeTiles(w,e.gate))skip.add(t);
-  for(const list of [s.state.staff,s.state.guests,s.state.animals])
-    for(const who of list)skip.add(tileOf(w,who));
-  const buildings=new Set(e.tiles.map(t=>s.d.buildingAt[t]));
-  for(const id of buildings){
-    const b=id&&s.d.byId.building(id);
-    if(!b)continue;
-    if(b.def==='lure_reel')reserveCourse(s,b,skip);
-    if(BUILDINGS[b.def].shelter){
-      for(const edge of wallsOf(w,b).front)for(const t of edgeTiles(w,edge))skip.add(t);
-      if(e.tank){
-        const back={...b,rot:((b.rot+2)%4) as typeof b.rot};
-        for(const edge of wallsOf(w,back).front)for(const t of edgeTiles(w,edge))skip.add(t);
-      }
-    }
-  }
-  return skip;
-}
 
 export function exhibitGarden(s:Sim,e:Exhibit){
   const world=s.state.world,{x,y,w,h,index,base}=exhibitDrawing(s,e);
@@ -64,12 +40,10 @@ export function exhibitGarden(s:Sim,e:Exhibit){
     return Math.min(cap,(plenty(sp)-g.right-g.wrong)*f.tiles);
   },Infinity);
   const drawing={w,h,tiles:new Uint8Array(w*h)},free=new Uint8Array(w*h);
-  const skip=reserved(s,e),sites:Site[]=[],paths=[0,0,0,0],surfaces=new Set<Water>();
-  if(residents.some(q=>groundDancer(q.id))){
-    const dry=new Set(e.tiles.filter(t=>!waterAt(world,t)&&!s.d.buildingAt[t]&&
-      !s.d.propsAt.get(t)?.some(p=>PROPS[p.def].kind==='rock'||PROPS[p.def].height*p.scale>.32)));
-    for(const t of displayGround(world.w,new Set(e.tiles),dry))skip.add(t);
-  }
+  const protect=gardenAccess(s);
+  const skip=new Set<number>(),sites:Site[]=[],paths=[0,0,0,0],surfaces=new Set<Water>();
+  for(const list of [s.state.staff,s.state.guests,s.state.animals])
+    for(const who of list)skip.add(tileOf(world,who));
   for(const key of e.tiles){
     const i=tx(world,key)-x,j=ty(world,key)-y,at=index(key);
     const water=e.tank?e.salinity:waterAt(world,key);
@@ -83,9 +57,7 @@ export function exhibitGarden(s:Sim,e:Exhibit){
         if(world.path[q]){glass=true;paths[k]++;}
       }else if(!e.tank && !!waterAt(world,q)!==!!water)bank=true;
     }
-    const soil=TERRAIN_IDS[world.terrain[key]];
-    if(!world.owned[key]||world.path[key]||s.d.buildingAt[key]||skip.has(key)||
-      !e.tank&&(soil==='game_trail'||soil==='wallow'||soil==='fresh_ford'||soil==='salt_shelf'))continue;
+    if(!world.owned[key]||world.path[key]||s.d.buildingAt[key]||skip.has(key)||protect(key))continue;
     const used=s.d.propsAt.get(key)??[];
     if(used.some(o=>PROPS[o.def].size===2)||used.length>=4)continue;
     free[at]=4-used.length;
@@ -109,13 +81,14 @@ export function exhibitGarden(s:Sim,e:Exhibit){
   function design(options:Garden={}){
     const {style='drifts',seed=0,plant,count,clearing}=options;
     const rnd=(k:number)=>hash2(k,seed+e.id,s.state.seed);
-    const available=choices.filter(p=>!plant||p.id===plant);
+    const recipe=options.mix;
+    const available=choices.filter(p=>recipe?recipe.ids.includes(p.id):!plant||p.id===plant);
     const beds=plantingBeds(sites,front%2?h:w,front%2?w:h,
       {garden:style==='forage'||style==='shore'?'drifts':style,clearing},rnd,e.tank);
     const painted=sites.filter(t=>drawing.tiles[t.at]===PLANT_HERE).sort((a,b)=>rnd(a.key)-rnd(b.key));
     const rest=style==='shore'?sites.filter(t=>t.bank).sort((a,b)=>rnd(a.key)-rnd(b.key)):beds.ordered;
     const ordered=[...painted,...rest.filter(t=>!drawing.tiles[t.at])];
-    const cmd:Order={type:'prop',items:[]};
+    const cmd:Order={type:'prop',garden:true,items:[]};
     let cover=0;
     const added=new Map<PropId,number>();
     // Prefer a plant each forager can use, then repeat a few
@@ -131,7 +104,24 @@ export function exhibitGarden(s:Sim,e:Exhibit){
       cover+=leafOf(p);
       for(let i=waiting.length-1;i>=0;i--)if(waiting[i](p.id,!!t.water))waiting.splice(i,1);
     };
-    for(const t of ordered){
+    if(recipe){
+      // Restrict the existing brush to this drawing, its protected sites,
+      // and the group's actual roots, foliage limit and open-space mask.
+      const ids=recipe.ids.filter(id=>available.some(p=>p.id===id));
+      const byTile=new Map(ordered.map(t=>[t.key,t]));
+      const candidates=scatterMix(s,byTile.keys(),{...recipe,ids},s.state.seed+e.id+seed);
+      const occupied=new Map<number,number>();
+      for(const item of candidates){
+        if(cmd.items.length>=max||budget()<=0)break;
+        const k=tileOf(world,item),site=byTile.get(k),p=PROPS[item.def],units=p.size===2?4:1;
+        const used=occupied.get(k)??0;
+        if(!site||!fits(p,site.water)||site.free<used+units||leafOf(p)>budget()+1e-8)continue;
+        if(site.glass&&(p.height>=.51||p.kind==='tree'))continue;
+        occupied.set(k,used+units);
+        cmd.items.push(item);cover+=leafOf(p);
+        added.set(p.id,(added.get(p.id)??0)+1);
+      }
+    }else for(const t of ordered){
       if(cmd.items.length>=max||budget()<=0)break;
       let pool=available.filter(p=>fits(p,t.water)&&(p.size===1||t.free===4)&&leafOf(p)<=budget()+1e-8);
       if(!plant){
@@ -159,12 +149,14 @@ export function exhibitGarden(s:Sim,e:Exhibit){
     const plants=quote.planting??[];
     const changes=previewCare(s,cmd,quote).find(v=>v.exhibit===e.id)?.rows??
       [...old].map(([species,q])=>({species,before:q.score,after:q.score,reason:''}));
+    const omitted=recipe?recipe.ids.length-available.length:0;
+    const warning=omitted?omitted+(omitted===1?' type is':' types are')+' unsuitable or unavailable here. Only compatible plants are included.':'';
     const reason=!sites.length?'There are no open planting sites in this exhibit.':
       !available.length?'No suitable plants are available on this ground.':
       !cmd.items.length?count===undefined&&safeCover<Math.min(...available.map(leafOf))?
         'Cover is full. Choose a number to try denser planting.':'Leave more room or choose a different plant.':
         quote.reason;
-    return {cmd,plants,added,cost:quote.cost,reason,changes,ok:quote.ok&&plants.length===cmd.items.length};
+    return {cmd,plants,added,cost:quote.cost,reason,changes,warning,ok:quote.ok&&plants.length===cmd.items.length};
   }
   // A manual limit relaxes the cover target and can change the mix.
   // Price the resulting plans themselves so even stock from the shed

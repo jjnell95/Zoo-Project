@@ -91,6 +91,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
   seahorse: { low: .23, high: .49, breath: 0, rest: 'floor', school: .16, sway: .27 },
   leafy_seadragon: { low: .21, high: .52, breath: 0, rest: 'floor', school: .22, sway: .3 },
   cuttlefish: { low: .15, high: .62, breath: 0, rest: 'floor', school: .28, sway: .32 },
+  atlantic_horseshoe_crab: { low: 0, high: .035, breath: 0, rest: 'floor', school: 0, sway: .025 },
   spider_crab: { low: 0, high: .09, breath: 0, rest: 'floor', school: 0, sway: .08 },
   mahi: { low: .42, high: .83, breath: 0, rest: 'cruise', school: .75, sway: .28 },
   wrasse: { low: .18, high: .62, breath: 0, rest: 'floor', school: .24, sway: .16 },
@@ -166,7 +167,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     const visit=refuge(s,a,r);
     if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
   }
-  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
+  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| sp.id==='atlantic_horseshoe_crab'||sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
@@ -418,6 +419,10 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   const arrive = () => {
     const cover = s.d.cover[tileAt(s, a.x, a.y)], plan = a.plan;
     a.plan = null;
+    if (plan === 'feed' && (!served(s,a)||!withinBite(a,mid(s,ex.foodAt),bodyFor(s,a)))) {
+      // A companion may take the last bite as this animal approaches.
+      a.act='idle';a.actUntil=tick+1;return;
+    }
     if (plan === 'feed') { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); settle(s, a, 'eat', 60, 110); }
     else if (plan === 'toy') settle(s, a, 'enrich', 90, 180);
     else if (a.composure < SETTLED_AT) settle(s, a, 'hide', 90, 180);
@@ -447,7 +452,12 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : famished && a.plan === 'feed' ? 1.2 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12, body: bodyFor(s, a) };
     if(jet&&octopod(sp.id))gait.speed*=jetPower(jetPhase(a,tick));
     steerReef(s,a,gait,tankBed(s,a,gait.body,gait.speed));
-    if (advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b)) !== 'going') arrive();
+    const moved=advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b));
+    if(moved==='there')arrive();
+    else if(moved==='lost'){
+      // The target can become separated by an edit. Replan next tick.
+      a.act='idle';a.plan=null;a.actUntil=tick+1;
+    }
   }
   // It climbs over what is on the floor instead of swimming above it.
   if(octopod(sp.id)&&a.act!=='swim'){
@@ -460,7 +470,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     return;
   }
   const bed=tankBed(s,a,bodyFor(s,a),going?sp.speed*.087:0);
-  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'?.002:.02;
+  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'||sp.id==='atlantic_horseshoe_crab'?.002:.02;
   const base=Math.min(TANK_DEPTH-.45,bed.ahead);
   const want=base+clearance+(a.act==='swim'?(sp.id==='axolotl'?.63:.33):0);
   a.pz = a.z;

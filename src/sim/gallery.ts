@@ -78,16 +78,22 @@ export function canExtendGallery(s:Sim,g:Gallery,i:number){
     {from:Math.min(first,last),to:Math.max(first,last),style:g.style}));
 }
 
-export function galleryLines(s:Sim,e:Exhibit,style:GalleryStyle='lagoon'){
-  const w=s.state.world,inside=new Set(e.tiles),park=without(s,e);
-  const list:GalleryLine[]=[];
-  if(!e.tank)return list;
-  for(const from of e.tiles)for(const step of [1,w.w]){
-    if((step>1||from%w.w!==0)&&inside.has(from-step))continue;
+export function* passageLines(width:number,tiles:readonly number[],style:GalleryStyle){
+  const inside=new Set(tiles);
+  for(const from of tiles)for(const step of [1,width]){
+    if((step>1||from%width!==0)&&inside.has(from-step))continue;
     let to=from;
-    while((step>1||to%w.w!==w.w-1)&&inside.has(to+step))to+=step;
-    if(to===from)continue;
-    const gallery={from,to,style},doors=doorways(park,gallery);
+    while((step>1||to%width!==width-1)&&inside.has(to+step))to+=step;
+    if(to!==from)yield {from,to,style};
+  }
+}
+
+export function galleryLines(s:Sim,e:Exhibit,style:GalleryStyle='lagoon'){
+  const park=without(s,e),list:GalleryLine[]=[];
+  if(!e.tank)return list;
+  for(const gallery of passageLines(s.state.world.w,e.tiles,style)){
+    const doors=doorways(park,gallery);
+    const step=galleryStride(s.state.world.w,gallery);
     const {span,out,lost,obstacle}=makeRoom(s,e,gallery);
     list.push({gallery,doors,span,obstacle,move:out.length-lost.length,lost:lost.length,
       axis:step===1?'across':'along',open:doors.filter(d=>d.open).length,linked:doors.some(d=>d.linked)});

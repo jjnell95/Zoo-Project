@@ -41,7 +41,7 @@ export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
 export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
-export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
 
 export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
@@ -82,6 +82,7 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
 // Life on bare ground, from sea cliffs and shingle beaches to desert outcrops.
+export const RESERVE_ANIMALS = ['humboldt_penguin','lowland_tapir','tufted_capuchin','black_howler','atlantic_horseshoe_crab','quetzalcoatlus'] as const;
 export const PATAGONIA_ANIMALS = ['guanaco','patagonian_mara','lesser_rhea','southern_pudu','culpeo'] as const;
 export const OUTCROP_ANIMALS = ['blue_footed_booby','elephant_seal','hamadryas_baboon'] as const;
 
@@ -146,6 +147,7 @@ export const SPECIES_IDS = [
   ...REEF_FISH,
   ...OUTCROP_ANIMALS,
   ...PATAGONIA_ANIMALS,
+  ...RESERVE_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -181,7 +183,7 @@ export const TERRAIN_IDS = [
 export type TerrainId = typeof TERRAIN_IDS[number];
 
 /** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk','paw_stones','sunburst'] as const;
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk','paw_stones','sunburst','limestone','hardwood'] as const;
 export type PathId = typeof PATH_IDS[number];
 
 /** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */
@@ -348,7 +350,7 @@ export const BUILDING_IDS = [
   'plankton_spring','bubble_rock','kelp_thicket',
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
   'award_trophy',
-  'wildlife_studio','ranger_club','steppe_kitchen',
+  'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace','cedar_hide',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

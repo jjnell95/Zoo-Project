@@ -188,6 +188,8 @@ export interface Cue {
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
+  barrel?:V3;                               // barrel foot, in the animal's current frame
+  puzzle?:number;                          // progress through one manipulation of a real toy
   observing?:number;                       // progress through a short species display
   wallow?:Wallow;
   dust?:Dust;
@@ -211,6 +213,7 @@ export interface Cue {
   ledge?:LedgePose;
   tend?:Tending&Coat;   // grooming a companion, or being groomed, and where the fur is
   meal?:Meal;
+  twigAim?:{x:number;y:number;z:number;weight:number};
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
@@ -646,7 +649,7 @@ function posture(r: Rig, c: Cue): Pose {
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
   if (c.tend) { sit(g, r, c); tend(g, c.tend, s); return g; }
-  if (c.meal?.pickup===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
+  if (c.meal?.pickup===undefined&&c.puzzle===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
     case 'run':
@@ -844,6 +847,17 @@ function posture(r: Rig, c: Cue): Pose {
           g.hyaw=.154*tug;g.tail=.33+.18*sway;g.jaw=.18*pin+.14*tug;
           g.head+=.088*paw*Math.cos(age*.61);
         }
+        break;
+      }
+      if(c.puzzle!==undefined){
+        const u=c.puzzle,pick=smooth(clamp((u-.154)/.24,0,1)),bite=smooth(clamp((u-.634)/.207,0,1)),
+          back=smooth(clamp((u-.903)/.097,0,1)),hold=pick-back;
+        sit(g,r,c);
+        g.reach=.04+.95*hold;
+        g.head=-.47+.24*hold-.082*Math.sin(u*24);
+        g.hyaw=.168*Math.sin(u*13.4)*hold;
+        g.tilt=.16*Math.cos(u*18)*hold;
+        g.jaw=.21*bite*(1-back)*(.57+.43*Math.cos(u*82));
         break;
       }
       if(c.observing!==undefined){
@@ -1423,8 +1437,32 @@ export function animate(r: Rig, c: Cue): Joints {
   compose(J, 1);
   if(L.swimmer?.haul && (c.dry>0||c.footing))onBeach(J,c,L.swimmer.haul,compose);
   else if (c.footing) levelFeet(J, c.footing);
+  if(c.twigAim)reachBranch(J,c.twigAim);
   if(c.clams?.down)probeClam(J,c,c.clams,compose);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
+  if(c.puzzle!==undefined){
+    // Between the barrel and the mouth, turn the morsel over in both
+    // palms. Aim against the live jaw and use the fruit grasp solver.
+    const len=r.spec.len,u=c.puzzle, ready=smooth(clamp(Math.min(u/.17,(1-u)/.094),0,1));
+    const lift=smooth(clamp((u-.139)/.3,0,1)),bite=smooth(clamp((u-.61)/.201,0,1));
+    const turn=Math.sin(u*24)*.031;
+    cupFruit(J,{height:(.045+(.292+turn)*lift)*len,left:32-15*bite},
+      (.397-.065*lift-.5*turn)*len,ready);
+    const kernel=J.at('kernel');
+    if(kernel>=0){
+      compose(J,kernel,kernel+1);
+      // The treat starts below the actual barrel. Roll along the
+      // slope to the palms, then travel with the right hand.
+      if(c.barrel&&u<.265){
+        const [x,y,z]=c.barrel,m=J.m,i=kernel*12;
+        const t=clamp(u/.265,0,1),roll=t*(2-t);
+        const arc=.133*Math.sin(Math.PI*t)*(1-t);
+        m[i+3]=mix(x*.806,m[i+3],roll);
+        m[i+7]=mix(y*.806+.046*len,m[i+7],roll)+arc*len;
+        m[i+11]=mix(z*.806,m[i+11],roll);
+      }
+    }
+  }
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer && !c.pondMeal) {
     const m = J.m, o = r.head * 12, at = r.parts[r.head].at, ux = r.muzzle[0] - at[0], uy = r.muzzle[1] - at[1], dx = m[o] * ux + m[o + 1] * uy, deep = -(m[o + 4] * ux + m[o + 5] * uy + m[o + 7] + c.slope * (dx + m[o + 3]));
@@ -1440,12 +1478,51 @@ export function animate(r: Rig, c: Cue): Joints {
   return J;
 }
 /** What this leap is: 0 a plain one, 1 with a spin, 2 on its tail. */
+/** Solve just the neck chain towards the actual end of the twig.
+ * Start with the usual browse pose. Small, bounded adjustments absorb
+ * stride, breathing, sex and size variation without sliding the feet. */
+function reachBranch(J:Joints,target:NonNullable<Cue['twigAim']>){
+  const r=J.rig,h=r.head,[n,m]=r.neck;
+  if(h<0||n===undefined||m===undefined||target.weight<=0)return;
+  const w=smooth(target.weight),aim=r.aim(target.y);
+  const base=[J.rz[n],J.rz[m],J.rz[h],J.ry[n],J.ry[m],J.ry[h]];
+  J.rz[n]=aim.neck*r.w(0);J.rz[m]=aim.neck*r.w(1);J.rz[h]=aim.head;
+  J.ry[n]=J.ry[m]=J.ry[h]=0;
+  const M=J.m,o=h*12,a=r.parts[h].at,u=r.muzzle[0]-a[0],v=r.muzzle[1]-a[1];
+  const forward=()=>{
+    compose(J,n,n+1);compose(J,m,m+1);compose(J,h,h+1);
+  };
+  const point=(i:number)=>M[o+i]*u+M[o+i+1]*v+M[o+i+3];
+  // Damped least squares in the sagittal plane, with a separate yaw.
+  // Enough freedom to give the upper neck a gentle, continuous arc.
+  for(let pass=0;pass<6;pass++){
+    forward();
+    const x=point(0),y=point(4),z=point(8);
+    const dx=target.x-x,dy=target.y-y,dz=target.z-z;
+    if(dx*dx+dy*dy+dz*dz<.0001)break;
+    let xx=.018,xy=0,yy=.018;
+    for(const i of [n,m,h]){
+      const px=M[i*12+7]-y,py=x-M[i*12+3];
+      xx+=px*px;xy+=px*py;yy+=py*py;
+    }
+    const det=xx*yy-xy*xy,hx=(yy*dx-xy*dy)/det,hy=(xx*dy-xy*dx)/det;
+    for(const i of [n,m,h]){
+      const d=(M[i*12+7]-y)*hx+(x-M[i*12+3])*hy;
+      J.rz[i]=clamp(J.rz[i]+clamp(d,-.204,.204),i===h?-.31:-1.31,i===h?1.21:.33);
+    }
+    J.ry[n]=clamp(J.ry[n]-dz/Math.max(.85,x-M[n*12+3]),-.35,.35);
+  }
+  let k=0;
+  for(const table of [J.rz,J.ry])for(const i of [n,m,h])table[i]=mix(base[k++],table[i],w);
+  compose(J,1);
+}
+
 export const trick = (c: Cue): 0 | 1 | 2 => { const q = hash2(c.leaps, (c.seed * 997) | 0, 11); return q < 0.4 ? 0 : q < 0.75 ? 1 : 2; };
 /** Tank animals: a travelling wave down the body, nose up to climb and down to dive, and a lean into every turn. */
 /** Resolve both palms against the live mouth and the actual picking spot.
  * The body rocks back as the fruit comes up, so neither mark is fixed in
  * the frame of the chest. This also handles the siamang's separate arms. */
-function cupFruit(J:Joints,meal:Meal,spot:number,ready:number){
+function cupFruit(J:Joints,meal:Pick<Meal,'height'|'left'>,spot:number,ready:number){
   const r=J.rig,P=r.parts,m=J.m,o=r.head*12,at=P[r.head].at,root=P[0].at,len=r.spec.len;
   const u=r.muzzle[0]-at[0],v=r.muzzle[1]-at[1];
   const lift=smooth(clamp((32-meal.left)/15,0,1)),curve=Math.sin(lift*Math.PI);

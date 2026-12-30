@@ -20,7 +20,7 @@ export interface NewGame { planning?: boolean; scenario: ScenarioDef; zooName: s
 export const MAX_SAVE_CHARS = 24_000_000;
 export interface CopyOptions { name:string; animals:boolean; staff:boolean }
 export type PlanAction='edit'|'play';
-export interface SaveMeta { plan?: {name:string; goals:number; brief?:string; playing:boolean; exhibits?:number; lines?:number}; slot: string; zooName: string; scenario: string; label: string; when: number; thumb?: string; auto: boolean; where: 'browser' | 'account' }
+export interface SaveMeta { plan?: {name:string; goals:number; brief?:string; playing:boolean; exhibits?:number; lines?:number}; slot: string; zooName: string; scenario: string; label: string; when: number; thumb?: string; auto: boolean; where: 'browser' | 'account' | 'temporary' }
 /** The living picture behind the title page: the game's own animals round the sign. */
 export interface Front {
   show(on: boolean): void; animate(live: boolean): void; canAnimate(): boolean; ready(): boolean;                   // ready: it is on the screen, and the still picture can go
@@ -39,9 +39,10 @@ export interface Game {
   /** Create a larger park with its own autosave and keep the clock stopped. */
   expand(size:number, region?:import('../content/regions.ts').RegionId): string | undefined;
   saveScenario(options:CopyOptions):Promise<{slot?:string; reason?:string}>;
-  saves(): Promise<SaveMeta[]>; save(slot?: string): Promise<{ ok: boolean; reason?: string }>; load(slot: string, plan?:PlanAction, mapFirst?: boolean): Promise<{ ok: boolean; reason?: string }>; erase(slot: string): Promise<void>;
+  /** A pending read must still belong to the open picker when it completes. */
+  saves(): Promise<SaveMeta[]>; save(slot?: string): Promise<{ ok: boolean; reason?: string }>; load(slot: string, plan?:PlanAction, mapFirst?: boolean, current?: () => boolean): Promise<{ ok: boolean; reason?: string }>; erase(slot: string): Promise<void>;
   exportPlan(slot:string): Promise<string>;
-  exportCode(): Promise<string>; importCode(code: string, plan?:PlanAction, mapFirst?: boolean): Promise<{ ok: boolean; reason?: string }>;
+  exportCode(): Promise<string>; importCode(code: string, plan?:PlanAction, mapFirst?: boolean, current?: () => boolean): Promise<{ ok: boolean; reason?: string }>;
   download?: (name: string, data: string) => Promise<boolean>;  // set only where the host allows it
   medals(): Record<string, number>;               // scenario id -> best months to finish
   onChange(cb: () => void): () => void;           // sim replaced, speed changed

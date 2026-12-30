@@ -158,7 +158,9 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('All thirteen tours cover the collection with staff, clear doors and working marine shows', async () => {
+test('All zoo tours cover the collection with staff, clear doors and working marine shows', async () => {
+  const { default: lodge } = await import('../src/content/coast-redwood.zoo.txt');
+  const { default: wild } = await import('../src/content/wild-encounters.zoo.txt');
   const { default: skies } = await import('../src/content/southern-skies.zoo.txt');
   const { default: coast } = await import('../src/content/coast.zoo.txt');
   const { default: shores } = await import('../src/content/shores.zoo.txt');
@@ -176,6 +178,8 @@ test('All thirteen tours cover the collection with staff, clear doors and workin
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits, species = exhibits] of [
+    [lodge, 'Coast Redwood Lodge', 9, 2],
+    [wild, 'Wild Encounters', 25, 8],
     [skies, 'Southern Skies', 29, 8],
     [bayTour, 'Lantern Bay Zoo', 22, 5, 9],
     [tide, 'Tidewater Gardens', 80, 20, 27], [pond, 'Millpond Gardens', 70, 16],
@@ -264,7 +268,7 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   const { readiness } = await import('../src/sim/readiness.ts');
   const { exhibitBeside } = await import('../src/sim/signs.ts');
   const { groves } = await import('../src/sim/treetops.ts');
-  assert.equal(parks.length, 13);
+  assert.equal(parks.length, 15);
   for (const p of parks) {
     const { state: st } = loadSim(await openStore().unpack(p.code));
     assert.deepEqual([p.name, p.animals, p.species, p.size], [st.zooName, st.animals.length, new Set(st.animals.map(a => a.species)).size, st.world.w]);

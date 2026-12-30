@@ -540,7 +540,7 @@ uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 u
 `;
 // Rain runs off between boards. Every other paving holds it where it lies level.
 const VERT = /* glsl */`
-vOwn = vec4(0.0); vSpray = vec2(0.); vPaved = KIND.x == 2 && KIND.y != ${PATH_IDS.indexOf('boardwalk')} ? normal.y : 0.;
+vOwn = vec4(0.0); vSpray = vec2(0.); vPaved = KIND.x == 2 && KIND.y != ${PATH_IDS.indexOf('boardwalk')} && KIND.y != ${PATH_IDS.indexOf('hardwood')} ? normal.y : 0.;
 if (KIND.x == 1 || KIND.x == 4) {
   bool blade = KIND.x == 1; vec3 c = (blade ? mix(uTerA[KIND.y], uTerB[KIND.y], 0.5) : uTerB[KIND.y]) * TONE; vec2 p = position.xz;
   if (blade) {

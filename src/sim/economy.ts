@@ -1,8 +1,12 @@
 // Money, guests at the gate, reputation, research and the calendar.
+import { closeWorkLog } from '../core/work-log.ts';
+import { blankResponses, closeFeedback } from './guest-feedback.ts';
+import { people } from './admissions.ts';
 import type { Exhibit, GameState, Ledger, LedgerKey, MonthStat, Sim, SpeciesId } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SPECIES } from '../content/index.ts';
 import { rand } from '../core/rng.ts';
+import { accounts, accountLines } from './accounts.ts';
 import { animalMonth } from './animals.ts';
 import { HIDE_BELOW } from './animal-mind.ts';
 import { oneOf, spoken, withA } from './animal-names.ts';
@@ -143,20 +147,24 @@ function setRating(st: GameState, pace: number, to: GameState['ratingParts']): v
 export const openingRating = (s: Sim): void => setRating(s.state, 1, ratingTarget(s));
 
 const REPUTATION = 0.022;                  // share of the gap a rating closes in a day: half in a month, nearly all in half a year
-const WELL_TAUGHT = 50;                    // learning a visitor goes home with that counts as full marks
-/** Ask everybody how the day is going, and the ones on their way out what they learned. The last impression is the one that gets about. */
+/** One on-site vote per visitor each day, plus a heavier final vote
+ * once, when a visitor actually leaves. Include quiet days when the
+ * last visitors exited between surveys. */
 function surveyGuests(s: Sim): void {
-  const st = s.state, k = booksOf(st);
-  let mood = 0, heads = 0, votes = 0, learned = 0, leaving = 0;
+  const st=s.state, k=booksOf(st), survey=st.guestSurvey;
+  const out=survey?.today, leaving=out?.n??0;
+  let mood=8*(out?.mood??0), heads=0;
   for (const g of st.guests) {
-    const n = g.members.length * (g.visit?.parties ?? 1);
-    const say = g.state === 'leave' ? 8 * n : n;
-    mood += g.mood * say; votes += say; heads += n;
-    if (g.state === 'leave') { learned += Math.min(1, g.learning / WELL_TAUGHT) * n; leaving += n; }
+    const n=people(g);
+    mood+=g.mood*n;heads+=n;
   }
-  // A handful of people is not a trend, so small numbers move the figures slowly.
-  if (heads) { k.mood += (mood / votes - k.mood) * Math.min(0.12, heads / 150); k.moodSum += mood / votes; k.moodDays++; }
-  if (leaving) k.learning += ((100 * learned) / leaving - k.learning) * Math.min(0.06, leaving / 250);
+  const votes=heads+8*leaving;
+  if(votes){
+    k.mood+=(mood/votes-k.mood)*Math.min(.12,(heads+leaving)/150);
+    k.moodSum+=mood/votes;k.moodDays++;
+  }
+  if(out && leaving)k.learning+=(100*out.learning/leaving-k.learning)*Math.min(.06,leaving/250);
+  if(survey && leaving)survey.today=blankResponses();
 }
 
 /* ------------------------------------------------------------------ bills */
@@ -244,15 +252,15 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
 export const byChance = (more: boolean) => (more ? 'Some months are just busier.' : 'Some months are just quieter.');
 /** One line on the month: whatever changed most, and why. */
 function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand): { tone: 'good' | 'bad' | 'info'; text: string } {
-  const k = booksOf(s.state), net = m.income - m.expense, people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
+  const k = booksOf(s.state), people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
   if (s.state.freeBuild) {
     const n = m.explorerBadges ?? 0;
     const extra = n ? ` ${n} ${n === 1 ? 'group earned an explorer badge' : 'groups earned explorer badges'}.` : '';
     return { tone: 'info', text: `${people(m.guests)} visited. Your zoo rating is ${Math.round(m.rating)}.${extra}` };
   }
   // What was built and adopted is told apart from what the zoo costs to run, or every good month of building would read like a loss.
-  const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), running = net + spent;
-  const quiet = { size: 0.12, tone: 'info' as const, text: `${people(m.guests)} came, and your zoo ${Math.abs(running) < 1 ? 'broke even' : `${running > 0 ? 'made' : 'lost'} ${dollars(Math.round(Math.abs(running)))}`}.${spent > 50 ? ` You spent ${dollars(Math.round(spent))} on new things.` : ''}` };
+  const totals=accounts(m.ledger),spent=-totals.investment,running=totals.operating;
+  const quiet = { size: 0.12, tone: 'info' as const, text: `${people(m.guests)} came, and daily operations ${Math.abs(running) < 1 ? 'broke even' : `${running > 0 ? 'made' : 'lost'} ${dollars(Math.round(Math.abs(running)))}`}.${spent > 50 ? ` You spent ${dollars(Math.round(spent))} on new things.` : ''}` };
   if (!last) return { ...quiet, text: `Your first month is done! ${quiet.text}` };
   const news: { size: number; tone: 'good' | 'bad' | 'info'; text: string }[] = [quiet];
   const dg = m.guests - last.guests;
@@ -276,7 +284,7 @@ function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand
     news.push({ size: comparable * Math.abs(dh) / 14, tone: dh > 0 ? 'good' : 'bad', text: `Animal happiness went ${dh > 0 ? 'up' : 'down'} to ${Math.round(m.animalHappiness)}.${homes.length > 1 ? ` ${homes[0].e.name} is doing ${dh > 0 ? 'best' : 'worst'}.` : homes.length ? '' : ' None of them has an exhibit to live in.'}` });
   }
   if (running < 0) {
-    const bill = (Object.entries(m.ledger) as [LedgerKey, number][]).filter(([key, v]) => v < 0 && !['loan', 'construction', 'animals', 'land'].includes(key)).sort((a, b) => a[1] - b[1])[0];
+    const bill = (Object.entries(m.ledger) as [LedgerKey, number][]).filter(([key, v]) => v < 0 && (accountLines.costs as readonly LedgerKey[]).includes(key)).sort((a, b) => a[1] - b[1])[0];
     if (bill) news.push({ size: Math.min(1, -running / 1200), tone: 'bad', text: `It costs ${dollars(Math.round(-running))} more to run your zoo than it makes. The biggest bill was ${dollars(Math.round(-bill[1]))} for ${BILL_WORDS[bill[0]] ?? 'odds and ends'}.` });
   }
   return news.reduce((a, b) => (b.size > a.size ? b : a));
@@ -323,8 +331,12 @@ function closeMonth(s: Sim): void {
   noteLooks(s);
   st.ledger = {} as Ledger;
   st.counters.explorerBadges = 0;
+  closeFeedback(st);
+  closeWorkLog(st);
   st.counters.guestsLastMonth = st.counters.guestsThisMonth; st.counters.guestsThisMonth = 0; st.refused = 0;
-  for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0; delete b.lines; }
+  for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0;
+    if(b.lines)b.linesLast=b.lines;else delete b.linesLast;
+    delete b.lines; }
   for (const b of st.buildings) if (BUILDINGS[b.def].place !== 'grounds') { const t = b.y * st.world.w + b.x, e = s.d.byId.exhibit(s.d.exhibitAt[t]); if (e) e.spent = cents((e.spent ?? 0) + BUILDINGS[b.def].upkeep); }
   for (const e of st.exhibits) {
     e.spentLast = e.spent ?? 0; e.spent = 0; e.donationsLast = e.donations; e.donations = 0;

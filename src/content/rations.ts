@@ -30,6 +30,7 @@ const special: Partial<Record<SpeciesId, Ration>> = {
   emperor_angelfish:'shellfish', powder_blue_tang:'algae', foxface:'algae',
   firefish:'shellfish', sixline_wrasse:'shellfish', banggai_cardinal:'shellfish',
   giant_panda:'bamboo', red_panda:'bamboo', koala:'gum',
+  tufted_capuchin:'fruit', atlantic_horseshoe_crab:'shellfish',
   spider_monkey:'fruit', golden_lion_tamarin:'fruit', lion_tailed_macaque:'fruit',
   red_ruffed:'fruit', orangutan:'fruit', siamang:'fruit', lemur:'fruit', mandrill:'fruit',
   cassowary:'fruit', toucan:'fruit', hornbill:'fruit', lorikeet:'nectar',

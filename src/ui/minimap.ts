@@ -71,6 +71,7 @@ export function drawGuidePlan(sim:Sim,c:HTMLCanvasElement) {
 
 export class MiniMap {
   el: HTMLCanvasElement; private g: CanvasRenderingContext2D; private plan = document.createElement('canvas'); private key = '';
+  private shown = '';
   private sim: Sim | null = null; private map: { f: Frame; s: number; px: number; py: number } | null = null;
   constructor(private app: App) {
     this.el = h('canvas', { class: 'minimap', tabindex: '0', role: 'application', 'aria-label': 'Map of your zoo. Click to move the view.' });
@@ -91,11 +92,19 @@ export class MiniMap {
   }
   draw(sim: Sim) {
     const box = this.el.getBoundingClientRect(); if (!box.width) return;
-    if(this.sim!==sim)this.key='';
+    if(this.sim!==sim)this.key=this.shown='';
     this.sim = sim; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
-    if (this.el.width !== W || this.el.height !== H) { this.el.width = W; this.el.height = H; }
+    if (this.el.width !== W || this.el.height !== H) { this.el.width = W; this.el.height = H; this.shown=''; }
     const v = sim.d.versions, key = [v.terrain, v.paths, v.barriers, v.props, v.buildings, sim.state.seed].join(); if (key !== this.key) { this.key = key; drawPlan(sim, this.plan); }
     const f = this.frameOf(sim); if (!f) return;
+    // Thousands of guest and animal markers cost nothing on a still
+    // clock. Panning, projection changes, edits, or the next simulated
+    // tick still update both the drawing and the inverse click transform.
+    const view=document.documentElement;
+    const shown=[key,sim.edits,sim.state.tick,W,H,dpr,view.clientWidth,view.clientHeight,
+      f.ox,f.oy,f.ux,f.uy,f.vx,f.vy].join('/');
+    if(this.shown===shown)return;
+    this.shown=shown;
     const w = sim.state.world, xs = [0, f.ux * w.w, f.vx * w.h, f.ux * w.w + f.vx * w.h], ys = [0, f.uy * w.w, f.vy * w.h, f.uy * w.w + f.vy * w.h];
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 3 * dpr, s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
     const px = W / 2 - ((x0 + x1) / 2) * s, py = H / 2 - ((y0 + y1) / 2) * s; this.map = { f, s, px, py };
@@ -106,7 +115,7 @@ export class MiniMap {
     g.fillStyle = 'rgba(40,24,10,.6)'; for (const p of sim.state.guests) blob(p.x, p.y, 0.8 * dpr);
     for (const a of sim.state.animals) { g.fillStyle = a.escaped || a.sick ? '#E8402A' : '#FFD02E'; blob(a.x, a.y, (a.escaped ? 2.6 : 1.4) * dpr); }
     drawLines(sim,g,at,dpr);
-    const view = document.documentElement, L = px - f.ox * s, T = py - f.oy * s;
+    const L = px - f.ox * s, T = py - f.oy * s;
     g.strokeStyle = '#FFFFFF'; g.lineWidth = 2 * dpr; g.strokeRect(L, T, view.clientWidth * s, view.clientHeight * s);
     g.strokeStyle = '#3E2611'; g.lineWidth = dpr * 0.75; g.strokeRect(L - 1.4 * dpr, T - 1.4 * dpr, view.clientWidth * s + 2.8 * dpr, view.clientHeight * s + 2.8 * dpr);
   }

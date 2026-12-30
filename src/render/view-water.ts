@@ -1,3 +1,4 @@
+import { PoolSheet, POOLS } from './view-pools.ts';
 import { UNDER_GLASS } from './view-underwater.ts';
 // Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
 // that writes depth, so whatever stands behind it stays behind and the glass in front still reads.
@@ -39,6 +40,44 @@ if (uGlide.z > 0. && diffuseColor.a > .05) {
   gl_FragColor.rgb += (bank.rgb*vec3(.91,.98,1.) - gl_FragColor.rgb*bank.a) * strength;
 }
 gl_FragColor.rgb += drops.z * vec3(.39,.58,.65) * (1. - uDusk);
+`;
+
+// At management distance a swimmer's bow wave would be below a pixel.
+// Retain the exact curved bank, depth classes and mixed substrates. Shade
+// two moving ripple bands instead of computing every underwater detail.
+const OVERVIEW=/* glsl */`
+vec2 p=vWorld.xz;
+vec2 uv=(warp(p)+uPad)/(uSize+2.*uPad);
+vec4 pool=depths(uv,0.);
+float wet=fray(pool.x,p), shore=pool.y*7.96875;
+float wf=max(fwidth(wet),.004);
+if(wet<.35)discard;
+float factor=1./max(.0001,pool.x);
+vec2 r3=p*vec2(2.3,4.6)+vec2(uTime*.42,-uTime*.6);
+vec3 smallWave=nzs(r3).xyz;
+float w2=smallWave.y,w3=smallWave.z;
+float swell=mix(nzs(p*.98+vec2(uTime*.14,.1*uTime)).x,w3,.28);
+vec2 lean=.24*(smallWave.xy-.5);
+float waterline=wet+.055*(w3-.5);
+float near=.8;
+vec3 kind=depths(uv,1.).rgb*factor;
+float ford=kind.r,shelf=kind.g,fresh=kind.b,oxbow=pool.z*factor;
+vec3 base=depths(uv,2.).rgb*factor,deep=depths(uv,3.).rgb*factor;
+float depth=smoothstep(.38,2.93,shore+.35*(swell-.5));
+depth=mix(mix(depth,.025,ford+shelf),.98,pool.w*factor*smoothstep(.47,.96,wet));
+vec3 col=mix(mix(base,vec3(.62,.93,.88),.3*(1.-smoothstep(.0,.38,depth))),deep,depth);
+vec3 shoal=mix(vec3(.19,.281,.183),vec3(.066,.27,.226),smoothstep(.34,1.64,shore+.35*(swell-.5)));
+vec3 lake=mix(shoal,vec3(.022,.132,.169),.9*depth);
+col=mix(col,mix(lake,vec3(.065,.19,.159),.6*oxbow),fresh);
+col=mix(col,vec3(.14,.33,.23),ford*.8);
+col=mix(col,vec3(.11,.5,.44),shelf*.7);
+col*=1.+(.39-.21*fresh)*(swell-.5);
+col+=vec3(.11,.14,.14)*(smoothstep(.74,.95,w3)*smoothstep(.5,.7,swell)+.45*(1.-smoothstep(.55,.74,wet)));
+diffuseColor.rgb=col;
+${GLSL_POND_MOOD}
+float transparency=mix(mix(.58,.91,smoothstep(.0,.8,depth)),.394,ford+shelf);
+diffuseColor.a=smoothstep(.495-wf,.61+wf,waterline)*transparency;
+if(diffuseColor.a<.01)discard;
 `;
 
 const POND = /* glsl */`
@@ -286,10 +325,22 @@ export class Water {
   private readonly dive={uDip:{value:new THREE.Vector4(0,0,0,0)},uDepth:{value:0}};
   private pond: THREE.Mesh | null = null;
   private readonly material: THREE.MeshLambertMaterial;
+  private pools?: PoolSheet;
+  private simple?:THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
       key: 'pond', uniforms: { ...this.dive, ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
       fragmentPars: `${GLSL_BOW_PARS}uniform vec4 uDip; uniform float uDepth; uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_RINGS}${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+    });
+  }
+  overview(on:boolean){
+    if(!this.pond)return;
+    if (!on) { this.pond.material=this.material; return; }
+    const tiles=this.ground.u.uTiles.value!;
+    const sheet=this.pools??=new PoolSheet(tiles.image.width,tiles.image.height);
+    sheet.sync(tiles,this.shade);
+    this.pond.material=this.simple??=patch(new THREE.MeshLambertMaterial({transparent:true,depthWrite:false}),this.shade,{
+      key:'pond-distant',uniforms:{...this.ground.u,uPools:{value:sheet.map}},fragmentPars:POOLS,color:OVERVIEW,
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */
@@ -390,5 +441,5 @@ export class Water {
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }
-  dispose(): void { this.reflections.dispose(); this.plankton?.dispose(); for (const t of this.tanks) this.drain(t); this.tanks.length = 0; for (const c of this.shelf) for (const m of c) m.dispose(); this.shelf.length = 0; if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); } this.material.dispose(); }
+  dispose(): void { this.reflections.dispose(); this.plankton?.dispose(); for (const t of this.tanks) this.drain(t); this.tanks.length = 0; for (const c of this.shelf) for (const m of c) m.dispose(); this.shelf.length = 0; if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); } this.material.dispose(); this.simple?.dispose(); this.pools?.map.dispose(); }
 }

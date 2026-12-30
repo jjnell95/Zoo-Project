@@ -56,10 +56,12 @@ test('a zoo the browser has no room for says so, and can still be opened until t
     assert.equal(await store.get(slot), text);
   }
   assert.deepEqual((await store.list()).map(m => [m.slot, m.when]).sort(), [['a', 2], ['b', 2]]);
+  assert.ok((await store.list()).every(m => m.where === 'temporary'));
   // Room again: the database has the latest, and what is erased stays erased.
   db.state.full = false;
   assert.ok((await store.put(meta('a', 3), 'third')).ok);
   assert.equal(await store.get('a'), 'third');
+  assert.equal((await store.list()).find(m => m.slot === 'a')?.where, 'browser');
   await store.remove('b');
   assert.deepEqual((await store.list()).map(m => m.slot), ['a']);
 });

@@ -10,15 +10,16 @@ import { favorites, groupWords, researchName, shelterWord } from './catalogue.ts
 import { progressWords } from './award-words.ts';
 import { trophyFor } from '../sim/trophies.ts';
 import { landscape } from './biome.ts';
-import { net } from './hud.ts';
+import { accountBook } from './account-book.ts';
+import { accounts } from '../sim/accounts.ts';
 import type { App, BookTab } from './app.ts';
-import type { Ledger, LedgerKey, MonthStat, ResearchNode, SpeciesDef, SpeciesId, Track } from '../core/types.ts';
+import type { MonthStat, ResearchNode, SpeciesDef, SpeciesId, Track } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { AWARDS, AWARD_GROUPS, type AwardDef } from '../content/awards.ts';
 import type { Look, Progress } from '../sim/awards.ts';
 import { spoken } from '../sim/animal-names.ts';
-import { BIOME, DIET, LEDGER, LEDGER_ORDER, STATUS, TRACK, cap, dayDate, delta, inline, join, money, monthName, monthShort, months, num, plural, price, ratingWord } from './text.ts';
+import { BIOME, DIET, STATUS, TRACK, cap, dayDate, inline, join, money, monthName, monthShort, months, num, plural, price, ratingWord } from './text.ts';
 
 const TITLES: Record<BookTab, string> = { zoo: 'Zoo status', research: 'Research', species: 'Animal facts' };
 type ZooTab = 'overview' | 'money' | 'graphs' | 'awards' | 'ads' | 'loan';
@@ -28,7 +29,7 @@ const PARTS: { key: 'welfare' | 'variety' | 'guests' | 'grounds' | 'mission'; na
   { key: 'welfare', name: 'Happy animals', how: 'Give every animal a good exhibit.' }, { key: 'guests', name: 'Happy guests', how: 'Food, drinks, restrooms and benches help.' }, { key: 'variety', name: 'Animal variety', how: 'Adopt more kinds, popular ones most of all.' },
   { key: 'grounds', name: 'Pretty and clean', how: 'Plant flowers and trees. Sweep up trash.' }, { key: 'mission', name: 'Learning', how: 'Hire tour guides. Raise babies for other zoos.' }];
 type Graph = { id: string; name: string; of: (m: MonthStat) => number; fmt: (n: number) => string };
-const GRAPHS: Graph[] = [{ id: 'money', name: 'Money', of: m => m.money, fmt: money }, { id: 'guests', name: 'Guests', of: m => m.guests, fmt: num }, { id: 'population', name: 'Animal count', of: m => m.population!, fmt: num }, { id: 'births', name: 'Births', of: m => m.births, fmt: num }, { id: 'animals', name: 'Animal happiness', of: m => m.animalHappiness, fmt: num }, { id: 'mood', name: 'Guest happiness', of: m => m.guestHappiness, fmt: num }, { id: 'rating', name: 'Zoo rating', of: m => m.rating, fmt: num }];
+const GRAPHS: Graph[] = [{ id: 'money', name: 'Money', of: m => m.money, fmt: money }, { id: 'operations', name: 'Operations', of: m => accounts(m.ledger).operating, fmt: money }, { id: 'guests', name: 'Guests', of: m => m.guests, fmt: num }, { id: 'population', name: 'Animal count', of: m => m.population!, fmt: num }, { id: 'births', name: 'Births', of: m => m.births, fmt: num }, { id: 'animals', name: 'Animal happiness', of: m => m.animalHappiness, fmt: num }, { id: 'mood', name: 'Guest happiness', of: m => m.guestHappiness, fmt: num }, { id: 'rating', name: 'Zoo rating', of: m => m.rating, fmt: num }];
 
 /** What a research project opens up, as things with pictures. */
 export function unlocks(id: string): { kind: 'species' | 'barrier' | 'building' | 'prop' | 'path'; id: string; name: string }[] {
@@ -57,14 +58,14 @@ export class Books {
   }
   private strips<T extends string>(defs: { id: T; name: Child }[], get: () => T, set: (v: T) => void) { this.strip.hidden = false; this.strip.classList.toggle('many', defs.length > 5); fill(this.strip, tabStrip(defs, get, v => { set(v as T); this.app.sfx('click'); this.draw(); })); }
   private draw() {
-    this.b = new Binds(); const { b } = this; this.months = String(this.app.sim().state.history.length);
+    this.b = new Binds(); const { b } = this; this.months = String(this.app.sim().state.history.at(-1)?.month);
     if (this.tab === 'zoo') { this.strips(ZOO, () => this.zooTab, v => { this.zooTab = v; }); fill(this.body, this.zooTab === 'overview' ? this.overview(b) : this.zooTab === 'money' ? this.money(b) : this.zooTab === 'graphs' ? this.graphs() : this.zooTab === 'awards' ? this.awards(b) : this.zooTab === 'ads' ? this.ads(b) : this.loan(b)); }
     else if (this.tab === 'research') { const S = this.app.sim().state.research; this.strips([...(Object.keys(TRACK) as Track[]).map(t => ({ id: t as Track | 'digs', name: [TRACK[t], h('em', null, `${RESEARCH.filter(r => r.track === t && S.done.includes(r.id)).length}/${RESEARCH.filter(r => r.track === t).length}`)] as Child })), { id: 'digs' as const, name: 'Fossil digs' as Child }], () => this.field, v => { this.field = v; this.node = this.fossilQuery = ''; }); fill(this.body, this.research(b)); }
     else { this.strip.hidden = true; fill(this.body, this.facts(SPECIES[this.sp])); }
     this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' });
     if (this.sought && this.page() === 'awards') { this.body.querySelector(`[data-award="${this.sought}"]`)?.scrollIntoView({ block: 'center' }); this.sought = ''; } this.onTurn();
   }
-  update() { if (!this.tab) return; if (this.tab === 'zoo' && (this.zooTab === 'money' || this.zooTab === 'graphs') && this.months !== String(this.app.sim().state.history.length)) { const at = this.body.scrollTop; this.draw(); this.body.scrollTop = at; } this.b.update(); }
+  update() { if (!this.tab) return; if (this.tab === 'zoo' && (this.zooTab === 'money' || this.zooTab === 'graphs') && this.months !== String(this.app.sim().state.history.at(-1)?.month)) { const at = this.body.scrollTop; this.draw(); this.body.scrollTop = at; } this.b.update(); }
 
   /* ---------------------------------------------------------------- zoo status */
   private overview(b: Binds) {
@@ -78,14 +79,7 @@ export class Books {
     h('div', null, h('div', { class: 'rate-top' }, icon('star', 'gold'), b.text(h('strong'), () => num(S().rating)), h('div', null, h('b', null, 'Zoo rating'), b.text(h('small'), () => ratingWord(S().rating)))), PARTS.map(p => h('div', { class: 'rate-part' }, meter(b, p.name, () => S().ratingParts[p.key]), h('small', null, p.how)))), h('div', { class: 'span2' }, section('What guests are saying', b.list(h('div', { class: 'said two' }), () => api.opinion(sim).slice(0, 6), o => o.text, g => h('p', { class: `bub b${g().tone}` }, g().text), 'Nobody has said anything yet.'))));
   }
   private wide() { const k = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1; return Math.round(Math.min(900, Math.max(320, this.body.clientWidth / k - 40))); }
-  private money(b: Binds) {
-    const s = this.app.sim().state, cols = s.history.slice(isPhone() ? -2 : -4), total = (l: Ledger) => Object.values(l).reduce((n, v) => n + (v ?? 0), 0);
-    const keys = LEDGER_ORDER.filter(k => cols.some(c => Math.abs(c.ledger[k] ?? 0) >= 0.05) || Math.abs(s.ledger[k] ?? 0) >= 0.05), inc = keys.filter(k => ((s.ledger[k] ?? 0) + cols.reduce((n, c) => n + (c.ledger[k] ?? 0), 0)) >= 0), out = keys.filter(k => !inc.includes(k)), cell = (v: number) => h('td', { class: v < 0 ? 'neg' : v > 0 ? 'pos' : 'nil' }, v ? money(v) : '0');
-    const line = (k: LedgerKey) => h('tr', null, h('th', { scope: 'row' }, LEDGER[k]), cols.map(c => cell(c.ledger[k] ?? 0)), b.text(b.attr(h('td'), 'class', () => `now ${Math.abs(s.ledger[k] ?? 0) < 0.05 ? 'nil' : (s.ledger[k] ?? 0) < 0 ? 'neg' : 'pos'}`), () => money(s.ledger[k] ?? 0)));
-    const sum = (name: string, ks: LedgerKey[]) => ks.length ? [h('tr', { class: 'grp' }, h('th', { scope: 'rowgroup', colspan: cols.length + 2 }, name)), ks.map(line)] : null;
-    return [h('div', { class: 'money-top' }, h('div', null, h('small', null, 'Cash'), b.text(h('strong'), () => s.freeBuild ? 'No limit' : money(s.money))), h('div', null, h('small', null, 'This month so far'), b.text(b.attr(h('strong'), 'class', () => net(this.app.sim()) < 0 ? 'neg' : 'pos'), () => delta(net(this.app.sim()))))),
-      keys.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'ledger' }, h('thead', null, h('tr', null, h('th', null, ''), cols.map(c => h('th', { scope: 'col' }, monthName(s.startMonth + c.month).slice(0, 3))), h('th', { scope: 'col', class: 'now' }, 'Now'))), h('tbody', null, sum('Income', inc), sum('Expenses', out)), h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, 'Total'), cols.map(c => cell(total(c.ledger))), b.text(b.attr(h('td'), 'class', () => `now ${total(s.ledger) < 0 ? 'neg' : 'pos'}`), () => money(total(s.ledger))))))) : h('p', { class: 'empty' }, 'You have not earned or spent anything yet.')];
-  }
+  private money(b: Binds) { return accountBook(b,this.app.sim().state); }
   private graphs() {
     const s = this.app.sim().state, g = GRAPHS.find(x => x.id === this.graph)!;
     // Older saves start counting residents at their next month end.

@@ -39,6 +39,7 @@ export interface App {
   transport(id?: number): void;
   livePark(): void;
   plaza(station?: number): void;
+  districts(seed?: import('./districts.ts').DistrictSeed):void;
   habitat(species?:SpeciesId,target?:HabitatTarget,findSpace?:boolean|'walk'):void;
   neighbor(exhibit:number,findSpace?:boolean):void;
   arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;
@@ -54,7 +55,7 @@ export interface App {
   editCourse(building:number):void;
   editShow(building:number):void;
   /** The big sheets. Opened for something in particular they start there, and otherwise with the filters they were last used with. */
-  manageCare():void;
+  manageCare(exhibit?:number):void;
   manageAnimals(need?:import('../sim/herd-plan.ts').NeedId,exhibit?:number,tab?:import('./herd-manager.ts').HerdTab):void;
   manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
   /** The big sheet the player left to look at something, if the way back is still on offer. */

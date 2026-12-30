@@ -3,7 +3,8 @@
 import type { Blueprint, PrintStand } from '../core/blueprint.ts';
 import type { BuildingId, Coat, EdgingId, Facade, PathId, PropId, Rot, Sim, StampCommand } from '../core/types.ts';
 import { tx, ty } from '../core/grid.ts';
-import { STYLES } from '../content/architecture.ts';
+import { waterside } from './waterside.ts';
+import { REDWOOD_STYLE,STYLES } from '../content/architecture.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { PROPS } from '../content/props.ts';
 import { PATHS } from '../content/paths.ts';
@@ -16,6 +17,7 @@ export const BLOOMS = ['azalea','lavender','hydrangea'] as const;
 export const ARCHES = ['flower_arch','welcome_arch','trail_sign','mist_arch'] as const;
 export interface PlazaStyle { name:string; facade:Facade; paint:Coat }
 export interface PlazaPlan {
+  waterside?:boolean;
   name:string; side:9|11|13|15; avenue:1|3; turn:Rot; flip:boolean;
   base:PathId; inlay:PathId|null; trim:EdgingId|null;
   center:typeof CENTERS[number]; arch:typeof ARCHES[number]|null;
@@ -34,7 +36,12 @@ export function newPlaza(s:Sim):PlazaPlan {
     bench:true, bin:true, drink:false, lamps:false };
 }
 
+export function newWaterside(s:Sim):PlazaPlan{
+  return {...newPlaza(s),name:'Waterside terrace',waterside:true,side:11,center:'open',trim:null,
+    base:'limestone',inlay:'hardwood',style:REDWOOD_STYLE,drink:true,lamps:true,signs:['Fern Café','Washrooms','','']};
+}
 export function plazaPrint(p:PlazaPlan):Blueprint {
+  if(p.waterside)return waterside(p);
   const w=p.side, c=w>>1, n=w*w, last=w-1;
   const blank=()=>Array(n).fill(null);
   const b:Blueprint={name:p.name.trim()||'Plaza', w, h:w, path:blank(), soil:blank(), edging:blank(), stands:[], plants:[], fence:[], rooms:[]};

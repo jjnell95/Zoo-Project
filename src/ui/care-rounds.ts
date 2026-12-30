@@ -1,12 +1,13 @@
 import { canUndoCare, carePlan, careSnapshot, postCare, undoCare, vacantPosts, type CareRow } from '../sim/care-plan.ts';
 import type { App } from './app.ts';
+import { careTrip } from './care-trip.ts';
 import { helpFor } from '../sim/staff-jobs.ts';
 import { h, fill } from './dom.ts';
 import { guestMap } from './guest-map.ts';
 import { icon, type IconId } from './icons.ts';
-import { btn, careProgress, iconBtn, mealsLeft } from './parts.ts';
+import { btn, iconBtn, mealsLeft } from './parts.ts';
 import { plural, ROLE, taskWord } from './text.ts';
-import type { CareMemory } from './sheet-memory.ts';
+import type { CareMemory, LeaveSheet } from './sheet-memory.ts';
 import './care-rounds.css';
 
 const urgent = (r: CareRow) => r.sick.length || r.hungry || r.empty || r.foul || r.e.dirt >= 75;
@@ -30,10 +31,11 @@ function marker(r: CareRow, width: number) {
 }
 
 /** `away` shuts the sheet and leaves a way back to it. */
-export function careRounds(app: App, away: () => void, m: CareMemory) {
+export function careRounds(app: App, away: LeaveSheet, m: CareMemory) {
   const s = app.sim(), st = s.state;
+  let task=m.spot.task??'';
   let rows = careSnapshot(s), selected = rows.find(r => r.e.id === m.spot.exhibit) ?? rows[0], filter = m.look.filter ?? 0, planning = false;
-  m.keep = () => { m.look = { filter }; m.spot = { exhibit: selected?.e.id, plan: planning }; };
+  m.keep = () => { m.look = { filter }; m.spot = { exhibit: selected?.e.id, plan: planning,task }; };
   const tabs = h('div', { class: 'gm-tabs' }), body = h('div'), info = h('div', { class: 'gm-top' });
   const status = h('div', { role: 'status', class: 'cr-status' });
   const leave = (f: () => void) => () => { away(); f(); };
@@ -41,7 +43,7 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
   const tab = (name: string, pic: IconId, action: () => void) => h('button', { onclick: action }, icon(pic), name);
   const overview = tab('Care map', 'map', mapPage), assignments = tab('Local assignments', 'person', () => planPage());
   if (vacant.length) assignments.append(h('span',{class:'cr-count',title:'Staff assigned only to empty exhibits'},vacant.length));
-  fill(tabs, overview, assignments, tab('Path cleanup', 'trash', leave(() => app.manageGuests('clean'))));
+  fill(tabs, overview, assignments, tab('Path cleanup', 'trash', () => {away('report');app.manageGuests('clean');}));
   function switchPage(plan: boolean) {
     planning = plan;
     overview.setAttribute('aria-pressed', String(!plan));
@@ -98,8 +100,9 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
       h('div',{class:'gm-key'},key(colors.urgent,'Urgent'),key(colors.soon,'Check soon'),key(colors.clear,'No alerts')),
       h('small',null,'Choose an exhibit on the map or step through the list in order of need.')),
       h('div',{class:'gm-side'},view,h('div',{class:'cr-select'},prev,choose,next),detail)));
-    function show(r: CareRow) {
+    function show(r: CareRow,restoreFocus=false) {
       if (!r) return;
+      if(selected!==r)task='';
       selected = r;
       if (!filters[filter][1](r)) filter = 0;
       view.value = String(filter);
@@ -110,8 +113,8 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
       prev.disabled = next.disabled = visible.length < 2;
       const { e, low, sick, room, assigned, active } = r;
       const focus = sick[0] ?? low, space = e.tiles.length;
-      const attention = r.empty || r.hungry ? 'feed' : r.dirty ? 'clean' : null;
-      const reminder = attention && !active.some(p => p.task.type === attention) ? careProgress(s,e,attention) : '';
+      const trip=careTrip(app,r,task,v=>{task=v;show(r,true);},leave);
+      task=trip.name;
       const patients = sick.map(a => {
         const vet = helpFor(s,'heal',a.id);
         const note = vet.state === 'none' ? 'Hire a vet' : vet.state === 'unassigned' ? 'Assign a vet' :
@@ -130,17 +133,18 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
         e.tank && line('Water quality',Math.round(e.waterQuality)+'%',r.foul),
         line('Space needed',room.now+' of '+plural(space,'tile'),r.tight),
         room.grown > room.now && line('When grown',plural(room.grown,'tile'),r.growth),
+        trip.el,
         h('div',{class:'cr-team'}, h('b',null,assigned.length ? 'Assigned · '+assigned.map(p => p.name).join(', ') :
           st.staff.some(p => p.role === (e.tank?'aquarist':'keeper') && !p.assigned.length)
             ? 'Roaming '+(e.tank?'marine biologists':'zookeepers') : 'No carer available'),
-          active.map(p => h('button',{class:'gm-list-link',onclick:leave(() => app.show({type:'staff',id:p.id}))},
+          active.filter(p=>p.task.type+'-'+p.task.id!==task).map(p => h('button',{class:'gm-list-link',onclick:leave(() => app.show({type:'staff',id:p.id}))},
             p.name + ' · ' + taskWord(p))),
-          reminder && h('small',null,reminder),
           patients),
         h('div',{class:'gm-acts'},
           btn('View exhibit',leave(() => app.show({type:'exhibit',id:e.id})),{kind:'main',icon:'eye'}),
           btn('Feeding spot',leave(() => app.feedingSpot(e.id,true)),{icon:'food'}),
           btn('Resize',leave(() => app.resizeExhibit(e.id,true)),{icon:'expand'})));
+      if(restoreFocus)trip.el.querySelector('select')?.focus({preventScroll:true});
       map.overlay({
         label:'Care map. Select an exhibit, drag to pan or use the arrow keys. Use plus or minus to zoom.',
         color:() => '#ecd5a1',
@@ -160,11 +164,12 @@ export function careRounds(app: App, away: () => void, m: CareMemory) {
             g.fillStyle='#1e362d'; g.fillText(String(numbers.get(q)),x(t),y(t));
           }
           g.restore();
+          trip.plot?.(g,x,y,k);
         }
       },centers.get(r)!);
     }
     // Whoever was looked after in the meantime makes room for the next in need.
-    if (!filters[filter][1](selected)) selected = rows.find(filters[filter][1]) ?? selected;
+    if (!filters[filter][1](selected)&&!m.spot.exhibit) selected = rows.find(filters[filter][1]) ?? selected;
     show(selected);
   }
 

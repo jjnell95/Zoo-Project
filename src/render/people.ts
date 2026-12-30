@@ -1,3 +1,6 @@
+import { screenedHut } from '../content/buildings.ts';
+import { DECK_RISE, RAIL_X, LEAF_Y, RAIL_Z, presenting } from '../core/browse-deck.ts';
+import { birdWalkAt } from '../core/aviary.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { STAIRS } from '../core/marine.ts';
 import { seatApproach } from './models-shows.ts';
@@ -17,9 +20,11 @@ import { hash2 } from '../core/rng.ts';
 import { weather } from '../sim/weather.ts';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
-import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, hasPoncho, rainwear, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
+import { BARROW, BARROW_BY, JOINT, TOOL, CAMERA, TWIG, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, hasPoncho, rainwear, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
+import { BOARD_TOP,PLACES } from '../core/terrace.ts';
+import { seatedAt } from '../sim/terrace.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
 import { SEAT } from './models-works.ts';
 import { Figures, tailor } from './people-figure.ts';
@@ -179,7 +184,7 @@ export class PeopleRenderer {
     const tx = Math.floor(x), ty = Math.floor(y), f = flowOn(w); if (f?.near[ty * w.w + tx]) return f.clear(x, y, 0.14);
     return w.path[ty * w.w + tx] ? [x, y] : [clamp(x, Math.floor(px) + 0.12, Math.floor(px) + 0.88), clamp(y, Math.floor(py) + 0.12, Math.floor(py) + 0.88)];
   }
-  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); if(galleryAt(sim,cy*w.w+cx))return groundY(w,x,y)+PATH_RISE; const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
+  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); if(galleryAt(sim,cy*w.w+cx)||birdWalkAt(sim,cy*w.w+cx))return groundY(w,x,y)+PATH_RISE; const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
 
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
     const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp;
@@ -197,7 +202,7 @@ export class PeopleRenderer {
     this.shelter(g, p, sim, x, y); this.load(g, p, sim);
     // The trail lets the ones behind go round corners instead of across them.
     const k0 = ((p.seen % TRAIL) + TRAIL) % TRAIL, gone = p.seen < 0 ? 9 : Math.sqrt((x - p.trail[k0 * 2]) ** 2 + (y - p.trail[k0 * 2 + 1]) ** 2);
-    if (gone > 1.6) { p.heading = g.heading; p.seen = TRAIL - 1; for (let i = 0; i < TRAIL; i++) { const b = (TRAIL - 1 - i) * STEP; p.trail[i * 2] = x - Math.cos(g.heading) * b; p.trail[i * 2 + 1] = y - Math.sin(g.heading) * b; } if (gone < 9) for (const b of p.bodies) b.fresh = true; }
+    if (gone > 1.6) { p.heading = g.heading; p.seen = TRAIL - 1; for (let i = 0; i < TRAIL; i++) { const b = (TRAIL - 1 - i) * STEP; p.trail[i * 2] = x - Math.cos(g.heading) * b; p.trail[i * 2 + 1] = y - Math.sin(g.heading) * b; } for (const b of p.bodies) b.fresh = true; }
     else if (gone > STEP) { p.seen++; if (p.seen > 1e6) p.seen = TRAIL + (p.seen % TRAIL); const k = p.seen % TRAIL; p.trail[k * 2] = x; p.trail[k * 2 + 1] = y; }
     p.heading += angDiff(p.heading, g.heading) * near(9, dt); p.still = clamp(p.still + (afoot ? -dt * 4 : dt * 3), 0, 1); const still = smooth(p.still);
 
@@ -207,19 +212,27 @@ export class PeopleRenderer {
     else if (g.state === 'rest' && g.goal.type === 'building') { const b = sim.d.byId.building(g.goal.id); if (b?.def === 'bench') { house = b; mode = 'bench'; } else if (b && SEATS[b.def]) { house = b; seats = SEATS[b.def]; mode = 'seat'; } }
     else if (g.state === 'use' || g.state === 'view') {
       const id = sim.d.buildingAt[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)], b = id ? sim.d.byId.building(id) : undefined;
-      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && b.def !== 'viewing_blind' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
+      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && !screenedHut(b.def) ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
     }
+    if(house?.def==='cedar_terrace'&&!seatedAt(house,g)){seats=undefined;mode='floor';}
+    const deck=house?.feeding?.deck,queue=deck?.queue.indexOf(g.id)??-1;
+    const leader=deck?g.members.findIndex(m=>m.kind!=='child'):-1;
+    const offering=queue===0&&deck?presenting(deck,clock):0;
     const place = house ? `${mode}:${house.id}` : 'open', changed = place !== p.place;
     if (changed) {
       this.leave(p); p.place = place;
-      if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
+      if(house?.def==='cedar_terrace'&&seats&&g.visit){
+        // Party slots are saved by the queue, independent of culling or draw order.
+        for(let k=0;k<Math.min(PLACES,n);k++)p.slots.push(g.visit.slot*PLACES+k);
+      }
+      else if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
       else if (house && seats) { let set = this.taken.get(house.id); if (!set) this.taken.set(house.id, set = new Set()); let k = Math.floor(hash2(g.id, house.id, 27) * seats.length); for (let tries = 0; p.slots.length < n && tries < seats.length; tries++, k = (k + 1) % seats.length) if (!set.has(k)) { set.add(k); p.slots.push(k); } }
     }
     const D = house && BUILDINGS[house.def], spot = house && buildingSpot(sim, house.def, house.x, house.y, house.rot), a = spot ? spot.turn : 0, ca = Math.cos(a), sa = Math.sin(a), dirX = Math.cos(p.heading), dirZ = Math.sin(p.heading), paved = !house && w.path[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)] > 0;
 
     for (let q = 0; q < n; q++) {
       // The one on somebody's shoulders goes last, once there are shoulders to sit on.
-      const i = p.rider < 0 ? q : q === n - 1 ? p.rider : q < p.rider ? q : q + 1, b = p.bodies[i], riding = i === p.rider && mode !== 'seat' && mode !== 'bench';
+      const i = p.rider < 0 ? q : q === n - 1 ? p.rider : q < p.rider ? q : q + 1, b = p.bodies[i], riding = !deck && i === p.rider && mode !== 'seat' && mode !== 'bench';
       let tx = x + dirX * b.standFwd - dirZ * b.standSide, tz = y + dirZ * b.standFwd + dirX * b.standSide, ty = 0, face = p.heading, seated = false;
       if (!house || !spot || !D) {
         if (still < 1) { this.trace(p, x, y, b.walkBack); const side = b.walkSide + p.lane, h = this.at.h, wx = this.at.x - Math.sin(h) * side, wz = this.at.y + Math.cos(h) * side; tx = wx + (tx - wx) * still; tz = wz + (tz - wz) * still; if (still < 0.5) face = h; }
@@ -227,7 +240,7 @@ export class PeopleRenderer {
         if (paved) { const [kx, kz] = this.aside(w, x, y, tx, tz), e = b.fresh ? 1 : near(9, dt); b.kx += (kx - tx - b.kx) * e; b.kz += (kz - tz - b.kz) * e; tx += b.kx; tz += b.kz; }
         // Keep each member of a family inside the curved shell, even
         // as the leader turns at the doorway or faces a passing fish.
-        const tube=galleryAt(sim,Math.floor(y)*w.w+Math.floor(x))??galleryAt(sim,Math.floor(tz)*w.w+Math.floor(tx));
+        const tube=(g.visit?.aviary?sim.d.byId.exhibit(g.goal.id)?.aviary:undefined)??galleryAt(sim,Math.floor(y)*w.w+Math.floor(x))??galleryAt(sim,Math.floor(tz)*w.w+Math.floor(tx));
         if(tube){
           if(galleryStride(w.w,tube)===1){
             const row=Math.floor(tube.from/w.w);
@@ -240,7 +253,18 @@ export class PeopleRenderer {
         ty = this.level(sim, tx, tz);
       } else {
         let lx = 0, ly = 0, lz = 0, lh = 0;
-        if (mode === 'bench') {
+        if(deck&&queue>=0){
+          // Split the audience along the rail. Leave space at the stair
+          // head and keep the adult with the branch in front.
+          const seat=i===leader?0:i<leader?i+1:i;
+          const ranks=queue?[-.545,-.784,-.117,-.348,-.658,-.777]:[.45,.764,.167,.803,.094,.51];
+          lx=seat===0&&!queue?RAIL_X-(BODY.half-.002)*b.outfit.girth*b.outfit.size:ranks[seat%ranks.length];
+          lz=seat<3?RAIL_Z:seat===5&&queue?.31:.031;
+          const walk=clamp((sa*(x-spot.x)+ca*(y-spot.z)-.085)/.437,0,1);
+          if(walk>0){lx=lx*(1-walk)+.345*walk;lz=.085+.438*walk;}
+          ly=DECK_RISE*(1-walk)+.044*walk;
+          lh=-Math.PI/2+(queue?.55:seat===0?0:lx>.49?-.2:.18);
+        }else if (mode === 'bench') {
           const m = Math.min(3, n); seated = i < 3; lh = Math.PI / 2;
           if (seated) { lx = (i - (m - 1) / 2) * 0.262; ly = SEAT.y + 0.04; lz = SEAT.z - 0.01; } else { lx = i % 2 ? 0.52 : -0.52; lz = 0.12; }
         } else if (mode === 'seat') {
@@ -261,12 +285,15 @@ export class PeopleRenderer {
             lx += x - x0; ly += y - y0;
           }
         } else {
-          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
+          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : house.def==='cedar_terrace'?BOARD_TOP:0.036; lh = p.heading + a;
         }
         tx = spot.x + ca * lx + sa * lz; tz = spot.z - sa * lx + ca * lz; ty = spot.y + ly; face = lh - a;
         if (mode === 'bench' && !seated) ty = this.level(sim, tx, tz);
       }
       if (seated) ty -= BODY.hip * b.outfit.size;
+      // A time jump can skip the entire walk up the steps. Never blend a
+      // reserved party from the path through the floor during a handoff.
+      if(deck&&changed&&offering>0)b.fresh=true;
       if (b.fresh||theatre&&changed) { b.heading = face; b.ex = b.ey = b.ez = 0; } else if (changed) { b.ex = b.x - tx; b.ey = b.y - ty; b.ez = b.z - tz; }
       const settle = Math.exp(-dt * 4.5); b.ex *= settle; b.ey *= settle; b.ez *= settle;
       const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(24, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
@@ -287,8 +314,21 @@ export class PeopleRenderer {
         sit(); P.look = Math.sin(time * 0.45 + b.key) * 0.5; P.nod = -0.06;
         if(house?.show?.until)audiencePose(sim,house.show,b,b.y+BODY.top*o.size*.89,!b.extra.length,alpha,this.onStage);
       }
-      else tool = this.linger(g, p, b, i, time);
-      const extra = seated && p.pram && i === p.mount ? NONE : b.extra; this.hold(b, time, extra);
+      else if(deck&&queue>=0){
+        P.nod=.14+.07*Math.cos(time*.82+i);
+        if(i===leader&&offering>0){
+          // Fit the hand to the common feeding height for different adult
+          // statures. The right-hand joint then carries the actual twig.
+          const dy=(LEAF_Y-DECK_RISE)/o.size-(BODY.hip+BODY.shoulder-.006)-.009;
+          const swing=Math.acos(clamp(-dy/.121,-.98,.98));
+          P.lean=-o.stoop;
+          reach(P.R,1,.87+offering*(swing-.87),0,0,false);
+          reach(P.L,1,.51+.47*offering,.08,0,true);
+          P.nod=.018;
+          if(deck.phase==='offering'||clock<deck.since)tool=TWIG;
+        }
+      }else tool = this.linger(g, p, b, i, time);
+      const extra = deck || seated && p.pram && i === p.mount ? NONE : b.extra; this.hold(b, time, extra);
       if (!inAudience&&this.blocksPhoto(b, y0)) continue;
       this.crowd!.add(o, b.x, y0, b.z, b.heading, extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
     }

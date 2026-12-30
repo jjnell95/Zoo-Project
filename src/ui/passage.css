@@ -89,3 +89,8 @@
   .pg-navigation .btn {min-width:4.5rem}
   .pg-progress {max-width:32vw}
 }
+.deck-card{background:#f7e4b9;border-radius:.62rem;border:1px solid #cbbc88;padding:.6rem;color:#204f39;display:grid;gap:.45rem}
+.deck-card small{font-size:.93rem;line-height:1.28}
+.deck-card .btn{white-space:normal}
+.deck-card .facts2 .kv{gap:.44rem}
+.talk-team{display:flex;flex-wrap:wrap;gap:.25rem 1rem;justify-content:space-between;padding:.2rem 0}

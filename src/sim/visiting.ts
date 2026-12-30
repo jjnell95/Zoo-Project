@@ -26,7 +26,8 @@ export function viewingSide(w:World,e:Exhibit){
 }
 
 function atRail(w:World,e:Exhibit,g:GuestGroup,data:ViewingRecord){
-  if(e.gallery&&onGallery(w.w,e.gallery,g.goal.tile))return data.gallery??=emptyGallery();
+  const r=e.gallery??e.aviary;
+  if(r&&onGallery(w.w,r,g.goal.tile))return data.gallery??=emptyGallery();
   const where=viewingSide(w,e)(g.goal.tile);
   return (data.sides??={})[where]??=emptySide();
 }
@@ -51,6 +52,28 @@ export function viewOutcome(e:Exhibit,g:GuestGroup,result:Missed|'saw'|'packed',
   }
 }
 
+/** A shared entry ledger for controlled bird walks and glass tubes.
+ * Only a complete end-to-end walk earns a crossing. */
+export function enterSpan(s:Sim,e:Exhibit,g:GuestGroup,reverse:boolean){
+  const v=g.visit!,record:ViewingRecord=e.watching??=emptyVisits();
+  (record.gallery??=emptyGallery()).entered+=people(g);
+  v.passage=reverse?-e.id:e.id;
+  v.passageAt=s.state.tick;
+  v.plain=0;
+}
+export function leaveSpan(s:Sim,g:GuestGroup,crossed:boolean){
+  const v=g.visit!;
+  const e=v.passage&&s.d.byId.exhibit(Math.abs(v.passage));
+  if(e&&crossed){
+    const current=e.watching?.gallery,last=e.watchingLast?.gallery;
+    const age=Math.floor(s.state.tick/TICKS_PER_MONTH)-Math.floor((v.passageAt??s.state.tick)/TICKS_PER_MONTH);
+    const record=v.passageAt===undefined?current??last:age===0?current:age===1?last:undefined;
+    if(record)record.crossed+=people(g);
+  }
+  v.passage=undefined;
+  v.passageAt=undefined;
+}
+
 /** A crossing needs two different doorways, even if the party
  * stops inside, turns back, or restarts its walk at the same tile. */
 export function throughGlass(s:Sim,g:GuestGroup,t:number){
@@ -60,24 +83,10 @@ export function throughGlass(s:Sim,g:GuestGroup,t:number){
   const to=gallery?s.d.exhibitAt[t]:0;
   if(prior&&Math.abs(prior)!==to){
     const old=s.d.byId.exhibit(Math.abs(prior));
-    if(old?.gallery&&v.at===(prior>0?old.gallery.to:old.gallery.from)){
-      // Credit the crossing to its original entry, even if the books closed
-      // during the walk. Only the current and previous reports are retained.
-      const current=old.watching?.gallery,last=old.watchingLast?.gallery;
-      const age=Math.floor(s.state.tick/TICKS_PER_MONTH)-Math.floor((v.passageAt??s.state.tick)/TICKS_PER_MONTH);
-      const record=v.passageAt===undefined?current??last:age===0?current:age===1?last:undefined;
-      if(record)record.crossed+=people(g);
-    }
-    v.passage = undefined;
-    v.passageAt = undefined;
+    leaveSpan(s,g,!!old?.gallery&&v.at===(prior>0?old.gallery.to:old.gallery.from));
   }
   if(gallery&&!v.passage&&(t===gallery.from||t===gallery.to)){
-    const room=s.d.byId.exhibit(to)!;
-    const record:ViewingRecord=room.watching??=emptyVisits();
-    (record.gallery??=emptyGallery()).entered+=people(g);
-    v.passage=t===gallery.from?to:-to;
-    v.passageAt=s.state.tick;
-    v.plain=0;
+    enterSpan(s,s.d.byId.exhibit(to)!,g,t!==gallery.from);
   }
 }
 

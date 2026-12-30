@@ -47,7 +47,7 @@ const REACH:Partial<Record<SpeciesId,number>>={
   polar_bear:.84,maned_wolf:.76,painted_dog:.81,dhole:.77,wolverine:.8,
   lion:.916,tiger:.894,amur_tiger:.837,hyena:.866,fishing_cat:.924,
   cheetah:.966,black_panther:.926,leopard:.926,jaguar:.927,snow_leopard:.909,
-  penguin:2.42,emperor_penguin:2.84,blue_footed_booby:1.09,pelican:1.35,brown_pelican:1.35,australian_pelican:1.35,trumpeter_swan:1.51,black_swan:1.51,black_necked_swan:1.51,
+  humboldt_penguin:2.32,penguin:2.42,emperor_penguin:2.84,blue_footed_booby:1.09,pelican:1.35,brown_pelican:1.35,australian_pelican:1.35,trumpeter_swan:1.51,black_swan:1.51,black_necked_swan:1.51,
   nene:1.36,bar_headed_goose:1.36,canada_goose:1.36,wood_duck:1.18,mandarin_duck:1.18,mallard:1.18,pintail:1.23,shoveler:1.18,ruddy_duck:1.13,hooded_merganser:1.18,
   sandhill_crane:1.4,crowned_crane:1.33,painted_stork:1.17,flamingo:1.1,
   red_panda:.916,hamadryas_baboon:.87,red_ruffed:.986,mandrill:1.014,japanese_macaque:.997,

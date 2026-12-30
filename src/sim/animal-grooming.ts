@@ -8,7 +8,7 @@ import { HIDE_BELOW, HUNGRY } from './animal-mind.ts';
 import { tileAt, wetAt } from './animal-nav.ts';
 
 export const groomsOthers=(id:SpeciesId)=>ALLOGROOM.has(id);
-const frame=(s:Sim,a:Animal)=>groomingFrame(a.sex==='m',Math.min(1,yearsOld(s,a)/SPECIES[a.species].maturity));
+const frame=(s:Sim,a:Animal)=>groomingFrame(a.sex==='m',Math.min(1,yearsOld(s,a)/SPECIES[a.species].maturity),a.species);
 /** Within arm's length: the groomer reaches forward, its partner sits side on. */
 export const groomingSpace=(s:Sim,groomer:Animal,partner:Animal)=>
   drawnSize(SPECIES[groomer.species].size)*(.27*frame(s,groomer)+.12*frame(s,partner));

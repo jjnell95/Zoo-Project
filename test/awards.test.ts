@@ -10,6 +10,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import type { App } from '../src/ui/app.ts';
 import { progressWords } from '../src/ui/award-words.ts';
 import { Books } from '../src/ui/books.ts';
+import type { Dialogs } from '../src/ui/dialogs.ts';
 import { Dock } from '../src/ui/dock.ts';
 import { desk, withPage, type Fake } from './fixture-dom.ts';
 import { field, herd, yard } from './fixture-people.ts';
@@ -95,7 +96,7 @@ test('the page is in four groups, follows the zoo, and leads to what is missing'
 }));
 
 test('the catalog lists the missing ones from every tab until it is told to show all', () => withPage(() => {
-  page(); const s = field(), { app, tools } = desk(s); pretend(s, ['brown_bear', 'gorilla']); const d = new Dock(app as App, []); Object.assign(app, { dock: (c: never, k?: string) => d.open(c, k) });
+  page(); const s = field(), { app, tools } = desk(s); pretend(s, ['brown_bear', 'gorilla']); const d = new Dock(app as App, {} as Dialogs, []); Object.assign(app, { dock: (c: never, k?: string) => d.open(c, k) });
   const cards = () => (d.panel as unknown as Fake).all('it').map(e => e.getAttribute('data-coach')!.slice(7)), bar = () => (d.panel as unknown as Fake).all('lacks')[0];
   d.open('animals', 'w:bears'); assert.deepEqual(cards().sort(), [...BEARS].filter(id => id !== 'brown_bear').sort()); assert.equal(bar().hidden, false); assert.match(bar().textContent, /^Missing for Bear CountryBears: 1 of 7/);
   // The one in hand stays in the list while more are adopted, and goes when it is put away.

@@ -1,7 +1,9 @@
 import { shaped, shapedExhibit, shapedGroup, shapedVisit } from './shapes.ts';
 import { buildingTiles, tileOf } from './derive.ts';
+import { walkSize, WALK_SHORT, WALK_LONG } from '../core/aviary.ts';
 import { galleryFits, galleryTiles, removeGallery } from '../core/gallery.ts';
 import { PATROL_REACH } from './path-patrol.ts';
+import { TABLE_X } from '../core/terrace.ts';
 import { SHOW_SEATS } from '../core/stands.ts';
 import { validDelay } from '../core/events.ts';
 import { isProgram } from '../core/marine.ts';
@@ -24,11 +26,17 @@ import { AWARDS } from '../content/awards.ts';
 import { DOLLARS, START_YEAR } from '../core/types.ts';
 import { yearOne } from './economy.ts';
 import { modernName } from './exhibit-names.ts';
+import { validLosses } from './guest-feedback.ts';
 import { mendDay } from './guest-day.ts';
+import { validDistricts } from './district.ts';
 import { mendLooks } from './paint.ts';
 import { MAX_LEVEL } from './world.ts';
 
-const APP = 'modern-menagerie', VERSION = 1;      // an old name, and it stays: every save there is has it
+const APP = 'modern-menagerie', VERSION = 2;
+// The MM1 envelope is stable. Version 2 adds resident walks, supervised
+// programs and reserve design data. Every added field is optional. Old
+// rows use their original keys and the ordinary program/land defaults.
+// A v1 reader should decline a newer park rather than lose its bookings.
 
 /* ------------------------------------------------------------------ bytes */
 /** Run-length pairs when that is shorter, plain bytes otherwise. */
@@ -109,6 +117,7 @@ export function writeState(s: GameState): string {
   const rest: Record<string, unknown> = { ...s };
   // Losing and immediately restoring the last route must not change the
   // byte order relative to optional fields added while it was running.
+  if (s.districts) { delete rest.districts; rest.districts=s.districts; }
   if (s.transport) { delete rest.transport; rest.transport=s.transport; }
   delete rest.world;
   for (const k of LISTS) delete rest[k];
@@ -170,7 +179,7 @@ export function readState(text: string): Loaded {
   if (typeof text !== 'string' || text.length > MAX_SAVE_CHARS) throw new Error('This file is far too large to be a zoo.');
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
   if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error(`This is not a ${NAME} save.`);
-  if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
+  if (raw.v !== 1 && raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
   const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
   if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
   const w = num(rw.w, 0), h = num(rw.h, 0);
@@ -235,14 +244,22 @@ export function readState(text: string): Loaded {
   if(!state.design || typeof state.openingPlan!=='string')delete state.openingPlan;
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
+  const tables=new Map<number,Set<number>>();
+  for(const b of state.buildings)if(b.def==='cedar_terrace')tables.set(b.id,new Set());
   for (const g of state.guests){
     if(g.visit)g.visit=shapedVisit(g.visit);
     const v=g.visit,a=v?.aisle;
+    const occupied=g.state==='use'&&g.goal.type==='building'&&tables.get(g.goal.id);
+    if(occupied&&!v?.line){
+      must(!!v&&whole(0,TABLE_X.length-1)(v.slot)&&!occupied.has(v.slot)&&v.seen.length<=1,'invalid terrace reservation');
+      occupied.add(v!.slot);
+    }
     if(a&&(!whole(1,1e12)(a.venue)||!whole(0,state.tick)(a.entered)||
        a.leaving!==undefined&&!whole(a.entered,state.tick)(a.leaving)||
        !Array.isArray(a.seats)||a.seats.length!==g.members.length||
        new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))v!.aisle = undefined;
     mendDay(v);
+    if (v?.losses!==undefined && !validLosses(v.losses)) v.losses=undefined;
   }
   for(const p of state.staff)if(p.patrol){
     const {stops,reach,next}=p.patrol;
@@ -250,6 +267,10 @@ export function readState(text: string): Loaded {
       new Set(stops).size===stops.length&&stops.every(whole(0,n-1)),'invalid maintenance patrol');
   }
   for(const b of state.buildings) {
+    if(b.feeding?.deck){
+      must(b.def==='encounter','invalid browse deck');
+      b.price=0;
+    }
     if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');
     if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
     if(b.sticks!==undefined)must(b.def==='beaver_lodge'&&Number.isSafeInteger(b.sticks)&&b.sticks>=0,'invalid branch count');
@@ -258,6 +279,7 @@ export function readState(text: string): Loaded {
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }
   mendLooks(state.buildings); mendLines(state);
+  must(validDistricts(state),'invalid linked district');
   if(whole(1,1e12)(r.counters?.rangerPins)) state.counters.rangerPins=r.counters!.rangerPins;
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;
@@ -274,6 +296,11 @@ export function readState(text: string): Loaded {
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[], state.trails??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   let blocked:Set<number>|undefined;
   for(const e of state.exhibits){
+    if(e.aviary){
+      const r=e.aviary;
+      if(e.tank||!galleryFits(world.w,world.h,e.tiles,r)||walkSize(world.w,r)<WALK_SHORT||
+         walkSize(world.w,r)>WALK_LONG)e.aviary=undefined;
+    }
     if(!e.gallery){if(e.viewPlan?.inside)removeGallery(e);continue;}
     blocked??=new Set([...state.props.map(p=>tileOf(world,p)),...state.buildings.flatMap(b=>buildingTiles(world,b))]);
     if(!e.tank||!galleryFits(world.w,world.h,e.tiles,e.gallery)||

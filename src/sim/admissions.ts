@@ -7,7 +7,7 @@ export const inGrounds=(s:GameState)=>s.guests.reduce((n,g)=>n+people(g),0);
 export const watching=(g:GuestGroup)=>g.state!=='leave'&&g.state!=='arrive'&&g.state!=='flee';
 export function visitorMood(list:readonly GuestGroup[]){
   let sum=0,count=0;
-  for(const g of list)if(watching(g)){
+  for(const g of list){
     const n=people(g);
     sum+=n*g.mood;count+=n;
   }

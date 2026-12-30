@@ -26,7 +26,7 @@ export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, 
 export const TANK_FLOOR = 128; // high bit of the terrain id in the soil mesh
 export const FRESH_TANK = 1, SALT_TANK = 2;
 export const PASSAGE_BED = 64; // outside the six bits for living cover
-export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; beds?: Uint8Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
+export interface Relief { world: World; paving?:Uint8Array; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; beds?: Uint8Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
 const pond = (r: Relief, x: number, y: number): number => {
   const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
@@ -575,12 +575,12 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   return out;
 }
 
-const PLANKS = PATH_IDS.indexOf('boardwalk'), TRACKS = PATH_IDS.indexOf('fossil_walk');
+const HARDWOOD=PATH_IDS.indexOf('hardwood'), PLANKS = PATH_IDS.indexOf('boardwalk'), TRACKS = PATH_IDS.indexOf('fossil_walk');
 /** One raised path tile: patterned top, kerb where nothing adjoins, and an outer face down into the soil. */
 function slab(r: Relief, flow: Flow, x: number, y: number, out: Tris): void {
-  const w = r.world, id = w.path[y * w.w + x] - 1, p = (i: number, j: number) => isPath(w, x + i, y + j);
+  const w = r.world, shown=(t:number)=>(r.paving?.[t]||w.path[t])-1, id = shown(y*w.w+x), p = (i: number, j: number) => isPath(w, x + i, y + j);
   const n = [p(0, -1), p(1, -1), p(1, 0), p(1, 1), p(0, 1), p(-1, 1), p(-1, 0), p(-1, -1)], bent = flow.rims.get(y * w.w + x), rim = bent ?? slabOutline(n);
-  const runX = (n[2] ? 1 : 0) + (n[6] ? 1 : 0) >= (n[0] ? 1 : 0) + (n[4] ? 1 : 0), turn = (id === PLANKS || id === TRACKS) ? flow.way(x, y) : null;
+  const runX = (n[2] ? 1 : 0) + (n[6] ? 1 : 0) >= (n[0] ? 1 : 0) + (n[4] ? 1 : 0), turn = (id === HARDWOOD || id === PLANKS || id === TRACKS) ? flow.way(x, y) : null;
   // Planks lie across the way the path runs, and tracks go along it: 0 to 254 is half a turn.
   const aux = turn === null ? runX ? 0 : 127 : Math.round((Math.round(turn / Math.PI * 12) % 12) * 254 / 12);
   const at = (px: number, py: number, up: number) => groundY(w, x + px, y + py) + up, top = PATH_RISE, kerb = PATH_RISE + 0.018;
@@ -601,7 +601,7 @@ function slab(r: Relief, flow: Flow, x: number, y: number, out: Tris): void {
   }
   // Two kinds of paving meet along a flush course of stone, half of it laid by either tile, in the edging of the one further down the list.
   for (let side = 0; side < 4; side++) {
-    const seam = flow.band(x, y, side, SEAM), to = seam.length && p([-1, 0, 1, 0][side], [0, 1, 0, -1][side]) ? w.path[(y + [0, 1, 0, -1][side]) * w.w + x + [-1, 0, 1, 0][side]] - 1 : id, up = PATH_RISE + 0.004;
+    const seam = flow.band(x, y, side, SEAM), to = seam.length && p([-1, 0, 1, 0][side], [0, 1, 0, -1][side]) ? shown((y + [0, 1, 0, -1][side]) * w.w + x + [-1, 0, 1, 0][side]) : id, up = PATH_RISE + 0.004;
     for (let k = 0; k + 1 < seam.length; k++) { const [ax, ay, cx, cy] = seam[k], [bx, by, dx, dy] = seam[k + 1], y4 = (px: number, py: number) => groundY(w, px, py) + up; out.quad([cx, y4(cx, cy), cy], [ax, y4(ax, ay), ay], [bx, y4(bx, by), by], [dx, y4(dx, dy), dy], MODE.kerb, Math.max(id, to), 124); }
   }
 }

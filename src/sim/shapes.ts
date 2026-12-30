@@ -13,7 +13,7 @@ export function shaped(a: Animal): Animal {
     sick: a.sick, pregnant: a.pregnant, sireOfYoung: a.sireOfYoung, escaped: a.escaped, sedated: a.sedated, welfareLog: a.welfareLog,
     plan: a.plan, home: a.home, flight: a.flight, aloft: a.aloft, current: a.current, station: a.station, haven: a.haven, raft: a.raft,
     brood: a.brood, pond: a.pond, fruit: a.fruit, gather: a.gather, trail: a.trail, lure: a.lure, ledge: a.ledge, invitedTo: a.invitedTo,
-    familyWith: a.familyWith, displayWith: a.displayWith, groomWith: a.groomWith, biteHeading: a.biteHeading, offeredUntil: a.offeredUntil, breedWith: a.breedWith, colors: a.colors, mateColors: a.mateColors, damOfYoung: a.damOfYoung, nest: a.nest,
+    familyWith: a.familyWith, displayWith: a.displayWith, groomWith: a.groomWith, biteHeading: a.biteHeading, offeredUntil: a.offeredUntil, browsedAt:a.browsedAt, breedWith: a.breedWith, colors: a.colors, mateColors: a.mateColors, damOfYoung: a.damOfYoung, nest: a.nest,
     named: a.named, adoptedYoung: a.adoptedYoung, comments: a.comments, said: a.said, ateAt: a.ateAt, sleptAt: a.sleptAt, greetedAt: a.greetedAt, howledAt: a.howledAt,
     dabbledAt: a.dabbledAt, raftedAt: a.raftedAt, paddledAt: a.paddledAt, pickedAt: a.pickedAt, gnawedAt: a.gnawedAt, showRest: a.showRest, homeless: a.homeless, unhoused: a.unhoused,
     treated: a.treated,
@@ -25,7 +25,7 @@ export function shapedExhibit(e: Exhibit): Exhibit {
   const all: { [K in keyof Required<Exhibit>]: Exhibit[K] } = {
     id: e.id, name: e.name, tiles: e.tiles, gate: e.gate, gateManual: e.gateManual, tank: e.tank, salinity: e.salinity, waterQuality: e.waterQuality,
     food: e.food, foodAt: e.foodAt, dirt: e.dirt, donations: e.donations, donationsLast: e.donationsLast, viewers: e.viewers, viewersLast: e.viewersLast, quality: e.quality,
-    fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
+    fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, aviary:e.aviary, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
     spent: e.spent, spentLast: e.spentLast, standing: e.standing, groups: e.groups, family: e.family, community: e.community, intended: e.intended, stain: e.stain, look: e.look,
     toldLook: e.toldLook, foul: e.foul, fieldNote: e.fieldNote, comments: e.comments,
   };
@@ -46,8 +46,8 @@ export function shapedVisit(v: Visit): Visit {
   const all: { [K in keyof Required<Visit>]: Visit[K] } = {
     at: v.at, parties: v.parties, plan: v.plan, sx: v.sx, sy: v.sy, off: v.off, line: v.line, slot: v.slot,
     via: v.via, best: v.best, seen: v.seen, looked: v.looked, shown: v.shown, looks: v.looks, snack: v.snack, pause: v.pause,
-    plain: v.plain, spoke: v.spoke, told: v.told, shun: v.shun, gripe: v.gripe, hurt: v.hurt, scared: v.scared, passage: v.passage,
-    portrait: v.portrait, ranger: v.ranger,
+    plain: v.plain, spoke: v.spoke, told: v.told, shun: v.shun, gripe: v.gripe, hurt: v.hurt, scared: v.scared, passage: v.passage, aviary:v.aviary,
+    portrait: v.portrait, ranger: v.ranger, mapStop:v.mapStop, refused:v.refused, headingOut:v.headingOut, breaks:v.breaks, losses:v.losses,
     passageAt: v.passageAt, bottle: v.bottle, cooledUntil: v.cooledUntil, sunhat: v.sunhat, umbrella: v.umbrella, aisle: v.aisle, ticket: v.ticket, appointment: v.appointment,
     feeding: v.feeding, stamps: v.stamps, fed: v.fed, meal: v.meal, missed: v.missed, day: v.day, yard: v.yard,
   };

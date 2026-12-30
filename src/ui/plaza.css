@@ -979,3 +979,13 @@
   .gs-summary {padding:.36rem .53rem}
   .gs-pose {gap:.31rem .55rem}
 }
+
+.pz-view .pz-palette {display:flex;align-items:center;gap:.45rem;cursor:pointer;font-weight:650;color:#294b34}
+.pz-palette input {margin:0}
+.pz-overlook {display:grid;gap:.2rem;padding:.55rem .78rem;border-radius:.36rem;color:#224832;border:1px solid #b39854;background:#f9edc8}
+.pz-overlook b {font:700 1.18rem var(--title,var(--text))}
+.pz-controls .pz-overlook small {color:#503d20;font-weight:550}
+.pz-tabs:not(:has(.btn:not([hidden]))) {display:none}
+@container mm (max-width:31rem){
+  .pz-right .pz-template {font-size:.9rem;white-space:normal}
+}

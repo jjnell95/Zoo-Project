@@ -1,0 +1,79 @@
+/* Two short rows keep the scope, order and result count beside the items. */
+.mm .panel .cq {display:grid;grid-template-columns:minmax(0,1fr);row-gap:.24rem}
+.cq-choices,.cq-row,.cq-checks,.cq-foot {display:flex;align-items:center;gap:.36rem}
+.mm .cq .cq-choices>select:first-child {flex:1.7}
+.mm .cq .cq-choices>select+select {flex:1.05}
+.mm .panel .cq select {padding-inline:.3rem;font-weight:590;text-overflow:ellipsis}
+.mm .cq .cq-row select {height:1.8rem;font-size:.86rem;max-width:51%;flex:1}
+.mm .cq .cq-more {color:var(--pine);background:var(--key);border:1px solid #826634;border-radius:.26rem;min-width:2rem;min-height:2rem}
+.mm .cq .cq-more:hover {background:#ffeca9}
+.mm .cq .cq-more.active {color:#fff3ce;background:var(--pine)}
+.cq .cq-row {min-height:1.2rem;color:var(--pine);line-height:1.15}
+.cq-count {flex:1 0 auto;font-size:.84rem;font-weight:650;font-variant-numeric:tabular-nums}
+.cq .cq-active {display:block;overflow-wrap:anywhere;font-size:.82rem;color:var(--pine);background:#eef1d3;padding:.2rem .3rem;border-left:3px solid #749049;max-height:3.6rem;overflow-y:auto}
+.mm .cq .cq-row .unfilter {padding:.16rem .42rem;min-height:1.8rem}
+.mm .grid .empty {overflow-wrap:anywhere;padding:.6rem;font-weight:550}
+.mm.playing .panel .grid .it[role=option]:focus-visible {outline:3px solid #2154a0;outline-offset:-3px;box-shadow:inset 0 0 0 4px white}
+.mm .modal.catalog-sheet {width:34rem}
+.cq-sheet {display:grid;gap:.72rem;color:var(--pine)}
+.cq-sheet small {font-size:.9rem;color:var(--soft);line-height:1.28}
+.cq-sheet h3 {padding-top:.55rem;border-top:1px solid var(--edge)}
+.cq-sheet label:not(.tick) {display:grid;gap:.22rem;font-weight:650;min-width:0}
+.cq-checks,.cq-foot {flex-wrap:wrap;gap:.6rem 1rem}
+.cq-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.62rem}
+.mm .cq-sheet :is(select,input[type=number]) {width:100%;min-width:0;color:#3f301f;background:#fffcf2;border:1px solid var(--edge);border-radius:.3rem;padding:.42rem;font:550 1rem/1.25 var(--text)}
+.cq-foot {position:sticky;bottom:0;background:var(--cream);padding:.64rem .4rem;border-top:1px solid var(--edge)}
+.cq-foot output {flex:1 0 auto;font-weight:650}
+.hp-exclusion {display:block;color:#783013;background:#fff2cd;border-left:3px solid #c58430;padding:.4rem}
+.more-help {margin-block:.76rem}
+.more-help>summary {cursor:pointer;font-weight:bold;color:var(--pine);padding:.5rem;background:#ebdfbd;border-radius:.3rem;margin-bottom:.45rem}
+.helped .key>span {overflow-wrap:anywhere}
+.helped .key>span:first-child {flex-wrap:wrap}
+@container mm (max-width:45rem) {
+  .mm .cq :is(.cq-row select,.cq-row .unfilter,.cq-more) {height:2.2rem;min-width:2.15rem}
+  .mm .cq .cq-row select {max-width:48%}
+  .cq-row {gap:.27rem}
+  .cq-count {font-size:.82rem}
+}
+@container mm (max-height:30rem) {
+  .mm .panel .cq {row-gap:.12rem}
+  .mm .panel .grid-top {max-height:32cqh;overflow-y:auto;overscroll-behavior:contain}
+}
+
+/* At 200% zoom a short landscape window can use the phone controls.
+   Leave the bottom toolbar free. Put the two rows of filters beside the
+   cards so the picture, name and price can fit above it. */
+@container mm (max-width:44.99rem) and (max-height:26rem) {
+  .mm.playing .panel:not(.list)>.paper {overflow-y:auto;overscroll-behavior:contain}
+}
+@container mm (min-width:28rem) and (max-width:44.99rem) and (max-height:26rem) {
+  .mm.playing .panel:not(.list):has(.cq:not([hidden])) {
+    height:clamp(9rem,calc(100% - var(--foot) - 2.65rem),62%);
+    min-height:0;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden])) {
+    display:grid;
+    grid-template-columns:minmax(0,41fr) minmax(0,59fr);
+    grid-template-rows:minmax(5rem,1fr) auto;
+    column-gap:.4rem;
+    padding-block:.28rem;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden]))>.grid-top {
+    max-height:none;min-width:0;min-height:0;
+  }
+  .mm.playing .panel:not(.list)>.paper:has(.cq:not([hidden]))>.grid {
+    min-width:0;min-height:0;
+  }
+  .mm.playing .panel .cq :is(.cq-row select,.cq-more,.cq-row .unfilter) {
+    height:2rem;min-height:2rem;min-width:2rem;
+  }
+  .mm.playing .panel .cq .cq-count {min-width:0;flex:0 1 auto}
+  .mm.playing .panel .cq .cq-choices>select:first-child {flex:1.25}
+  .mm.playing .panel .cq select {font-size:.86rem;padding-right:1.08rem}
+  .mm.playing .panel .cq :is(.cq-choices,.cq-row) {gap:.2rem}
+  .mm.playing .panel .it:not(.it-wide) .it-pic {height:2.45rem}
+  .mm.playing .panel .it-label {height:1.9rem}
+  .mm.playing .panel .paper:has(.cq:not([hidden]))>.det:not(.det-none) {
+    grid-column:1/-1;max-height:6rem;
+  }
+}

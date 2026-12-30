@@ -9,7 +9,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { connected, cutOff, entranceTile, pathDistance, route, stepOpen } from '../src/sim/paths.ts';
 import { checkStop } from '../src/sim/commands.ts';
 import { spawnGroup } from '../src/sim/guests.ts';
-import { passengerRides } from '../src/sim/transport.ts';
+import { passengerRides, travelField, type Links } from '../src/sim/transport.ts';
 
 const plan=(tiles:number[],kind:TransportKind='monorail'):LinePlan=>({
   kind,name:'Forest line',color:'teal',open:true,stops:tiles.map((tile,i)=>({tile,name:'Stop '+(i+1)})),
@@ -20,6 +20,37 @@ function island(kind:TransportKind='gondola') {
   const tiles=[[x,y-5],[x+9,y-18],[x,y-31]].map(([i,j])=>idx(w,i,j));
   return {s,x,y,w,tiles,cmd:{type:'transport' as const,plan:plan(tiles,kind)}};
 }
+
+test('a walked shortcut can beat a scheduled ride and connect to an earlier one on a different line',()=>{
+  // Three strips of path. The second can be reached directly or via
+  // the end of a walk on the first. The third requires changing lines.
+  const width=8,n=width*3,open=new Uint8Array(n);
+  for(let i=0;i<n;i++)open[i]=(i%width===0?0:8)|(i%width===width-1?0:2);
+  const network:Links=new Map();
+  let id=0;
+  function service(a:number,b:number,cost:number){
+    const line={...plan([a,b]),id:++id,started:0,riders:0};
+    for(const [from,tile] of [[a,b],[b,a]]){
+      const i=Number(from===b);
+      network.set(from,[...network.get(from)??[],{tile,line,i,j:1-i,cost}]);
+    }
+  }
+  service(0,4,11); service(0,8,18); service(4,8,3); service(4,10,3);
+  service(9,18,5); service(11,23,2); service(6,16,11);
+  // Independent shortest times, including ties and duplicate sources.
+  const paths=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>
+    (i/width|0)===(j/width|0)?Math.abs(i-j):Infinity));
+  for(const [i,hops] of network)for(const {tile,cost} of hops)paths[i][tile]=Math.min(paths[i][tile],cost);
+  for(let k=0;k<n;k++)for(let i=0;i<n;i++)for(let j=0;j<n;j++)
+    paths[i][j]=Math.min(paths[i][j],paths[i][k]+paths[k][j]);
+  for(const starts of [[0],[8],[23],[10,10,18],[]])for(const limit of [0,6,7,10,16,65535]){
+    const result=new Uint16Array(n).fill(65535),touched:number[]=[];
+    travelField(result,starts,width,open,network,new Int32Array(n),limit,touched);
+    const expected=paths.map(row=>Math.min(...starts.map(t=>row[t]))).map(d=>d>limit?65535:d);
+    assert.deepEqual([...result],expected);
+    assert.deepEqual(touched.sort((a,b)=>a-b),expected.flatMap((d,i)=>d<65535?[i]:[]));
+  }
+});
 
 test('a line can link separate pieces of path, and an interchange can connect a third',()=>{
   const {s,w,tiles:[a,b,c],cmd}=island(), gate=entranceTile(s);
@@ -218,4 +249,75 @@ test('service frequency changes costs and waiting times without selling track or
       assert.ok(planError(w,{...busy,...bad} as unknown as LinePlan));
     }
   }
+});
+
+test('families can walk out of a long queue, keeping the exit route and leaving the remaining seats alone',()=>{
+  const {s,x,y,w,tiles:[gateStop,,hill]}=island();
+  ok(s,{type:'transport',plan:plan([gateStop,hill],'gondola')});
+  const gate=entranceTile(s), line=s.state.transport![0];
+  assert.equal(route(s,hill,gateStop,true),null,'no shortcut between unconnected platforms');
+  const onward=route(s,gateStop,gate)!;
+  const groups=Array.from({length:32},()=>{
+    const g=spawnGroup(s)!;
+    g.x=g.px=x+.5;g.y=g.py=y-31+.5;
+    g.state='leave';g.goal={type:'exit',id:0,tile:gate};
+    g.visit!.at=hill;g.visit!.sx=g.visit!.sy=-1;
+    g.path=[gateStop,...onward];
+    g.journey={line:line.id,car:-1,from:hill,to:gateStop,since:s.state.tick,arrive:0};
+    return g;
+  });
+  const last=groups.at(-1)!;
+  s.step();
+  assert.equal(last.journey?.car,-1);
+  assert.deepEqual(last.path,[gateStop,...onward]);
+  pave(s,x,y-30,1,25);
+  const onFoot=route(s,hill,gateStop,true)!;
+  assert.equal(onFoot.length,26);
+  assert.deepEqual(route(s,hill,gateStop),[gateStop]);
+  const restored=loadSim(saveSim(s));
+  for(let i=0;i<22;i++){s.step();restored.step();}
+  assert.equal(last.journey,undefined);
+  assert.equal(last.visit!.at,hill);
+  assert.deepEqual(last.path,[...onFoot,...onward]);
+  assert.ok(groups.some(g=>g.journey && g.journey.car>=0));
+  assert.equal(passengerRides(s),groups.reduce((n,g)=>n+(g.journey && g.journey.car>=0?g.members.length*g.visit!.parties:0),0));
+  for(let i=0;i<200;i++){s.step();restored.step();}
+  assert.ok(!s.state.guests.includes(last));
+  assert.equal(saveSim(s),saveSim(restored));
+  ok(s,{type:'bulldoze',what:'paths',tiles:[idx(w,x,y-22)]});
+  assert.equal(route(s,hill,gateStop,true),null);
+  assert.deepEqual(route(s,hill,gateStop),[gateStop]);
+});
+
+test('guest queues count every family on platforms, exclude riders and restore the same wait on undo',async()=>{
+  const {visitorReport}=await import('../src/sim/guest-report.ts');
+  const {people}=await import('../src/sim/admissions.ts');
+  const {s,x,y,cmd}=island();
+  yard(s,x-10,y-40,10,8,'moat','savanna');herd(s,'giraffe',x-6,y-36,3);
+  ok(s,cmd);
+  for(let i=0;i<28;i++){
+    const g=spawnGroup(s)!;g.visit!.parties=1+i%4;
+  }
+  for(let n=0;n<200;n++){
+    s.step();
+    const awaiting=s.state.guests.filter(g=>g.journey?.car===-1);
+    const riding=s.state.guests.filter(g=>g.journey&&g.journey.car>=0);
+    if(!awaiting.length||!riding.length)continue;
+    const r=visitorReport(s),q=r.transit.lines[0],size=awaiting.reduce((a,g)=>a+people(g),0);
+    assert.equal(q.waiting,size);
+    assert.equal(q.stops.reduce((a,row)=>a+row.guests,0),size);
+    assert.equal(q.wait,Math.max(...awaiting.map(g=>s.state.tick-g.journey!.since)));
+    assert.equal(q.aboard,riding.reduce((a,g)=>a+people(g),0));
+    assert.equal(r.waiting,size+r.serviceWaiting);
+    assert(q.next>q.cars&&q.cost>0);
+    const trips=s.state.guests.map(g=>g.journey);
+    ok(s,{type:'transport',id:q.line.id,plan:q.extra});
+    assert.equal(visitorReport(s).transit.lines[0].cars,q.next);
+    assert.equal(visitorReport(s).transit.aboard,0);
+    assert(s.undo().ok);
+    assert.deepEqual(s.state.guests.map(g=>g.journey),trips);
+    assert.deepEqual(visitorReport(s).transit,r.transit);
+    return;
+  }
+  assert.fail('expected a mixed queue and passengers');
 });

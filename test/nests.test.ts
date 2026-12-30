@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { SPECIES } from '../src/content/index.ts';
 import { nestingOf } from '../src/core/nests.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH, type Animal, type Command, type Sim, type SpeciesId } from '../src/core/types.ts';
+import { holds } from '../src/sim/animal-escape.ts';
+import { hEdge } from '../src/core/grid.ts';
 import { hatches } from '../src/sim/animal-names.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { expandZoo } from '../src/sim/expand.ts';
@@ -18,7 +20,7 @@ const eggs = (a: Animal) => a.nest?.tile ?? -1;
 const well = (s: Sim) => { for (const e of s.state.exhibits) { e.food = 20; e.dirt = 0; } for (const a of s.state.animals) { a.happiness = 90; a.composure = 90; a.health = 95; a.sick = null; a.hunger = Math.max(a.hunger, 70); } };
 /** A pair on sand with a pond for those that swim, and the mother expecting since this very tick. */
 function pair(id: SpeciesId, o = {}) {
-  const s = field({ freeBuild: true, ...o }), e = yard(s, 10, 10, 14, 14, 'glass_wall', 'sand'), sp = SPECIES[id];
+  const s = field({ freeBuild: true, ...o }), e = yard(s, 10, 10, 14, 14, id==='triceratops'?'rampart':'glass_wall', 'sand'), sp = SPECIES[id];
   if (sp.water === 'swim') ok(s, { type: 'terrain', terrain: 'fresh', tiles: Array.from({ length: 20 }, (_, i) => (11 + Math.floor(i / 5)) * W + 11 + i % 5) });
   const [dad, mum] = (['m', 'f'] as const).map((sex, i) => spawnAnimal(s, id, sex, 17 + i, 18, { ageYears: sp.maturity * 1.5 }));
   mum.pregnant = s.state.tick + span(id); mum.sireOfYoung = dad.id;
@@ -53,6 +55,17 @@ for (const id of ['penguin', 'crocodile', 'triceratops', 'lesser_rhea'] as const
   assert.ok(near / all > 0.3, `by the nest for ${(near / all).toFixed(2)} of the time`);
   const { tile } = mum.nest!; for (const a of birth(s, mum)) assert.ok(gap(a, tile) < 0.75, 'hatched in the nest');
   if (id === 'penguin') assert.ok(!s.state.animals.some(a => nestFor(s, a)), 'and nobody goes on sitting');
+});
+
+test('one glass panel compromises a secure nesting enclosure for a grown Triceratops',()=>{
+  const {s,e}=pair('triceratops');
+  const check=()=>holds(s,e.id,'triceratops');
+  assert.ok(check().ok);
+  ok(s,{type:'barrier',edges:[hEdge(s.state.world,13,10)],barrier:'glass_wall'});
+  assert.equal(check().ok,false);
+  assert.match(check().reason,/push through the glass/i);
+  assert.ok(s.undo().ok);
+  assert.ok(check().ok);
 });
 
 test('making a nest draws nothing from the random stream', () => {

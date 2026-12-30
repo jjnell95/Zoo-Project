@@ -184,7 +184,7 @@ export interface Prop { wild?: true; form?:PlantForm; id: number; def: PropId; x
  * sign uses the facility's own name, or the zoo name on the front gate. */
 export interface Facade {
   roof: 'gable' | 'thatch' | 'terrace' | 'pagoda' | 'vault' | 'hip';
-  walls: 'boards' | 'brick' | 'stucco' | 'stone' | 'logs' | 'bamboo';
+  walls: 'boards' | 'brick' | 'stucco' | 'stone' | 'logs' | 'bamboo' | 'cedar';
   shade: 'bare' | 'stripes' | 'porch' | 'vine' | 'scallop';
   top: 'bare' | 'flags' | 'clock' | 'cupola' | 'chimney' | 'paw';
   flowers: boolean; lights: boolean; sign: string;
@@ -192,6 +192,7 @@ export interface Facade {
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
+  linesLast?:Building['lines'];
   price: number; open: boolean; condition: number;               // 0..100
   gallery?: { species: SpeciesId; name: string; tick: number; favorite: boolean }[];
   pins?: number; // junior ranger pins earned at this club
@@ -201,6 +202,7 @@ export interface Building {
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
     animal: number; guide: number; sessions: number; last: number; watched: number;
+    deck?:import('./browse-deck.ts').BrowseDeck;
   };
   program?: import('./marine.ts').MarineProgram;  // absent = traditional stadium show
   show?: import('./marine.ts').ShowRun;
@@ -212,7 +214,7 @@ export interface Building {
   words?: string;                                  // what the player had written on a sign. Absent = it finds its own (src/sim/signs.ts)
 }
 /** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
-export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow';
+export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow' | 'fir' | 'honey';
 export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost';
 /** Main and accent. null follows the zoo's colors, 'own' is how the building came. */
 export type Coat = [main: PaintId | 'own' | null, accent: PaintId | 'own' | null];
@@ -244,6 +246,7 @@ export interface Exhibit {
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
   gallery?:import('./gallery.ts').Gallery;
+  aviary?:import('./aviary.ts').Aviary;
   viewPlan?:import('./visiting.ts').ViewPlan;
   watchingLast?:import('./visiting.ts').ViewingRecord;
   watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
@@ -369,6 +372,10 @@ export interface GameState {
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
   trails?:import('./trails.ts').Trail[];
+  guestSurvey?:import('../sim/guest-feedback.ts').GuestSurvey;
+  workLog?:import('./work-log.ts').WorkLog;
+  reliefPosts?:true;            // idle rovers spread out without restricting who can respond
+  explorerMaps?:'some'|'many';  // optional suggested first stops at the front gate
   guestLimit?:number;            // people on site including parties on the way to the gate
   growth?:{ target:number; limit:number; steady:number }; // optional gate plan, separate from manual settings
   crowd?:'busy'|'packed';        // more families out on the paths at once than the usual number (admissions.ts)
@@ -388,6 +395,7 @@ export interface GameState {
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
+  districts?:import('./district.ts').District[];
   colors?: ZooColors;                              // what every building wears that has no paint of its own. Absent = as they were built
 }
 
@@ -424,13 +432,15 @@ export type Command =
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
   | { type:'stylePlants'; exhibit:number; items:{def:PropId;x:number;y:number;form?:PlantForm;rot?:number;scale?:number}[] }
-  | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type: 'prop'; garden?:true; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
+  | import('./garden-walk.ts').WalkOrder
   | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
   | { type: 'building'; from?: number; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade; award?: string }   // from: move this one here, in one step
   | { type: 'transport'; plan: LinePlan; id?: number }  // create, extend or change an existing line
   | { type: 'removeLine'; id: number }
   | { type: 'renovate'; building: number; facade: Facade | null; coat: Coat | null }
+  | import('./district.ts').DistrictOrder
   | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
   | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
   | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit
@@ -465,9 +475,12 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
+  | { type:'reliefPosts'; enabled:boolean }
+  | { type:'explorerMaps'; offer:'off'|'some'|'many' }
   | { type:'growth'; target:number }
   | { type:'guestLimit'; limit:number }
   | { type:'crowd'; size:'usual'|'busy'|'packed' }
+  | { type:'aviary'; exhibit:number; route:import('./aviary.ts').Aviary|null }
   | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
@@ -475,6 +488,7 @@ export type Command =
   | { type:'featureEvent'; building:number; on:boolean }
   | { type:'eventDates'; dates:import('./events.ts').Booking[] }
   | { type:'staffTalk'; building:number; staff:number } // zero hires a guide at this station
+  | { type:'browseDeck'; building:number; mode:'open'|'talk'|'cancel' }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
@@ -485,7 +499,11 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+/** Gross work and offsetting credit in simulation currency. Clearing a
+ * footprint is free. Counts here are objects, never a second charge. */
+export interface BuildParts { grading?: number; credit?: number; relocation?: number; cleared?: number }
+export interface SiteIssue { at: number; reason: string }
+export interface Outcome { ok: boolean; cost: number; parts?: BuildParts; accepted?: number[]; declined?: SiteIssue[]; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -569,11 +587,11 @@ export type Ghost =
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
-  | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
+  | { kind: 'edges'; edges: number[]; bad?: number[]; kept?:number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade; award?: string;
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
-  | { kind: 'prop'; def: PropId; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
+  | { kind: 'prop'; def: PropId; bad?:number[]; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
   | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
@@ -614,8 +632,10 @@ export interface View {
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;
   center(): { x: number; y: number; zoom: number; rot: number };
+  rememberView(): () => void;
   /** The light the zoo is shown in. It eases over unless `atOnce`, in so many `seconds` if they are given. */
   light(mood: LightId, atOnce?: boolean, seconds?: number): void;
   snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone
+  readonly softwareGraphics?:boolean;
   quality(q: 'auto' | 'low' | 'high'): void;
 }

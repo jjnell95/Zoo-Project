@@ -14,6 +14,7 @@ import type { Goal, GuestGroup, LedgerKey, OverlayId, Sim } from '../core/types.
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
 import { boxOf, clearSpot, grow, meets, spotAt, spotBox, spots, within, type Box, type Spot } from './boxes.ts';
 import { MONTHS, OVERLAY, POST_LINE, SEASON, SPEEDS, change, delta, money, monthName, monthYear, num, plural, ratingWord } from './text.ts';
+import { accounts } from '../sim/accounts.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** Some goals have to last a month. Words for one that has been reached and is still being timed. */
@@ -23,7 +24,7 @@ export const goalsKey = (s: Sim) => [s.state.seed, s.scenario.id, ...s.scenario.
 export const goalText = (g: Goal, v: number) => g.kind === 'money' ? money(v) : num(v);
 /** The month in figures, which the accounts say better. */
 const MONTH_LINE = new RegExp(`^(${MONTHS.join('|')}): `);
-export const net = (s: Sim) => Object.values(s.state.ledger).reduce((a, b) => a + (b ?? 0), 0);
+export const net = (s: Sim) => accounts(s.state.ledger).total;
 export const meanOf = <T>(l: readonly T[], f: (x: T) => number) => l.length ? l.reduce((n, x) => n + f(x), 0) / l.length : 0;
 
 export class Hud {
@@ -38,7 +39,7 @@ export class Hud {
       app.sfx('click');
       this.popover(e.currentTarget as HTMLElement, 'Park forecast', x => forecast(app, x));
     } }, b.text(h('b'), () => { const c = S(), n = api.calendar(app.sim()).monthsElapsed; return monthYear(c.startMonth, c.startYear, n); })), day = h('i', { class: 'day', 'aria-hidden': 'true' }); date.append(day); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`); b.attr(date, 'title', () => `${SEASON[api.season(app.sim())]}, day ${1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH} · ${SKY[weather(S())]}. Click for forecast`);
-    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`); b.attr(cash, 'aria-pressed', () => String(app.bookPage() === 'money'));
+    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} on the ledger this month. Click for the cash breakdown.`); b.attr(cash, 'aria-pressed', () => String(app.bookPage() === 'money'));
     const open = (id: ListId) => tap(() => app.list(app.listOpen() === id ? null : id)), cell = (id: ListId, ic: IconId, name: string, title: string, count: () => number, mood?: () => number) => {
       const x = h('button', { class: `cell cell-${id}`, title, onclick: open(id) }, icon(ic, 'cell-i'), h('span', { class: 'cell-n' }, name), b.text(h('b'), () => num(count())), mood && b.show(gauge(b, mood), () => count() > 0)); b.attr(x, 'aria-pressed', () => String(app.listOpen() === id)); if (mood) b.attr(x, 'title', () => `${title}. Happiness ${num(mood())} out of 100`); return x; };
     const rate = h('button', { class: 'cell cell-rate', onclick: tap(() => this.bookTab('overview')) }, icon('star', 'gold'), h('span', { class: 'cell-n' }, 'Zoo rating'), b.text(h('b'), () => num(S().rating))); b.attr(rate, 'title', () => `${ratingWord(S().rating)}. Click for the zoo status`); b.attr(rate, 'aria-pressed', () => String(app.bookPage() === 'overview'));
@@ -48,7 +49,7 @@ export class Hud {
     const openZoo=btn('Open zoo',()=>app.opening(),{icon:'play',cls:'plan-open',title:'Choose your budget and goals, then open the gates'});
     this.bar = h('footer', { class: 'bar wood' }, b.show(speed,()=>!S().planning), b.show(openZoo,()=>!!S().planning), date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Everyone on site, including groups entering and leaving', () => inGrounds(S()), () => visitorMood(S().guests)??100), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
-    this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
+    this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'Map views (O cycles through layers)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
     const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${app.daylight.name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.daylight.passing || app.daylight.light !== 'day'));
     this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'), app.watch.badge(b));
     this.line = new Newsline();
@@ -80,7 +81,20 @@ export class Hud {
   private away = (e: Event) => { if (this.pop && !this.pop.el.contains(e.target as Node) && !this.pop.from.contains(e.target as Node)) this.closePop(); };
   closePop(): boolean { const p = this.pop; if (!p) return false; const had = p.el.contains(document.activeElement); p.el.remove(); p.from.setAttribute('aria-expanded', 'false'); this.pop = null; removeEventListener('pointerdown', this.away, true); if (had) p.back?.focus({ preventScroll: true }); return true; }
   private overlayCard(b: Binds): HTMLElement {
-    return h('div', { class: 'paper overs' }, (Object.keys(OVERLAY) as OverlayId[]).map(id => { const o = OVERLAY[id], x = h('button', { class: 'over', 'data-coach': 'over-' + id, onclick: () => { this.app.setOverlay(id); this.app.sfx('click'); this.closePop(); } }, h('i', { style: o.ramp ? `background:linear-gradient(135deg,${o.ramp.join()})` : 'background:linear-gradient(135deg,#7FB84A,#5E9E38)' }), h('span', null, h('b', null, o.name), h('small', null, o.blurb))); b.attr(x, 'aria-pressed', () => String(this.app.overlay() === id)); return x; }));
+    const live=!this.app.sim().state.planning && h('button',{
+      class:'over over-live', 'aria-label':'Live map', 'aria-keyshortcuts':'Shift+U',
+      onclick:()=>this.app.livePark()
+    },icon('map'),h('span',null,h('b',null,'Live map · Shift + U'),h('small',null,'Run a busy zoo in 2D. Follow staff and guests.')));
+    const layers=(Object.keys(OVERLAY) as OverlayId[]).map(id=>{
+      const o=OVERLAY[id];
+      const button=h('button',{class:'over','data-coach':'over-'+id,onclick:()=>{
+        this.app.setOverlay(id);this.app.sfx('click');this.closePop();
+      }},h('i',{style:o.ramp?`background:linear-gradient(135deg,${o.ramp.join()})`:'background:linear-gradient(135deg,#7FB84A,#5E9E38)'}),
+        h('span',null,h('b',null,o.name),h('small',null,o.blurb)));
+      b.attr(button,'aria-pressed',()=>String(this.app.overlay()===id));
+      return button;
+    });
+    return h('div',{class:'paper overs'},live,layers);
   }
 
   /* ---- news ---- */
@@ -109,7 +123,8 @@ export class Hud {
           this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} visited. ${plural(m.explorerBadges ?? 0, 'explorer badge')} earned.`, tone: 'info', go: () => app.list('guests'), ms: 6000 });
           return;
         }
-        const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), up = m.income - Math.abs(m.expense) + spent; this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} came, and your zoo ${up >= 0 ? 'made' : 'lost'} ${money(Math.abs(up))}.${spent > 50 ? ` You spent ${money(spent)} on new things.` : ''}`, tone: up >= 0 ? 'good' : 'info', go: () => app.book('zoo', 'money'), ms: 8000 }); }),
+        const sums=accounts(m.ledger),up=sums.operating;
+        this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} · ${plural(m.guests,'guest')} · Operations ${delta(up)} · Overall ${delta(sums.total)}. View accounts.`, tone: up >= 0 ? 'good' : 'info', go: () => app.book('zoo', 'money'), ms: 8000 }); }),
     ];
     return () => { for (const f of offs) f(); };
   }

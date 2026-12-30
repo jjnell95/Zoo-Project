@@ -113,6 +113,18 @@ export function workshop(app: App, close: () => void, start?: BuildingId, edit?:
     return p.paint[0]===coat[0] && p.paint[1]===coat[1] && (Object.keys(q) as (keyof Facade)[]).every(k=>k==='sign'||p.facade[k]===q[k]);
   }
   chosen.append(...STYLES.map(tile));
+  const use=btn('District palettes',()=>{
+    const matching=f&&[...saved,...STYLES].find(p=>sameStyle(p,f!,paint));
+    const style=f?{name:matching?.name??'Workshop design',facade:{...f,sign:''},paint}:undefined;
+    close();app.districts({building:target()?.id,style});
+  },{icon:'brush',title:'Preview this design on a group of buildings, paths and furniture'});
+  const park=h('select',{'aria-label':'District style'},h('option',{value:''},'Apply a district style'),
+    sim.state.districts?.map(d=>h('option',{value:d.id},d.name)));
+  park.onchange=()=>{
+    const d=sim.state.districts?.find(d=>d.id===Number(park.value));
+    if(d){f={...d.style.facade,sign:f?.sign??''};paint=[...d.style.paint];refresh();}
+    park.value='';
+  };
   const library=h('select',{'aria-label':'My styles'}), name=h('input',{type:'text',maxlength:32,placeholder:'Style name','aria-label':'Style name'});
   function list(index=-1) {
     fill(library,h('option',{value:'-1'},'My styles ('+saved.length+')'),saved.map((p,i)=>h('option',{value:String(i)},p.name)));
@@ -162,7 +174,7 @@ export function workshop(app: App, close: () => void, start?: BuildingId, edit?:
       h('label',{class:'kit-field'},'Facility',facility),
       table.el,
       h('label',{class:'kit-field'},'Sign',title),
-      shelfUI),
+      shelfUI,sim.state.districts?.length?park:null,use),
     h('div',{class:'kit-opts'},h('div',{class:'kit-subhead'},h('b',null,'Starting styles'),
       btn('Original model',()=>{f=undefined;paint=[null,null];refresh();},{icon:'undo',kind:'quiet'})),
       chosen,

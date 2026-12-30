@@ -3,28 +3,30 @@ import { GALLERY_STYLES, galleryTiles, galleryStride, type GalleryStyle } from '
 import { tx, ty, tileEdges, edgeMid, groundY } from '../core/grid.ts';
 import type { Sim } from '../core/types.ts';
 import { doorways } from '../sim/gallery.ts';
+import { birdBay, birdCurtain, birdLodge } from './models-aviary.ts';
 import { galleryBay, galleryGlass, galleryPortal } from './models-gallery.ts';
 import { modelMaterial } from './kit.ts';
+import type { Culler } from './view-batch.ts';
 import { patch, type Shade } from './view-shade.ts';
 
-type Piece={style:GalleryStyle;m:THREE.Matrix4};
+type Piece={style:GalleryStyle;m:THREE.Matrix4;bird:boolean};
 export function glassPassages(s:Sim){
   const w=s.state.world;
   const bays:Piece[]=[],portals=new Map<number,Piece>();
   for(const e of s.state.exhibits){
-    const g=e.gallery;
-    if(!g||!e.tank)continue;
+    const bird=!e.tank,g=bird?e.aviary:e.gallery;
+    if(!g)continue;
     const along=galleryStride(w.w,g)!==1;
     const at=(x:number,z:number,flip=false)=>new THREE.Matrix4()
       .makeRotationY((along?-Math.PI*.5:0)+(flip?Math.PI:0)).setPosition(x,groundY(w,x,z),z);
-    for(const t of galleryTiles(w.w,g))bays.push({style:g.style,m:at(tx(w,t)+.5,ty(w,t)+.5)});
+    for(const t of galleryTiles(w.w,g))bays.push({style:g.style,bird,m:at(tx(w,t)+.5,ty(w,t)+.5)});
     for(const [i,end] of doorways(s,g,false).entries()){
-      if(!end.open)continue;
+      if(!bird&&!end.open)continue;
       const t=i?g.to:g.from,d=along?i?2:0:i?1:3;
       const edge=tileEdges(w,tx(w,t),ty(w,t))[d];
       if(portals.has(edge))continue;
       const p=edgeMid(w,edge);
-      portals.set(edge,{style:g.style,m:at(p.x,p.y,!!i)});
+      portals.set(edge,{style:g.style,bird,m:at(p.x,p.y,!!i)});
     }
   }
   return {bays,portals};
@@ -34,16 +36,16 @@ export function glassPassages(s:Sim){
  * blueprint. Geometry here is shared. Each view owns only its wrappers. */
 const shapes=new Map<string,THREE.BufferGeometry>();
 export function passageModel(s:Sim,put:(g:THREE.BufferGeometry,poses:THREE.Matrix4[])=>void){
-  if(!s.state.exhibits.some(e=>e.gallery))return;
+  if(!s.state.exhibits.some(e=>e.gallery||e.aviary))return;
   const {bays,portals}=glassPassages(s);
-  for(const style of GALLERY_STYLES)for(const door of [false,true]){
+  for(const bird of [false,true])for(const style of GALLERY_STYLES)for(const door of [false,true]){
     const list=door?[...portals.values()]:bays;
-    const poses=list.filter(piece=>piece.style===style).map(piece=>piece.m);
+    const poses=list.filter(piece=>piece.style===style&&piece.bird===bird).map(piece=>piece.m);
     if(!poses.length)continue;
-    const key=style+'-'+door;
+    const key=style+'-'+door+'-'+bird;
     let shape=shapes.get(key);
     if(!shape){
-      shape=door?galleryPortal(style):galleryBay(style);
+      shape=bird?(door?birdLodge(style):birdBay(style)):(door?galleryPortal(style):galleryBay(style));
       shapes.set(key,shape);
     }
     put(shape,poses);
@@ -75,6 +77,8 @@ const film=()=>new THREE.ShaderMaterial({
 
 export class Galleries{
   private meshes:THREE.InstancedMesh[]=[];
+  private parts=new WeakMap<THREE.InstancedMesh,Piece[]>();
+  private version=-2;
   private solid:THREE.MeshLambertMaterial;
   private glass=film();
   private design='';
@@ -84,8 +88,8 @@ export class Galleries{
   }
   sync(s:Sim){
     const {bays,portals}=glassPassages(s);
-    const design=[...portals.keys()].join(',')+'|'+bays.map(({style,m})=>
-      [style,m.elements[0],m.elements[12],m.elements[13],m.elements[14]].join(',')).join(';');
+    const design=[...portals.keys()].join(',')+'|'+bays.map(({style,m,bird})=>
+      [bird,style,m.elements[0],m.elements[12],m.elements[13],m.elements[14]].join(',')).join(';');
     if(this.design===design)return false;
     this.clear();this.design=design;
     this.ports=new Set(portals.keys());
@@ -94,17 +98,49 @@ export class Galleries{
       if(!parts.length)return;
       const mesh=new THREE.InstancedMesh(geo(),glass?this.glass:this.solid,parts.length);
       mesh.name=name;
+      mesh.frustumCulled=false;
+      if(!glass)mesh.userData.fixedBackdrop=true;
+      this.parts.set(mesh,parts);this.version=-2;
       parts.forEach(({m},i)=>mesh.setMatrixAt(i,m));
       mesh.receiveShadow=!glass;
       if(glass)mesh.renderOrder=.85;
       this.scene.add(mesh);this.meshes.push(mesh);
     };
+    const entries=[...portals.values()];
     for(const style of GALLERY_STYLES){
-      draw('Gallery · '+style,bays.filter(q=>q.style===style),()=>galleryBay(style));
-      draw('Arch · '+style,[...portals.values()].filter(q=>q.style===style),()=>galleryPortal(style));
+      draw('Gallery · '+style,bays.filter(q=>!q.bird&&q.style===style),()=>galleryBay(style));
+      draw('Arch · '+style,entries.filter(q=>!q.bird&&q.style===style),()=>galleryPortal(style));
+      draw('Boardwalk · '+style,bays.filter(q=>q.bird&&q.style===style),()=>birdBay(style));
+      draw('Vestibule · '+style,entries.filter(q=>q.bird&&q.style===style),()=>birdLodge(style));
     }
-    draw('Aquarium passage',bays,galleryGlass,true);
+    draw('Aquarium passage',bays.filter(q=>!q.bird),galleryGlass,true);
+    draw('Aviary screens',entries.filter(q=>q.bird),birdCurtain,true);
     return true;
+  }
+  /** One material can cover passages at opposite ends of a park. A
+   * single bounding sphere would make every arch appear in every draw. */
+  commit(c?:Culler){
+    const stamp=c?.version??-1;
+    if(stamp===this.version)return;
+    this.version=stamp;
+    const center=new THREE.Vector3();
+    for(const mesh of this.meshes){
+      const geo=mesh.geometry;
+      if(!geo.boundingSphere)geo.computeBoundingSphere();
+      const {center:local,radius}=geo.boundingSphere!;
+      mesh.count=0;
+      for(const {m} of this.parts.get(mesh)!){
+        center.copy(local).applyMatrix4(m);
+        if(c&&!c.sees(center.x,center.y,center.z,radius))continue;
+        mesh.setMatrixAt(mesh.count++,m);
+      }
+      mesh.visible=mesh.count>0;
+      if(mesh.visible){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
+        mesh.instanceMatrix.needsUpdate=true;
+      }
+    }
   }
   private clear(){
     for(const mesh of this.meshes){

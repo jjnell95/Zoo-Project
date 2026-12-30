@@ -1,4 +1,7 @@
+import { BROWSE_GROUPS, BROWSE_PHASES, BROWSE_REASONS } from '../core/browse-deck.ts';
 import { GALLERY_STYLES } from '../core/gallery.ts';
+import { validWorkMonth } from '../core/work-log.ts';
+import { validResponses } from './guest-feedback.ts';
 import { validCard, validTrails } from '../core/trails.ts';
 import {streamKinds} from '../core/currents.ts';
 import { isViewPlan, isViewingRecord } from '../core/visiting.ts';
@@ -56,11 +59,12 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), standing: v => validPlans(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
+  }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), standing: v => validPlans(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), aviary:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES),closed:flag}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
 };
+const facilityLines=shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)});
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true), form: of(0,1,2) } },
-  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { gallery, pins:whole(0,1e12), lines:shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)}), feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), award: text(60), facade: isFacade } },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { gallery, pins:whole(0,1e12), lines:facilityLines, linesLast:facilityLines, feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF, deck:maybe(shape({phase:of(...BROWSE_PHASES),since:whole(),queue:list(ID,BROWSE_GROUPS),last:maybe(of(...Object.keys(BROWSE_REASONS))),total:whole(),refused:whole(),canceled:whole()})) }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), award: text(60), facade: isFacade } },
   exhibits: EXHIBIT,
   animals: {
     most: 5000, need: {
@@ -68,7 +72,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       act: ACTIVITY, actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
-    }, spare: { comments, adoptedYoung:of(true), breedWith: REF, colors: genes, mateColors: genes, damOfYoung: ID, nest: shape({ tile: whole(0, 1e6), laid: TICK }), flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), aloft: mendAloft, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), familyWith: ID, greetedAt: TICK, howledAt: TICK, displayWith: ID, groomWith: ID, invitedTo: ID, fruit:shape({plant:ID,angle:num(-7,7),retry:flag}),pickedAt:TICK, pond:shape({plant:ID,meal:of('sift','dip','tip','dive'),retry:flag}),dabbledAt:TICK, brood:shape({mother:ID,size:whole(2,9),heading:num(-10,10),curve:num(-2,2),length:num(.4,18),behind:num(0,12),ready:flag,start:TICK,ticks:whole(1,500),rider:flag}),paddledAt:TICK, biteHeading:num(-7,7),
+    }, spare: { comments, adoptedYoung:of(true), breedWith: REF, colors: genes, mateColors: genes, damOfYoung: ID, nest: shape({ tile: whole(0, 1e6), laid: TICK }), flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), aloft: mendAloft, named: flag, offeredUntil: TICK, browsedAt: whole(), ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), familyWith: ID, greetedAt: TICK, howledAt: TICK, displayWith: ID, groomWith: ID, invitedTo: ID, fruit:shape({plant:ID,angle:num(-7,7),retry:flag}),pickedAt:TICK, pond:shape({plant:ID,meal:of('sift','dip','tip','dive'),retry:flag}),dabbledAt:TICK, brood:shape({mother:ID,size:whole(2,9),heading:num(-10,10),curve:num(-2,2),length:num(.4,18),behind:num(0,12),ready:flag,start:TICK,ticks:whole(1,500),rider:flag}),paddledAt:TICK, biteHeading:num(-7,7),
     current:shape({at:ID,heading:num(-7,7),ticks:whole(1,400),span:num(.12,5),method:of(...streamKinds)}), station:shape({peer:ID,side:of(-1,1)}), raft:shape({peer:ID,role:of('companion','mother','pup'),side:of(-1,1),heading:num(-7,7)}), raftedAt:TICK, haven:shape({site:ID,stage:of('approach','align','enter','rest','exit'),lane:num(-.71,.71),through:flag}), ledge:shape({stone:ID,cave:flag,x:COORD,y:COORD,top:num(0,3),along:num(-20,20),fromX:COORD,fromY:COORD,start:TICK,down:TICK}), lure:shape({course:isCourse,release:TICK,caught:TICK}), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
   },
   guests: {
@@ -76,7 +80,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { comments, trail:validCard, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, passage:maybe(whole(-2e9,2e9)), passageAt:maybe(whole(0)), portrait:maybe(knownSpecies), ranger:maybe(of(true)), bottle:maybe(num(0,32)), cooledUntil:maybe(TICK), sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
+    }, spare: { comments, trail:validCard, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, mapStop:maybe(ID), refused:maybe(of(true)), headingOut:maybe(of(true)), breaks:maybe(whole(0,3)), aviary:maybe(of('enter','watch','exit','return')), passage:maybe(whole(-2e9,2e9)), passageAt:maybe(whole(0)), portrait:maybe(knownSpecies), ranger:maybe(of(true)), bottle:maybe(num(0,32)), cooledUntil:maybe(TICK), sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), MAX_TOLD), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {
@@ -115,6 +119,10 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, prepared
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   trails:validTrails,
+  guestSurvey:exactly({today:validResponses,month:validResponses,last:validResponses}),
+  workLog:exactly({month:validWorkMonth,last:validWorkMonth}),
+  reliefPosts:of(true),
+  explorerMaps:of('some','many'),
   guestLimit:whole(1,MAX_GUEST_LIMIT),
   growth:v => exactly({target:whole(1,MAX_GUEST_LIMIT),limit:whole(1,MAX_GUEST_LIMIT),steady:whole(0,STEADY_DAYS)})(v)
     && (v as NonNullable<GameState['growth']>).limit <= (v as NonNullable<GameState['growth']>).target,

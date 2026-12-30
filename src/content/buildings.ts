@@ -1,9 +1,12 @@
 import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
 import { REEF_FISH, LAGOON_ANIMALS, TREETOP_IDS, WATERFOWL_IDS } from './ids.ts';
+import { DINING_WIDTH,DINING_DEPTH,TABLE_X } from '../core/terrace.ts';
 import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
+/** Low screened huts shield visitors, unlike open elevated decks. */
+export const screenedHut=(id:BuildingId|undefined)=>id==='viewing_blind'||id==='cedar_hide';
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
   wildlife_studio: b('wildlife_studio','Wildlife studio','shop',1120,32,2,2,1.85,7,
@@ -65,6 +68,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   carousel: b('carousel', 'Carousel', 'ride', 3800, 130, 3, 3, 2.45, 12, 'Ride a lion, a zebra or a giraffe. Kids never want to get off.', stall(16, 44, 0.25, 0.85, { mood: 16, energy: 6 }, { research: 'amusements' })),
   education_pavilion: b('education_pavilion', 'Discovery Center', 'teach', 3200, 95, 3, 3, 2.6, 9, 'Bones to touch, buttons to push and a short movie. Guests learn a lot here.', { needsPath: true, capacity: 18, serveTicks: 60, relief: { learning: 45, energy: 15, mood: 7 }, research: 'interpretation' }),
   info_booth: b('info_booth', 'Information booth', 'teach', 460, 25, 1, 1, 1.7, 2, 'Free maps. Guests nearby find their way and learn more.', { needsPath: true, capacity: 2, serveTicks: 10, relief: { learning: 14, mood: 3 }, radius: 10, research: 'interpretation' }),
+  cedar_hide:b('cedar_hide','Cedar wildlife hide','view',960,16,3,1,1.38,4,
+    'A sheltered viewing window for shy animals. Face the low screened rail toward the exhibit and the entrance toward the path.',
+    {needsPath:true,capacity:8,serveTicks:30,relief:{mood:4,learning:6},radius:1.64,research:'blinds'}),
   viewing_blind: b('viewing_blind', 'Viewing hut', 'view', 640, 12, 2, 1, 1.3, 3, 'Guests watch from inside, so shy animals never see them.', { needsPath: true, capacity: 8, serveTicks: 30, relief: { mood: 4, learning: 6 }, radius: 1.6, research: 'blinds' }),
   overlook_deck: b('overlook_deck', 'Viewing platform', 'view', 980, 20, 2, 2, 2.15, 5, 'Climb up to see farther, right over the trees.', { needsPath: true, capacity: 10, serveTicks: 30, relief: { mood: 5 }, radius: 1.6, research: 'blinds' }),
   // furniture and decoration
@@ -122,7 +128,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   bat_cave: b('bat_cave', 'Nocturnal house', 'house', 3020, 98, 3, 2, 2.16, 11, 'Follow a moonlit path into the world of bats and other night animals.', stall(14, 60, 0.4, 0.78, { mood: 11, learning: 19 }, { research: 'interpretation' })),
   nursery: b('nursery', 'Hatchery', 'house', 2320, 78, 3, 2, 2.09, 10, 'See how eggs hatch and learn about newborns in your zoo. Births draw extra interest.', stall(12, 50, 0.32, 0.76, { mood: 9, learning: 20 })),
   pan_mine: b('pan_mine', 'Gem panning', 'teach', 1260, 38, 2, 2, 1.91, 8, 'Swirl a gold pan, find a gem and learn how water sorts gravel.', stall(6, 42, 0.24, 0.64, { mood: 10, learning: 13 }, { research: 'fieldwork' })),
-  encounter: b('encounter', 'Feeding talk', 'teach', 1180, 40, 2, 1, 1.46, 5, 'Build close to an exhibit. A tour guide explains the animals’ diet while guests watch a feeding.', { needsPath: true, capacity: 8, serveTicks: 44, radius: 5, research: 'keeper_talks', relief: { mood: 10, learning: 28 } }),
+  encounter: b('encounter', 'Feeding talk', 'teach', 1180, 40, 2, 1, 1.46, 5, 'Build near a viewing path for diet talks. Put the back against a giraffe fence to offer supervised feeding.', { needsPath: true, capacity: 8, serveTicks: 44, radius: 5, research: 'keeper_talks', relief: { mood: 10, learning: 28 } }),
   high_walk: b('high_walk', 'Viewing terrace', 'view', 1850, 38, 3, 1, 1.89, 8, 'Binoculars and a long raised platform give guests a better look over solid fences.', { needsPath: true, capacity: 16, serveTicks: 28, relief: { mood: 7, learning: 6 }, radius: 2, research: 'blinds' }),
   koi: b('koi', 'Koi pond', 'decor', 900, 19, 2, 2, 0.85, 16, 'Watch orange and white koi circle a stone lantern. A peaceful spot for a garden.'),
   flower_arch: b('flower_arch', 'Rose arch', 'decor', 185, 4, 1, 1, 1.64, 7, 'An arch of red roses. Place it directly over a path.', { onPath: true }),
@@ -228,6 +234,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   exhibit_sign: b('exhibit_sign', 'Exhibit sign', 'decor', 45, 1, 1, 1, 1.09, 4, 'Shows the name of the exhibit beside it and who lives there. Or write your own words.', { onPath: true }),
   welcome_arch: b('welcome_arch', 'Welcome arch', 'decor', 260, 4, 1, 1, 2.32, 8, 'A big painted banner over the path. It says welcome, or anything you like.', { onPath: true }),
   award_trophy: b('award_trophy', 'Award trophy', 'decor', 0, 0, 1, 1, 1.24, 8, 'Puts an award you have won on show, with its name and the day you won it. Gold for a collection, silver for guests and bronze for the rest.'),
+  cedar_terrace: b('cedar_terrace','Cedar dining terrace','food',3260,82,DINING_WIDTH,DINING_DEPTH,2.08,9,
+    'Four covered tables, one group each. Face the steps toward a path and the open rail toward an exhibit. Diners can spot animals from their seats.',
+    stall(TABLE_X.length,72,.91,.56,{hunger:88,thirst:63,energy:42,bladder:-9,mood:7},{dining:'restaurant'})),
   // posts for treetop animals, with ropes that tie themselves (core/treetops.ts)
   climbing_pole: b('climbing_pole', 'Climbing pole', 'enrich', 95, 2, 1, 1, 2.05, 2, 'Put up two or more. Ropes tie themselves to every pole and strong tree within 5 tiles.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.75 })),
   treetop_tower: b('treetop_tower', 'Treetop tower', 'enrich', 340, 6, 2, 2, 2.75, 5, 'Room for the whole family, with ropes to poles and trees nearby. A basket brings dinner up, so they can stay up.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.25, research: 'enrichment_1' })),
@@ -238,11 +247,12 @@ const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
   scent_log: ['amur_leopard','raccoon','crab_raccoon','crested_porcupine','scottish_wildcat','canada_lynx','sand_cat','european_badger','sable'],
   lure_reel: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','roadrunner'],
   termite_feeder:['tuatara','thorny_devil','jacksons_chameleon','kiwi','echidna','ground_pangolin','european_badger','roadrunner'],
-  browse_rack:['javan_rhino','sumatran_rhino','bairds_tapir','fallow_deer'],
-  toy_ball: ['hamadryas_baboon','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['tuatara','thorny_devil','box_turtle','gaboon_viper','emerald_boa','mole_rat','ground_pangolin','echidna','crab_raccoon','american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
-  mud_wallow:['javan_rhino','sumatran_rhino','gaur','elk','bairds_tapir'],float_toy:[...WATERFOWL_IDS,'blue_footed_booby','saltwater_crocodile','spectacled_caiman','mata_mata','bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
-  ice_block:['andean_condor','california_condor','walrus','sea_lion','fur_seal','elephant_seal','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata','thorny_devil','jacksons_chameleon','box_turtle','gaboon_viper','emerald_boa','spectacled_caiman','saltwater_crocodile','mata_mata'],
-  puzzle_feeder: ['hamadryas_baboon','blue_footed_booby','kiwi','kestrel','american_kestrel','andean_condor','california_condor','australian_pelican','brown_pelican','ground_pangolin','echidna','mole_rat','crab_raccoon','sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque','hamadryas_baboon'], climbing_frame: ['crab_raccoon','japanese_macaque'],
+  bubble_rock:['atlantic_horseshoe_crab'],
+  browse_rack:['lowland_tapir','black_howler','javan_rhino','sumatran_rhino','bairds_tapir','fallow_deer'],
+  toy_ball: ['hamadryas_baboon','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['humboldt_penguin','tuatara','thorny_devil','box_turtle','gaboon_viper','emerald_boa','mole_rat','ground_pangolin','echidna','crab_raccoon','american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
+  mud_wallow:['lowland_tapir','javan_rhino','sumatran_rhino','gaur','elk','bairds_tapir'],float_toy:['humboldt_penguin',...WATERFOWL_IDS,'blue_footed_booby','saltwater_crocodile','spectacled_caiman','mata_mata','bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
+  ice_block:['humboldt_penguin','quetzalcoatlus','andean_condor','california_condor','walrus','sea_lion','fur_seal','elephant_seal','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata','thorny_devil','jacksons_chameleon','box_turtle','gaboon_viper','emerald_boa','spectacled_caiman','saltwater_crocodile','mata_mata'],
+  puzzle_feeder: ['tufted_capuchin','quetzalcoatlus','hamadryas_baboon','blue_footed_booby','kiwi','kestrel','american_kestrel','andean_condor','california_condor','australian_pelican','brown_pelican','ground_pangolin','echidna','mole_rat','crab_raccoon','sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque','hamadryas_baboon'], climbing_frame: ['crab_raccoon','japanese_macaque'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }
 for (const [toy, who] of Object.entries(TREETOP_TOYS)) (BUILDINGS[toy as BuildingId].likes as SpeciesId[]).push(...who);

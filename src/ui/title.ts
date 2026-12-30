@@ -1,4 +1,5 @@
 // The front of the box: the sign among the animals and the big wooden buttons. Then the scenarios and the freeform maps, both chosen by picture.
+import { includedParks, type IncludedPark } from './included-parks.ts';
 import { h, Binds, segmented, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
@@ -57,12 +58,14 @@ export class Title {
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
     const open = plank('brush', 'Custom zoo', () => this.design(), 'main creative', 'Animals, exhibits and goals');
     open.append(familyArt());
+    const featured=includedParks()[0];
     const showContinue = (all: SaveMeta[]) => {
       if (!again.isConnected) return;
       const m = [...all].sort((a, b) => b.when - a.when)[0];
-      open.classList.toggle('main', !m);
-      this.page.classList.toggle('has-save', !!m);
-      fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`) : null);
+      open.classList.toggle('main', !m&&!featured);
+      this.page.classList.toggle('has-save', !!m||!!featured);
+      fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}${m.where==='temporary'?' · This tab only':''}`) :
+        featured?plank('play','Play '+featured.zooName,()=>void this.resume(featured),'main',featured.label+' · Live map'):null);
     };
     const designs = plank('book','My designs',()=>this.design(true),'saved-designs');
     const creative = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, '', SPECIES_IDS.length+' species at Suncrest');
@@ -79,10 +82,24 @@ export class Title {
         plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad,d=>{this.design();this.custom!.load(d);})),
         plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''),
         plank('ask', 'Tutorial', () => this.tutorial()), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
-    void app.game.saves().then(showContinue, () => { /* no storage: nothing to go back to */ });
+    void app.game.saves().then(showContinue, () => showContinue([]));
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
-  private async resume(m: SaveMeta) { this.dialogs.release(); const r = await this.app.game.load(m.slot); if (r.ok) this.onLoad(); else this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad'); }
+  private async resume(m: SaveMeta|IncludedPark) {
+    const source=this.page.firstChild;
+    const current=()=>!!source?.isConnected&&!this.dialogs.open();
+    this.dialogs.release();
+    // A running custom zoo retains its original design. Only the editable
+    // plan itself needs the construction view on Continue.
+    const live='code' in m||m.plan?.playing!==false&&includedParks().some(p=>p.zooName===m.zooName);
+    const game=this.app.game;
+    const r='code' in m?await game.importCode(m.code,undefined,live,current):await game.load(m.slot,undefined,live,current);
+    if(r.ok){
+      this.onLoad(live);
+      if(live&&this.app.playing())this.app.livePark();
+    }
+    else if(current()) this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad');
+  }
   private design(library=false){
     this.custom??=new CustomZoo(this.app,n=>this.begin(n),play=>{
       this.dialogs.release();

@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 // Where along the paths guests can see the animals, and what is in the way where they cannot: for the Views layer, and for the line about it in the panel of an exhibit.
 // It asks the questions guests ask when they pick a place to stand, of the same functions, and works each exhibit out again only when guests do.
 import type { Exhibit, Sim } from '../core/types.ts';
@@ -26,7 +27,7 @@ function looksAt(s: Sim, e: Exhibit): Look[] {
   return looks;
 }
 function inTheWay(s: Sim, e: Exhibit, p: ViewSpot): Look['why'] {
-  const w = s.state.world, up = lookoutOpen(s, p), x = up ? p.x : tx(w, p.tile) + 0.5, y = up ? p.y : ty(w, p.tile) + 0.5, deck = up && s.d.byId.building(p.via)!.def !== 'viewing_blind';
+  const w = s.state.world, up = lookoutOpen(s, p), x = up ? p.x : tx(w, p.tile) + 0.5, y = up ? p.y : ty(w, p.tile) + 0.5, deck = up && !screenedHut(s.d.byId.building(p.via)!.def);
   const view = (plants: boolean, fences: boolean, roofs = true) => judge(s, x, y, e.tiles, deck, plants, fences, roofs).sum, clear = view(false, false);
   if ((up ? view(true, true) : p.sum) >= clear * LEFT) return null;
   const green = clear - view(true, false);
@@ -68,7 +69,7 @@ export function lookIn(s: Sim, exhibit: number): 'none' | 'cut' | 'ok' | Block {
   const e = s.d.byId.exhibit(exhibit); if (!e) return 'none';
   const w = s.state.world, steps = field(s, entranceTile(s)), shows = (p: ViewSpot) => {
     const up = lookoutOpen(s, p);
-    return up ? makesOut(s, p.x, p.y, e, s.d.byId.building(p.via)!.def !== 'viewing_blind') : makesOut(s, tx(w, p.tile) + 0.5, ty(w, p.tile) + 0.5, e, false);
+    return up ? makesOut(s, p.x, p.y, e, !screenedHut(s.d.byId.building(p.via)!.def)) : makesOut(s, tx(w, p.tile) + 0.5, ty(w, p.tile) + 0.5, e, false);
   };
   const spots = viewSpotInfo(s, exhibit), reached = (p: ViewSpot) => steps[p.tile] < FAR;
   const best = bestView(s, exhibit), near = spots.filter(reached);

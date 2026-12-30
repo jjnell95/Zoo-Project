@@ -54,3 +54,17 @@ export function canFor(s:Sim,tile:number):Building|'full'|undefined{
   }
   if(full)return 'full';
 }
+
+/** Before dropping a wrapper, look for a usable can on the next short
+ * stretch of the actual walk. Don't reach through walls or across a ride.
+ * Nothing goes into that can until the party reaches normal bin range. */
+export function binAhead(s:Sim,tile:number,walk:readonly number[]){
+  for(let i=0;i<walk.length&&i<9;i++){
+    const next=walk[i];
+    if(tile!==next&&!stepOpen(s,tile,next))break;
+    const bin=canFor(s,next);
+    if(bin&&bin!=='full')return true;
+    tile=next;
+  }
+  return false;
+}

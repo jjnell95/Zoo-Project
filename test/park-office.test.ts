@@ -52,6 +52,27 @@ test('gradual growth only adds capacity after five good days and demand for it',
   assert.equal(parkCheck(s).holds[0].area, 'services');
 });
 
+test('an angry minority can hold gradual admission despite a high average, then clear after five steady days',()=>{
+  const s=open(),st=s.state;
+  // One simulated group represents 20 of 400 guests. Everyone else is happy.
+  const group=st.guests[0];
+  group.members=[group.members[0]];
+  st.guests=Array.from({length:20},(_,i)=>({...group,id:group.id+i,visit:{...group.visit!,parties:20}}));
+  st.growth={target:1000,limit:400,steady:4};
+  st.guests[0].state='leave';st.guests[0].mood=28;
+  const report=parkCheck(s);
+  assert.ok(report.mood!>85);
+  assert.equal(report.upset,20);
+  assert.match(report.holds[0].reason,/5%.*angry/);
+  day(s);
+  assert.deepEqual(st.growth,{limit:400,target:1000,steady:0});
+  st.guests[0].visit!.parties=19;st.guests[1].visit!.parties=21;
+  assert.equal(parkCheck(s).holds.length,0);
+  day(s,STEADY_DAYS);
+  assert.equal(gateLimit(st),500);
+  assert.equal(inGrounds(st),400);
+});
+
 test('a litter backlog pauses growth, resets the count and clears without sending anyone home', () => {
   const s = open(), st = s.state, w = st.world, first = idx(w,10,10);
   const before = inGrounds(st);

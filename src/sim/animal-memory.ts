@@ -6,11 +6,12 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'riverbed' | 'submerge' | 'current' | 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'nest' | 'shelter' | 'toy' | 'herd' | 'family' | 'groom' | 'groomed' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
+export type Plan = 'handfeed' | 'riverbed' | 'submerge' | 'current' | 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'nest' | 'shelter' | 'toy' | 'herd' | 'family' | 'groom' | 'groomed' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
     plan?: Plan | null;
+    browsedAt?:number; // tick of last supervised ration, including after a move
     /** Clear approach to one sponge, tuft of grass or patch of coral. */
     biteHeading?:number;
     current?:import('../core/currents.ts').Run;

@@ -7,6 +7,9 @@ import type { GuestPage } from './guest-manager.ts';
 import type { HerdTab } from './herd-manager.ts';
 import type { SizesPlace } from './herd-sizes.ts';
 
+/** Switching reports or returning straight to the map does not need a
+ * 3D view. Other links take the player to the actual park. */
+export type LeaveSheet = (destination?:'report'|'map') => void;
 export type SheetId = 'care' | 'animals' | 'guests';
 export const SHEET: Record<SheetId, string> = { care: 'Care rounds', animals: 'Manage animals', guests: 'Guest management' };
 
@@ -16,12 +19,17 @@ export interface Memory<Look, Spot> {
   /** Set by the sheet that is open: write it all down, it is about to close. `page` does the same for the page inside it. */
   keep?: () => void; page?: () => void;
 }
-export type CareMemory = Memory<{ filter: number }, { exhibit: number; plan: boolean }>;
+export type CareMemory = Memory<{ filter: number }, { exhibit: number; plan: boolean; task:string }>;
 export type HerdMemory = Memory<Pick<Query, 'need' | 'sort'>, { q: Query; chosen: Set<number>; only: Set<number> | null; limit: number; tab: HerdTab; sizes: Partial<SizesPlace> }>;
 export interface GuestSpot {
-  need: GuestNeed; pick: number; selected: number; query: string;
+  need: GuestNeed; pick: number; selected: number; query: string; previous:boolean;
+  mood: { id?:number; segment:import('../sim/guest-comfort.ts').Segment; reason?:import('../sim/guest-comfort.ts').Problem; history:boolean;
+    surveyOpen?:boolean; past?:boolean; issue?:import('../sim/guest-feedback.ts').Cost };
+  crew: { role:import('../core/work-log.ts').WorkRole; id?:number; last:boolean };
+  garden:{ id:number;opt:import('../sim/garden-walk.ts').WalkOptions };
+  reach: { id?:number; filter:number; period:number };
   exhibits: { order: string; search: string; filter: string; active?: number; compare: boolean; previous: boolean };
-  trail: { id?: number; plan: TrailPlan; mode: 'report' | 'edit'; previous: boolean };
+  trail: { id?: number; plan: TrailPlan; mode: 'report' | 'edit'; previous: boolean; layer?:GuestNeed; stop?:number };
   clean: { tile: number; spots: number[] }; event: { selected?: number; show: string };
 }
 export type GuestMemory = Memory<{ page: GuestPage; filter: string; sort: string }, GuestSpot>;

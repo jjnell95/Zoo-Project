@@ -1,0 +1,34 @@
+.gw-walk .gm-figure {justify-content:flex-start}
+.gw-walk .gm-map {width:min(100%,64vh);margin:0 auto}
+.gw-walk .gm-key {column-gap:.61rem}
+.gw-design,.gw-bill {display:flex;flex-direction:column;gap:.43rem}
+.gw-design .gm-at,.gw-bill b,.gw-walk .gw-sections,.gw-totals,.gw-fittings,.gw-fixture,.gw-design b {display:flex;align-items:center;gap:.36rem;flex-wrap:wrap}
+.gw-design .gm-at,.gw-totals {justify-content:space-between}
+.gw-design select {max-width:100%;width:100%}
+.gw-choice,.gw-themes,.gw-choices {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.22fr);gap:.38rem}
+.gw-themes {grid-template-columns:repeat(2,minmax(0,1fr))}
+.gw-themes button {display:flex;align-items:center;text-align:left;gap:.33rem;border:1px solid var(--edge);background:#fff6dc;border-radius:.51rem;min-width:0;padding:.32rem;color:var(--pine);overflow-wrap:anywhere}
+.gw-themes button[aria-pressed=true],.gw-sections button[aria-pressed=true] {background:var(--pine);border-color:#09372b;color:#fff7db}
+.gw-themes button:hover,.gw-sections button:hover {outline:2px solid var(--bronze);outline-offset:1px}
+.gw-themes button b {display:block;font-size:.96rem;line-height:1.06}
+.gw-themes button small {display:block;font-size:.84rem;margin-top:.2rem}
+.gw-themes button[aria-pressed=true] small {color:#dfeebf}
+.gw-themes .portrait {flex-shrink:0;width:2.38rem;height:2.38rem;border-radius:.37rem;background:#f4e9ce;display:block}
+.gw-choices .tick {font-size:.92rem;align-items:center;min-width:0}
+.gw-choices .tick:has(:disabled) {opacity:.6}
+.gw-fixture {font-size:.9rem;gap:.2rem}
+.gw-fixture .portrait {display:block;width:1.75rem;height:1.75rem}
+.gw-bill p {margin:0}
+.gw-bill .gm-acts {margin-top:.1rem}
+.gw-totals b {font:700 1.28rem var(--plate-font)}
+.gw-sections {font-size:.9rem}
+.gw-sections button[aria-pressed] {border:1px solid var(--edge);color:var(--pine);min-width:2rem;min-height:2rem;display:grid;place-items:center;border-radius:.44rem;background:#fff8de;font-weight:700}
+.gw-sections button[aria-pressed=true] {background:var(--pine);color:#fff8de}
+.gw-sections button[aria-pressed=false] {text-decoration:line-through}
+@media(max-width:850px),(max-width:54rem){
+  .gw-walk {grid-template-columns:minmax(0,1fr)}
+  .gw-walk .gm-map {width:100%}
+}
+@media(max-width:390px){
+  .gw-choice,.gw-choices,.gw-themes {grid-template-columns:minmax(0,1fr)}
+}

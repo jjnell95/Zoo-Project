@@ -11,21 +11,28 @@ import { cleanText } from '../core/text.ts';
 import { BUILDINGS, PATHS, PROPS, EDGINGS, EDGING_IDS, PATH_IDS } from '../content/index.ts';
 import { SIGN_LIMIT, STYLES } from '../content/architecture.ts';
 import { printCost, printUpkeep } from '../sim/blueprint.ts';
-import { ARCHES, BLOOMS, CENTERS, SHOPS, TREES, newPlaza, plazaPrint, stationPlaza, type PlazaPlan } from '../sim/plaza.ts';
+import { ARCHES, BLOOMS, CENTERS, SHOPS, TREES, newPlaza,newWaterside, plazaPrint, stationPlaza, type PlazaPlan } from '../sim/plaza.ts';
 import { h, fill, type Child } from './dom.ts';
 import { btn, iconBtn } from './parts.ts';
 import { money, plural } from './text.ts';
 import { keepPrint } from './blueprints.ts';
+import { printLock } from './print-items.ts';
+import { RESEARCH } from '../content/research.ts';
 import { workshopStyles } from './workshop.ts';
 
-const drafts=new WeakMap<Sim,PlazaPlan>();
+const drafts=new WeakMap<Sim,PlazaPlan>(),waters=new WeakMap<Sim,PlazaPlan>();
+const chosen=new WeakSet<Sim>();
 let serial=0;
 
 export function plaza(app:App,close:()=>void,station?:number){
   const sim=app.sim(), world=sim.state.world;
-  const p=drafts.get(sim)??newPlaza(sim);
-  drafts.set(sim,p);
+  const square=drafts.get(sim)??newPlaza(sim),water=waters.get(sim)??newWaterside(sim);
+  drafts.set(sim,square);waters.set(sim,water);
+  let p=station===undefined&&chosen.has(sim)?water:square;
   if(station!==undefined) p.center='station';
+  const palette=h('input',{type:'checkbox'});
+  const paletteChoice=h('label',{class:'pz-palette'},palette,'Review district links after placement');
+  const district=btn('District palettes',()=>{close();app.districts();},{icon:'brush',title:'Manage districts already built in this park'});
   const sites=(sim.state.transport??[]).flatMap(line=>line.stops.map(s=>({tile:s.tile,name:line.name+' · '+s.name})));
   let site=station, saved=false, drawing=plazaPrint(p);
   const field=(name:string,...kids:Child[])=>h('label',null,h('span',null,name),...kids);
@@ -43,7 +50,7 @@ export function plaza(app:App,close:()=>void,station?:number){
       return;
     }
     close();app.dock('blueprints');
-    app.tools.take({id:'hp'+(++serial),print:drawing,edits:sim.edits});
+    app.tools.take({id:'hp'+(++serial),print:drawing,edits:sim.edits,...(palette.checked&&p.style?{palette:p.style}:{})});
     app.toast('Choose a site for the plaza. Rotate with R and mirror with F.','info');
   },{kind:'main',icon:'check'});
   const save=btn('Save blueprint',()=>{
@@ -74,16 +81,19 @@ export function plaza(app:App,close:()=>void,station?:number){
     notice.textContent='';
     drawing=plazaPrint(p);
     if(redraw)table.draw();
-    dim.textContent=p.side+' × '+p.side+' tiles';
+    dim.textContent=drawing.w+' × '+drawing.h+' tiles';
+    if(sites.length)where.hidden=!!p.waterside;
+    paletteChoice.hidden=site!==undefined||!p.style;
     mirror.setAttribute('aria-pressed',String(p.flip));
     const price=site===undefined?undefined:sim.preview(stationPlaza(sim,drawing,site));
     const cost=price?.ok?price.cost:printCost(drawing);
     info.textContent=sim.state.freeBuild?'Unlimited funds':(price?.ok?'Build for ':'Up to ')+money(cost);
     bill.textContent=sim.state.freeBuild?plural(drawing.path.filter(Boolean).length,'path tile')+' · '+plural(drawing.plants.length,'plant'):money(printUpkeep(drawing))+' upkeep per month';
-    place.disabled=!!price&&!price.ok;
+    const locked=printLock(sim,drawing,id=>RESEARCH.find(d=>d.id===id)?.name??id);
+    place.disabled=!!locked||!!price&&!price.ok;
     place.querySelector('span')!.textContent=site===undefined?'Place plaza':'Build at stop';
     hint.classList.toggle('warn',place.disabled);
-    hint.textContent=price?(price.ok?'Fits this station. The line stays open.':price.reason??'Try another size or site.')
+    hint.textContent=locked?locked:p.waterside?'Face the glazed rail and screened hide toward wildlife. Connect the stone walk or the side paths.':price?(price.ok?'Fits this station. The line stays open.':price.reason??'Try another size or site.')
       :p.center==='station'?'The center is clear for a stop. Add the line in Transport.':'Connect any of the four entrances to your paths.';
   }
 
@@ -101,12 +111,38 @@ export function plaza(app:App,close:()=>void,station?:number){
   const controls=h('div',{class:'pz-controls'});
   let tab=0;
   const pages=['Layout','Shops','Garden'].map((label,i)=>btn(label,()=>{tab=i;render();app.sfx('click');}));
-  const styles=[...workshopStyles(),...STYLES];
+  const styles=[...workshopStyles(),...STYLES,...(sim.state.districts??[]).map(d=>({...d.style,name:d.name+' · District'}))];
+  const shapes=['Garden square','Waterside terrace'].map((name,i)=>btn(name,()=>{
+    p=i?water:square;tab=0;site=undefined;where.value='';title.value=p.name;
+    if(i)chosen.add(sim);else chosen.delete(sim);
+    render();update();
+  },{cls:'pz-template'}));
   const roads=PATH_IDS.filter(id=>sim.unlocked(PATHS[id]));
   const grid=(...kids:Child[])=>h('div',{class:'pz-choices'},...kids);
   function render(){
-    pages.forEach((el,i)=>el.setAttribute('aria-pressed',String(i===tab)));
-    if(tab===0){
+    shapes.forEach((el,i)=>el.setAttribute('aria-pressed',String(i===Number(!!p.waterside))));
+    pages.forEach((el,i)=>{el.hidden=!!p.waterside;el.setAttribute('aria-pressed',String(i===tab));});
+    if(p.waterside){
+      const colors=p.style,select=[...styles];
+      if(colors&&!select.some(s=>s.name===colors.name))select.unshift(colors);
+      const sign=(i:number,title:string)=>{
+        const input=h('input',{type:'text',value:p.signs[i],maxlength:SIGN_LIMIT,autocomplete:'off','aria-label':title});
+        input.oninput=()=>{p.signs[i]=cleanText(input.value,SIGN_LIMIT);update(false);};
+        input.onblur=()=>{input.value=p.signs[i];update();};
+        return field(title,input);
+      };
+      const picks=(k:'base'|'inlay',title:string)=>{
+        const value=p[k]!,list=roads.includes(value)?roads:[value,...roads];
+        return pick(title,list,value,id=>PATHS[id].name,id=>p[k]=id,id=>app.portrait('path',id));
+      };
+      fill(controls,h('div',{class:'pz-overlook'},h('b',null,'Dining with a view'),
+        h('small',null,'Four covered tables, a wildlife hide, café, washrooms and a quiet garden. Rotate or mirror the whole court.')),
+        pick('Building style',select.map((_,i)=>i),select.findIndex(s=>s.name===colors?.name),
+          i=>select[i].name,i=>{p.style=select[i];}),
+        grid(picks('base','Paving'),picks('inlay','Pier and inlays'),sign(0,'Café sign'),sign(1,'Washroom sign')),
+        h('div',{class:'pz-furniture'},check('Benches','bench'),check('Trash cans','bin'),
+          check('Lamp posts','lamps'),check('Drinking fountain','drink')));
+    }else if(tab===0){
       fill(controls,grid(
         pick('Size',[9,11,13,15] as const,p.side,n=>n+' × '+n,n=>p.side=n),
         pick('Entrances',[1,3] as const,p.avenue,n=>plural(n,'tile')+' wide',n=>p.avenue=n)),
@@ -150,9 +186,9 @@ export function plaza(app:App,close:()=>void,station?:number){
   const table=modelTable(art,h('div',{class:'kit-turn'},
     iconBtn('turnLeft','Rotate plaza left',()=>turn(-1)),dim,mirror,iconBtn('turnRight','Rotate plaza right',()=>turn(1))),
     (light,large)=>app.game.view.design(drawing,large?960:600,site,false,light));
-  const view=h('div',{class:'pz-view'},title,table.el,sites.length?where:null);
+  const view=h('div',{class:'pz-view'},title,table.el,sites.length?where:null,paletteChoice,district);
   const body=h('div',{class:'pz-body'},view,
-    h('div',{class:'pz-right'},h('div',{class:'pz-tabs',role:'group','aria-label':'Plaza options'},pages),controls,hint));
+    h('div',{class:'pz-right'},station===undefined?h('div',{class:'pz-tabs',role:'group','aria-label':'Plaza layouts'},shapes):null,h('div',{class:'pz-tabs',role:'group','aria-label':'Plaza options'},pages),controls,hint));
   render();update();
   return [body,h('div',{class:'pz-footer'},h('div',null,info,bill),notice,save,place)];
 }

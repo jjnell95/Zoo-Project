@@ -335,3 +335,27 @@ test('the preview shows the replanted reef and actual portals. A vertical route 
   assert.ok(p.x===14.5&&p.y>16&&p.y<17);
   assert.ok(galleryAt(s,Math.floor(p.y)*w.w+14));
 });
+
+import { Stage } from '../src/render/view.ts';
+import type { InstancedMesh } from 'three';
+test('the map redraws gallery shells and glass after moving back into view at every quarter turn',()=>{
+  const {s,w}=pair(true),stage=new Stage(s,true);
+  try{
+    stage.rig.resize(1280,720);
+    stage.afford({dots:.75,plain:96,shadows:false,bare:true},1024);
+    const frame=()=>stage.frame(.05,1,null,null);
+    frame();
+    const opaque=stage.scene.getObjectByName('Gallery · lagoon') as InstancedMesh;
+    const glass=stage.scene.getObjectByName('Aquarium passage') as InstancedMesh;
+    for(const turn of [0,1,2,3] as const){
+      stage.rig.place(w.w-4,w.h-4,9,turn);frame();
+      assert.equal(opaque.count,0);
+      assert.equal(glass.visible,false);
+      stage.rig.place(13,13,9,turn);frame();
+      assert.ok(opaque.count>0&&glass.count>0);
+      assert.ok(opaque.visible&&glass.visible);
+    }
+    stage.rig.place(17,13,46);frame();
+    assert.equal(opaque.count,16);assert.equal(glass.count,16);
+  }finally{stage.dispose();}
+});

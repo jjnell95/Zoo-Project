@@ -1,3 +1,4 @@
+import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
 import { inUse } from './garden-style.ts';
 import { vacateGlass } from './gallery-safety.ts';
 import { busy } from './furnish.ts';
@@ -107,8 +108,9 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   }
   if (changed.size) v.exhibits++;
   // An exact undo or redo has already put every party back where it was.
-  if(!known&&(t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
-      (state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))vacateGlass(c,ed);
+  if(!known&&state.guests.length&&(
+      ((t.paths.size||t.edges.size||t.ground.size||built)&&(state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))||
+      ((t.propsIn.length||t.propsOut.length)&&state.exhibits.some(e=>e.aviary))))vacateGlass(c,ed);
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });
   if (t.propsIn.length || t.propsOut.length) c.emit('props', { added: t.propsIn, removed: t.propsOut });
@@ -129,6 +131,7 @@ export function commit(c: SimCore, ed: Edit): void {
 export function undo(c: SimCore): Outcome {
   const ed = c.undos[c.undos.length - 1], { state, d } = c, no = (reason: string): Outcome => ({ ok: false, cost: 0, reason });
   if (!ed) return no('Nothing to undo.');
+  if(ed.touched.buildingsIn.some(b=>working(c.d.byId.building(b.id)??b)))return no(WAIT_FOR_DECK);
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
   if(!clean&&ed.cmd?.type==='stylePlants'){

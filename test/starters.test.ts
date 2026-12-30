@@ -24,7 +24,7 @@ import { printOptions, shelfOf } from '../src/ui/print-options.ts';
 const drawer = () => { const kept = new Map<string, string>(); (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }; rereadShelf(); };
 
 test('they are the drawings in tools/starter-prints.ts, written down as codes', () => {
-  assert.deepEqual(CODES.map(s => s.id), STARTERS.map(s => s.id)); assert.equal(CODES.filter(s=>s.id.startsWith('district')).length,3); assert.equal(CODES.filter(s=>!s.id.startsWith('district')).length,8); assert.equal(starters().length, CODES.length); assert.equal(new Set(starters().map(s => s.print.name)).size, CODES.length);
+  assert.deepEqual(CODES.map(s => s.id), STARTERS.map(s => s.id)); assert.equal(CODES.filter(s=>s.id.startsWith('district')).length,3); assert.equal(CODES.filter(s=>!s.id.startsWith('district')).length,9); assert.equal(starters().length, CODES.length); assert.equal(new Set(starters().map(s => s.print.name)).size, CODES.length);
   for (const [i, s] of STARTERS.entries()) assert.equal(CODES[i].code, printCode(s.print()), `${s.id}: run node tools/starters.mjs`);
   for (const { blurb, code } of CODES) { assert.match(blurb, /^[A-Z][^!\u2013\u2014]+\.$/); assert.ok(blurb.length < 90 && code.length < 5000); }
 });

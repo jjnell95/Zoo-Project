@@ -3,6 +3,7 @@
 // What `whole` keeps (the hot dog on the roof, ZOO over the gate) is never touched, nor are walls, stone and timber.
 import * as THREE from 'three';
 import { C, PLANK, SHINGLE, WALNUT, LOGS, deeper } from './models-parts.ts';
+import { ROOF, LINEN } from './models-redwood.ts';
 import { TILES, TRIM } from './models-workshop.ts';
 import { ENAMEL, FRAME, RIM } from './models-signs.ts';
 import { PAINTS, PAINT_IDS, stainable, type Painted, type Stained } from '../content/paints.ts';
@@ -22,6 +23,12 @@ export const AREAS: Record<Painted, Areas> = {
   balloon_safari: { main: ['#22547A', '#C03242'], accent: [C.gold] },
   wildlife_studio: { main:['#287C88'], accent:['#E7A54D'] },
   ranger_club: { main:['#386344'], accent:['#D4813E'] },
+  cedar_terrace:{main:[ROOF],accent:[LINEN]},
+  cedar_hide:{main:[ROOF],accent:[LINEN]},
+  bench:{main:[C.greenDark]},
+  lamp:{main:[C.greenDark]},
+  drinking_fountain:{main:[C.stoneLight],accent:[C.gold]},
+  viewing_blind:{main:[['#8FAE58','#7D9C4B','#A6B867','#C2AE5C','#5E7434']],accent:[C.cream]},
   steppe_kitchen: { main:['#AF4938'], accent:['#397D7B'] },
   panda_buns: { main: ['#11776C'], accent: ['#C03242'] },
   track_lab: { main: ['#11776C'], accent: ['#E9A73E'] },

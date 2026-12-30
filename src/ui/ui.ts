@@ -1,22 +1,27 @@
+import { catalogKeys, listKeys, editCommand, shifted, type DeskAction } from './shortcuts.ts';
 import { gardenEditor } from './garden-style.ts';
 import { walkPassage } from './passage-tour.ts';
 import './passage.css';
 import './problems.css';
 import './sheet-memory.css';
+import { birdEditor } from './aviary.ts';
 import { passageEditor } from './passage.ts';
 import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
 import './guest-trails.css';
 import { careRounds } from './care-rounds.ts';
-import { SHEET, blank, memories, putAway, putBack, type Memory, type SheetId } from './sheet-memory.ts';
+import { SHEET, blank, memories, putAway, putBack, type Memory, type SheetId, type LeaveSheet } from './sheet-memory.ts';
 import { herdManager } from './herd-manager.ts';
 import { unsavedSizes } from './herd-sizes.ts';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
+import './work-slip.css';
 import './title.css';
 import './park.css';
+import './catalog-filters.css';
+import './species-compare.css';
 import './paint-shop.css';
 import './blueprints.css';
 import './workshop.css';
@@ -39,6 +44,7 @@ import { ParkView } from './park-view.ts';
 import './park-view.css';
 import { buildShortcuts } from './build-shortcuts.ts';
 import { openingSheet } from './build-first.ts';
+import { districts } from './districts.ts';
 import { plaza } from './plaza.ts';
 import './transport.css';
 import './custom-zoo.css';
@@ -54,7 +60,7 @@ import { grown } from '../sim/animal-memory.ts';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import type { App, Category, Client, HabitatTarget, ListId, PortraitKind } from './app.ts';
+import type { App, Category, Client, HabitatTarget, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
@@ -135,9 +141,31 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   let memory = memories(), left: SheetId | null = null;       // what the big sheets remember of this zoo, and the one the player left to look at something
   root.classList.add('mm'); root.append(world);
   /** One of the big sheets. `make` gets the way out that leaves a way back. */
-  function sheet(id: SheetId, make: (away: () => void) => HTMLElement, onClose?: () => void) {
+  let returnToPark:(()=>void)|undefined;
+  function sheet(id: SheetId, make: (away: LeaveSheet) => HTMLElement, onClose?: () => void) {
     keys.clear(); hud.closePop(); app.sfx('open'); app.setLeft(null); const m: Memory<unknown, unknown> = memory[id];
-    dialogs.show(SHEET[id], close => make(() => { close(); app.setLeft(id); }), { cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose });
+    const view=game.view.rememberView(),selection=inspect.remember(),list=lists.remember(),layer=overlay,chase=following;
+    const origin=live, park=game.sim;
+    dialogs.show(SHEET[id], close => make(destination => {
+      const spot=origin?.place();
+      close();
+      if(destination && origin)return;
+      origin?.close();
+      app.setLeft(id);
+      returnToPark=()=>{
+        if(app.tools.tool)app.tools.set(null);
+        app.follow(null);app.setOverlay(layer);list();selection();view();
+        if(chase&&refPoint(app.sim(),chase))app.follow(chase);
+        if(spot && game.sim===park){
+          app.livePark();
+          live?.resume(spot);
+        }
+      };
+    }), { report:true,cls: { care: 'care-rounds', animals: 'herd-manager', guests: 'guest-manager' }[id], before: box => putAway(m, box), onClose:()=>{
+      if(origin && origin===live && game.sim===park)origin.resume();
+      if(!origin&&game.sim===park)clock=REFRESH;
+      onClose?.();
+    } });
   }
 
   let live: ReturnType<typeof livePark> | undefined;
@@ -159,15 +187,16 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }, { cls: 'live-park', live: true, onClose: () => { live = undefined; hud.onLiveMap(false); clock = REFRESH; } });
     },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
+    districts(seed) { app.setLeft(null); app.sfx('open'); dialogs.show('District palettes',close=>districts(app,close,seed),{cls:'districts'}); },
     plaza(station) { app.setLeft(null); app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
-    left:()=>left,setLeft(id){left=id;if(playing&&game.sim)hud.update();},
+    left:()=>left,setLeft(id){left=id;if(!id)returnToPark=undefined;if(playing&&game.sim)hud.update();},
     comeBack(){
       const id=left;if(!id)return;
-      const spot=memory[id];
+      const spot=memory[id];returnToPark?.();returnToPark=undefined;
       if(id==='care')openCare();else if(id==='animals')openAnimals();else openGuests();
       putBack(spot,[...root.querySelectorAll<HTMLElement>('.veil>.modal')].at(-1)!);
     },
-    manageCare(){memory.care=blank(memory.care.look);openCare();},
+    manageCare(exhibit){memory.care=blank(memory.care.look);if(exhibit)memory.care.spot.exhibit=exhibit;openCare();},
     manageAnimals(need,exhibit,tab){
       memory.animals=blank(need||exhibit||tab?{}:memory.animals.look);
       openAnimals(need,exhibit,tab);
@@ -213,7 +242,12 @@ export function createUi(root: HTMLElement, game: Game): Ui {
         return visitor.el;
       },{cls:'exhibit-trial',onClose:()=>{root.classList.remove('trial');leave?.();}});
     },
-    passage(id,align){app.sfx('open');dialogs.show('Aquarium passage',close=>passageEditor(app,id,close,align),{cls:'plaza habitat-designer glass-editor'});},
+    passage(id,align){
+      app.sfx('open');
+      const glass=app.sim().d.byId.exhibit(id)?.tank;
+      dialogs.show(glass?'Aquarium passage':'Walk-through aviary',
+        close=>glass?passageEditor(app,id,close,align):birdEditor(app,id,close),{cls:'plaza habitat-designer glass-editor'});
+    },
     furnish(id,building){app.sfx('open');dialogs.show('Furnish exhibit',close=>furnishingEditor(app,id,close,building),{cls:'plaza habitat-designer edit-terrain'});},
     editPlants(id,kind,saved){app.sfx('open');dialogs.show('Edit plants',close=>gardenEditor(app,id,close,kind,saved),{cls:'plaza habitat-designer edit-terrain'});},
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
@@ -362,9 +396,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     small('save', 'Save game (Ctrl S)', () => false, () => app.saveDialog('save')),
   ].map(x => only('desk-aid', x));
   // Three groups after Undo and Clear: the picture (grid, cutaway), the zoo (status, goals, research, messages) and the game (postcard, save, help, options). `lead` opens a group where the desk is two keys wide.
-  const dock = new Dock(app, [aids[0], aids[1], only('lead', small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo'))), only('lead', goals), lab, mail, only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), only('lead', aids[2]), only('lead', aids[3]), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
-  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }, () => hud.b.update()), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
-  world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
+  const dialogs = new Dialogs(app);
+  const dock = new Dock(app, dialogs, [aids[0], aids[1], only('lead', small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo'))), only('lead', goals), lab, mail, only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), only('lead', aids[2]), only('lead', aids[3]), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
+  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }, () => hud.b.update()), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
+  world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, inspect.cards.el, books.el, newex.el, coach.el, dock.card, title.el);
 
   const showBuildTools=buildShortcuts(app);
   const parkView=new ParkView(app,()=>dock.searchAll());
@@ -405,10 +440,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   }
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
-    get coversPark() { return !!live || transport.mapVisible; },
+    get coversPark() { return !!live || transport.mapVisible || dialogs.reportOpen(); },
     get liveMap() { return live; },
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) {
         wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh();
@@ -425,20 +460,29 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       if (!playing || !game.sim) { title.frame(dt); portraits.pump(share(dt, 6)); return; }
       // The wildlife camera keeps the light it was opened in. Tank tours and trials hold up this frame, and postcards the clock.
       const turned = game.speed() && !wildlife.active ? app.daylight.frame(dt) : null; if (turned) game.view.light(turned, false, SLOW_TURN);
+      // These paused reports own their previews and updates. Leave
+      // the background at the last completed frame until dismissal.
+      if(dialogs.reportOpen()){
+        portraits.pump(share(dt,5));return;
+      }
       if (live) { live.frame(dt); return; }
       if (transport.active) { transport.frame(dt); clock+=dt; if(clock>=REFRESH){clock=0;transport.update();}return; }
       if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } if (left && app.tools.tool) left = null; hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
+  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */
-  const SHORTCUTS: Record<string, Category> = {
-    KeyB: 'barriers', KeyL: 'animals', KeyH: 'buildings', KeyN: 'staff',
-    KeyT: 'ground', KeyJ: 'plants', KeyY: 'paths', KeyU: 'ocean', KeyI: 'dinos',
+  const desk: Record<DeskAction, () => void> = {
+    workshop: () => app.workshop(), plaza: () => app.plaza(), transport: () => app.transport(),
+    habitat: () => app.habitat(), walk: () => app.habitat(undefined, undefined, 'walk'),
+    gap: () => app.habitat(undefined, undefined, true), office: () => app.manageGuests('office'),
+    live: () => { if (!app.sim().state.planning) app.livePark(); },
+    next: () => { app.watch.next(); refresh(); }, guide: () => openGuide(),
+    colors: () => { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); },
+    zoo: () => { app.book(books.current() === 'zoo' ? null : 'zoo'); app.sfx('click'); },
   };
-  const ROSTERS: Record<string, ListId> = { KeyA: 'animals', KeyG: 'guests', KeyE: 'exhibits', KeyS: 'staff' };
   const MOVE: Record<string, string> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' };
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input:not([type=checkbox]):not([type=range]),textarea,select') || t.isContentEditable);
   addEventListener('keydown', e => {
@@ -452,17 +496,30 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (e.key === 'Escape') { if (typing(e.target) && !dialogs.open()) { e.preventDefault(); (e.target as HTMLElement).blur(); return; } if (dialogs.back() || (!playing && title.back()) || hud.closePop()) e.preventDefault(); else if (playing) { e.preventDefault(); if (app.tools.cancel()) return; if (root.classList.contains('more-open')) root.classList.remove('more-open'); else if (newex.close()) return; else if (books.current()) books.open(null); else if (lists.current()) app.list(null); else if (dock.category()) app.dock(null); else if (inspect.current()) app.select(null); else if (left) app.setLeft(null); else if (overlay !== 'none') app.setOverlay('none'); else app.menu(); } return; }
     if (typing(e.target) || !playing || dialogs.open()) return;
     const onButton = keyed && document.activeElement instanceof HTMLElement && document.activeElement.matches('button,summary,input');
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
-    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); app.tools.redo(); return; }
-    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || e.code === 'KeyX' || e.code === 'KeyV') && !String(getSelection() ?? '')) { e.preventDefault(); if (e.repeat) return; if (e.code === 'KeyV') { if (!app.tools.again()) app.dock('blueprints'); } else app.dock('blueprints', e.code === 'KeyX' ? 'bc:move' : 'bc:copy'); return; }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) app.saveDialog('save'); return; }
+    const edit = editCommand(e);
+    if (edit) {
+      if (['copy','move','paste'].includes(edit) && String(getSelection() ?? '')) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      switch (edit) {
+        case 'undo': app.tools.undo(); break;
+        case 'redo': app.tools.redo(); break;
+        case 'save': app.saveDialog('save'); break;
+        case 'paste': if (!app.tools.again()) app.dock('blueprints'); break;
+        default: app.dock('blueprints', edit === 'move' ? 'bc:move' : 'bc:copy');
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.shiftKey && (ROSTERS[e.code] || e.code === 'KeyZ')) {
-      e.preventDefault(); if (e.repeat) return;
-      const list = ROSTERS[e.code];
-      if (list) app.list(lists.current() === list ? null : list);
-      else app.book(books.current() === 'zoo' ? null : 'zoo');
-      app.sfx('click'); return;
+    if (e.shiftKey) {
+      const list = listKeys[e.code], action = shifted.get(e.code);
+      if (list || action) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (action) desk[action]();
+        else { app.list(lists.current() === list ? null : list); app.sfx('click'); }
+        return;
+      }
     }
     // With a tool in hand the arrows are for the ground, also from the key that was pressed last: a paint can or a brush size has no use for them. Enter belongs to that key until then.
     if (app.tools.tool && !(onButton && document.activeElement!.matches('input:not([type=checkbox])'))) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : !onButton && e.key === 'Enter' && !e.repeat && app.tools.press()) { if (onButton) (document.activeElement as HTMLElement).blur(); e.preventDefault(); return; } }
@@ -475,20 +532,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if(e.code==='KeyZ'){e.preventDefault();parkView.toggleNames();}
     else if (e.key === '?' || e.key === 'F1') { e.preventDefault(); app.help(); }
     else if (e.key === '/') { e.preventDefault(); dock.searchAll(); }
-    else if (e.code === 'KeyT' && e.shiftKey) app.transport();
-    else if (e.code === 'KeyH' && e.shiftKey) app.workshop();
-    else if (e.code === 'KeyJ' && e.shiftKey) app.plaza();
-    else if (e.code === 'KeyL' && e.shiftKey) app.habitat();
-    else if (e.code === 'KeyY' && e.shiftKey) app.habitat(undefined,undefined,'walk');
-    else if (e.code === 'KeyB' && e.shiftKey) app.habitat(undefined,undefined,true);
-    else if (e.code === 'KeyP' && e.shiftKey) app.manageGuests('office');
-    else if (e.code === 'KeyU' && e.shiftKey && !app.sim().state.planning) app.livePark();
-    else if (e.code === 'KeyN' && e.shiftKey) { app.watch.next(); refresh(); }
-    else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
+    else if (catalogKeys[e.code]) { const cat = catalogKeys[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
     else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.bends() || app.tools.tool?.kind === 'stamp' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
-    else if (e.code === 'KeyC' && e.shiftKey) { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); }
     else if (e.code === 'KeyC') { const on = app.tools.tool?.kind === 'copy'; app.sfx(on ? 'close' : 'open'); app.dock(on ? null : 'blueprints', 'bc:copy'); }
     else if (e.code === 'KeyF' && app.tools.tool?.kind === 'stamp') app.tools.flip();
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
@@ -497,7 +544,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
     else if (e.code === 'KeyG') { toggleGrid(); app.sfx('click'); }
     else if (e.code === 'KeyV') { toggleCutaway(); app.sfx('click'); }
-    else if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) { if (e.shiftKey) openGuide(); else hud.toggleMap(); } }
+    else if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) { hud.toggleMap(); } }
     else if (e.code === 'KeyO') { app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(overlay) + (e.shiftKey ? OVERLAYS.length - 1 : 1)) % OVERLAYS.length]); app.sfx('click'); refresh(); }
     else if (e.code === 'KeyK') { turnLight(app, e.shiftKey); refresh(); }
     else if (e.key === '+' || e.key === '=') v.zoomBy(1.25); else if (e.key === '-') v.zoomBy(0.8);

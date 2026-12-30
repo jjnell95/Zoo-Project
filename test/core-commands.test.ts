@@ -66,7 +66,10 @@ test('buildings do not overlap anything they should not', () => {
   assert.match(say({ type: 'building', def: 'snack_kiosk', x: 0, y: 10, rot: 0 }), /outside your land/);
   assert.match(say({ type: 'path', tiles: [at(s, 20, 18)], path: 'gravel' }), /restroom is in the way/);
   assert.match(ok(s, { type: 'building', def: 'snack_kiosk', x: 40, y: 40, rot: 0 }).reason!, /needs a path/);
-  assert.equal(ok(s, { type: 'building', def: 'snack_kiosk', x: 24, y: 19, rot: 0 }).reason, undefined);
+  assert.match(ok(s, { type: 'building', def: 'snack_kiosk', x: 24, y: 19, rot: 0 }).reason!, /cannot reach it from the entrance/);
+  const {x,y}=s.state.entrance;
+  ok(s,{type:'path',tiles:box(s,x,y-5,1,6),path:'gravel'});
+  assert.equal(ok(s,{type:'building',def:'snack_kiosk',x,y:y-6,rot:0}).reason,undefined);
 });
 test('plants snap to quarter tiles, four to a tile, and respect the ground', () => {
   const s = land(), o = ok(s, { type: 'prop', items: [1, 2, 3, 4, 5].map(() => ({ def: 'birch' as const, x: 20.1, y: 20.1 })) });

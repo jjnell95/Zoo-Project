@@ -33,7 +33,7 @@ const prehistoric = marine + Math.ceil(count('marine') / 7);
 const legends = prehistoric + Math.ceil(count('prehistoric') / 6);
 const fossil = legends + Math.ceil(count('cryptid') / 6);
 const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
-const wildlife = parkMap + parks.length, office = wildlife + 1, terrain = office + 1;
+const wildlife = parkMap + parks.length, office = wildlife + 1, encounters = office + 1, lodge = encounters + 1, spot = lodge + 1, staff = spot + 1, mood = staff + 1, walks = mood + 1, terrain = walks + 1;
 const scenery = terrain + Math.ceil(TERRAIN_IDS.length / 16);
 const facilities = scenery + Math.ceil(PROP_IDS.length / 20);
 const tours = parks.map(park => {
@@ -59,7 +59,7 @@ const sheet = (theme, label, title, intro, body) => {
     <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Maps</a><a href="#p${terrain}">Terrain</a><a href="#p${scenery}">Planting</a><a href="#p${facilities}">Buildings</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[encounters,'Wild Encounters'],[lodge,'Redwood Lodge'],[spot,'Six to spot'],[staff,'Care and cleanup'],[mood,'Guest mood'],[walks,'Guest routes'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
   <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
@@ -103,12 +103,12 @@ const palettes = [
   ['Tropical tank', 'reef', 'lagoon', 'staghorn_coral', 'anemone', 'table_coral'],
 ];
 sheet('land', 'Planting ideas', 'Ground, trees and water',
-  'Paint a base and a second texture. Under Trees, pick a plant and choose Custom. Combine up to six types or load a starter mix. Pick a width and density, then choose Use mix.',
+  'In Trees, choose a plant and select <b>Custom</b>. Mix up to six plants. Open <b>Balance</b> to favor a species. Raise drift breadth to make wider groups where a layout allows.',
   palettes.map(([label, ...ids]) => `<article class="palette"><h2>${label}</h2>${ids.map((id,i) => {
     const item = i < 2 ? TERRAIN[id] : PROPS[id];
     return `<div>${sprite(i < 2 ? 'terrain' : 'prop', id, 61)}${item.name}</div>`;
   }).join('')}</article>`).join('') +
-  '<aside>Save named mixes in this browser. One stroke can plant a bank and a pond. Undo takes back the whole stroke.</aside>');
+  '<aside>Weights apply where each plant can grow. Save mixes in this browser. One Undo takes back the whole stroke.</aside>');
 
 // Print real planner footprints. Coordinates use the same tile units as the game.
 const sim = createSim({ scenario: blankPlot({ ...SANDBOX, climate: 'tropical', size: [48, 48] }), zooName: NAME, freeBuild: true, allResearch: true });
@@ -155,6 +155,8 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Wild Encounters': [[51,43,'Orchid Walk'],[29,43,'Feeding talk'],[15,23,'Cretaceous Rise']],
+  'Coast Redwood Lodge': [[16,30.5,'Dining terrace'],[38,31,'Bear hide'],[25,38,'Fern Creek']],
   'Southern Skies': [[28,24,'Three bridges'],[13,44.5,'Steppe Safari'],[33,15,'River to Ridge']],
   'Wildwood Reserve': [[23,12,'Rainforest'],[51,23,'Desert'],[16,49,'Deciduous woodland'],[46,54,'Taiga'],[26,39,'Island café']],
   'Willow Bend Zoo': [[52.5,86,'Fountain Court'], [14,60,'Treetop Hollow'], [43,24,'Savanna Walk'], [84,18,'Tarn Hill'], [58,60,'Willow Lake'], [82,79,'Kelp Cove']],
@@ -205,6 +207,8 @@ for (const [i, park] of tours.entries()) {
   }
   const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} · ${parkMap+j}</a>` : '').join('');
   sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
+    name === 'Coast Redwood Lodge' ? `Select <b>Zoo tours</b> to open this editable park with ${animals.length} elk and black bears in two separate habitats. Follow the paths to the creek. See <a href="#p${lodge}"><b>Lunch at the lodge · ${lodge}</b></a> to find a view from a table.` :
+    name === 'Wild Encounters' ? `In <b>Zoo tours</b>, meet ${animals.length} residents from ${residents.size} species. Select a portrait to see its habitat plan. Read <a href="#p${encounters}"><b>Walk among the birds · ${encounters}</b></a> for the aviary and the feeding talk.` :
     park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play Ranger Days</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
     `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
     `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
@@ -234,6 +238,83 @@ sheet('land', 'Park office', 'Growing a zoo',
     <div><h2>Play Ranger Days</h2><p>Open Southern Skies under Zoo tours. Raise the target to 1,000. Guests who spot three species can earn a pin at the Junior ranger club. Try the quiz yourself.</p></div>
     <div><h2>Make it a day out</h2><p>Pick up a print of an animal a guest saw. Select the Wildlife studio, then Open gallery. Stop at the Steppe kitchen for a meal with no wrappers to drop.</p></div>
   </div><aside>Turn on <b>Quiet news</b> for warnings and replies. Read routine updates in Messages.</aside>`);
+
+const tourWindow = (name, caption) => {
+  const park = tours.find(p => p.name === name);
+  return `<img class="park" src="${park.photo}" alt="${caption}">`;
+};
+const tourLink = name => {
+  const n = parkMap + tours.findIndex(p => p.name === name);
+  return `<a href="#p${n}"><b>${name} map · ${n}</b></a>`;
+};
+sheet('ocean','Wild Encounters','Walk among the birds',
+  'Choose <b>Wild Encounters</b> in Zoo tours. Find Orchid Walk to the east. Watch for groups crossing between the two doors. Then follow the path west to the giraffes.',
+  `${tourWindow('Wild Encounters','The giraffe habitat and guest paths in Wild Encounters')}
+  <div class="how">
+    <div><h2>Make a bird walk</h2><p>Try rainbow lorikeets. Leave a straight strip of 5 to 22 level, dry tiles. Connect paths outside both ends to the entrance. In the exhibit, choose <b>Walk-through aviary</b>.</p></div>
+    <div><h2>Look after the flock</h2><p>Give birds space to retreat. Check for a keeper, illness, stress or a missing path if groups stop entering. Closing the walk lets current visitors leave.</p></div>
+    <div><h2>Invite a giraffe</h2><p>Set a <b>Feeding talk</b> against two glass panels with its door on a path. Leave two rows clear inside. Turn on <b>Giraffe browse deck</b> and hire a tour guide.</p></div>
+    <div><h2>Watch for a bite</h2><p>Two groups can join. One adult offers a branch from keeper stock. Each giraffe can take one every ten days. If the animal declines, the guide talks about diet.</p></div>
+  </div><aside>${tourLink('Wild Encounters')} &nbsp; Cross the river to see Quetzalcoatlus take flight.</aside>`);
+
+sheet('land','Coast Redwood Lodge','Lunch at the lodge',
+  'Open <b>Coast Redwood Lodge</b> in Zoo tours. Cross the west bridge past the quiet garden. The covered terrace looks out over Elk Meadow. To see black bears, take the east bridge.',
+  `${tourWindow('Coast Redwood Lodge','Coast redwoods beside the covered dining terrace facing the meadow')}
+  <div class="how">
+    <div><h2>Check the view</h2><p>Select the terrace to see which tables are occupied and who spotted wildlife. Use <b>View habitat</b> and <b>Show views</b> to check the windows. Elk may be resting out of sight.</p></div>
+    <div><h2>Follow a keeper</h2><p>On the Exhibit tab choose <b>Trace care</b> and <b>Meal delivery</b>. Keep the gate approach clear. Watch the food supply and the route when adding trees near the fence.</p></div>
+    <div><h2>Build a terrace</h2><p>In Plazas (Shift + J), choose <b>Waterside terrace</b>. Leave an 11 × 7 site. Link the path to the entrance. Four groups can dine at a time and six more can wait.</p></div>
+    <div><h2>Change the finish</h2><p>Use <b>District palettes</b> in Workshop (Shift + H) to refinish Fern Creek. Choose <b>Keep my design</b> on a building you want to leave as it is. Undo to compare.</p></div>
+  </div><aside>${tourLink('Coast Redwood Lodge')} &nbsp; Save your changes to keep a personal copy.</aside>`);
+
+const watchList = [
+  ['humboldt_penguin','Burrow Beach','Watch a swimmer tuck its feet in a dive and climb back onto the bank. Check a den for eggs during nesting. Keep a quiet retreat behind the shore.'],
+  ['atlantic_horseshoe_crab','Moon Tide','Go down to the sandy bottom of the saltwater tank. Look for the legs working below the shield as the crab searches the floor.'],
+  ['tufted_capuchin','Nutcracker Grove','Follow a capuchin from the climbing poles to a treat barrel. Watch the hands during a puzzle. The troop still needs its food from a keeper.'],
+  ['black_howler','Chorus Hill','Find a relaxed group in the canopy. Watch the throat and listen for a call. Look for the lighter coats of females and young.'],
+  ['lowland_tapir','Tapir Backwaters','Wait by the muddy pool for a wallow. Follow the short trunk as the tapir investigates the ground. Young calves have pale stripes and spots.'],
+  ['quetzalcoatlus','Cretaceous Rise','Give the animal room to launch, glide and land. Its movement and appearance are a reconstruction of a flying reptile from the Cretaceous.'],
+];
+sheet('land','Wild Encounters','Six to spot',
+  `Find these residents on the ${tourLink('Wild Encounters')}. Select a portrait here to see its plan. In the game, select <b>Close-up</b> to follow an animal at its own pace.`,
+  watchList.map(([id,area,copy]) => `<article class="stop sighting"><a href="#bio-${id}">${sprite('species',id,99)}</a><div><h2>${SPECIES[id].name} <small> · ${area}</small></h2><p>${copy}</p></div></article>`).join('') +
+  '<aside>In Adopt, open <b>Compare</b> to check up to four species. Read the warning for each pair before you plan a shared enclosure. A moat cannot hold every animal.</aside>');
+
+const remedies = [
+  ['entrance','Crowds growing too fast','Pause with Space. In <b>Park office</b> (Shift + P), check the gate limit. <b>Stop growth</b> restores your earlier settings. Families already inside can finish their visit.'],
+  ['bin','Litter by the food stands','Select <b>Plan trash cans</b> to preview sites before you spend. Check <b>View crew</b> for workers covering bins, litter and repairs. Leave some staff free to roam.'],
+  ['exhibit_sign','A weakening fence','Check <b>Problems</b> to see who is coming. Inspect the barrier and follow the maintenance worker. A decorative rail or a line of trees cannot close a gap.'],
+  ['keeper_station','An empty tray or dirty exhibit','Open <b>Care rounds</b> (Shift + E). Check <b>Local assignments</b> for missing cover. Select <b>Trace care</b> in an exhibit. A solid line shows an assigned route. A dashed line shows a possible one.'],
+  ['vet_hospital','A sick animal','Look for a vet and check which habitats they cover. Follow the worker to the patient. If a route fails, check for solid obstacles. Workers can use open ground.'],
+  ['filtration_plant','Cloudy water','Check tank quality and the marine biologist’s workload. Keep space clear along the rim. Look at the ladder route if a diver cannot reach the job.'],
+  ['bench','Long walks and hungry guests','Use <b>Guest management</b> to find people who need help. Follow their paths to the nearest open facilities. A shop across the fence may be a long detour.'],
+];
+sheet('land','Park office','Care and cleanup',
+  'Select the alert count beside the map to see current problems. Focus first on animals at risk and broken barriers. A job can already be on its way to being fixed.',
+  remedies.map(([id,title,copy]) => `<article class="stop">${sprite('building',id,99)}<div><h2>${title}</h2><p>${copy}</p></div></article>`).join('') +
+  '<aside>Open the <b>Live map</b> (Shift + U) to run a busy park in 2D and follow staff on duty.</aside>');
+
+const helpPage=(title,intro,entries,end)=>sheet('land','Park office',title,intro,
+  entries.map(([id,title,copy])=>`<article class="stop sighting">${sprite('building',id,99)}<div><h2>${title}</h2><p>${copy}</p></div></article>`).join('')+
+  '<aside>'+end+'</aside>');
+helpPage('Why are guests angry?',
+  'Open <b>Park office</b> (Shift + P) and choose <b>Guest mood</b>. Start with angry visitors. The mood number counts everyone on site, including people walking out.',[
+    ['entrance','Check the size of the problem','Each person counts once. A simulated group can stand for several families. Guests below 40 points are angry. Happy begins at 70. Compare <b>Still visiting</b> with <b>Heading home</b>.'],
+    ['bench','Read a guest’s day','Pick a problem and select a group. Red dots mark angry guests. Switch to <b>Mood losses this visit</b> to see what cost them points. A cheerful remark can come from earlier in the day.'],
+    ['drinking_fountain','Check the queue before buying anything','Thirsty guests may be stuck on a platform. Choose <b>Check waits</b> when it appears, or select <b>In line</b> at the top. Check how many angry people are in each queue.'],
+    ['welcome_arch','Choose how to shorten the wait','Offer a walking route as well as a ride. <b>More departures</b> previews the extra upkeep. Starting frequent service returns riders to their platforms and resets their wait.'],
+    ['snack_kiosk','Put the right service along the route','Use the service map to check walking distance to an open door. A guest on the way home can still stop nearby. Check capacity and prices before adding another counter.'],
+    ['exhibit_sign','Look back after they leave','Expand <b>How scores work · Exit surveys</b> for this month or last month. Each setback shows how many affected guests left angry. Location links show one recent example.'],
+  ],'One person may be both thirsty and tired. Counts across issues can overlap. Older saves begin recording point losses and exit surveys when you resume.');
+helpPage('Bring visitors to quiet habitats',
+  'Choose <b>Guest routes</b> in <b>Park office</b>. Compare successful sightings this month and last month before planning another attraction.',[
+    ['exhibit_sign','Find the gap','Look for occupied exhibits with no sightings. Check path access first. A crowd at the fence with few sightings calls for a better view. Leave room for animals to retreat.'],
+    ['entrance','Give out explorer maps','Choose <b>Some</b> for a gentle start. <b>Many</b> offers more arriving groups a quieter destination. Guests can still choose food, rest or a favourite animal. The maps respect visit limits.'],
+    ['quiet_garden','Plant a garden walk','Pick a destination, then <b>Garden walk</b>. Trace the route from the gate on foot or allow rides. Pick a planting style. Toggle numbered sections to keep a favourite view open.'],
+    ['bin','Fill service gaps along the way','Preview benches, water, bins and path borders with the planting. Check the total before you build. Leave <b>Replace old borders</b> off to keep existing edging.'],
+    ['picnic_table','Give takeout customers somewhere to sit','Select <b>In line</b>, then <b>Picnic tables</b>. Check for open tables close to the food stands. A guest carrying a hot meal will only walk a short way for a seat.'],
+    ['keeper_station','Keep staff within reach','Open <b>Staff coverage</b> to compare travel and work. Turn on <b>Standby posts</b> to spread roaming workers between calls. Your existing assignments and patrols stay in place.'],
+  ],'Use <b>Live map</b> (Shift + U) to watch the result. Check sightings and waiting times after a full month. Make one change at a time so you can see what helped.');
 
 // The reference pages use catalog prices so a plan can be costed offline.
 const AZ = (a,b) => a.name.localeCompare(b.name,'en');
@@ -324,6 +405,8 @@ article {border-bottom:1px solid #d7c9a8; display:flex; align-items:center; gap:
 .cards span {color:#634d36}
 .stop {height:99px; gap:18px}
 .stop .pic {width:99px}
+.sighting {height:111px}
+.sighting small {font-size:16px;color:#635737}
 .palette {display:grid; grid-template-columns:154px repeat(5,1fr); gap:7px; height:87px}
 .palette div {font-size:14px; text-align:center; line-height:1.01; font-weight:500}
 .palette h2 {font-size:21px; max-width:136px}

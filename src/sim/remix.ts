@@ -11,6 +11,7 @@ import { cleanText } from '../core/text.ts';
 import { MAP_SIZES, newDesign } from '../content/zoo-design.ts';
 import { customGame } from './designer.ts';
 import { calendar, openingRating } from './economy.ts';
+import { newDeck } from '../core/browse-deck.ts';
 import { LEAD } from './feedings.ts';
 import { suitability } from './suitability.ts';
 import { askingFor, sizesOf } from './population.ts';
@@ -33,13 +34,14 @@ function facility(b:Building):Building {
     ...(b.eventDelay&&def==='show_stadium'?{show:{next:b.eventDelay,tank:0,until:0,performers:[],
       ...(b.program?{gap:b.program.days}:{})}}:{}),
     ...(course?{course:[...course]}:{}),
-    ...(feeding?{feeding:{days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
+    ...(feeding?{feeding:{...(feeding.deck?{deck:newDeck()}:{}),days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
 function home(e:Exhibit,intended=e.intended):Exhibit {
   const {id,name,tiles,gate,gateManual,tank,salinity,foodAt,stain}=e;
   return {id,name,tiles:tiles.slice(),gate,gateManual,tank,salinity,foodAt,waterQuality:100,food:0,dirt:0,
     donations:0,donationsLast:0,viewers:0,viewersLast:0,quality:0,stars:0,built:0,spent:0,spentLast:0,
     ...(e.gallery?{gallery:{...e.gallery}}:{}),
+    ...(e.aviary?{aviary:{...e.aviary}}:{}),
     ...(e.viewPlan?{viewPlan:{...e.viewPlan}}:{}),
     ...(intended?{intended}:{}),...(e.groups?{groups:structuredClone(e.groups)}:{}),...(e.standing?{standing:askingFor(sizesOf(e))}:{}),...(e.family?{family:true}:{}),...(e.feedingSpot!==undefined?{feedingSpot:e.feedingSpot}:{}),...(e.community?{community:[...e.community]}:{}),...(stain?{stain}:{})};
 }
@@ -86,6 +88,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.world.barrierCond.forEach((_,i,a)=>{if(s.world.barrier[i])a[i]=100;});
   s.entrance={...from.entrance};
   s.seed=from.seed;
+  if(from.explorerMaps)s.explorerMaps=from.explorerMaps;
   if(from.guestLimit)s.guestLimit=from.guestLimit;
   if(from.crowd)s.crowd=from.crowd;
   if(from.growth)s.growth=startGrowth(s,from.growth.target);
@@ -93,6 +96,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.props=structuredClone(from.props);
   s.wild=from.wild;
   s.nextId=from.nextId;
+  if(from.districts)s.districts=structuredClone(from.districts);else delete s.districts;
   if(from.colors)s.colors=structuredClone(from.colors);else delete s.colors;
   s.buildings=from.buildings.map(facility);
   s.exhibits=from.exhibits.map(e=>home(e,e.intended??source.d.animalsIn(e.id)[0]?.species));

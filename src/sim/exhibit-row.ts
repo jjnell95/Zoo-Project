@@ -201,7 +201,7 @@ export function combineHomes(s:Sim,row:Pick<ExhibitRow,'bank'|'corners'>,print:B
       });
     }
     const r=p.rooms[0];
-    print.rooms.push({...r,at:at(r.at),...(r.gallery?{gallery:mapGallery(r.gallery,at)}:{}),...(r.feedingSpot!==undefined?{feedingSpot:at(r.feedingSpot)}:{}),
+    print.rooms.push({...r,at:at(r.at),...(r.gallery?{gallery:mapGallery(r.gallery,at)}:{}),...(r.aviary?{aviary:{...mapGallery(r.aviary,at),closed:r.aviary.closed}}:{}),...(r.feedingSpot!==undefined?{feedingSpot:at(r.feedingSpot)}:{}),
       ...(r.gate!==undefined?{gate:edgeOn(print,p,r.gate,x,y)}:{})});
   }
   print.fence=[...walls].map(([e,q])=>[e,q.id]);

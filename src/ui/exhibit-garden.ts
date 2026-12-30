@@ -1,3 +1,4 @@
+import { shelf } from './planting.ts';
 import { PROPS, SPECIES } from '../content/index.ts';
 import type { ModelResident, PropId, Rot } from '../core/types.ts';
 import { colorIndex } from '../core/animal-colors.ts';
@@ -95,7 +96,9 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     h('option',{value:'backdrop'},'Backdrop'),h('option',{value:'low'},'Low cover'),
     h('option',{value:'shore'},e.tank?'Tank edges':'Pond margins'),
     food.length>0&&h('option',{value:'forage'},'Foraging beds'));
+  const saved=shelf();
   const plant=h('select',{'aria-label':'Plant selection'},h('option',{value:''},'Regional mix'),
+    saved.length>0&&h('optgroup',{label:'Saved mixes'},saved.map((m,i)=>h('option',{value:'mix'+i},'Mix · '+m.name))),
     [...bed.choices].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>
       h('option',{value:p.id},p.name+(food.includes(p)?' · Foraging':''))));
   const lane=h('select',{'aria-label':'Open space'},['Narrow','Balanced','Wide'].map((name,i)=>
@@ -146,8 +149,8 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     const hint=loss?'Extra cover lowers suitability. Use Auto to limit planting.':
       options.style==='forage'?'The animals can visit these plants between meals.':
       'Existing plants stay. Paint beds to keep a clearing or choose where to plant first.';
-    note.textContent=short?'Preview over budget. '+plan.reason:plan.reason||hint;
-    note.classList.toggle('warn',!!plan.reason||loss);
+    note.textContent=short?'Preview over budget. '+plan.reason:plan.reason||[plan.warning,loss||!options.mix?hint:'Follows the saved mix within the selected beds and clearings.'].filter(Boolean).join(' ');
+    note.classList.toggle('warn',!!plan.warning||!!plan.reason||loss);
     fill(changes,plan.changes.map(({species:id,before,after,reason})=>h('div',{class:'eg-change',title:reason||SPECIES[id].name},
       app.portrait('species',id),h('b',null,SPECIES[id].name),
       h('span',{class:after<before-.004?'eg-down':after>before+.004?'eg-up':''},Math.round(before)+'% →'),markOf(after))));
@@ -157,7 +160,7 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     update();
   }
   function choose(id?:PropId){
-    plant.value=id??'';options.plant=id;refresh();
+    plant.value=id??'';options.plant=id;options.mix=undefined;style.disabled=false;refresh();
   }
   style.onchange=()=>{
     options.style=style.value as Garden['style'];
@@ -165,7 +168,13 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     for(const o of plant.options)o.disabled=!!o.value&&options.style==='forage'&&!food.some(p=>p.id===o.value);
     choose();
   };
-  plant.onchange=()=>choose(plant.value as PropId||undefined);
+  plant.onchange=()=>{
+    if(!/^mix[0-9]+$/.test(plant.value)){choose(plant.value as PropId||undefined);return;}
+    options.mix=saved[Number(plant.value.slice(3))];
+    options.plant=undefined;
+    style.value=options.style='drifts';style.disabled=true;lane.disabled=false;
+    refresh();
+  };
   lane.onchange=()=>{options.clearing=OPENINGS[lane.selectedIndex];refresh();};
   amount.oninput=()=>{options.count=amount.valueAsNumber;refresh();};
   const side=h('div',{class:'pz-right'},h('div',{class:'hp-brush-top'},h('b',null,e.name),print&&preview,reroll),

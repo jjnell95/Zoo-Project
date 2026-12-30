@@ -3,7 +3,7 @@
 import type { Building, BuildingId, Prop, Sim } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { footprint, groundY } from '../core/grid.ts';
-import { isPost, LEAST_TIE, lengthOf, NEAR, POSTS, REACH, ropeAt, sagOf, tieOf, TIE, DROP, TREE_DECK, type Span, type TreetopId } from '../core/treetops.ts';
+import { belowRope, ROPE_CLEARANCE, isPost, LEAST_TIE, lengthOf, NEAR, POSTS, REACH, ropeAt, sagOf, tieOf, TIE, DROP, TREE_DECK, type Span, type TreetopId } from '../core/treetops.ts';
 import { buildStamp, perSim } from './animal-memory.ts';
 import { region, straight, tileAt, type Region } from './animal-nav.ts';
 
@@ -45,8 +45,6 @@ function treeAt(s: Sim, p: Prop): Stop | null {
   return { id: p.id, tree: true, x: p.x, y: p.y, base, tie: base + tie, deck: base + tie - DROP, ...TREE_DECK, exhibit: s.d.exhibitAt[tileAt(s, p.x, p.y)], to: [] };
 }
 
-const BULKY = 0.62;                     // anything on the ground taller than this would be kicked by whoever swings past
-const LEAFY = 1.05;                     // the same for a bush, which gives way
 const ARMS = 0.27;                      // room to each side of a rope
 const TREES = 3;                        // ropes from one post to trees
 /** What stops a rope between two posts, as the player would say it. Empty when nothing does. */
@@ -56,13 +54,13 @@ export function snag(s: Sim, a: Stop, b: Stop): string {
   const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, own = new Set([a.id, b.id]);
   for (let i = 1, n = Math.ceil(len / 0.2); i < n; i++) for (const side of [-ARMS, 0, ARMS]) {
     const x = a.x + (b.x - a.x) * i / n - uy * side, y = a.y + (b.y - a.y) * i / n + ux * side, h = s.d.byId.building(s.d.buildingAt[tileAt(s, x, y)]);
-    if (h && !own.has(h.id) && !BUILDINGS[h.def].onPath && BUILDINGS[h.def].height > BULKY) return says('building');
+    if (h && !own.has(h.id) && !BUILDINGS[h.def].onPath && BUILDINGS[h.def].height > ROPE_CLEARANCE) return says('building');
     if (!side && ropeAt(span, i / n) - groundY(w, x, y) < LEAST_TIE - sagOf(len)) return 'The ground rises into the rope.';
   }
   if (a.exhibit !== b.exhibit || !straight(s, a.x, a.y, b.x, b.y, 0, 0)) return says('fence');
   for (let y = Math.max(0, Math.floor(Math.min(a.y, b.y) - 0.6)); y <= Math.min(w.h - 1, Math.max(a.y, b.y) + 0.6); y++) for (let x = Math.max(0, Math.floor(Math.min(a.x, b.x) - 0.6)); x <= Math.min(w.w - 1, Math.max(a.x, b.x) + 0.6); x++) for (const p of s.d.propsAt.get(y * w.w + x) ?? []) {
     const d = PROPS[p.def], dx = p.x - a.x, dy = p.y - a.y, along = dx * ux + dy * uy, aside = Math.abs(dx * uy - dy * ux);
-    if (own.has(p.id) || d.height * p.scale < (d.kind === 'shrub' || d.kind === 'grass' ? LEAFY : BULKY) || along < 0.3 || along > len - 0.3 || aside > ARMS + (d.kind === 'rock' && d.size === 2 ? 0.25 : 0.04)) continue;
+    if (own.has(p.id) || belowRope(d,p.scale) || along < 0.3 || along > len - 0.3 || aside > ARMS + (d.kind === 'rock' && d.size === 2 ? 0.25 : 0.04)) continue;
     return says(d.kind === 'rock' ? 'rock' : d.kind === 'tree' ? 'tree' : 'plant');
   }
   return '';
@@ -120,7 +118,7 @@ export function feet(s: Sim, stop: Stop, r: Region): { x: number; y: number }[] 
     .filter(p => p.x > 0 && p.y > 0 && p.x < w.w && p.y < w.h && r.dry.includes(tileAt(s, p.x, p.y)) && straight(s, stop.x, stop.y, p.x, p.y, 0, 0));
 }
 /** Ropes that make a good home for each of them. More never hurts. */
-const ROPES: Record<TreetopId, number> = { binturong: 2, lion_tailed_macaque: 3, siamang: 3, spider_monkey: 3, golden_lion_tamarin: 2, two_toed_sloth: 1 };
+const ROPES: Record<TreetopId, number> = { binturong: 2, lion_tailed_macaque: 3, siamang: 3, spider_monkey: 3, tufted_capuchin: 3, black_howler: 2, golden_lion_tamarin: 2, two_toed_sloth: 1 };
 /** How good the climbing is for an animal that lives up there, 0..100, and what would make it better. `extra` counts posts that are only being thought about. */
 export function climbing(s: Sim, exhibit: number, id: TreetopId, extra = 0): { score: number; stops: number; ropes: number; loose: Stop[]; advice: string } {
   const all = groves(s, exhibit), main = all[0] ?? [], loose = all.slice(1).flat(), stops = main.length + extra, ropes = main.reduce((n, p) => n + p.to.length, 0) / 2 + (stops > 1 ? extra : 0), want = ROPES[id], few = want - ropes, ground = region(s, exhibit);

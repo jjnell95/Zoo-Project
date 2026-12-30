@@ -104,17 +104,17 @@ const flamingo: RigSpec = {
 /* ---- African penguin ---- */
 const TUX = '#2B2A31', SHIRT = '#F7F3EA';
 /** A penguin's wing is a stiff paddle: thick at the leading edge, dark outside and pale within, its root sunk in the shoulder. `l` is its length, `c` its widest chord and `out` how far the tip stands off the body. */
-function flipper(s: Shape, [x, y, z]: V3, l: number, c: number, out: number, top: string, under: string): void {
+export function flipper(s: Shape, [x, y, z]: V3, l: number, c: number, out: number, top: string, under: string): void {
   s.foil([[[x + c * 0.34, y + l * 0.05, z - c * 0.4], [x - c * 0.22, y + l * 0.03, z - c * 0.4], c * 0.1], [[x + c * 0.58, y - l * 0.14, z + out * 0.3], [x - c * 0.36, y - l * 0.17, z + out * 0.32], c * 0.15], [[x + c * 0.5, y - l * 0.5, z + out * 0.68], [x - c * 0.5, y - l * 0.54, z + out * 0.7], c * 0.13], [[x + c * 0.16, y - l * 0.82, z + out * 0.92], [x - c * 0.56, y - l * 0.84, z + out * 0.93], c * 0.085], [[x - c * 0.3, y - l, z + out], [x - c * 0.5, y - l * 0.99, z + out], c * 0.02]], [0, 0.1, 1], top, under);
 }
 /** A webbed foot flat on the ground: a pad that fans out forward, three toes lying on it and a blunt nail on each. `l` is its length ahead of the ankle. */
-function webFoot(s: Shape, x: number, z: number, l: number, color: string, nail: string): void {
+export function webFoot(s: Shape, x: number, z: number, l: number, color: string, nail: string): void {
   s.limb([[x - l * 0.42, l * 0.2, l * 0.2, l * 0.2], [x + l * 0.1, l * 0.15, l * 0.14, l * 0.36], [x + l * 0.62, l * 0.085, l * 0.08, l * 0.56], [x + l * 0.86, l * 0.05, l * 0.045, l * 0.5]], color, { z, seg: 6 });
   if (s.fine) for (const d of [-1, 0, 1]) { const w = d * l * 0.46, e = d ? 0.9 : 1.04; s.tube([[x - l * 0.05, l * 0.3, z + w * 0.15], [x + l * 0.5 * e, l * 0.2, z + w * 0.62], [x + l * e, l * 0.1, z + w]], [l * 0.13, l * 0.1, l * 0.065], color, 4).stud([x + l * e, l * 0.1, z + w], [1, -0.35, d * 0.4], l * 0.06, l * 0.2, nail, { sides: 4 }); }
 }
 /** Slow balancing sweeps on land. Under water each flipper beats from
  * the shoulder and changes its angle of attack on the return stroke. */
-function flippers(j:Joints,c:Cue){
+export function flippers(j:Joints,c:Cue){
   const big=j.rig.spec.len>1,swim=c.act==='swim',d=c.porpoise;
   const beat=c.t*(big?6.7:8.34)+c.seed*8.52+(d?.t??0)*.14;
   const glide=d?.glide??0,drive=.34+.49*c.mv+.32*(d?.push??0);

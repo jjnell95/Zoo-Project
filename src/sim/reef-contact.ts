@@ -4,7 +4,7 @@ import type { Animal, Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
-import { bedRadius } from './tank-bed.ts';
+import { bedRadius, tankBed } from './tank-bed.ts';
 import { octopod } from '../core/octopus.ts';
 
 // A swimmer clears the width of the whole body. A crawler can slip
@@ -45,6 +45,13 @@ export function reefLevel(s:Sim,exhibit:number,x:number,y:number){
 export function placeOnReef(s:Sim,a:Animal){
   const room=s.d.byId.exhibit(a.exhibit);
   if(!room?.tank)return;
+  if(a.species==='atlantic_horseshoe_crab'||a.species==='spider_crab'){
+    // In a new or paused aquarium the crawler should already be resting
+    // on the sand, or on top of a gallery, before its first walking tick.
+    const floor=tankBed(s,a,bodyFor(s,a),0).ahead;
+    a.pz=a.tz=a.z=Math.min(TANK_DEPTH-.45,floor)+(a.species==='spider_crab'?.02:.002);
+    return;
+  }
   if(!octopod(a.species)){
     if(room.gallery)clearGallery(s.state.world.w,room.gallery,a,bodyFor(s,a),true);
     return;

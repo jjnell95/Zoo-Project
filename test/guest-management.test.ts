@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_GUEST_LIMIT} from '../src/core/types.ts';
+import {MAX_GUEST_LIMIT,TICKS_PER_MONTH} from '../src/core/types.ts';
 import {available, inGrounds, lineOutcome, people} from '../src/sim/admissions.ts';
 import {spawnGroup} from '../src/sim/guests.ts';
 import {makePlan} from '../src/sim/remix.ts';
@@ -59,9 +59,17 @@ test('a full gate never hoards arrivals, and one representative family can accou
   assert.deepEqual(b.lines,{wait:n*20,count:n,left:n,full:n,price:n});
   const copy=loadSim(saveSim(s));
   assert.deepEqual(copy.d.byId.building(b.id)!.lines,b.lines);
+  const expected={...b.lines};
+  s.state.tick=TICKS_PER_MONTH-1;
+  s.step();
+  assert.deepEqual(b.linesLast,expected);
+  assert.equal(b.lines,undefined);
+  const last=loadSim(saveSim(s)).d.byId.building(b.id)!;
+  assert.deepEqual(last.linesLast,expected);
   const plan=makePlan(s,{name:'Small families',staff:true,animals:true});
   assert.equal(plan.state.guestLimit,n);
   assert.equal(plan.d.byId.building(b.id)!.lines,undefined);
+  assert.equal(plan.d.byId.building(b.id)!.linesLast,undefined);
   assert.equal(plan.state.guests.length,0);
 });
 

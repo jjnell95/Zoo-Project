@@ -34,32 +34,50 @@ export function links(s:Sim):Links {
   return all;
 }
 
-/** A small label-correcting queue for the weighted network. A vertex can
- * be in the queue only once. The plain walking field keeps its fast BFS. */
-export function travelField(f:Uint16Array, target:number|readonly number[], width:number, open:Uint8Array, network:Links, q:Int32Array, pending:Uint8Array, limit=0xffff, touched?:number[]) {
-  let head=0,tail=0,n=0;
-  const reach=(i:number,cost:number)=>{
-    if(cost>limit||cost>=f[i])return;
-    if(touched&&f[i]===0xffff)touched.push(i);
-    f[i]=cost;
-    if(!pending[i]) {
-      pending[i]=1; q[tail]=i; if (++tail === q.length) tail=0; n++;
+/** Flood walking paths in order of travel time. Hold the few longer
+ * transit hops until their cost comes due. Each reachable tile enters
+ * the walking queue once, even when several lines share a platform.
+ * The field starts at 0xffff. Scheduled times are positive whole steps. */
+export function travelField(f:Uint16Array,target:number|readonly number[],width:number,open:Uint8Array,
+  network:Links,q:Int32Array,limit=0xffff,touched?:number[]){
+  const far=0xffff,platform=network.platform;
+  let head=0,tail=0,next=far;
+  let rides:Map<number,number>|undefined;
+  if(typeof target==='number'){
+    f[target]=0;q[tail++]=target;
+  }else for(const i of target)if(f[i]===far){f[i]=0;q[tail++]=i;}
+  while(head<tail||next<far){
+    // Insert every arrival for this layer before taking any more steps.
+    // A faster walk may already have reached a scheduled destination.
+    if(rides&&next<far&&(head===tail||next<=f[q[head]])){
+      const due=next;
+      next=far;
+      for(const [tile,cost] of rides){
+        if(f[tile]!==far)rides.delete(tile);
+        else if(cost===due){f[tile]=cost;q[tail++]=tile;rides.delete(tile);}
+        else if(cost<next)next=cost;
+      }
+      if(head===tail)continue;
     }
-  };
-  if(typeof target==='number')reach(target,0);
-  else for(const i of target)reach(i,0);
-  const platform = network.platform;
-  while(n) {
-    const i=q[head]; pending[i]=0; if (++head === q.length) head=0; n--;
-    const m=open[i], d=f[i]+1;
-    if(m&1) reach(i-width,d);
-    if(m&2) reach(i+1,d);
-    if(m&4) reach(i+width,d);
-    if(m&8) reach(i-1,d);
-    if (!network.size || (platform && !platform[i])) continue;
-    const rides=network.get(i);
-    if(rides) for(const ride of rides) reach(ride.tile,f[i]+ride.cost);
+    const end=tail,d=f[q[head]]+1;
+    if(d>limit||d===far)break;
+    while(head<end){
+      const i=q[head++],m=open[i];
+      if(m&1&&f[i-width]===far){f[i-width]=d;q[tail++]=i-width;}
+      if(m&2&&f[i+1]===far){f[i+1]=d;q[tail++]=i+1;}
+      if(m&4&&f[i+width]===far){f[i+width]=d;q[tail++]=i+width;}
+      if(m&8&&f[i-1]===far){f[i-1]=d;q[tail++]=i-1;}
+      if(!network.size||platform&&!platform[i])continue;
+      const stops=network.get(i);
+      if(stops)for(const stop of stops){
+        const t=stop.tile,cost=d-1+stop.cost;
+        if(f[t]!==far||cost>limit||cost>=(rides?.get(t)??far))continue;
+        (rides??=new Map()).set(t,cost);
+        if(cost<next)next=cost;
+      }
+    }
   }
+  if(touched)for(let i=0;i<tail;i++)touched.push(q[i]);
 }
 /** A car holds the individual figures visible in it. Only fare and
  * ridership totals include the other families they stand for. */
@@ -100,6 +118,27 @@ export function boarding(s:Sim,g:GuestGroup,v:Visit,link:Transfer,seats?:Seats) 
     line.riders+=count;
     return;
   }
+}
+
+/** Estimate time from this platform to the next, in ticks. The line
+ * can be crowded in just one direction. Use real seat counts in boarding
+ * order and account for cars arriving full of through passengers. */
+export function platformTime(s:Sim, g:GuestGroup, link:Transfer) {
+  const {line,i,j}=link, t=timetable(s.state.world,line), trip=t.trips[i][j];
+  const headway=t.period/t.cars*(t.reverse && trip.via!==-1 ? 2 : 1);
+  const waited=s.state.tick-g.journey!.since;
+  let ahead=0;
+  for (const other of s.state.guests) {
+    if (other===g) break;
+    const q=other.journey;
+    if (!q || q.line!==line.id || q.car>=0 || q.from!==line.stops[i].tile) continue;
+    const dir=t.trips[i][line.stops.findIndex(p=>p.tile===q.to)]?.via;
+    if (dir!=null && (dir===-1 || trip.via===-1 || dir===trip.via)) ahead+=other.members.length;
+  }
+  const missed=Math.floor((ahead+g.members.length-1)/t.capacity);
+  // After missing several vehicles, even the front of the queue
+  // will consider the walk. Never trade a seat already taken.
+  return trip.time+Math.max(headway*(.5+missed),waited-headway);
 }
 
 /** Keep the party's original goal and the remaining walk on the far side.

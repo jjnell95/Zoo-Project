@@ -20,8 +20,8 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
   u=Math.max(u-2,0);v=Math.max(v-2,0);r=Math.min(w.w,r+2);d=Math.min(w.h,d+2);
   const scale=Math.max(6,Math.min(96,Math.floor(1920/Math.max(r-u,d-v))));
   const canvas=h('canvas',{width:(r-u)*scale,height:(d-v)*scale,tabindex:0,
-    role:'application','aria-label':'Choose a row or column in the tank',
-    'aria-description':'Select with arrow keys, or click and drag over the tank.'});
+    role:'application','aria-label':'Choose a row or column in the '+(e.tank?'tank':'aviary'),
+    'aria-description':'Select with arrow keys, or click and drag across the exhibit.'});
   const g=canvas.getContext('2d')!;
   const herd=s.d.animalsIn(e.id);
   const rect=(x:number,y:number,b:number,h:number,ink:string)=>{
@@ -39,8 +39,8 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
     g.globalAlpha=other?.68:1;
     rect(-.502,-.456,1.004,.912,blocked?'#9f4134':f.rib);
     rect(-.502,-.39,1.004,.78,blocked?'#e89b76':f.wood);
-    rect(-.502,-.33,1.004,.66,blocked?'#8b291a':'#134454');
-    rect(-.502,-.19,1.004,.38,blocked?'#af422f':'#246877');
+    rect(-.502,-.33,1.004,.66,blocked?'#8b291a':e.tank?'#134454':f.wood);
+    rect(-.502,-.19,1.004,.38,blocked?'#af422f':e.tank?'#246877':f.wood);
     rect(-.502,-.31,1.004,.045,f.pin);
     rect(-.502,.26,1.004,.045,f.pin);
     rect(-.044,-.41,.088,.82,f.rib);
@@ -58,8 +58,8 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
         rect(x+.034,y+.034,.932,.932,'#dcc79d');
         rect(x+.088,y+.074,.82,.04,'#f5dfbb');
       }else if(tile){
-        rect(x+.013,y+.013,.974,.974,(x+y)%2?'#52b8b0':'#55bcb4');
-        rect(x+.013,y+.013,.974,.04,'#78d1c2');
+        rect(x+.013,y+.013,.974,.974,e.tank?(x+y)%2?'#52b8b0':'#55bcb4':(x+y)%2?'#83a569':'#89ac67');
+        rect(x+.013,y+.013,.974,.04,e.tank?'#78d1c2':'#a2bc7b');
       }
       if(!tile){
         const otherBay=galleryAt(s,t);
@@ -90,7 +90,7 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
       for(const [i,door] of line.doors.entries()){
         const t=i?line.gallery.to:line.gallery.from;
         const x=tx(w,t)+(across?i:.5),y=ty(w,t)+(across?.5:i);
-        dot(x,y,.4,'#153e42');dot(x,y,.32,door.open?'#7af4c7':'#ffcc64');
+        dot(x,y,.4,'#153e42');dot(x,y,.32,(e.tank?door.open:door.linked&&!door.tank&&!door.next)?'#7af4c7':'#ffcc64');
         g.fillStyle='#14383e';g.font='bold .43px sans-serif';
         g.textAlign='center';g.textBaseline='middle';g.fillText(String(i+1),x,y+.03);
       }

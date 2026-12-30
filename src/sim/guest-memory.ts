@@ -3,6 +3,7 @@
 import type { BuildingDef, BuildingId, GuestComment, GuestGroup, GuestNeed, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
+import { recordLoss, type Cost, type Loss } from './guest-feedback.ts';
 import { note } from './guest-day.ts';
 import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
 
@@ -13,7 +14,13 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
-  passage?:number;              // tank ID, negative when entering at the far end
+  losses?:Loss[];                // total points lost per cause, plus most recent location
+  refused?:true;                 // ticket declined, no exit survey
+  headingOut?:true;              // return to the gate after a comfort stop
+  breaks?:number;                // bounded number of short breaks on long exits
+  mapStop?:number;               // first exhibit recommended on admission
+  aviary?:import('../core/aviary.ts').BirdVisit; // only while admitted to a supervised route
+  passage?:number;              // exhibit ID, negative when entering at the far end
   passageAt?:number;            // tick of entry, so a crossing belongs to the same monthly report
   portrait?: SpeciesId;         // the print chosen at the wildlife studio
   ranger?: true;                // earned the three-sighting pin
@@ -75,9 +82,11 @@ export function shun(s: Sim, v: Visit, building: number, ticks: number): void {
 }
 
 /** Good news lifts a gloomy party more than a happy one, and the other way round, so mood settles instead of sticking to the ends. */
-export function feel(g: GuestGroup, d: number): void {
+export function feel(g: GuestGroup, d: number, reason?:Cost): void {
+  const before=g.mood;
   g.mood += d > 0 ? d * Math.min(1, Math.max(0.12, (100 - g.mood) / 45)) : d * Math.min(1, Math.max(0.2, g.mood / 40));
   g.mood = Math.min(100, Math.max(0, g.mood));
+  if (reason && before>g.mood) recordLoss(g,reason,before-g.mood);
 }
 
 function count(s: Sim, key: string, text: string, tone: Tone, families: number): void {
@@ -99,7 +108,7 @@ function remember(subject: { comments?: GuestComment[] } | undefined, line: Gues
 }
 
 /** A party notices something. The report counts it once per party. It is said aloud when they have been quiet for a while, or `aloud` insists. */
-export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud = false): void {
+export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud:boolean|'report' = false): void {
   const key = subject(cause, about), known = v.told.includes(key), tone = toneOf(cause);
   // A report entry needs a receipt for this party. At the save limit
   // guests can still speak, but cannot add an untrackable vote.
@@ -107,6 +116,9 @@ export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: Abo
     v.told.push(key);
     count(s, key, summary(s, cause, about), tone, v.parties);
   }
+  // Preserve their farewell and the same random sequence when recording
+  // a missed stop that doesn't warrant another spoken complaint.
+  if(aloud==='report')return;
   const gripe = weight > 0 ? gripeOf(s, cause, about) : null;
   if (gripe && weight > v.hurt) { v.hurt = weight; v.gripe = gripe; }
   if (!aloud && (known || s.state.tick - v.spoke < QUIET)) return;

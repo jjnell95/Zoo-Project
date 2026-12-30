@@ -141,3 +141,28 @@ test('an interchange clears the adjacent roof and leaves the lower line free of 
   assert.ok(high.stations[0].lift!.x>high.stations[0].x);
   for(const t of high.legs[0].towers)assert.ok(!earlier.has(idx(w,Math.floor(t.x),Math.floor(t.z))));
 });
+
+test('distant vehicles leave the draw list without losing their seats or changing the follow camera',()=>{
+  const {s,w}=fixture(),stage=new Stage(s,true);
+  try{
+    stage.rig.resize(1280,720);
+    stage.afford({dots:.8,plain:96,shadows:false,bare:true},1024);
+    const frame=()=>stage.frame(.1,1,null,null);
+    stage.rig.place(w.w-3,3,9);frame();
+    const line=s.state.transport![0],tr=stage.transit,fleet=tr.fleets.get(line.id)!;
+    const count=timetable(w,line).cars;
+    assert.equal(fleet.poses.length,count);
+    assert.equal(fleet.cars.count,0);
+    const last=tr.seat(line.id,count-1)!;
+    assert.ok(last);
+    for(const turn of [0,1,2,3] as const){
+      stage.rig.place(last.x,last.z,10,turn);frame();
+      assert.ok(fleet.cars.count>0);
+      assert.deepEqual(tr.seat(line.id,count-1),last);
+    }
+    stage.rig.place(w.w-3,3,9);frame();
+    assert.equal(fleet.cars.count,0);
+    stage.afford({dots:1,plain:62,shadows:true},1024);frame();
+    assert.equal(fleet.cars.count,count);
+  }finally{stage.dispose();}
+});

@@ -2,7 +2,8 @@ import { MAX_GUEST_LIMIT } from '../core/types.ts';
 import { gateLimit, mostParties } from '../sim/admissions.ts';
 import { cleanPaths } from '../sim/clean-paths.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
-import { FULL_ENOUGH, STEADY_DAYS, growthStep, parkCheck, startGrowth, type Concern } from '../sim/park-office.ts';
+import { ANGRY_PERCENT, ANGRY_MINIMUM, FULL_ENOUGH, STEADY_DAYS, growthStep, parkCheck, startGrowth, type Concern } from '../sim/park-office.ts';
+import type { LeaveSheet } from './sheet-memory.ts';
 import type { App } from './app.ts';
 import { h, fill, type Child } from './dom.ts';
 import type { GuestPage } from './guest-manager.ts';
@@ -19,7 +20,7 @@ function nextGoal(n: number) {
 
 /** The desk is paused. Route actions through the same management sheets
  * the player uses by hand. No budget or staffing changes on opening. */
-export function parkOffice(app: App, report: VisitorReport, status: HTMLElement, depart: () => void,
+export function parkOffice(app: App, report: VisitorReport, status: HTMLElement, depart: LeaveSheet,
   show: (page: GuestPage, cans?: number[]) => void) {
   const s = app.sim(), st = s.state, d = parkCheck(s), plan = st.growth, limit = gateLimit(st);
   const trouble = d.holds[0], done = plan && plan.limit >= plan.target;
@@ -83,7 +84,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
         }},'Try '+num(next))),
       h('div',{class:'po-form'},input,go)),
     explain,
-    h('p',{class:'po-note'},'Growth waits for healthy animals, safe fences, clean paths and happy guests.'),
+    h('p',{class:'po-note'},'Growth waits for healthy animals, safe fences, clean paths and happy guests. It also pauses if '+ANGRY_PERCENT+'% or more are angry ('+ANGRY_MINIMUM+' people minimum).'),
     h('label',{class:'tick po-quiet'},quiet, h('i',{'aria-hidden':'true'},icon('check')),
       h('span',null,'Quiet news'),h('small',null,'Keep warnings. Read routine news in Messages.')),
     h('div',{class:'po-links'},
@@ -105,6 +106,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       btn(link,click,{kind:'quiet'}));
   }
   const paths = cleanPaths(s, report);
+  const waitingAngry=report.transit.lines.reduce((n,q)=>n+q.angry,0);
   const cans = btn('Plan trash cans', () => {
     const spots = paths.suggest(12);
     if (!spots.length) { status.textContent = 'No uncovered path has room for another can.'; return; }
@@ -112,7 +114,7 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
     status.textContent = 'Review the numbered sites. Nothing is built until you choose Build.';
   }, {icon:'trash', title:'Preview up to 12 sites near food stands, crowds and litter'});
   cans.disabled = !report.paths.length || paths.installed.size >= report.paths.length;
-  const care = () => { depart(); app.manageCare(); };
+  const care = () => { depart('report'); app.manageCare(); };
   const urgent = d.loose + d.broken + d.failing + d.weak;
   const board = h('section',{class:'po-board',tabindex:-1,'aria-label':'Staff workload'},
     h('div',{class:'po-heading'},h('h3',null,icon('person'),'On duty'),btn(plural(st.staff.length,'staff member'),()=>list('staff'),{kind:'quiet',icon:'right'})),
@@ -129,12 +131,13 @@ export function parkOffice(app: App, report: VisitorReport, status: HTMLElement,
       num(d.mending)+' of '+num(d.maintenance)+' on repairs',
       urgent ? 'Problems' : 'View crew',()=>urgent ? list('problems') : list('staff','groundskeeper')),
     row('services','crowd','Guest comfort',
-      (d.mood===null?'No rating yet':d.mood+'% happy')+' · '+num(report.waiting)+' in line',
-      num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',
-      'Service map',()=>show('map')),
+      (d.mood===null?'No rating yet':d.mood+'/100 mood')+' · '+num(report.transit.waiting)+' for transit · '+num(report.serviceWaiting)+' at counters',
+      d.upset?num(d.upset)+' angry · '+num(waitingAngry)+' of them waiting for transit':
+        num(st.guests.length)+' of '+num(mostParties(st))+' groups on site',
+      'Guest mood',()=>show('mood')),
     h('div',{class:'po-actions'},
-      !st.planning && btn('Live map',()=>{depart();app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
-      cans,btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
+      !st.planning && btn('Live map',()=>{depart('map');app.livePark();},{icon:'map',kind:'main',title:'Run the zoo in a top-down view (Shift + U)'}),
+      btn('Staff coverage',()=>show('coverage'),{icon:'person'}),cans,btn('Guest routes',()=>show('reach'),{icon:'signpost'}),btn('Garden walk',()=>show('garden'),{icon:'leaf'}),btn('Guest trails',()=>show('trails'),{icon:'signpost'}),
       affected('gate') ? btn('Open gate settings',()=>show('gate'),{icon:'gate'}) :
         btn('Events',()=>show('events'),{icon:'calendar'})));
   return h('div',{class:'po'},target,board);

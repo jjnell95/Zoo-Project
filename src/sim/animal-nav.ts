@@ -278,7 +278,15 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
   for (let k = 0; k < Math.max(2, ahead) && f[t] > 0; k++) {
     const x = t % w.w, y = (t / w.w) | 0, inside = open(s, c, t, mask, goal);
     let best = -1, d = f[t];
-    const look = (q: number, e: number) => { if (f[q] < d && passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; } };
+    // A long body pressed into a corner may straddle two tiles. Taking
+    // the first equal route each tick can reverse its turn every time
+    // it crosses the seam. Prefer the exit already closest to its feet.
+    const nearest = ahead === 1 && k === 0;
+    const offset = (q:number) => (q % w.w + .5 - a.x) ** 2 + (((q / w.w) | 0) + .5 - a.y) ** 2;
+    const look = (q: number, e: number) => {
+      if (f[q] > d || f[q] === d && !(nearest && best >= 0 && offset(q) < offset(best))) return;
+      if (passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; }
+    };
     if (y > 0) look(t - w.w, hEdge(w, x, y));
     if (x < w.w - 1) look(t + 1, vEdge(w, x + 1, y));
     if (y < w.h - 1) look(t + w.w, hEdge(w, x, y + 1));
@@ -391,7 +399,14 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
   // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
   const stride = !g.mask || a.lure || a.plan==='dive' || a.plan==='riverbed' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
-  const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
+  // Once hungry enough to squeeze past neighbors, a long body
+  // approaching a meal side-on can orbit its seat faster
+  // than it can turn. Use short steps for the last turn. Step / turn is
+  // approximately the turning radius, which must fit inside the stop.
+  const cruise=g.speed*stride;
+  const floor=a.plan==='feed' && a.hunger<28 && left<.8
+    ? Math.min(cruise*g.glide,g.stop*g.turn*.72) : cruise*g.glide;
+  const want = Math.min(Math.max(floor,cruise*Math.cos(off)), 0.35 * left + 0.01);
   // Last tick's displacement also contains any shove from a neighbour
   // and clearance from rocks. A gallop can't carry those impulses forward
   // as extra speed, especially when turning back into the herd.

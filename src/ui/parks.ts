@@ -2,6 +2,10 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import lodge from '../content/coast-redwood.zoo.txt';
+import lodgePhoto from './art/coast-redwood.webp';
+import wild from '../content/wild-encounters.zoo.txt';
+import wildPhoto from './art/wild-encounters.webp';
 import skies from '../content/southern-skies.zoo.txt';
 import skiesPhoto from './art/southern-skies.webp';
 import { SOUTHERN_SKIES_CHALLENGE } from '../sim/tour-challenge.ts';
@@ -67,6 +71,30 @@ export const parks: Park[] = [
     start: [29,32,25],
     design: true,
     challenge: SOUTHERN_SKIES_CHALLENGE,
+  },
+  {
+    name: 'Wild Encounters',
+    code: wild,
+    photo: wildPhoto,
+    animals: 25,
+    species: 8,
+    size: 64,
+    highlights: ['tufted_capuchin','humboldt_penguin'],
+    description: 'Cross a lorikeet aviary, join a giraffe feeding and explore the forest trail. Beyond the river, watch Quetzalcoatlus soar.',
+    start: [32,39,21],
+    design: true,
+  },
+  {
+    name: 'Coast Redwood Lodge',
+    code:lodge,
+    photo:lodgePhoto,
+    animals:9,
+    species:2,
+    size:56,
+    highlights:['elk','black_bear'],
+    description:'Watch elk from the dining terrace and cross Fern Creek to a sheltered bear hide. Edit the whole lodge district from the Workshop.',
+    start:[19,28,22],
+    design:true,
   },
   {
     name: 'Lantern Bay Zoo',

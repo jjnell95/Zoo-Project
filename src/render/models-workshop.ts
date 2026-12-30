@@ -3,6 +3,7 @@
 import { BUILDINGS } from '../content/buildings.ts';
 import type { BuildingId, Facade } from '../core/types.ts';
 import type { BuildingModel } from './asset-registry.ts';
+import { REDWOOD,BASALT } from './models-redwood.ts';
 import { Kit } from './kit.ts';
 import { circle, decal, disc, lathe, orb, pipe, rod, shell, upper, type V2, type V3 } from './models-util.ts';
 import { C, PAW, cabin, canopy, door, egg, fieldstone, flagpole, gable, globe, pane, pick, planks, planter, plinth, roof, sideOf } from './models-parts.ts';
@@ -28,6 +29,16 @@ type Plan = ReturnType<typeof housePlan>;
 function wall(b: Kit, f: Facade, w: number, h: number, d: number, x: number, z: number) {
   const p: V3 = [x,.043,z];
   switch (f.walls) {
+    case 'cedar': {
+      const base=Math.min(.36,h*.35);
+      fieldstone(b,w,base,d,p,{size:.118,tones:BASALT,mortar:'#383734'});
+      b.box(w+.027,.04,d+.027,'#AB9374',{p:[x,.043+base,z]});
+      planks(b,w-.028,h-base-.019,d-.028,[x,.062+base,z],REDWOOD,{size:.116,back:BEAM});
+      for(const i of both)for(const j of both){
+        b.box(.064,h-base,.064,BEAM,{p:[x+i*(w/2-.02),.043+base+(h-base)/2,z+j*(d/2-.02)]});
+      }
+      break;
+    }
     case 'logs':
       cabin(b,w-.033,h,d-.033,p,{ r:.053, over:.067 }); break;
     case 'boards':

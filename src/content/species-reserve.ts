@@ -1,0 +1,67 @@
+import type { SpeciesDef } from '../core/types.ts';
+import type { RESERVE_ANIMALS } from './ids.ts';
+
+// See docs/Reserve-wildlife.md. Tile budgets, diet classes, reproduction,
+// prices and unlocks are for play. Each entry owns its own habitat recipe.
+export const RESERVE_LIFE: Record<typeof RESERVE_ANIMALS[number], SpeciesDef> = {
+  humboldt_penguin: {
+    id:'humboldt_penguin', name:'Humboldt penguin', plural:'Humboldt penguins', latin:'Spheniscus humboldti', group:'land',
+    biome:'coast', range:'Pacific shores of Peru and Chile', status:'VU', diet:'piscivore',
+    fact:'Pairs can pick out one another’s voices in the colony. They raise their chicks in burrows dug in sand or seabird droppings.',
+    designNote:'Leave a long clear saltwater lane for dives and a quiet rock den above the sandy beach for nesting.',
+    cost:355, release:32, popularity:86, babyAppeal:2.37, lifespan:20, maturity:3, gestation:1.5, litter:[1,2], breed:.12, research:'cold_country',
+    size:.18, space:19, spaceEach:2.4, groupMin:5, groupMax:28, terrain:{sand:.36,scree:.20,salt:.44},
+    foliage:.055, rocks:1.12, relief:1, shelter:['den'], coldHardy:true, heatHardy:false, water:'swim', salinity:'salt', flight:2.1,
+    force:3, jump:.48, climbs:false, danger:0, prey:[], mixes:[], foodCost:12, speed:.245,
+  },
+  lowland_tapir: {
+    id:'lowland_tapir', name:'Lowland tapir', plural:'Lowland tapirs', latin:'Tapirus terrestris', group:'land',
+    biome:'rainforest', range:'Forests and wetlands of South America east of the Andes', status:'VU', diet:'browser',
+    fact:'A tapir can breathe through its raised snout as it swims. On land it carries seeds through the forest in its droppings.',
+    designNote:'Connect forest cover to a broad freshwater pool with a gently sloping muddy bank. Keep a quiet route to the browse rack.',
+    cost:1420, release:39, popularity:76, babyAppeal:2.42, lifespan:29, maturity:3.5, gestation:7, litter:[1,1], breed:.085, research:'forest_floor',
+    size:.635, space:33, spaceEach:17, groupMin:1, groupMax:3, terrain:{jungle:.44,fresh:.29,mud:.17,lawn:.1},
+    foliage:.32, rocks:.32, relief:1, shelter:['heated','open'], coldHardy:false, heatHardy:true, water:'swim', flight:5.25,
+    force:43, jump:.91, climbs:false, danger:1, prey:[], mixes:['capybara'], foodCost:29, speed:.46,
+  },
+  tufted_capuchin: {
+    id:'tufted_capuchin', name:'Tufted capuchin', plural:'Tufted capuchins', latin:'Sapajus apella', group:'land',
+    biome:'rainforest', range:'Amazon and Guiana forests of South America', status:'LC', diet:'omnivore',
+    fact:'Look for two dark tufts above the ears. These busy foragers use strong jaws and sometimes tools to open nuts.',
+    designNote:'Connect several climbing poles. Leave room for the troop to search around a treat barrel and take turns grooming.',
+    cost:850, release:14, popularity:78, babyAppeal:2.26, lifespan:30, maturity:4, gestation:3.5, litter:[1,1], breed:.10, research:'primates',
+    size:.16, space:19, spaceEach:3.3, groupMin:5, groupMax:16, terrain:{jungle:.64,woodland:.18,lawn:.12,fresh:.06},
+    foliage:.38, rocks:.31, relief:2, shelter:['nest','heated'], coldHardy:false, heatHardy:true, water:'drink', flight:3.18,
+    force:11, jump:2.36, climbs:true, danger:1, prey:[], mixes:[], foodCost:14, speed:.65,
+  },
+  black_howler: {
+    id:'black_howler', name:'Black howler monkey', plural:'Black howler monkeys', latin:'Alouatta caraya', group:'land',
+    biome:'rainforest', range:'Wooded rivers in Brazil, Bolivia, Paraguay and Argentina', status:'NT', diet:'browser',
+    fact:'The deep call carries between troops. Youngsters are golden like the females, and males turn black as they grow.',
+    designNote:'Offer connected canopy decks well back from the crowds. Look up to see this slow-moving troop resting between leaf meals.',
+    cost:1260, release:21, popularity:84, babyAppeal:2.23, lifespan:21, maturity:3, gestation:4, litter:[1,1], breed:.089, research:'primates',
+    size:.232, space:29, spaceEach:5.5, groupMin:3, groupMax:10, terrain:{jungle:.58,woodland:.28,lawn:.07,fresh:.07},
+    foliage:.44, rocks:.18, relief:1, shelter:['nest','heated'], coldHardy:false, heatHardy:true, water:'drink', flight:5.7,
+    force:18, jump:2.08, climbs:true, danger:1, prey:[], mixes:[], foodCost:18, speed:.355,
+  },
+  atlantic_horseshoe_crab: {
+    id:'atlantic_horseshoe_crab', name:'Atlantic horseshoe crab', plural:'Atlantic horseshoe crabs', latin:'Limulus polyphemus', group:'marine',
+    biome:'coast', range:'Atlantic and Gulf coasts of North America', status:'VU', diet:'omnivore',
+    fact:'A horseshoe crab can use its pointed tail to turn upright again. Watch the jointed legs searching for food under its shield.',
+    designNote:'Keep a broad sandy floor clear beside a saltwater gallery. Leave room to walk and forage between the rocks.',
+    cost:395, release:34, popularity:58, babyAppeal:1.65, lifespan:21, maturity:5, gestation:2, litter:[1,4], breed:.07, research:'saltwater',
+    size:.25, space:15, spaceEach:2.8, groupMin:1, groupMax:18, terrain:{sand:.92,reef:.08},
+    foliage:.085, rocks:.35, relief:0, shelter:[], coldHardy:true, heatHardy:true, water:'aquatic', salinity:'salt', flight:1.48,
+    force:3, jump:0, climbs:false, danger:0, prey:[], mixes:[], foodCost:6, speed:.215,
+  },
+  quetzalcoatlus: {
+    id:'quetzalcoatlus', name:'Quetzalcoatlus', plural:'Quetzalcoatlus', latin:'Quetzalcoatlus lawsoni', group:'prehistoric',
+    biome:'mesozoic', range:'Big Bend, Texas, Late Cretaceous', status:'EX', diet:'carnivore',
+    fact:'Fossils of this smaller Quetzalcoatlus species occur together near ancient lakes. Its colors, launch and flight here are reconstructions.',
+    designNote:'Give these pterosaurs a wide, flat lakeside clearing. Leave a clear flight lane with dry ground at both ends.',
+    cost:8210, release:72, popularity:99, babyAppeal:2.12, lifespan:25, maturity:4, gestation:3, litter:[1,2], breed:.074, research:'mesozoic',
+    size:.94, space:70, spaceEach:19, groupMin:2, groupMax:6, terrain:{lawn:.41,mud:.25,sand:.17,fresh:.08,jungle:.09},
+    foliage:.085, rocks:.24, relief:1, shelter:['great'], coldHardy:false, heatHardy:true, water:'drink', flight:5.42,
+    force:48, jump:3.1, climbs:false, danger:2, prey:['prairie_dog','meerkat','patagonian_mara'], mixes:[], foodCost:68, speed:.57,
+  },
+};

@@ -128,7 +128,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
     call.disabled=!!dates.length||!!why;
     const meter=(value:number,name:string)=>h('div',null,h('b',null,num(value)),name);
     return [
-      h('div',{class:'ge-title'},portrait(q),h('div',null,h('small',null,q.talk?'Feeding talk':q.home?.name??'Marine show'),
+      h('div',{class:'ge-title'},portrait(q),h('div',null,h('small',null,q.talk?b.feeding?.deck?'Giraffe browse deck':'Feeding talk':q.home?.name??'Marine show'),
         h('h3',null,title(q)),h('strong',null,label(q)))),
       h('div',{class:'gx-stats'},meter(q.sessions,'Sessions'),meter(b.used,'Attended'),
         meter((desk?.coming??0)+(desk?.waiting??0),'Due'),meter(desk?.using??0,'Seated')),

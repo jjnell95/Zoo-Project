@@ -1,7 +1,7 @@
 import type { Animal, SpeciesId } from './types.ts';
 import { clamp } from './grid.ts';
 
-export const penguin=(id:SpeciesId)=>id==='penguin'||id==='emperor_penguin';
+export const penguin=(id:SpeciesId)=>id==='penguin'||id==='emperor_penguin'||id==='humboldt_penguin';
 export const DIVE_TICKS=51, TAKE_OFF=21, SPLASH=29;
 const step=(x:number)=>{const u=clamp(x,0,1);return u*u*(3-2*u);};
 const windowAt=(t:number,a:number,b:number,c:number,d:number)=>step((t-a)/(b-a))*(1-step((t-c)/(d-c)));

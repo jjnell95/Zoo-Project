@@ -1,6 +1,7 @@
 // A short crossing within one habitat. The takeoff and destination both
 // survive a save. Scenery may change before the next tick, so check the
 // remaining corridor and the destination again as the bird approaches.
+import { crossing, continueCrossing } from './pterosaur.ts';
 import { hovers, soars } from '../core/canopy.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { chance, randInt } from '../core/rng.ts';
@@ -75,6 +76,10 @@ function launch(s: Sim, a: Animal, x: number, y: number, z: number, tree: number
   if (x !== a.x || y !== a.y) a.heading = Math.atan2(y - a.y, x - a.x);
   const pace = 4.25 * Math.sqrt(0.51 / SPECIES[a.species].speed);
   a.actUntil = s.state.tick + Math.max(7, Math.ceil(3 + distance * pace));
+  if(a.species==='quetzalcoatlus'&&a.z===0){
+    a.actUntil=s.state.tick+Math.ceil(23+3.4*distance);
+    return true;
+  }
   if(circle){
     a.flight.circle=circle;
     a.actUntil+=Math.round(7.45*tau*Math.abs(circle));
@@ -88,6 +93,10 @@ function launch(s: Sim, a: Animal, x: number, y: number, z: number, tree: number
 // An invitation checks the same clearances in preview and at takeoff.
 // Pass a starting branch for that check to leave the simulation RNG alone.
 export function takeWing(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body, first?: number) {
+  if(a.species==='quetzalcoatlus'){
+    const goal=crossing(s,a,r,peers,body);
+    return !!goal&&launch(s,a,goal.x,goal.y,0,0);
+  }
   // Upright on a branch, a bird has its tail hanging down, with a
   // smaller footprint than the same bird striding across the ground.
   const folded = { fore: body.fore * 0.75, aft: body.aft * 0.34, half: body.half };
@@ -160,6 +169,15 @@ export function fly(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body
   const q = a.flight;
   if (!q || q.start >= a.actUntil || now < q.start) {
     landed(s, a);
+    return;
+  }
+  if(a.species==='quetzalcoatlus'&&q.z===0){
+    const t=clamp((now-q.start)/(a.actUntil-q.start),0,1);
+    if(!continueCrossing(s,a,q,t,peers,body)){
+      // A route edited during launch can be abandoned before takeoff.
+      // Once aloft, use the existing checked return to open dry ground.
+      if(a.z<=.015)landed(s,a);else down(s,a,r,peers,body);
+    }else if(t>=1)landed(s,a);
     return;
   }
   const p = q.tree ? r.boughs.find((b) => b.id === q.tree && close(a, b.x, b.y)) : null;

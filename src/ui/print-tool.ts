@@ -11,7 +11,7 @@ import { contents, savedPrints, starters } from './blueprints.ts';
 import { rectOf, type Pt } from './geom.ts';
 
 /** What the pointer carries. `called` is the name of the one exhibit in it. `box` and `part` are how a copy was taken, for taking it again another way and for a move, and `lies` is where its paper lay. */
-export interface Hand { id: string; print: Blueprint; box?: Area; part?: PrintPart; lies?: Area; edits: number; called?: string; adopt?: boolean }
+export interface Hand { palette?:import('../core/district.ts').Finish; id: string; print: Blueprint; box?: Area; part?: PrintPart; lies?: Area; edits: number; called?: string; adopt?: boolean }
 export const PARTS: { v: PrintPart; name: string; title: string }[] = [
   { v: 'all', name: 'Everything', title: 'Ground, plants, paths, fences and buildings' }, { v: 'garden', name: 'Garden', title: 'Plants, ponds and painted ground' },
   { v: 'built', name: 'Paths and buildings', title: 'Paths, benches, stands and shops' }, { v: 'exhibit', name: 'Exhibit', title: 'Whole exhibits, with their fences. Click inside one, or drag around several' },

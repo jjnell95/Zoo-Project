@@ -1,3 +1,4 @@
+import { browseDeck } from './models-browse.ts';
 import { eaten, heap, helping, neglected, ruinOf } from './models-worn.ts';
 import { morsel } from './models-rations.ts';
 import { rationFor, RATIONS } from '../content/rations.ts';
@@ -351,10 +352,19 @@ export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', '
 // models. Placed buildings have their own copies in the park's batches.
 const fitted = new Map<string, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: null; spin: null }>();
 /** What tells two copies of one building apart: its design, or the metal of a trophy. */
-export const styleOf = (b: Pick<Building, 'def' | 'facade' | 'award'>): string => (isTrophy(b.def) ? metalOf(b.award) : facadeKey(b.facade));
+export const styleOf = (b: Pick<Building, 'def' | 'facade' | 'award' | 'feeding'>): string => b.feeding?.deck?'browse':(isTrophy(b.def) ? metalOf(b.award) : facadeKey(b.facade));
 /** The shape a building stands in, in its own design or metal. */
-export const shapeOf = (b: Pick<Building, 'def' | 'facade' | 'award'>) => buildingShape(b.def, b.facade, isTrophy(b.def) ? metalOf(b.award) : undefined);
-export function buildingShape(id: BuildingId, facade?: Facade, metal?: Metal) {
+export const shapeOf = (b: Pick<Building, 'def' | 'facade' | 'award' | 'feeding'>) => buildingShape(b.def, b.facade, isTrophy(b.def) ? metalOf(b.award) : undefined,!!b.feeding?.deck);
+export function buildingShape(id: BuildingId, facade?: Facade, metal?: Metal,browse=false) {
+  if(id==='encounter'&&browse){
+    const key='b:encounter:browse';
+    let p=buildingParts.get(key);
+    if(!p){
+      p={body:solidShape(key,browseDeck,0,g=>buildingMarks(id,g))!,glow:null,glass:null,spin:null};
+      buildingParts.set(key,p);
+    }
+    return p;
+  }
   if (facade) {
     const key = id + '/' + facadeKey(facade), known = fitted.get(key);
     if (known) return known;
@@ -465,6 +475,8 @@ export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number,
 }
 
 export class Plants {
+  /** A sightline is changing the rendered canopy this frame. */
+  fading=false;
   private readonly all = new Map<number, Planted>(); private list: Planted[] = []; private tall: Planted[] = [];
   private readonly pools = new Map<THREE.BufferGeometry, Pool>(); private cursor = 0; private version = -1; private stamp = 0;
   private readonly marks = new Map<number, number>();
@@ -525,6 +537,7 @@ export class Plants {
   private photographing = false;
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
   clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
+    this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     // Treetop ropes can pass directly behind a crown, even when the animal
     // itself is on a man-made platform. Cut back leaves, keep its support.
@@ -542,18 +555,21 @@ export class Plants {
       else if (sight?.shares(s.x,s.z)) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
-      if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
+      if (goal === s.op) continue;
+      this.fading=true;
+      s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
     }
   }
   /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
    * even when the sun projects the whole canopy several tiles away. */
-  shadows(out: Blobs, bare = true): void {
+  shadows(out: Blobs, bare = true, c?:Culler): void {
     const w = this.ground.relief.world;
     for (const {x, y, z, p} of this.list) {
       const d = PROPS[p.def];
       if (d.height < .15 || d.needs === 'water' || (!bare && p.id < 0)) continue;
       const tree = d.kind === 'tree', tank = d.needs === 'tank';
       const r = (d.size === 2 ? .38 : .23) * (p.scale || 1) * (tree && bare ? 1.33 : 1);
+      if(c && !c.shows(x,y,z,r*2+1))continue;
       const slope = (dx: number, dz: number) => tank || p.id < 0 ? 0 :
         (groundY(w,x+dx,z+dz) - groundY(w,x-dx,z-dz)) / .32;
       const level = p.id >= 0 && d.kind === 'rock' && d.size === 2 && !nearWater(this.ground.relief,x|0,z|0) ? groundY(w,x,z) : y+.012;
@@ -654,6 +670,8 @@ export class Barriers {
 /* ------------------------------------------------------------------ buildings and small furniture */
 interface House { fronds?:Slot; den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
+  /** Doors, roofs and walls clearing for a moving target. */
+  fading=false;
   private edited = -1;
   restyled = 0;
   roofSeen = (id:number)=>(this.all.get(id)?.op??0)>.64;
@@ -757,7 +775,7 @@ export class Houses {
     this.all.delete(id);
   }
   reseat(sim: Sim): void {
-    for (const i of this.heaps.values()) this.solid.remove(i);
+    for (const i of this.heaps.values()) this.turning.remove(i);
     this.heaps.clear();
     for (const h of this.all.values()) {
       h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot);
@@ -767,16 +785,18 @@ export class Houses {
     // The path may have moved under the same scraps, even on a paused frame.
     this.sweep(sim, true);
   }
-  shadows(out: Blobs): void {
+  shadows(out: Blobs, c?:Culler): void {
     for (const h of this.all.values()) {
       const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';
       const k = d.onPath ? .24 : d.id === 'salt_lick' || d.id === 'scent_post' ? .25 : small ? .49 : 1;
+      if(c && !c.shows(s.x,s.low,s.z,(s.w+s.d)*.5*k+1))continue;
       out.add(s.x+.025,s.low+.002,s.z+.016,0,s.w*.5*k+.106,s.d*.5*k+.106,small ? .42 : -.32);
     }
   }
   commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); this.thickets?.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
+    this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     for (const h of this.all.values()) {
       let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
@@ -796,13 +816,15 @@ export class Houses {
         this.stuff.opening.set(bed,Math.max(.31,sight.height*.751,sight.halfWidth*.79));
       }
       if(!!h.den!==occupied){h.den=occupied;look=true;}
-      if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
+      if (goal !== h.op) { this.fading=true; h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
     if ((this.clock += dt) < 0.6 && (running || this.sweepTick === sim.state.tick)) return;
     this.clock = 0; this.sweepTick = sim.state.tick;
     this.feed(sim); this.muck(sim); this.sweep(sim);
   }
+  // Trays, floating morsels and droppings share the live ride batch.
+  // A bite or a broom stroke should not invalidate stationary buildings.
   private feed(sim: Sim): void {
     const w = sim.state.world, live = new Set<string>();
     for (const e of sim.state.exhibits) {
@@ -820,18 +842,18 @@ export class Houses {
         live.add(id);
         const {z,sx,sz}=traySurface(w,{x,y,scale});
         if(had&&had.left===left&&had.x===x&&had.y===y&&had.z===z&&had.scale===scale&&had.sx===sx&&had.sz===sz)continue;
-        if(had&&had.left!==left)this.solid.remove(had.i);
+        if(had&&had.left!==left)this.turning.remove(had.i);
         this.tiltTray.setFromUnitVectors(Y,v1.set(-sx,1,-sz).normalize());
         q.setFromAxisAngle(Y,e.id).premultiply(this.tiltTray);
         mA.compose(v1.set(x,z,y),q,v2.setScalar(scale));
         const key='food:'+what+':'+left,same=had?.left===left;
-        const i=same?had!.i:this.solid.add(this.solid.shape(key,()=>solidShape(key,()=>left===3?itemModel(what):eaten(itemModel(what),left))!),mA);
-        if(same)this.solid.move(i,mA);
-        else this.solid.look(i,1,1,1,20+packState(100,1));
+        const i=same?had!.i:this.turning.add(this.turning.shape(key,()=>solidShape(key,()=>left===3?itemModel(what):eaten(itemModel(what),left))!),mA);
+        if(same)this.turning.move(i,mA);
+        else this.turning.look(i,1,1,1,20+packState(100,1));
         this.piles.set(id,{i,x,y,z,scale,sx,sz,left});
       }
     }
-    for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }
+    for (const [id, p] of this.piles) if (!live.has(id)) { this.turning.remove(p.i); this.piles.delete(id); }
   }
   /** What has been thrown to a tank floats about the feeding spot, less and less of it. */
   private scatter(sim: Sim, e: Exhibit, herd: readonly Animal[], live: Set<string>): void {
@@ -839,9 +861,9 @@ export class Houses {
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + e.id, r = 0.95 * Math.sqrt((k + 0.4) / 16), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (sim.d.exhibitAt[Math.floor(y) * w.w + Math.floor(x)] !== e.id) continue;
       const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + TANK_DEPTH - 0.02, left = RATION_IDS.indexOf(what); live.add(id);
-      if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.solid.remove(had.i);
-      const key = 'bite:' + what, i = this.solid.add(this.solid.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
-      this.solid.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });
+      if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.turning.remove(had.i);
+      const key = 'bite:' + what, i = this.turning.add(this.turning.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
+      this.turning.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });
     }
   }
   /** What the keepers have to clear away. */
@@ -851,9 +873,9 @@ export class Houses {
       live.add(p); if (this.heaps.has(p)) continue;
       const scale = Math.min(1.8, 0.62 + 0.6 * Math.sqrt(p.size)), { z, sx, sz } = traySurface(w, { x: p.x, y: p.y, scale }), key = p.meat ? 'heap:meat' : 'heap:plants';
       this.tiltTray.setFromUnitVectors(Y, v1.set(-sx, 1, -sz).normalize()); q.setFromAxisAngle(Y, p.x * 40 + p.y * 9).premultiply(this.tiltTray);
-      const i = this.solid.add(this.solid.shape(key, () => solidShape(key, () => heap(!!p.meat))!), mA.compose(v1.set(p.x, z, p.y), q, v2.setScalar(scale))); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.heaps.set(p, i);
+      const i = this.turning.add(this.turning.shape(key, () => solidShape(key, () => heap(!!p.meat))!), mA.compose(v1.set(p.x, z, p.y), q, v2.setScalar(scale))); this.turning.look(i, 1, 1, 1, 20 + packState(100, 1)); this.heaps.set(p, i);
     }
-    for (const [p, i] of this.heaps) if (!live.has(p)) { this.solid.remove(i); this.heaps.delete(p); }
+    for (const [p, i] of this.heaps) if (!live.has(p)) { this.turning.remove(i); this.heaps.delete(p); }
   }
   /** Paper on the paths: up to five scraps a tile, always in the same places. */
   private sweep(sim: Sim, force = false): void {
@@ -862,7 +884,7 @@ export class Houses {
     if (!force && sum === this.litterSum) return; this.litterSum = sum;
     if (this.litter && this.litter.instanceMatrix.count < n) { this.scene.remove(this.litter); this.litter.dispose(); this.litter = null; }
     if (!n) { if (this.litter) this.litter.visible = false; return; }
-    if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
+    if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.userData.stationary = false; this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
     const inst = this.scrap.attributes.aInst as THREE.InstancedBufferAttribute, C = [[1, 1, 1], [0.95, 0.88, 0.7], [0.92, 0.35, 0.42], [0.55, 0.8, 0.86]]; let j = 0;
     for (let i = 0; i < L.length; i++) if (L[i]) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
       const [x, y] = clearOf(w, (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, 0.17), s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];

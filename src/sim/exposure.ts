@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 // How hard the crowd presses on each animal, and how well the crowd sees it. Most animals hardly mind people. A few are shy.
 // Both questions walk the same line between two points, through barriers and planting.
 import type { Sim, Animal, GuestGroup, Sighting, SpeciesId } from '../core/types.ts';
@@ -59,7 +60,7 @@ function posts(s: Sim): Posts {
   for (const b of s.state.buildings) {
     if (!b.open || BUILDINGS[b.def].role !== 'view') continue;
     const def = BUILDINGS[b.def], [fw, fd] = footprint(def, b.rot), r = def.radius ?? 1.6;
-    (b.def === 'viewing_blind' ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
+    (screenedHut(b.def) ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
   }
   return c;
 }
@@ -163,8 +164,8 @@ export function tickExposure(s: Sim): void {
 
 /* ------------------------------------------------------------------ what guests see */
 /** What a guest standing at x,y can see now, clearest first. */
-export function sightings(s: Sim, x: number, y: number): Sighting[] {
-  const out: Sighting[] = [], p = posts(s), deck = p.decks.length > 0 && near(p.decks, x, y), range = SIGHT + (deck ? DECK_BONUS : 0);
+export function sightings(s: Sim, x: number, y: number,atRail=false): Sighting[] {
+  const out: Sighting[] = [], p = posts(s), deck = atRail || p.decks.length > 0 && near(p.decks, x, y), range = SIGHT + (deck ? DECK_BONUS : 0);
   for (const h of herds(s)) {
     const most = range + h.far; if (h.x0 - x > most || x - h.x1 > most || h.y0 - y > most || y - h.y1 > most) continue;
     for (const a of h.animals) {

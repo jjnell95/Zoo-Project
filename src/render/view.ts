@@ -1,3 +1,5 @@
+import { activeToy } from '../core/enrichment.ts';
+import { penguin } from '../core/dive.ts';
 import { Galleries } from './view-gallery.ts';
 import { Inlays } from './view-trails.ts';
 import { clamAt } from '../core/clams.ts';
@@ -8,6 +10,7 @@ import { PROPS } from '../content/props.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
+import { pavingMap } from './district-paving.ts';
 import * as THREE from 'three';
 import type { PassageEye, View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
@@ -61,7 +64,7 @@ import { Nests } from './view-nests.ts';
 import { alsoCarved, carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
-const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk','cedar_terrace','cedar_hide', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   touring=false;
@@ -70,7 +73,7 @@ export class Stage {
   readonly galleries:Galleries;
   readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly nests: Nests; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
-  private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
+  private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1, buildings:-1, edits:-1 };
   readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
   readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; readonly birds: WildBirds; private readonly afar = new THREE.Color();
@@ -128,7 +131,17 @@ export class Stage {
     b.end();
     const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}.${v.barriers}`;
     this.ground.canopy.update(this.sim.state, key + '.' + this.transit.lightVersion, this.shade.mood.uSunward.value, bare, () => this.transit.layouts());
-    if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
+    // Instance submission still costs work for a patch behind the camera.
+    // Use the same padded frame as the models. Keep the whole set for the
+    // independent wildlife lens, whose projection differs from the map.
+    const c=this.touring || this.rig.close ? undefined : this.cull;
+    const visible=key+'.'+(c?.version??'lens');
+    if (visible===this.stood) return;
+    this.stood=visible;
+    this.standing.begin();
+    this.plants.shadows(this.standing,bare,c);
+    this.houses.shadows(this.standing,c);
+    this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */
@@ -139,8 +152,18 @@ export class Stage {
     for (let i = 0; i < tank.length; i++) { if (tank[i] !== this.tankAt[i] || (moats && d.exhibitAt[i] !== this.roomAt[i])) this.land([i]); }
     this.roomAt.set(d.exhibitAt); this.tankAt = tank;
   }
+  private lastPalette?:import('../core/district.ts').District[];
   private refresh(): void {
     const { sim } = this, v = sim.d.versions, s = this.seen;
+    if(this.lastPalette!==sim.state.districts||v.paths!==s.paths&&this.lastPalette){
+      this.lastPalette=sim.state.districts;
+      const r=this.ground.relief,before=r.paving,after=r.paving=pavingMap(sim.state);
+      const changed:number[]=[];
+      for(let i=0,n=sim.state.world.path.length;i<n;i++){
+        if((before?.[i]??0)!==(after?.[i]??0))changed.push(i);
+      }
+      if(changed.length)this.ground.touch(changed,1);
+    }
     // Loading and undo may replace state without a matching event, so versions have the last word.
     if ((v.terrain !== s.terrain || v.paths !== s.paths) && !this.landTiles) this.landTiles = 'all';
     if (v.barriers !== s.barriers) this.fences = true; if (v.exhibits !== s.exhibits) this.rooms = this.fences = true;
@@ -160,8 +183,35 @@ export class Stage {
     if(this.fences||ports)this.barriers.sync(sim,this.galleries.ports);
     if (land || bent?.length) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
+    s.buildings=v.buildings;s.edits=sim.edits;
   }
   private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
+  /** Use the same footprints we drew, including the exact kerb setback
+   * of each bin and bench. Between an edit and the next frame the new
+   * simulation layout takes precedence over the old rendered positions. */
+  pickBuilding(b: Beam, limit: number, wet: number, floor: number) {
+    const {sim,seen}=this,v=sim.d.versions;
+    const ready=seen.edits===sim.edits&&seen.buildings===v.buildings&&seen.terrain===v.terrain&&
+      seen.paths===v.paths&&seen.exhibits===v.exhibits&&seen.barriers===v.barriers;
+    const sx=Math.abs(b.dz)*.5,sz=Math.abs(b.dx)*.5;
+    let hit: {id:number;t:number;open:boolean}|null=null,near=floor;
+    for(const h of sim.state.buildings){
+      const D=BUILDINGS[h.def];
+      if(!D)continue;
+      const drawn=ready?this.houses.get(h.id):undefined;
+      const p=drawn?.spot??buildingSpot(sim,h.def,h.x,h.y,h.rot);
+      // Project onto the axis normal to the beam in plan. Only the
+      // narrow strip under the cursor needs the exact 3D intersection.
+      if(Math.abs((p.x-b.ox)*b.dz-(p.z-b.oz)*b.dx)>p.w*sx+p.d*sz+.00001)continue;
+      const m=D.onPath?.08:.04;
+      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
+      if(t<0||t>=near)continue;
+      // Through the water, allow only furniture on this tank's floor.
+      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
+      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
+    }
+    return hit;
+  }
   /** Where an entity is right now, between ticks. */
   where(ref: Ref, alpha: number): Sightline | null {
     const { sim } = this, w = sim.state.world, b = sim.d.byId;
@@ -186,7 +236,7 @@ export class Stage {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
     this.refresh();
-    this.transit.frame(alpha, rig.close || (this.cutaway && !this.transit.ride));
+    this.transit.frame(alpha, rig.close || (this.cutaway && !this.transit.ride),true);
     const drawn = this.brink.update(alpha,dt);
     let sight: PortraitSight | undefined;
     const at = follow && this.where(follow, alpha);
@@ -223,6 +273,7 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
+        const puzzle=watched.species==='tufted_capuchin'&&activeToy(sim,watched)==='puzzle_feeder';
         const orchard=watched.plan==='fruit'&&watched.act==='eat'?fruitSource(sim,watched):undefined;
         const sticks=watched.plan==='sticks'?watched.gather:undefined;
         const cutting=sticks?.stage==='gnaw'?branchTree(sim,watched):undefined;
@@ -305,6 +356,12 @@ export class Stage {
           length=f.length+Math.min(reach,Math.max(1.77,2.47*Math.sqrt(spread/mass)));
           height=Math.max(f.height,.223*length);
           rig.activity('school',watched.heading,1.338,length,height);
+        }else if(puzzle&&rig.automaticFrame){
+          const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          spot.x=at.x+dx*.40;spot.y=at.z+dy*.40;
+          spot.up=at.y+.258;
+          length=Math.max(1.316,Math.hypot(dx,dy)+.79);height=.704;
+          rig.activity('barrel',Math.atan2(dy,dx),1.65,length,height);
         }else if(watched.plan==='forage'&&watched.species==='archerfish'&&watched.act==='enrich'&&rig.automaticFrame){
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
           spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.035;
@@ -400,7 +457,7 @@ export class Stage {
           spot.x+=Math.cos(heading)*forward;spot.y+=Math.sin(heading)*forward;
           spot.up+=f.height*(f.seated?.046:-.126);length=f.length*1.14;
           rig.activity('supper',heading,1.36,length,height);
-        }else if(watched.act==='swim'&&(watched.species==='penguin'||watched.species==='emperor_penguin')){
+        }else if(watched.act==='swim'&&penguin(watched.species)){
           const heading=watched.plan==='dive'?Math.atan2(watched.ty-at.z,watched.tx-at.x):watched.heading;
           height=f.length*.93;length=f.length*1.51;
           spot.x+=Math.cos(heading)*f.length*.046;spot.y+=Math.sin(heading)*f.length*.046;
@@ -440,7 +497,8 @@ export class Stage {
         const dip=clamAt(watched,sim.state.tick-1+alpha);
         const depth=dip?.down??f.dive;
         if(depth&&!sim.d.byId.exhibit(watched.exhibit)?.tank){
-          const x=dip?watched.tx:at.x,z=dip?watched.ty:at.z;
+          const bird=penguin(watched.species)&&watched.plan==='dive';
+          const x=dip?watched.tx:bird?at.x+f.dx:at.x,z=dip?watched.ty:bird?at.z+f.dz:at.z;
           const y=soilY(sim.state.world,x,z,this.ground.relief);
           sight.dive={x,y,z,span:Math.max(.547,f.length*.881),depth};
         }
@@ -451,6 +509,7 @@ export class Stage {
             spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
         }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
           sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
+        if(puzzle&&watched.invitedTo)sight.venue=watched.invitedTo;
         if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;
@@ -473,6 +532,8 @@ export class Stage {
     const animalDots=this.touring?Math.max(640,rig.width/3):rig.width/rig.span;
     const plantPixels=(this.touring?240:animalDots)*this.dense;
     this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    const clip=this.shadows||this.touring||rig.close?undefined:this.cull;
+    this.transit.commit(clip);this.galleries.commit(clip);
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground
@@ -521,14 +582,33 @@ export class Stage {
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
 export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
-export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer): View & Bench {
-  let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
+function softwareGL(chip:WebGL2RenderingContext){
+  const info=chip.getExtension('WEBGL_debug_renderer_info');
+  return !!info&&/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+}
+
+/** The browser fixes multisampling when it creates the drawing buffer.
+ * Check a 1px scratch context before requesting the real one. Preserve
+ * AA on hardware, unrecognised adapters, and explicit Best launches. */
+function defaultAA(canvas:HTMLCanvasElement){
+  const test=canvas.ownerDocument?.createElement('canvas');
+  if(!test)return true;
+  test.width=test.height=1;
+  let gl:WebGL2RenderingContext|null=null;
+  try{
+    gl=test.getContext('webgl2',{powerPreference:'high-performance'});
+    return !gl||!softwareGL(gl);
+  }catch{return true;}
+  finally{gl?.getExtension('WEBGL_lose_context')?.loseContext();}
+}
+
+export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer, best=false): View & Bench {
+  let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: best||defaultAA(canvas), powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   if (!shared) rememberUnpack(gl.getContext() as WebGL2RenderingContext, canvas);
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
   // Software WebGL can spend several seconds compiling and drawing the first
   // shadow maps. Start with the lighter shaders there. Best remains available.
-  const info = chip.getExtension('WEBGL_debug_renderer_info');
-  const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+  const software = softwareGL(chip);
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
@@ -570,24 +650,9 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     for (const p of st.staff) { const at = s.where({ type: 'staff', id: p.id }, last)!; test('staff', p.id, at.x, at.y + 0.3, at.z, 0.42); }
     return best;
   };
-  /** Nearest building or piece of furniture along the beam, and how far off it is. */
-  const standing = (b: Beam, limit: number, wet: number, floor: number): { id: number; t: number; open: boolean } | null => {
-    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = floor;
-    for (const h of sim.state.buildings) {
-      const D = BUILDINGS[h.def]; if (!D) continue;
-      const p = buildingSpot(sim,h.def,h.x,h.y,h.rot),m = D.onPath ? .08 : .04;
-      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
-      if(t<0||t>=near)continue;
-      // Aiming through the water can reach furniture on this tank's
-      // floor, without selecting a building behind the opposite pane.
-      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
-      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
-    }
-    return hit;
-  };
-  // Let fades finish before holding the scenery. Full quality, screenshots,
-  // editing and all moving or close cameras always use the normal render.
-  let quiet = 0;
+  // Only stationary management views on a software renderer. Moving
+  // ghosts stay live over the captured scene. A cutaway, close-up,
+  // recolouring preview or photograph always redraws the actual park.
   let glass:THREE.PerspectiveCamera|undefined;
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
@@ -595,6 +660,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
     gl.info.render.frame++;
     if(glass){
+      s.water.overview(false);
       glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
       ground.show(gl,glass,w,h,dt,true);
       gl.render(scene,glass);
@@ -604,27 +670,30 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
     const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
-    ground.show(gl, rig.camera, w, h, dt, movingPaint);
+    const paint=()=>ground.show(gl,rig.camera,w,h,dt,movingPaint);
+    const plain=!!software&&!held&&!!pace.now.bare&&!rig.close&&s.cull.level===2&&w*h<2304000;
+    // Selection rings stay live. Only a change to a sightline (including
+    // the fade back after deselecting) needs a fresh landscape behind them.
+    const cache=plain&&!rig.moving&&ghost?.kind!=='paint'&&overlay==='none'&&!s.cutaway&&
+      !s.plants.fading&&!s.houses.fading&&dt>0;
+    s.water.overview(plain&&dt>0&&overlay==='none'&&w/rig.span<46);
+    if(!cache)paint();
     const mirror = s.water.reflections;
     // The reflection reuses the shadow texture. On the first drawing it
     // must already have a depth attachment for the shader's shadow sampler.
     const plate = s.sun.light.shadow.map;
     if (plate && s.sun.light.shadow.needsUpdate && mirror.tiles.length) gl.initRenderTarget(plate);
     mirror.draw(gl, scene, rig, dt, !s.shade.u.uPlain.value && !ground.u.uOverOn.value);
-    const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
-    if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
-      quiet = 0;
+    if (!cache) {
       if (!plain) s.backdrop?.drop();
       else s.backdrop?.invalidate();
-    } else quiet += dt;
-    if (quiet < 0.5) {
       gl.render(scene, rig.camera);
       return;
     }
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp, s.sky.damp].join('/');
-    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
-    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
+    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]),0,{ground:ground.material,plant:s.stuff.plant});
+    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16,paint,rig.still?.35:1);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
   const watch = (start: number) => {
@@ -640,7 +709,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       if (!shared) coats(false);
       glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
-      next.rig.resize(width, height); firstFrame = true; quiet = 0;
+      next.rig.resize(width, height); firstFrame = true;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
@@ -711,7 +780,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       s.hover = { x: fx, y: g.up, z: fy };
       if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
-      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05), eggs = s.nests.pick(b);
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = s.pickBuilding(b, depth + .05, wet, g.t + .05), eggs = s.nests.pick(b);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
       if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref;
       // Eggs lead to their mother. In a nest that the player built the eggs are aimed at, and the rest of it is the building.
@@ -770,6 +839,19 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     },
     project(x, y, up = 0) { const lines = stage?.ground.relief.flow?.fences; if (lines) [x, y] = lines.at(x, y); return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
+    rememberView() {
+      const scene=stage;
+      if (!scene) return ()=>{};
+      const {x,y,span,rot}=scene.rig;
+      return ()=>{
+        if (stage!==scene) return;
+        scene.rig.place(x,y,span,rot);
+        // The returned report may cover the zoo and defer drawing. Align
+        // pick rays and projections to the same pixels as the last frame.
+        if(canvas.width&&canvas.height)snap(scene.rig.camera,canvas.width,canvas.height);
+        demand.wake();
+      };
+    },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false, light = mood) {
       if (!stage) return '';
@@ -802,6 +884,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }
     },
+    softwareGraphics:software,
     quality(q) { if (quality !== q) { quality = q; coats(!!closePattern()); fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.

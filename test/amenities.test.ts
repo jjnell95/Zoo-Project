@@ -119,3 +119,23 @@ test('balloons, panda buns, the track lab and the glade serve guests and survive
     assert.equal(copy.d.byId.building(b.id)?.used, b.used);
   }
 });
+
+test('leaving visitors can pause at the free garden, but skip a closed or distant one',()=>{
+  for(const mode of ['near','far','closed'] as const){
+    const {s,st,g,x,y}=trail('clear');
+    const court=build(s,'quiet_garden',x+1,y-(mode==='far'?9:4),1);
+    if(mode==='closed')court.open=false;
+    Object.assign(g,{energy:54,thirst:90});
+    const v=g.visit!;v.plan=st.tick-1;
+    decide(s,g,v);
+    if(mode!=='near'){
+      assert.notEqual(g.goal.id,court.id,mode);
+      assert.equal(court.used,0);
+      continue;
+    }
+    assert.equal(g.goal.id,court.id);
+    for(let tick=0;tick<120&&g.energy<70;tick++){st.tick++;tickGuests(s);}
+    assert.ok(g.energy>=70&&court.used>0);
+    assert.equal(court.queue,0);
+  }
+});

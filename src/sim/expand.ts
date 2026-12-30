@@ -52,6 +52,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     e.gate = edge(e.gate);
     e.foodAt = tile(e.foodAt);
     if (e.gallery) e.gallery=mapGallery(e.gallery,tile);
+    if(e.aviary)e.aviary={...mapGallery(e.aviary,tile),closed:e.aviary.closed};
     if (e.feedingSpot !== undefined) e.feedingSpot = tile(e.feedingSpot);
   };
 
@@ -89,6 +90,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     starterLines(d).forEach(line);
   }
   s.transport?.forEach(line);
+  for(const district of s.districts??[])district.paths=district.paths.map(tile);
   s.props.forEach(move);
   if (region) for (const p of land.plants) {
     const { x, y } = plantSite(p, size);

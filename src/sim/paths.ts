@@ -1,3 +1,4 @@
+import { screenedHut } from '../content/buildings.ts';
 import { galleryAt, galleryEnds, galleryStride, galleryTiles } from '../core/gallery.ts';
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
 import { links, travelField, type Links } from './transport.ts';
@@ -31,7 +32,7 @@ interface Cache {
   fields: Map<number, Uint16Array>;          // by target tile, oldest use first
   views: Map<number, View>; stamp: number;   // spots, and a count of everything built when they were last checked
   queue: Int32Array;
-  lines?: TransitLine[]; rides: Links; pending: Uint8Array;
+  lines?: TransitLine[]; rides: Links;
   rev: number;
 }
 interface View { stamp: number; sign: number; spots: ViewSpot[]; all: ViewSpot[] }
@@ -98,7 +99,7 @@ function cache(s: Sim): Cache {
   if (!c || c.open.length !== n) {
     c = {
       terrain: v.terrain, paths: v.paths, barriers: v.barriers, buildings: v.buildings, open: fresh, fields: new Map(), queue: new Int32Array(n), rev: (c?.rev ?? 0) + 1,
-      views: new Map(), stamp: 0, lines:s.state.transport, rides:links(s), pending:new Uint8Array(n),
+      views: new Map(), stamp: 0, lines:s.state.transport, rides:links(s),
     };
     caches.set(s, c);
     return c;
@@ -125,9 +126,13 @@ export function stepOpen(s: Sim, a: number, b: number): boolean {
 
 /** Steps to `target` from every tile, FAR where there is no way. Steps are symmetric, so it also gives the way from `target`
  *  to everywhere. Shared and cached: do not modify, and do not keep across ticks. */
-export function field(s: Sim, target: number): Uint16Array {
-  const c = cache(s), hit = c.fields.get(target);
-  if (hit) { c.fields.delete(target); c.fields.set(target, hit); return hit; }
+export function field(s: Sim, target: number, feetOnly = false): Uint16Array {
+  const c = cache(s);
+  // Use the same invalidation and memory budget for walking alternatives.
+  // Keep invalid targets distinct from the negative keys for walking.
+  const key = target < 0 || target >= c.open.length ? c.open.length : feetOnly && c.rides.size ? ~target : target;
+  const hit = c.fields.get(key);
+  if (hit) { c.fields.delete(key); c.fields.set(key, hit); return hit; }
   const w = s.state.world.w, open = c.open, q = c.queue;
   let f: Uint16Array;
   if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(FIELD_WORDS / open.length))) {
@@ -135,7 +140,7 @@ export function field(s: Sim, target: number): Uint16Array {
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
   f.fill(FAR);
-  if (c.rides.size && walkable(s,target)) travelField(f,target,w,open,c.rides,q,c.pending);
+  if (c.rides.size && !feetOnly && walkable(s,target)) travelField(f,target,w,open,c.rides,q);
   else if (walkable(s, target)) {
     let head = 0, tail = 0;
     f[target] = 0; q[tail++] = target;
@@ -147,7 +152,7 @@ export function field(s: Sim, target: number): Uint16Array {
       if (m & 8 && f[i - 1] === FAR) { f[i - 1] = g; q[tail++] = i - 1; }
     }
   }
-  c.fields.set(target, f);
+  c.fields.set(key, f);
   return f;
 }
 
@@ -159,7 +164,7 @@ export function serviceRange(s:Sim,limit:number){
   return (door:number)=>{
     for(const t of tiles)f[t]=FAR;
     tiles.length=0;
-    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,c.pending,limit,tiles);
+    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,limit,tiles);
     return tiles;
   };
 }
@@ -170,14 +175,14 @@ export function serviceRange(s:Sim,limit:number){
 export function serviceField(s:Sim,doors:readonly number[]){
   const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR);
   const targets=doors.filter(i=>walkable(s,i));
-  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue,c.pending);
+  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue);
   return f;
 }
 
 /** Path-tile route from one path tile to another, excluding the start, or null. Cached distance fields per target. */
-export function route(s: Sim, from: number, to: number): number[] | null {
+export function route(s: Sim, from: number, to: number, feetOnly = false): number[] | null {
   if (from < 0 || to < 0) return null;
-  const f = field(s, to);
+  const f = field(s, to, feetOnly);
   if (from >= f.length || f[from] === FAR) return null;
   const out: number[] = [], w = s.state.world.w, {open,rides} = cache(s);
   const step = [-w, 1, w, -1];
@@ -194,6 +199,7 @@ export function route(s: Sim, from: number, to: number): number[] | null {
       if (best < 0) best = d;
     }
     if (best===-1) {
+      if (feetOnly) return null;
       const ride=rides.get(at)?.find(r=>f[r.tile]+r.cost===f[at]);
       if(!ride) return null;
       at=ride.tile;
@@ -285,19 +291,48 @@ export function cutOff(s: Sim, tiles: readonly number[]): number[] {
   return tiles.filter(t => seen[t] !== 2);
 }
 
-/** Path tile guests use to reach a building: the one at its front, or the tile itself for path furniture. -1 when it is cut off. */
-export function doorTile(s: Sim, b: Pick<Building, 'x' | 'y' | 'rot' | 'def'>): number {
-  const w = s.state.world, d = BUILDINGS[b.def];
-  if (d.onPath) { const i = idx(w, b.x, b.y); return walkable(s, i) ? i : -1; }
-  const f = frontTile(d, b.x, b.y, b.rot);
-  if (inside(w, f.x, f.y) && walkable(s, idx(w, f.x, f.y))) return idx(w, f.x, f.y);
-  // Wide buildings accept a path anywhere along the front.
-  const [fw, fd] = footprint(d, b.rot);
-  for (let k = 0; k < (b.rot % 2 ? fd : fw); k++) {
-    const x = b.rot === 1 ? b.x - 1 : b.rot === 3 ? b.x + fw : b.x + k, y = b.rot === 0 ? b.y + fd : b.rot === 2 ? b.y - 1 : b.y + k;
-    if (inside(w, x, y) && walkable(s, idx(w, x, y))) return idx(w, x, y);
+type DoorSite=Pick<Building,'x'|'y'|'rot'|'def'>;
+/** Use the central door first. A wide frontage can also accept a side
+ * approach. Prefer an entrance-connected path to an isolated centre tile.
+ * Test the final step as well as the paving, in both preview and play. */
+export function doorTile(s:Sim,b:DoorSite):number{
+  const w=s.state.world,d=BUILDINGS[b.def];
+  if(d.onPath){
+    const i=idx(w,b.x,b.y);
+    return inside(w,b.x,b.y)&&walkable(s,i)?i:-1;
   }
-  return -1;
+  const f=frontTile(d,b.x,b.y,b.rot),mid=d.w>>1;
+  let fallback=-1;
+  for(let k=-1;k<d.w;k++){
+    if(k===mid)continue;
+    const shift=k===-1?0:k-mid,x=f.x+(b.rot%2?0:shift),y=f.y+(b.rot%2?shift:0);
+    if(!inside(w,x,y))continue;
+    const t=idx(w,x,y);
+    if(!walkable(s,t)||nextDoor(s,x,y,b.rot)<0)continue;
+    if(d.w===1||reach(s).from[t])return t;
+    if(fallback<0)fallback=t;
+  }
+  return fallback;
+}
+
+/** Plain-language diagnosis at the same location that a guest would use.
+ * The construction reach map is separate from the guest route cache. */
+export function frontAccess(s:Sim,b:DoorSite){
+  const w=s.state.world,d=BUILDINGS[b.def],tile=doorTile(s,b);
+  const f=d.onPath?{x:b.x,y:b.y}:frontTile(d,b.x,b.y,b.rot);
+  if(tile>=0){
+    const open=!!reach(s).from[tile];
+    return {x:tx(w,tile),y:ty(w,tile),tile,open,word:open?'Entrance connected':'Isolated path',
+      reason:open?'':'The door faces a path, but guests cannot reach it from the entrance.'};
+  }
+  for(let i=0;i<d.w&&!d.onPath;i++){
+    const delta=i-(d.w>>1),x=f.x+(b.rot%2?0:delta),y=f.y+(b.rot%2?delta:0);
+    if(!inside(w,x,y)||!walkable(s,idx(w,x,y)))continue;
+    const fence=w.barrier[tileEdges(w,x,y)[b.rot]];
+    return {x,y,tile,open:false,word:fence?'Fence at door':'Steep approach',
+      reason:fence?'A fence separates the path from the door. Clear the front or turn the building.':'Level the approach between the path and the door.'};
+  }
+  return {...f,tile,open:false,word:'Needs a path here',reason:'Its front door needs a path before anyone can use it.'};
 }
 
 /** Share of the view that survives a straight look from a to b (tile centres): barriers crossed, then planting in between.
@@ -373,7 +408,7 @@ export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined):
     const door = doorTile(s, b);
     if (door < 0) continue;
     const p = lookoutPoint(s, b, e.tiles);
-    if (p) lookouts.set(door, { ...p, id: b.id, deck: b.def !== 'viewing_blind' });
+    if (p) lookouts.set(door, { ...p, id: b.id, deck: !screenedHut(b.def) });
   }
   // Candidate path tiles: anything within reach of a perimeter tile, plus the doors of lookouts.
   const cand = new Set<number>();
@@ -427,7 +462,7 @@ export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined):
 
 /** Point inside a blind or deck closest to the exhibit, if it is close enough to be of use. */
 function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: number } | null {
-  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = b.def !== 'viewing_blind' ? 6 : 4;
+  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = !screenedHut(b.def) ? 6 : 4;
   let best = reach, at: { x: number; y: number } | null = null;
   for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) for (const t of tiles) {
     const d = dist(x, y, tx(w, t), ty(w, t));
@@ -436,9 +471,11 @@ function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: num
   return at;
 }
 
+export const judgingDistance=(deck:boolean)=>deck?8:5.5;
+
 /** Quality 0..1 of a standing point, how much it shows, and the middle of that. Leave the planting, the fences or the buildings out to learn what they take away. */
 export function judge(s: Sim, x: number, y: number, tiles: number[], deck: boolean, plants = true, fences = true, roofs = true): { q: number; sum: number; x: number; y: number } {
-  const w = s.state.world, range = deck ? 8 : 5.5;
+  const w = s.state.world, range = judgingDistance(deck);
   let sum = 0, best = 0, wx = 0, wy = 0;
   for (const t of tiles) {
     const bx = tx(w, t) + 0.5, by = ty(w, t) + 0.5, d = dist(x, y, bx, by);
@@ -476,7 +513,7 @@ export function shutLookout(s: Sim, exhibit: number): Building | undefined {
   const e = s.d.byId.exhibit(exhibit); if (!e) return undefined;
   return s.state.buildings.find(b => {
     if (b.open || BUILDINGS[b.def].role !== 'view') return false;
-    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1, deck = b.def !== 'viewing_blind';
+    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1, deck = !screenedHut(b.def);
     return !!p && door >= 0 && connected(s, door) && judge(s, p.x, p.y, e.tiles, deck).q > 0.03 && makesOut(s, p.x, p.y, e, deck);
   });
 }

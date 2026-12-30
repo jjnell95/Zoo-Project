@@ -474,7 +474,11 @@ export class CustomZoo {
     this.feedback('Opening a copy of the park…');
     try{
       const game=this.app.game;
-      const result=source instanceof File?await game.importCode(await readZooFile(source),mode):await game.load(source.slot,mode);
+      const from=this.tab,current=()=>this.el.isConnected&&this.tab===from;
+      const file=source instanceof File?await readZooFile(source):undefined;
+      if(!current())return;
+      const result=source instanceof File?await game.importCode(file!,mode,false,current):await game.load(source.slot,mode,false,current);
+      if(!result.ok&&!current())return;
       if(!result.ok)throw Error(result.reason??'The building plan could not be opened.');
       this.feedback();this.app.sfx('open');this.loaded(mode==='play');
     }catch(e){
@@ -510,7 +514,7 @@ export class CustomZoo {
       m.thumb?.startsWith('data:image/jpeg;')?h('img',{src:m.thumb,alt:''}):icon('house'),
       h('div',null,h('b',null,title),h('small',null,info),
         lines!==undefined && exhibits!==undefined && h('small',null,lines,lines===1?' line · ':' lines · ',exhibits,exhibits===1?' exhibit':' exhibits'),
-        h('small',null,new Date(m.when).toLocaleString())),
+        h('small',null,new Date(m.when).toLocaleString(),m.where==='temporary'?' · This tab only':'')),
       m.plan?.brief&&h('p',null,m.plan.brief),
       h('div',{class:'zd-park-actions'},edit,save,play,remove));
   }

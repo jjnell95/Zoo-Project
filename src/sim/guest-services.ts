@@ -1,11 +1,15 @@
 // Buildings as visitors see them: where the door is, where the line forms, who is being served.
 import type { Building, BuildingDef, GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
+import { tableAt } from '../core/terrace.ts';
+import { deckStop } from '../core/browse-deck.ts';
 import { DIRS, footprint, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { doorTile, pathRevision, stepOpen } from './paths.ts';
 
 export const SERVICE_REACH=80;
+/** A hot meal can be carried at most this far, less as it cools. */
+export const TABLE_REACH=10;
 export function serves(d:BuildingDef,need:GuestNeed){
   // A ride's energy bonus is incidental. Guests don't visit it for a rest.
   return (d.relief?.[need]??0)>0&&d.role!=='ride'&&d.role!=='house'&&d.role!=='show'&&
@@ -18,20 +22,24 @@ export interface Service {
   lx: number; ly: number; room: number;            // direction the line grows from the door, and tiles it has
   serving: GuestGroup[]; waiting: GuestGroup[];    // refreshed every tick
 }
-interface Book { made: number; rev: number; count: number; list: Service[]; outfitters: Service[]; byId: Map<number, Service>; bins: Service[]; booths: Service[] }
+interface Book { made: number; rev: number; count: number; list: Service[]; outfitters: Service[]; byId: Map<number, Service>; doors: Map<number,Service[]>; bins: Service[]; booths: Service[] }
 const books = new WeakMap<Sim, Book>();
 
 export function services(s: Sim): Book {
   const made = s.d.versions.buildings, rev = pathRevision(s), count = s.state.buildings.length;
   let k = books.get(s);
   if (k && k.made === made && k.rev === rev && k.count === count) return k;
-  k = { made, rev, count, list: [], outfitters: [], byId: new Map(), bins: [], booths: [] };
+  k = { made, rev, count, list: [], outfitters: [], byId: new Map(), doors:new Map(), bins: [], booths: [] };
   for (const b of s.state.buildings) {
     const def = BUILDINGS[b.def];
     if (def.role === 'bin') { k.bins.push(open(s, b, def)); continue; }
     if (def.role === 'view' || !def.serveTicks) continue;      // lookouts are places to stand, handled with the exhibit they face
     const v = open(s, b, def);
     k.list.push(v); k.byId.set(b.id, v);
+    if(v.door>=0 && def.relief){
+      const row=k.doors.get(v.door);
+      if(row)row.push(v);else k.doors.set(v.door,[v]);
+    }
     if (b.def === 'info_booth') k.booths.push(v);
     if (b.def === 'umbrella_cart' || b.def === 'safari_hats') k.outfitters.push(v);
   }
@@ -65,6 +73,13 @@ export function linePoint(s: Sim, v: Service, n: number): [number, number] {
 /** Where a party stands or sits while being served. */
 export function servePoint(s: Sim, v: Service, g: GuestGroup, place: number): [number, number] {
   const w = s.state.world, { b, def } = v;
+  if(b.def==='cedar_terrace'){
+    const p=tableAt(b,place);return [p.x,p.y];
+  }
+  if(b.feeding?.deck){
+    const p=deckStop(b,b.feeding.deck.queue.indexOf(g.id));
+    return [p.x,p.y];
+  }
   if (def.onPath) return [b.x + 0.5, b.y + 0.5];
   // While the party is inside the stadium, the path simulation keeps
   // its place at the door. The stands give each person a separate route.

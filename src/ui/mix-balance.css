@@ -1,0 +1,37 @@
+.mix-editor [hidden] { display:none!important; }
+.mix-filter .mix-intro { flex:1; color:#295441; }
+.mm .mix-filter .mix-tune { font-size:.91rem; white-space:nowrap; padding:.28rem .55rem; }
+.mm .mix-filter .mix-tune[aria-pressed=true] { background:#205644; color:#ffebb9; }
+.mix-tuning { flex:1 1 auto; min-height:6rem; overflow-y:auto; overscroll-behavior:contain;
+  border-radius:.5rem; border:1px solid #a17d4c; background:#fbf1d2; padding:.7rem; }
+.mix-weights { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr)); gap:.42rem; }
+.mix-weight { display:flex; align-items:center; gap:.52rem; border-radius:.46rem; padding:.5rem .7rem;
+  background:linear-gradient(110deg,#d1e0b7,#ffffed 55%);border:1px solid #a3a87a; color:#193d30; }
+.mix-weight>span:not(.portrait) { flex:1; display:flex; flex-direction:column; min-width:0; font-size:.9rem; }
+.mix-weight>span b { line-height:1.1; overflow-wrap:anywhere; }
+.mix-weight .portrait { width:2.8rem; height:3rem; }
+.mix-weight output { font-weight:700; color:#1d5746; font-size:1.12rem; min-width:1.44em; text-align:right; }
+.mix-weight input[type=range] { accent-color:#236449; min-height:1.56rem; cursor:pointer; padding:0; }
+.mix-breadth, .mix-breadth label { display:flex; align-items:center; gap:.5rem; }
+.mix-breadth { justify-content:space-between; }
+.mix-breadth label { flex:1; font-size:.94rem; font-weight:700; }
+.mix-breadth select { max-width:14rem; }
+.mix-tuning p { margin:.5rem 0; font-size:.91rem; line-height:1.23; }
+@container mm (max-height:33.75rem) and (min-width:33.1875rem) {
+ .mix-editor .mix-brush {display:grid;grid-template-columns:auto 1fr;gap:.18rem .35rem}
+ .mix-editor .mix-brush>div:last-child {grid-column:1/-1;}
+ .mix-editor .mix-brush>div:last-child b {display:inline; font-size:.84rem}
+ .mix-editor .mix-brush>div:last-child select {min-height:1.9rem; font-size:.84rem}
+ .mix-editor .mix-brush .seg {width:100%;}
+ .mix-tuning { grid-area:2 / 1 / 5 / 2; height:0;min-height:100%; }
+}
+@container mm (max-width:46.25rem) or (max-height:33.75rem) {
+ .mix-tuning { padding:.4rem; }
+ .mix-breadth label { flex-wrap:wrap; gap:.15rem; }
+ .mix-breadth select { min-width:8.2rem; }
+ .mm .mix-filter .mix-tune { padding-inline:.27rem; font-size:.82rem; }
+ .mix-weight { padding:.32rem; }
+ .mix-weights { gap:.23rem; }
+ .mix-weight .portrait { width:2.2rem; height:2.5rem; }
+ .mix-tuning p,.mix-breadth label {font-size:.82rem;}
+}

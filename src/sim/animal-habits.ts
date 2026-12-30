@@ -1,3 +1,4 @@
+import { flightWord } from '../core/pterosaur.ts';
 import { riverText } from '../core/hippos.ts';
 import { clamAction, clamFood } from '../core/clams.ts';
 import { nestingOf } from '../core/nests.ts';
@@ -96,6 +97,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';
   if(a.act==='fly'&&a.flight){
     const t=(s.state.tick-a.flight.start)/(a.actUntil-a.flight.start);
+    if(a.species==='quetzalcoatlus')return a.flight.z>0?'Gliding to a clear landing':flightWord(t);
     if(a.flight.hover&&t>.29&&t<.71)return 'Hovering over the grass';
     if(a.flight.circle&&t>.21&&t<.79)return 'Soaring in a thermal';
   }

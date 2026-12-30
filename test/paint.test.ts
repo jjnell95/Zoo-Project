@@ -44,9 +44,9 @@ test('paint, zoo colors, fence paint and sign words are free, previewed truly an
 });
 
 test('what cannot be painted is refused in words, and nonsense is no paint', () => {
-  const { s, stand, e } = park(), bench = put(s, 'bench', 9, 20), hash0 = hash(s);
+  const { s, stand, e } = park(), arch = put(s, 'flower_arch', 9, 20), hash0 = hash(s);
   for (const c of [
-    { type: 'paint', building: bench.id, coat: ['teal', null] }, { type: 'paint', building: 9999, coat: ['teal', null] }, { type: 'paint', building: stand.id, coat: ['constructor', null] }, { type: 'paint', building: stand.id, coat: 'teal' },
+    { type: 'paint', building: arch.id, coat: ['teal', null] }, { type: 'paint', building: 9999, coat: ['teal', null] }, { type: 'paint', building: stand.id, coat: ['constructor', null] }, { type: 'paint', building: stand.id, coat: 'teal' },
     { type: 'zooColors', colors: 'toString' }, { type: 'zooColors', colors: ['teal'] }, { type: 'stain', exhibit: e.id, stain: 'plaid' }, { type: 'stain', exhibit: 77, stain: 'teal' }, { type: 'signWords', building: stand.id, words: 'Hi' },
   ]) { const o = s.apply(c as Command); assert.equal(o.ok, false, JSON.stringify(c)); assert.match(o.reason!, /^[A-Z].*\.$/); }
   assert.equal(hash(s), hash0);
@@ -68,7 +68,7 @@ test('paint goes with the zoo: through a save and into both halves of a divided 
   const { s, shop, stand, e } = park(), sign = put(s, 'exhibit_sign', 12, 20, { words: '  Meet \u0007 the \n herd  ', paint: ['rose', null] });
   assert.equal(sign.words, 'Meet the herd'); assert.deepEqual(sign.paint, ['rose', null]);
   ok(s, { type: 'zooColors', colors: ['pine', 'cream'] }); ok(s, { type: 'paint', building: shop.id, coat: ['own', 'teal'] }); ok(s, { type: 'stain', exhibit: e.id, stain: 'navy' });
-  assert.deepEqual(coatOf(s.state, shop), [null, 'teal']); assert.deepEqual(coatOf(s.state, stand), ['pine', 'cream']); assert.deepEqual(coatOf(s.state, { def: 'bench' }), [null, null]);
+  assert.deepEqual(coatOf(s.state, shop), [null, 'teal']); assert.deepEqual(coatOf(s.state, stand), ['pine', 'cream']); assert.deepEqual(coatOf(s.state, { def: 'flower_arch' }), [null, null]);
   const text = saveSim(s), back = loadSim(text); assert.equal(saveSim(back), text); assert.deepEqual(back.state.colors, ['pine', 'cream']); assert.deepEqual(back.d.byId.building(shop.id)!.paint, ['own', 'teal']); assert.equal(back.state.exhibits[0].stain, 'navy');
   // Cut the exhibit in two: both halves keep the paint.
   ok(s, { type: 'barrier', edges: Array.from({ length: 6 }, (_, i) => rect(s, 13, 14, 1, 6)[2 + 2 * i]), barrier: 'split_rail' });
@@ -78,10 +78,10 @@ test('paint goes with the zoo: through a save and into both halves of a divided 
 });
 
 test('bad looks in a save are dropped and the zoo opens', () => {
-  const { s, stand, shop } = park(), sign = put(s, 'exhibit_sign', 12, 20), bench = put(s, 'bench', 9, 20), anyway = (o: unknown) => o as never;
-  s.state.colors = anyway('__proto__'); stand.paint = anyway(['teal', 'plaid']); shop.paint = anyway(['navy', null]); s.state.exhibits[0].stain = anyway(7); bench.paint = anyway(['teal', null]); bench.words = 'no room'; sign.words = `\u202e${'A long story '.repeat(9)}`;
+  const { s, stand, shop } = park(), sign = put(s, 'exhibit_sign', 12, 20), arch = put(s, 'flower_arch', 9, 20), anyway = (o: unknown) => o as never;
+  s.state.colors = anyway('__proto__'); stand.paint = anyway(['teal', 'plaid']); shop.paint = anyway(['navy', null]); s.state.exhibits[0].stain = anyway(7); arch.paint = anyway(['teal', null]); arch.words = 'no room'; sign.words = `\u202e${'A long story '.repeat(9)}`;
   const t = loadSim(saveSim(s)), b = (id: number) => t.d.byId.building(id)!;
-  assert.equal(t.state.colors, undefined); assert.equal(b(stand.id).paint, undefined); assert.deepEqual(b(shop.id).paint, ['navy', null]); assert.equal(t.state.exhibits[0].stain, undefined); assert.equal(b(bench.id).paint, undefined); assert.equal(b(bench.id).words, undefined);
+  assert.equal(t.state.colors, undefined); assert.equal(b(stand.id).paint, undefined); assert.deepEqual(b(shop.id).paint, ['navy', null]); assert.equal(t.state.exhibits[0].stain, undefined); assert.equal(b(arch.id).paint, undefined); assert.equal(b(arch.id).words, undefined);
   assert.ok(b(sign.id).words!.length <= MOST_WORDS && b(sign.id).words!.startsWith('A long story'));
   // Half a panda is no panda: what does not fit is left off whole, or it would not come back from a blueprint code the way it went in.
   ok(t, { type: 'signWords', building: sign.id, words: `${'a'.repeat(MOST_WORDS - 1)}\u{1F43C}` }); assert.equal(b(sign.id).words, 'a'.repeat(MOST_WORDS - 1));
@@ -149,7 +149,7 @@ test('the numbers a copy carries are the ones the shader reads', () => {
 
 test('cans and schemes have plain names, distinct colors and contrast between main and accent', () => {
   const v = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, apart = (a: string, b: string) => Math.hypot(...v(a).map((x, i) => x - v(b)[i]));
-  assert.equal(PAINT_IDS.length, 18); for (const a of PAINT_IDS) { assert.match(PAINTS[a].name, /^[A-Z][a-z]+( [a-z]+)?$/); for (const b of PAINT_IDS) if (a !== b) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 32, `${a} and ${b}`); }
+  assert.equal(PAINT_IDS.length, 20); for (const a of PAINT_IDS) { assert.match(PAINTS[a].name, /^[A-Z][a-z]+( [a-z]+)?$/); for (const b of PAINT_IDS) if (a !== b) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 32, `${a} and ${b}`); }
   assert.equal(SCHEME_IDS.length, 8); for (const id of SCHEME_IDS) { assert.ok(SCHEMES[id].blurb.endsWith('.') && !SCHEMES[id].blurb.includes('\u2014')); for (const [a, b] of SCHEMES[id].pairs) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 60, `${id}: ${a} on ${b}`); }
 });
 
@@ -182,9 +182,9 @@ test('a building takes its paint and its words along when it moves, and a new si
 }));
 
 test('the panels: a can for every paint, words for a sign, and nothing where nothing can be painted', () => withPage(() => {
-  const { s, shop, stand } = park(), sign = put(s, 'exhibit_sign', 12, 20), bench = put(s, 'bench', 9, 20), { app } = desk(s), b = new Binds(), ran: Command[] = []; (app as { run: unknown }).run = (c: Command) => { ran.push(c); return s.apply(c); };
-  const el = buildingColors(app, b, () => shop) as unknown as Fake, rows = el.all('paint-row'); assert.equal(rows.length, 2); assert.equal(rows[0].all('can').length, 20); assert.equal(rows[0].all('can-zoo')[0].getAttribute('aria-pressed'), 'true');
+  const { s, shop, stand } = park(), sign = put(s, 'exhibit_sign', 12, 20), arch = put(s, 'flower_arch', 9, 20), { app } = desk(s), b = new Binds(), ran: Command[] = []; (app as { run: unknown }).run = (c: Command) => { ran.push(c); return s.apply(c); };
+  const el = buildingColors(app, b, () => shop) as unknown as Fake, rows = el.all('paint-row'); assert.equal(rows.length, 2); assert.equal(rows[0].all('can').length, PAINT_IDS.length+2); assert.equal(rows[0].all('can-zoo')[0].getAttribute('aria-pressed'), 'true');
   const teal = rows[0].all('can').find(c => c.getAttribute('title') === 'Teal')!; teal.fire('click'); assert.deepEqual(shop.paint, ['teal', null]); assert.equal(teal.getAttribute('aria-pressed'), 'true'); assert.equal(rows[0].all('paint-name')[0].textContent, 'Teal');
-  assert.equal(buildingColors(app, b, () => bench), null); assert.equal(signPanel(app, b, () => stand), null); assert.ok((signPanel({ ...app, sim: () => s } as typeof app, b, () => sign) as unknown as Fake).textContent.includes(s.state.exhibits[0].name)); assert.equal(ran.length, 1);
+  assert.equal(buildingColors(app, b, () => arch), null); assert.equal(signPanel(app, b, () => stand), null); assert.ok((signPanel({ ...app, sim: () => s } as typeof app, b, () => sign) as unknown as Fake).textContent.includes(s.state.exhibits[0].name)); assert.equal(ran.length, 1);
   const row = swatches(b, 'Paint', () => null, () => {}, { none: null }) as unknown as Fake; for (const c of row.all('can')) assert.ok(c.getAttribute('aria-label'));
 }));
