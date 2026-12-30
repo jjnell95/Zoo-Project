@@ -82,6 +82,34 @@ test('deleting a zoo after switching tabs also removes its recovery copy', async
   assert.equal(await openStore().get(a.slot), null);
 });
 
+test('a large zoo fits its recovery copy in the room a page is given, and an older copy is still read', async t => {
+  browser(t);
+  const real = localStorage, room = 1000;
+  const used = (skip: string) => ['mm-stash', 'mm-stash-text'].reduce((n, k) => n + (k === skip ? 0 : real.getItem(k)?.length ?? 0), 0);
+  provide(t, { localStorage: { ...real, setItem(k: string, v: string) { if (used(k) + v.length > room) throw new Error('QuotaExceededError'); real.setItem(k, v); } } });
+  // A zoo is mostly quoted keys, each of which costs another character inside a quoted copy.
+  const a = { ...meta('auto-a', 1), auto: true }, zoo = '{"x":"y"},'.repeat(70);
+  assert.ok(JSON.stringify({ meta: a, text: zoo }).length > room && zoo.length < room - 200);
+  openStore().stash(a, zoo);
+  assert.equal(await openStore().get(a.slot), zoo);
+  assert.equal(real.getItem('mm-stash'), null);
+  assert.equal(real.getItem('mm-stash-text'), null);
+
+  // The copy an older build left behind takes the room. It gives way to a newer zoo and is read when it is all there is.
+  const old = JSON.stringify({ meta: { ...a, slot: 'auto-old' }, text: 'x'.repeat(700) });
+  real.setItem('mm-stash', old);
+  assert.equal(await openStore().get('auto-old'), 'x'.repeat(700));
+  real.setItem('mm-stash', old);
+  openStore().stash({ ...a, when: 2 }, zoo);
+  assert.equal(await openStore().get(a.slot), zoo);
+
+  // No room at all: nothing half written is left to be mistaken for a zoo.
+  openStore().stash({ ...a, slot: 'auto-big' }, 'z'.repeat(room + 1));
+  assert.equal(real.getItem('mm-stash'), null);
+  assert.equal(real.getItem('mm-stash-text'), null);
+  assert.equal(await openStore().get('auto-big'), null);
+});
+
 test('restoring an old zoo cannot discard a newer recovery copy from another tab', async t => {
   browser(t);
   const tab = openStore(), a = { ...meta('auto-a', 1), auto: true }, b = { ...meta('auto-b', 2), auto: true };
