@@ -181,9 +181,11 @@ export function passCurrent(s:Sim,a:Animal,g:Gait,peers:readonly Animal[],surfac
   for(const b of peers){
     const run=b.current;
     if(!run||b===a||b.plan!=='current')continue;
-    // A distant swimmer can spend hundreds of ticks approaching a jet.
-    // Let hungry fish reach the feeding spot until the pass actually starts.
-    if(b.act!=='enrich'&&a.hunger<STARVED&&run.method!=='filter'&&run.method!=='loop'&&
+    // A distant swimmer can spend hundreds of ticks approaching a jet,
+    // and a whale lines up for one filtering pass after another. Let the
+    // starving reach the feeding spot until the pass actually starts. A
+    // large feeder holds its line for them until its entry is clear.
+    if(b.act!=='enrich'&&a.hunger<STARVED&&
       tileAt(s,a.tx,a.ty)===s.d.byId.exhibit(a.exhibit)?.foodAt)continue;
     const c=Math.cos(run.heading),h=Math.sin(run.heading),x=a.x-b.tx,y=a.y-b.ty;
     const dx=(target?.x??a.tx)-a.x,dy=(target?.y??a.ty)-a.y;

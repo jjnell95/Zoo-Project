@@ -5,7 +5,17 @@ interface Doc { get(): Promise<Snap>; set(v: unknown): Promise<unknown>; delete(
 interface Db { doc(p: string): Doc; collection(p: string): { get(): Promise<{ docs: Snap[] }> } }
 interface Account { db: Db; base: string }
 interface Host { use(n: string): Promise<unknown> }
-const STASH = 'mm-stash';
+const STASH = 'mm-stash', STASH_TEXT = 'mm-stash-text';
+interface Kept { meta: SaveMeta; text: string }
+/** The zoo is stored as it stands, beside a short note of whose it is. Quoting four million characters of it inside that note
+ *  made a tenth more of them, and a large park is already close to all the room a page is given. Older builds kept it in the note. */
+function stashed(raw: string | null): Kept | null {
+  const v = JSON.parse(raw ?? 'null') as { meta?: SaveMeta; text?: string; size?: number } | null;
+  if (!v?.meta?.slot) return null;
+  const text = typeof v.text === 'string' ? v.text : localStorage.getItem(STASH_TEXT);
+  return text && (typeof v.text === 'string' || text.length === v.size) ? { meta: v.meta, text } : null;
+}
+const unstash = () => { localStorage.removeItem(STASH); localStorage.removeItem(STASH_TEXT); };
 const CHUNK = 180_000; // account documents are size-capped, so long saves are split
 
 /** Where one piece of a save lives. Kept apart from the list of saves, so showing the list does not fetch every zoo. */
@@ -66,13 +76,13 @@ export function openStore() {
   }
   /** A zoo written down in a hurry as the page closed goes in with the others. */
   const settled = (async () => {
-    let raw: string, v: { meta: SaveMeta; text: string } | null;
-    try { raw = localStorage.getItem(STASH) ?? 'null'; v = JSON.parse(raw); } catch { return; }
-    if (!v?.meta?.slot || !v.text) return;
+    let raw: string | null, v: Kept | null;
+    try { raw = localStorage.getItem(STASH); v = stashed(raw); } catch { return; }
+    if (!v) return;
     const have = await local.get(v.meta.slot);
     if ((!have || have.meta.when < v.meta.when) && !await local.put(v.meta.slot, v)) return;
     // Another tab may have stashed a different zoo while the database was busy.
-    try { if (localStorage.getItem(STASH) === raw) localStorage.removeItem(STASH); } catch { /* it will be found again */ }
+    try { if (localStorage.getItem(STASH) === raw) unstash(); } catch { /* it will be found again */ }
   })();
   return {
     async connect(): Promise<{ download?: (name: string, data: string) => Promise<boolean> }> {
@@ -134,11 +144,15 @@ export function openStore() {
       } catch { /* the zoo is already saved even when its picture does not fit */ }
     },
     /** The database is too slow for a page that is closing, so keep one zoo where writing is immediate. */
-    stash(meta: SaveMeta, text: string) { try { localStorage.setItem(STASH, JSON.stringify({ meta, text })); } catch { /* private window, or no room */ } },
+    stash(meta: SaveMeta, text: string) {
+      const write = () => { localStorage.setItem(STASH_TEXT, text); localStorage.setItem(STASH, JSON.stringify({ meta, size: text.length })); };
+      // An earlier copy in the way is older than this one. Half a copy is of no use to anybody.
+      try { write(); } catch { try { unstash(); write(); } catch { try { unstash(); } catch { /* private window */ } } }
+    },
     async remove(slot: string) {
       await settled;
       // Hiding a tab stashes its autosave, even when the player comes back to delete it.
-      try { if (JSON.parse(localStorage.getItem(STASH) ?? 'null')?.meta?.slot === slot) localStorage.removeItem(STASH); } catch { /* no readable stash */ }
+      try { if (JSON.parse(localStorage.getItem(STASH) ?? 'null')?.meta?.slot === slot) unstash(); } catch { /* no readable stash */ }
       await local.remove(slot);
       await sync(async ({ db, base }) => {
         const entry = db.doc(`${base}/${slot}`), n = Number((await entry.get()).data()?.parts ?? 0);

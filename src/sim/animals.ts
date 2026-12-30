@@ -258,7 +258,7 @@ function sickness(s: Sim, a: Animal, sp: SpeciesDef, dirt: number): void {
   const monthly = 0.009 * (1 + dirt / 35) * (1 + Math.max(0, 60 - a.happiness) / 25) * (1 + 4 * a.inbreeding) * old * care;
   if (!chance(st, monthly / 30)) return;
   a.sick = ailment(s, sp);
-  sayAbout(s, a, 'sick', 'bad', `${label(a)} has ${a.sick}. ${helpSays(s, 'heal', a.id)}`.trim());
+  sayAbout(s, a, 'sick', 'bad', `${label(a)} has ${a.sick}. ${helpSays(s, 'heal', a.id, undefined, helpFor(s, 'heal', a.id, st.tick))}`.trim());
 }
 function lose(s: Sim, a: Animal, sp: SpeciesDef, stranded: boolean): void {
   if (stranded) die(s, a, 'stranded', 'bad', `${label(a)} could not live out of the water and has died.`);

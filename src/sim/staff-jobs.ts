@@ -454,8 +454,9 @@ export interface Help { state: 'none' | 'working' | 'coming' | 'unassigned' | 'd
 /** Does this person look after that exhibit? Somebody with no exhibits of their own goes wherever they are needed. */
 export const serves = (p: Staff, exhibit: number) => !p.assigned.length || p.assigned.includes(exhibit);
 /** Whether help is coming, by the same rules jobsFor() hands out the work. It only reads, so anybody may ask at any time.
- *  `id` is the exhibit for feed, clean and filter, and the animal for heal and capture. */
-export function helpFor(s: Sim, need: Need, id: number): Help {
+ *  `id` is the exhibit for feed, clean and filter, and the animal for heal and capture. `from` is the next tick the staff
+ *  take their turn: this one when asked earlier in a step than they move, as the animals do. */
+export function helpFor(s: Sim, need: Need, id: number, from = s.state.tick + 1): Help {
   const st = s.state, now = st.tick, a = need === 'heal' || need === 'capture' ? s.d.byId.animal(id) : undefined, sp = a && SPECIES[a.species];
   const e = s.d.byId.exhibit(a ? a.exhibit : need === 'heal' || need === 'capture' ? 0 : id);
   const role: StaffRole = need === 'heal' ? 'vet' : need === 'capture' ? (sp && sp.danger > 0 ? 'vet' : 'keeper') : e?.tank ? 'aquarist' : 'keeper';
@@ -475,8 +476,42 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   if (!free.length) return { state: 'blocked', role, who: mine[0] };
   // "Soon" is a promise: make it only when this is the very job a free person would set out for next, not just one on their list.
   const next = (p: Staff) => jobsFor(s, p, undefined, false).find(j => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(`${j.type}:${j.id}`)) && !(j.type === 'talk' && j.score < 0));
-  const idle = free.find(p => { if (p.task.type !== 'none' && p.task.type !== 'patrol') return false; const j = next(p); return !!j && j.type === need && j.id === id; });
-  return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
+  const wants = (p: Staff) => { const j = next(p); return j && j.type === need && j.id === id ? j : undefined; };
+  // Name whoever will really set out. In a large team every free colleague has this job next, so the first on the
+  // payroll is seldom the one: the work goes to whoever looks at the list first, who passes a distant call to a nearer colleague.
+  let job: Job | undefined;
+  const idle = free.filter(p => p.task.type === 'none' || p.task.type === 'patrol').map(p => ({ p, at: nextLook(p, from) })).sort((a, b) => a.at - b.at).find(v => job = wants(v.p))?.p;
+  if (!idle || !job) return { state: 'busy', role, who: free[0] };
+  const nearer = need === 'capture' ? undefined : handOff(s, idle, job)?.nearby.find(q => q === idle || !!wants(q));
+  return { state: 'soon', role, who: nearer ?? idle };
+}
+/** Ticks between looks at the work list by somebody on patrol or resting between rounds. */
+export const LOOK_ROUND = 12;
+/** The first tick from `from` on which a free person reads the work list, by the timetable tickStaff() keeps. */
+export function nextLook(p: Staff, from: number): number {
+  const round = (t: number, every: number) => t + (every - (t + p.id) % every) % every;
+  if (p.state === 'walk' || from >= p.until) return round(from, p.state === 'walk' ? LOOK_ROUND : 4);
+  const early = round(from, LOOK_ROUND);
+  return early < p.until ? early : round(p.until, 4);
+}
+/** Free colleagues close enough to take a call its finder is a long walk from, nearest first, and the longest walk worth it.
+ *  Nothing when the finder is near enough to go. The hand-off and what the player is told both read this list. */
+export function handOff(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'x' | 'y'>): { nearby: Staff[]; within: number; far: boolean } | undefined {
+  const distance = (q: Staff) => dist(q.x, q.y, job.x, job.y), away = distance(p);
+  if (away <= 6) return;
+  // A medium walk through a busy plaza can take longer than several
+  // litter calls. Let the nearer colleague try even on the next block.
+  const grounds = p.role === 'groundskeeper', far = away > 32;
+  const radius = grounds ? away * .74 : Math.min(far ? Infinity : 16, away / 2);
+  const care = job.type === 'feed' || job.type === 'clean' || job.type === 'filter', key = `${job.type}:${job.id}`;
+  const nearby: Staff[] = [];
+  for (const q of s.state.staff) {
+    if (q.role !== p.role || q.diveFor || (q.task.type !== 'none' && q.task.type !== 'patrol')) continue;
+    if ((care && !serves(q, job.id)) || distance(q) > radius) continue;
+    if (q.duty && q.duty.skipTo > s.state.tick && q.duty.skip.includes(key)) continue;
+    nearby.push(q);
+  }
+  return { nearby: nearby.sort((a, b) => distance(a) - distance(b)), within: grounds ? Math.max(5, away * .82) : away, far: far || grounds };
 }
 /** Each job in plain words, for a sentence. */
 export const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine biologist', paleontologist: 'paleontologist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };

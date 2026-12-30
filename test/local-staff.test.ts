@@ -134,3 +134,24 @@ test('finding a home for a loose fish does not ask for water advice recursively'
   e.waterQuality=50;e.salinity='salt';
   assert.ok(jobsFor(s,p).some(j => j.type==='filter'));
 });
+
+test('the vet named for a new illness is the one who sets out, in a large team', () => {
+  // From a played park with 28 vets: every notice promised the first vet hired, and somebody else came.
+  for (const [sx, sy] of [[14, 17], [70, 60], [96, 20]] as const) {
+    const s = field({ size: [112, 112] });
+    const e = yard(s, sx - 4, sy - 3, 9, 7);
+    const [a] = herd(s, 'zebra', sx, sy, 1);
+    const vets = [[98, 100], [15, 13], [60, 58], [36, 13], [100, 14], [8, 100], [56, 30], [80, 90]].map(([x, y]) => hire(s, 'vet', x, y));
+    for (let t = 0; t < 40; t++) s.step();
+    for (const v of vets) assert.ok(v.task.type === 'none' || v.task.type === 'patrol');
+    a.sick = 'a cough';
+    // Animals fall ill before the staff move in the same tick. Stand at that moment.
+    const promised = helpFor(s, 'heal', a.id);
+    assert.equal(promised.state, 'soon');
+    assert.equal(s.d.exhibitAt[Math.floor(a.y) * s.state.world.w + Math.floor(a.x)], e.id);
+    let came: Staff | undefined;
+    for (let t = 0; t < 30 && !came; t++) { s.state.tick++; tickStaff(s); came = vets.find(v => v.task.type === 'heal' && v.task.id === a.id); }
+    assert.ok(came, 'a vet set out');
+    assert.equal(promised.who!.name, came.name, `yard at ${sx},${sy}`);
+  }
+});

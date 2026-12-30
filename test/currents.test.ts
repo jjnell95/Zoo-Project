@@ -129,6 +129,36 @@ test('a hungry firefish can reach food across a jet while a neighbour swims to i
   assert.equal(rider.plan,'current');
 });
 
+test('starving whales reach food beside a spring between a neighbour\u2019s feeding passes',()=>{
+  // From a played park: a humpback lined up at its spring, fed, swam
+  // back and lined up again. The whales bound for the meal beside that
+  // lane gave way through the whole round and went hungry next to food.
+  const s=field(),e=yard(s,7,7,16,15,'tank_glass');
+  const [feeder]=herd(s,'humpback',12.5,15.12,1);
+  const hungry=[herd(s,'humpback',11.5,15.6,1)[0],herd(s,'blue_whale',10.8,14,1)[0]];
+  const spring=build(s,'plankton_spring',12,17);
+  e.foodAt=14*s.state.world.w+14;e.food=8;
+  feeder.heading=Math.PI/2;
+  const invite=inviteCurrent(s,feeder,region(s,e.id)!,'plankton_spring',spring.id);
+  assert.ok(invite);
+  invite();
+  assert.equal(feeder.current!.method,'filter');
+  feeder.composure=95;feeder.energy=96;
+  for(const a of hungry){a.composure=95;a.energy=96;a.actUntil=0;a.hunger=40;a.heading=Math.PI/2;}
+  const ate=hungry.map(()=>-1);
+  let passes=0;
+  for(let t=0;t<600;t++){
+    const was=feeder.act;
+    s.state.tick++;moveAnimals(s);
+    feeder.hunger=95;
+    if(feeder.act==='enrich'&&was!=='enrich')passes++;
+    hungry.forEach((a,i)=>{if(ate[i]<0&&a.act==='eat')ate[i]=t;});
+    for(const a of [feeder,...hungry])assert.equal(s.d.exhibitAt[tileAt(s,a.x,a.y)],e.id);
+  }
+  for(const t of ate)assert.ok(t>=0&&t<300,'ate after '+ate.join(' and ')+' ticks');
+  assert.ok(passes>0,'the feeder still had its turn');
+});
+
 test('large neighbours yield across the width and depth of an occupied line',()=>{
   for(const id of ['humpback','manta_ray','leedsichthys','blue_whale','whale_shark'] as const){
     for(const v of [0,3,10,19,26]){

@@ -19,7 +19,7 @@ import { clearFallen, gapAt, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
 import { joins } from './population.ts';
-import { canPickUp, homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, treatmentTile, workTile } from './staff-jobs.ts';
+import { canPickUp, handOff, homeFor, type Job, jobsFor, larder, LOOK_ROUND, MEND_BELOW, mendBelow, mendCost, repairRun, rounds, served, serves, type Task, treatmentTile, workTile } from './staff-jobs.ts';
 import { clearWaste, nearestWaste, REACH, shovel, wasteIn } from './waste.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
@@ -50,7 +50,6 @@ declare module '../core/types.ts' {
 
 const STRIDE = 0.22;                                // tiles per tick on level ground
 const DART = 3.4, ARM = 0.9;                        // tiles: range of the dart pistol, and of two hands
-const LOOK_ROUND = 12;                              // ticks between looks at the work list
 const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, prepare: 88, observe: 54, empty: 8, sweep: 8, repair: 28, heal: 44, talk: 72, capture: 16 };
 const A_HEAP = 5;                                   // ticks to shovel up one, at the least. One that stands for a lot of dirt takes as long as that dirt always did
 const PRESSING = 95;                                // urgency of a meal that will not wait for the shovel
@@ -183,37 +182,22 @@ export function cleanupRun(s:Sim,tile:number,job:'empty'|'sweep'){
 // Staff check at different times. If a colleague is already near the
 // job, avoid sending a worker across the park just for checking first.
 function sendNearby(s: Sim, p: Staff, job: Job): boolean {
-  const distance = (q: Staff) => dist(q.x, q.y, job.x, job.y);
-  const away = distance(p);
-  if (away <= 6) return false;
-  // A medium walk through a busy plaza can take longer than several
-  // litter calls. Let the nearer colleague try even on the next block.
-  // Always compare a real, bounded route before changing anyone's task.
-  const grounds = p.role==='groundskeeper';
-  const longWalk = away > 32;
-  const radius = grounds ? away*.74 : Math.min(longWalk ? Infinity : 16, away/2);
-  const within = grounds ? Math.max(5,away*.82) : away;
-  const care = job.type === 'feed' || job.type === 'clean' || job.type === 'filter';
-  const nearby: Staff[] = [];
-  for (const q of s.state.staff) {
-    if (q.role !== p.role || q.diveFor || (q.task.type !== 'none' && q.task.type !== 'patrol')) continue;
-    if ((care && !serves(q, job.id)) || distance(q) > radius) continue;
-    if (q.duty && q.duty.skipTo > s.state.tick && q.duty.skip.includes(`${job.type}:${job.id}`)) continue;
-    nearby.push(q);
-  }
+  const plan = handOff(s, p, job);
+  if (!plan) return false;
   // Ask in distance order so only the first willing, reachable colleague
   // needs a route. Keep their assignments and higher-priority jobs intact.
+  // Always compare a real, bounded route before changing anyone's task.
   let attempts = 0;
-  for (const q of nearby.sort((a, b) => distance(a) - distance(b))) {
+  for (const q of plan.nearby) {
     const first = jobsFor(s, q, 1)[0];
     if (first?.type !== job.type || first.id !== job.id) continue;
-    if (setOut(s, q, first, within)) {
+    if (setOut(s, q, first, plan.within)) {
       dutyOf(q).tries = 0;
       return true;
     }
     // A blocked destination can otherwise trigger a route search for
     // every idle worker in a large team. The caller still gets a try.
-    if ((longWalk || grounds) && ++attempts === 2) break;
+    if (plan.far && ++attempts === 2) break;
   }
   return false;
 }
