@@ -7,6 +7,7 @@ import { setLoose } from '../src/sim/animal-escape.ts';
 import { visitorReport } from '../src/sim/guest-report.ts';
 import { problemHelp, problems } from '../src/sim/problems.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { failingFences } from '../src/sim/staff-jobs.ts';
 import type { App } from '../src/ui/app.ts';
 import { Newsline } from '../src/ui/hud.ts';
 import { Lists } from '../src/ui/lists.ts';
@@ -113,3 +114,28 @@ test('two escapes in a row are both read, and small talk is what a full queue dr
   // Behind a page nothing is read, so nothing runs out.
   Object.assign(l.el, { offsetWidth: 0 }); wait(60); assert.equal(now(), 'Chat 3'); Object.assign(l.el, { offsetWidth: 500 }); wait(5.5); assert.equal(now(), 'Chat 4');
 }));
+
+test('a fence the animals can jump or climb is listed with the fence that would hold them, one line an exhibit', () => {
+  const { s, a, b, z, g } = zoo(), gone = (l: typeof z) => { s.state.animals = s.state.animals.filter(q => !l.includes(q)); };
+  gone(z); gone(g); must(s, { type: 'barrier', edges: rect(s, 6, 6, 10, 10), barrier: 'split_rail' }); must(s, { type: 'barrier', edges: rect(s, 24, 6, 10, 10), barrier: 'chain_link' });
+  const t = loadSim(saveSim(s)); herd(t, 'lion', 9, 9, 2); herd(t, 'orangutan', 27, 9, 2); for (const x of t.state.animals) { x.health = 95; x.hunger = 90; }
+  const low = problems(t).find(p => p.key === 'weak:' + a.id)!, ladder = problems(t).find(p => p.key === 'weak:' + b.id)!;
+  assert.match(low.text, /^The fence at .+ is too low for the lions$/); assert.equal(problemHelp(t, low), 'Build a taller fence.'); assert.equal(low.urgent, false); assert.equal(low.species, 'lion');
+  assert.match(ladder.text, /^The orangutans can climb the fence at /); assert.equal(problemHelp(t, ladder), 'Build a fence that cannot be climbed.');
+  assert.equal(problems(t).filter(p => p.cause === 'weak').length, 2, 'two animals of a kind are one line');
+  // A worn section there is the same line: mending would not keep them in.
+  t.state.world.barrierCond[hEdge(t.state.world, 9, 6)] = 4; assert.equal(problems(t).filter(p => p.key === 'weak:' + a.id).length, 1); assert.equal(problems(t).find(p => p.key === 'weak:' + a.id)!.job.need, 'taller');
+  // The more dangerous animal is the one named, whatever came first.
+  herd(t, 'zebra', 10, 12, 2); assert.equal(problems(t).find(p => p.key === 'weak:' + a.id)!.species, 'lion');
+  must(t, { type: 'barrier', edges: rect(t, 6, 6, 10, 10), barrier: 'steel_mesh' }); must(t, { type: 'barrier', edges: rect(t, 24, 6, 10, 10), barrier: 'glass_wall' }); assert.deepEqual(problems(t).filter(p => p.cause === 'weak'), []);
+});
+
+test('the glass of a tank is only worth a line when it is all but gone, however strong the animal behind it', () => {
+  // The list reads the fences once a tick, so each condition gets a tank of its own.
+  const at = (cond: number) => {
+    const s = field(), e = yard(s, 6, 6, 14, 14, 'tank_glass'); assert.ok(e.tank); const [o] = herd(s, 'livyatan', 12, 12, 1); o.health = 95; o.hunger = 90; e.food = 20; e.waterQuality = 100;
+    s.state.world.barrierCond[hEdge(s.state.world, 9, 6)] = cond; return { worn: failingFences(s).length, weak: problems(s).filter(p => p.cause === 'weak') };
+  };
+  assert.ok(at(90).worn > 0, 'the crew still counts it as urgent work'); assert.deepEqual(at(90).weak, []); assert.deepEqual(at(40).weak, []);
+  const gone = at(4).weak; assert.equal(gone.length, 1); assert.match(gone[0].text, /^The glass at .+ could give way$/);
+});

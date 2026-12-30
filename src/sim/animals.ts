@@ -126,8 +126,11 @@ export function transferValue(s: Sim, a: Animal, before = 0): { fee: number; poi
  * advancing the daily health, breeding or mortality simulation. */
 export function moveAnimals(s: Sim) {
   const st = s.state, tick = st.tick, homes = new Map<number, Animal[]>();
+  // An animal on a vet's trolley is where the vet says it is: the ground it is wheeled over is not its exhibit.
+  let carried: Set<number> | undefined;
+  for (const p of st.staff) if (p.duty?.carry) (carried ??= new Set()).add(p.duty.carry);
   for (const a of st.animals) {
-    whereabouts(s, a);
+    if (!carried?.has(a.id)) whereabouts(s, a);
     const l = homes.get(a.exhibit);
     if (l) l.push(a); else homes.set(a.exhibit, [a]);
   }

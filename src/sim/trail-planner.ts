@@ -2,6 +2,7 @@ import type { Exhibit, Sim } from '../core/types.ts';
 import { MAX_TRAIL_STOPS } from '../core/trails.ts';
 import { entranceTile, field, FAR, pathDistance, route, transfer } from './paths.ts';
 import { guestViews } from './visiting.ts';
+import { closingTime } from './park-reach.ts';
 
 // Nominal walking pace. A child, a tired guest or a busy platform can
 // stretch a visit. A stop includes some time for a rest or snack.
@@ -53,7 +54,7 @@ export function traceTrail(s:Sim,stops:readonly TrailStop[]){
     return {points,steps};
   });
   const ticks=trailTime(cost,stops.length);
-  return {legs,walk,rides,cost,ticks,ready:stops.length>=2&&stops.every(q=>!q.issue)&&ticks<=LAST_CALL};
+  return {legs,walk,rides,cost,ticks,ready:stops.length>=2&&stops.every(q=>!q.issue)&&ticks<=closingTime(s)};
 }
 
 /** Shortest closed tour through these rails, starting and ending at
@@ -94,7 +95,7 @@ export function suggestTrail(s:Sim,available:TrailStop[],count:number,first?:num
   const chosen:TrailStop[]=start?[start]:[], gate=entranceTile(s);
   const pressure=new Map<number,number>();
   for(const g of s.state.guests)if(g.goal.type==='exhibit')pressure.set(g.goal.id,(pressure.get(g.goal.id)??0)+1);
-  const home=field(s,gate);
+  const home=field(s,gate),close=closingTime(s);
   let cost=start?home[start.tile]:0;
   while(chosen.length<Math.min(count,MAX_TRAIL_STOPS)){
     const walk=field(s,chosen.at(-1)?.tile??gate);
@@ -102,7 +103,7 @@ export function suggestTrail(s:Sim,available:TrailStop[],count:number,first?:num
     for(const q of available){
       if(q.issue||chosen.includes(q)||walk[q.tile]===FAR||q.e?.viewPlan?.pace==='quiet'&&pressure.get(q.id))continue;
       const trip=cost+walk[q.tile]+home[q.tile];
-      if(trailTime(trip,chosen.length+1)>LAST_CALL)continue;
+      if(trailTime(trip,chosen.length+1)>close)continue;
       const value=walk[q.tile]+home[q.tile]*.08+10*(pressure.get(q.id)??0)/Math.max(1,q.rooms);
       if(value<score){pick=q;score=value;}
     }

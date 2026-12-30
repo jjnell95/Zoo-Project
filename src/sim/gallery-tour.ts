@@ -60,6 +60,7 @@ export function tourPassage(park:Sim,id:number,order?:Choice){
   const st=sim.state;
   st.animals=st.animals.filter(a=>rooms.has(a.exhibit));
   st.guests=[];
+  delete st.emergency;          // whoever is loose in the park is not in this copy of it
   st.staff=st.staff.filter(p=>p.dive&&rooms.has(p.task.id));
   const step=()=>{
     st.tick++;

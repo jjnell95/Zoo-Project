@@ -13,9 +13,15 @@ interface Sample {
   picture: ()=>Child;
   hint?: string;
   animal?: SpeciesId;
+  /** How many of them the zoo already has. */
+  here?: number;
 }
 
 const groups=['All','Land','Marine','Prehistoric','Cryptids','New'] as const;
+/** Whether the zoo has them yet. A director filling gaps in a collection looks for the ones it lacks, and one adding to a herd for the ones it has. */
+const owned=['Any','In zoo','Not in zoo'] as const;
+// The choice outlasts the sheet: whoever is looking for new animals is usually building more than one habitat for them.
+let lastOwned=0;
 export const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').toLowerCase().replace(/[-_ ]+/g,' ').trim();
 
 export function animalTerms(id:SpeciesId){
@@ -31,7 +37,7 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
   const scroller=panel.closest('.modal-body'),scroll=scroller?.scrollTop;
   const selected=menu.selectedIndex;
   const batch=wildlife?9:12;
-  let page=Math.floor(Math.max(0,selected)/batch),group=0;
+  let page=Math.floor(Math.max(0,selected)/batch),group=0,have=wildlife?lastOwned:0;
   const query=h('input',{type:'search',placeholder:'Name, biome or region','aria-label':'Search animals',autocomplete:'off'});
   const list=h('div',{class:'sample-grid'});
   const count=h('span',{role:'status'});
@@ -46,15 +52,24 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
     }
     return b;
   });
-  const index=samples.map(({animal:id},i)=>{
-    if(!id)return {i,terms:'',group:'',fresh:false};
-    return {i,...animalTerms(id)};
+  const index=samples.map(({animal:id,here},i)=>{
+    if(!id)return {i,terms:'',group:'',fresh:false,here:0};
+    return {i,...animalTerms(id),here:here??0};
   });
+  const inZoo=index.filter(k=>k.here).length;
+  const collection=owned.map((word,i)=>{
+    const b=btn(i?word+' · '+(i===1?inZoo:index.length-inZoo):word,()=>{have=lastOwned=i;page=0;render();});
+    b.title=['Every animal you can adopt','Species that already live in this zoo','Species this zoo does not have yet'][i];
+    return b;
+  });
+  // With the chosen animal off the list, open on the first page of what is listed.
+  if(have&&(have===1)!==!!index[selected]?.here)page=0;
   const back=btn('Back',()=>exit(),{icon:'left'});
   const sheet=h('div',{class:'sample-sheet'+(wildlife?' sample-animals':''),role:'group','aria-label':label+' choices'},
     h('div',{class:'sample-heading'},back,h('b',null,label)),
     wildlife&&[h('div',{class:'sample-search'},icon('search'),query),
-      h('div',{class:'sample-tabs',role:'group','aria-label':'Animal group'},filters)],
+      h('div',{class:'sample-tabs',role:'group','aria-label':'Animal group'},filters),
+      h('div',{class:'sample-tabs sample-owned',role:'group','aria-label':'In this zoo or not'},collection)],
     list,nav);
   function exit(i?:number){
     sheet.remove();
@@ -67,10 +82,11 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
   }
   function render(){
     const words=normalize(query.value).split(' ');
-    const hits=index.filter(k=>(!group||(groups[group]==='New'?k.fresh:(groups[group]==='Cryptids'?'cryptid':groups[group].toLowerCase())===k.group))&&words.every(w=>k.terms.includes(w)));
+    const hits=index.filter(k=>(!have||(have===1)===!!k.here)&&(!group||(groups[group]==='New'?k.fresh:(groups[group]==='Cryptids'?'cryptid':groups[group].toLowerCase())===k.group))&&words.every(w=>k.terms.includes(w)));
     page=Math.max(0,Math.min(page,Math.ceil(hits.length/batch)-1));
     const start=page*batch,end=Math.min(hits.length,start+batch);
     filters.forEach((el,i)=>el.setAttribute('aria-pressed',String(group===i)));
+    collection.forEach((el,i)=>el.setAttribute('aria-pressed',String(have===i)));
     list.replaceChildren(...hits.slice(start,end).map(({i})=>{
       const s=samples[i];
       const animal=s.animal&&SPECIES[s.animal];
@@ -78,9 +94,10 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
         'aria-pressed':String(i===selected),onclick:()=>exit(i)},
         h('span',{class:'sample-sketch'},s.picture()),
         h('span',{class:'sample-name'},s.name),
-        animal&&animal.group==='cryptid'?h('small',null,'Folklore'):s.hint&&h('small',null,s.hint),i===selected&&icon('check','sample-check'));
+        animal&&animal.group==='cryptid'?h('small',null,'Folklore'):s.hint&&h('small',null,s.hint),
+        !!s.here&&h('small',{class:'sample-here'},s.here+' here'),i===selected&&icon('check','sample-check'));
     }));
-    if(!hits.length)list.append(h('p',null,'No matches. Try another name or group.'));
+    if(!hits.length)list.append(h('p',null,have===1&&!inZoo?'No animals live in this zoo yet.':have?'No matches. Try another name or group, or choose Any.':'No matches. Try another name or group.'));
     count.textContent=hits.length>batch?(start+1)+' to '+end+' of '+hits.length:hits.length+(wildlife?' species':' choices');
     prev.disabled=!page;next.disabled=end>=hits.length;
     prev.hidden=next.hidden=hits.length<=batch;
@@ -116,15 +133,24 @@ export function sampleField<T>(label:string,menu:HTMLSelectElement,items:readonl
 
 export function animalPicker(app:App,menu:HTMLSelectElement,ids:SpeciesId[]) {
   const title='Browse animals';
+  /** Counted when the sheet is opened, so an adoption made a moment ago is in it. */
+  const census=()=>{
+    const n=new Map<SpeciesId,number>();
+    for(const a of app.sim().state.animals)n.set(a.species,1+(n.get(a.species)??0));
+    return n;
+  };
   const button=h('button',{class:'hp-browse',title,'aria-label':title,'aria-expanded':'false'});
   const show=()=>{
     const id=ids[menu.selectedIndex];
     button.replaceChildren(app.portrait('species',id),h('span',null,icon('grid'),'Browse'));
   };
-  button.onclick=()=>compare(button,title,menu,ids.map(id=>{
-    const s=SPECIES[id];
-    return {animal:id,name:s.name,hint:BIOME[s.biome]+' · '+starterGroup(s)+' to start',picture:()=>app.portrait('species',id)};
-  }),true);
+  button.onclick=()=>{
+    const here=census();
+    compare(button,title,menu,ids.map(id=>{
+      const s=SPECIES[id];
+      return {animal:id,name:s.name,hint:BIOME[s.biome]+' · '+starterGroup(s)+' to start',here:here.get(id),picture:()=>app.portrait('species',id)};
+    }),true);
+  };
   menu.addEventListener('change',show);
   show();
   return button;

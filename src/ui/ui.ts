@@ -18,6 +18,8 @@ import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
 import './work-slip.css';
+import './emergency.css';
+import { EmergencyBanner } from './emergency.ts';
 import './title.css';
 import './park.css';
 import './catalog-filters.css';
@@ -381,6 +383,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     dialogs.show('Park guide', close => parkGuide(app, close), { cls: 'park-guide' });
   }
   const hud = new Hud(app, openGuide);
+  const emergency = new EmergencyBanner(app); root.append(emergency.el);
   /** A small square button that opens something, and shows when it is open. Its name is on a plaque of its own (park.css), so the slow one of the browser is not wanted. */
   const small = (id: Parameters<typeof icon>[0], label: string, open: () => boolean, f: () => void, coachId?: string) => { const x = iconBtn(id, label, () => { app.sfx(open() ? 'close' : 'open'); f(); }, 'sm'); x.removeAttribute('title'); hud.b.attr(x, 'aria-pressed', () => String(open())); if (coachId) x.dataset.coach = coachId; x.append(h('span', { class: 'sm-t' }, label.replace(/ \(.*| status$|^Your |^How to play$/g, m => m.startsWith('How') ? 'Help' : '').replace(/^./, c => c.toUpperCase()))); return x; };
   const lab = small('flask', 'Research', () => books.current() === 'research', () => app.book(books.current() === 'research' ? null : 'research')), mail = small('chat', 'Messages', () => lists.current() === 'messages', () => app.list(lists.current() === 'messages' ? null : 'messages')), goals = small('flag', 'Goals', () => lists.current() === 'goals', () => app.list(lists.current() === 'goals' ? null : 'goals'), 'goals');
@@ -443,7 +446,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     get coversPark() { return !!live || transport.mapVisible || dialogs.reportOpen(); },
     get liveMap() { return live; },
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), emergency.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) {
         wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh();
@@ -467,10 +470,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }
       if (live) { live.frame(dt); return; }
       if (transport.active) { transport.frame(dt); clock+=dt; if(clock>=REFRESH){clock=0;transport.update();}return; }
-      if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
+      if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); emergency.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
+  function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); emergency.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */

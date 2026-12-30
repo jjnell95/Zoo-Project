@@ -61,19 +61,31 @@ export function gardenWalk(app:App,depart:LeaveSheet,r:VisitorReport,status:HTML
   }
   toggle('Plant beds','plants');toggle('Rest, water & bins','comfort');
   toggle('Path borders','edges');const replace=toggle('Replace old borders','replace');
+  // Planting makes the walk pleasant. It is the recommendation that sends people down it, so the two are built together unless told otherwise.
+  let recommend=true,recommended='';
+  const pace=()=>q.e.viewPlan?.pace??'regular';
+  const guide=h('input',{type:'checkbox',checked:true});
+  guide.onchange=()=>{recommend=guide.checked;};
+  const guideLine=h('label',{class:'tick gw-guide'},guide,h('i',{'aria-hidden':'true'},icon('check')),h('span'));
+  choices.append(guideLine);
   const select=(i:number)=>{
     if(built||i<0||i>=draft.sections.length)return;
     if(skip.has(i))skip.delete(i);else skip.add(i);
     paint();
   };
   function reset(frame=true){
-    skip.clear();built=false;status.textContent='';
+    skip.clear();built=false;status.textContent='';recommended='';
     draft=walkProposal(s,r,q.rail,opt);
     paint(frame);
   }
   function paint(frame=false){
     const {sections,span,steps,hops,points}=draft;
     for(const {b,key} of styles)b.setAttribute('aria-pressed',String(opt.style===key));
+    // An exhibit that is kept quiet or closed to stops was set so on purpose. One already recommended needs nothing more.
+    const now=pace(),can=now==='regular';
+    guide.disabled=!can||built;guide.checked=now==='featured'||can&&recommend;
+    guideLine.lastElementChild!.textContent=now==='featured'?'Recommended to new guests':now==='regular'?'Recommend to new guests':
+      now==='quiet'?'Kept quiet in Guest routes':'Stops paused in Guest routes';
     replace.disabled=!opt.edges;
     const count=sections.length-skip.size;
     fill(heading,h('div',null,h('b',null,'Garden walks'),h('span',null,points.length?
@@ -155,7 +167,8 @@ export function gardenWalk(app:App,depart:LeaveSheet,r:VisitorReport,status:HTML
     const go=btn('View in zoo',()=>{depart();app.show({type:'exhibit',id:q.e.id});},{icon:'eye'});
     if(built){
       fill(bill,h('b',null,icon('check'),' Garden walk complete'),h('p',null,
-        'The garden is in place. Explorer maps and guest trails are managed in Guest routes.'),
+        'The garden is in place'+(recommended?', and '+recommended+' is now recommended to new guests':'')+
+        '. Give it a month, then compare its sightings in Guest routes.'),
         h('div',{class:'gm-acts'},undo,go,back));
       return;
     }
@@ -167,6 +180,8 @@ export function gardenWalk(app:App,depart:LeaveSheet,r:VisitorReport,status:HTML
     const build=btn('Build walk',()=>{
       const o=app.run(tr,'place');
       if(!o.ok){status.textContent=o.reason??'Check the sites again.';return;}
+      // The recommendation is a setting, not part of the planting: Undo walk takes the garden out and leaves it.
+      if(recommend&&pace()==='regular'&&app.sim().apply({type:'viewPlan',exhibit:q.e.id,plan:{...q.e.viewPlan,pace:'featured'}}).ok)recommended=q.e.name;
       last=s.edits;built=true;r=refresh();paint();
       status.textContent=plural(plants.length,'plant')+' · '+plural(tr.borders.length,'border')+' · '+
         plural(tr.stops.length,'amenity','amenities')+(st.freeBuild?'':' · '+money(o.cost));
@@ -192,5 +207,7 @@ export function gardenWalk(app:App,depart:LeaveSheet,r:VisitorReport,status:HTML
     h('small',null,'Choose sections from the exhibit back toward the gate. Dashes mark rides. Paths, buildings and plants stay in place.')),
     h('div',{class:'gm-side'},h('div',{class:'gm-detail gw-design'},
       h('div',{class:'gm-at'},h('b',null,icon('leaf'),'Walk to an exhibit'),h('small',null,'Least seen first')),
+      h('p',{class:'gw-why'},'Plants the path from the gate to an exhibit few guests reach, and adds seats, water and bins on the way. '+
+        'Guests are happier on a planted path and lose heart on a long bare one. Recommending the exhibit is what sends new groups down it.'),
       target,h('div',{class:'gw-choice'},travel,section),theme,choices),bill));
 }
