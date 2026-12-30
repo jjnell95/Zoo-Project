@@ -97,7 +97,7 @@ const report={dayZero,days:z.tick/TICKS_PER_DAY,ticks:z.tick,peak,peakGroups,pea
   dining:{lunchTick,maxQueuedGroups,groupsSeated:diners.size,peopleSeated:[...peopleInSeats.values()].reduce((a,b)=>a+b,0),groupsSaw:withSight.size,
     occupiedTicks:indoor,fullTicks:full,maxTables,maxLinePeople:maxLine,paidMeals:terrace.used,receipts:terrace.incomeLast*DOLLARS},
   services:z.buildings.filter(b=>b.used||['quiet_garden','cedar_hide','tree_house','coffee'].includes(b.def)).map(b=>({def:b.def,x:b.x,y:b.y,uses:b.used})),
-  restored:false,continued:0,
+  restored:false,continued:0,followUpMinSatiation:100,followUpMinHealth:100,followUpDeaths:0,followUpEscapes:0,
   firstMealPending:z.animals.filter(a=>!a.ateAt).map(a=>({id:a.id,name:a.name,hunger:a.hunger,activity:a.plan??a.act,ateAt:0}))};
 console.log(JSON.stringify(report));
 if(bestPose)await save('lunch',bestPose);
@@ -105,15 +105,32 @@ await save('day30');
 const fork=loadSim(await store.unpack(await store.pack(saveSim(sim))));
 assert.ok(saveSim(fork)===saveSim(sim),'Exact tick 600 reload');
 report.restored=true;
-for(let j=0;j<100;j++){
-  sim.step();fork.step();
-  for(const row of report.firstMealPending){
-    const a=sim.d.byId.animal(row.id);
-    if(a?.ateAt&&!row.ateAt)row.ateAt=a.ateAt;
+// Keep the day-30 report intact. The second five-day observation checks
+// the next feeding cycle for residents still satiated at the checkpoint.
+for(const mark of [100,200]){
+  while(report.continued<mark){
+    sim.step();fork.step();
+    report.continued++;
+    for(const row of report.firstMealPending){
+      const a=sim.d.byId.animal(row.id);
+      assert(a,'Resident must still be present');
+      if(!row.ateAt){
+        assert.ok(a.hunger>=40,'Check the path to the first meal for '+row.name);
+        if(a.ateAt)row.ateAt=a.ateAt;
+      }
+    }
+    for(const a of sim.state.animals){
+      report.followUpMinSatiation=Math.min(report.followUpMinSatiation,a.hunger);
+      report.followUpMinHealth=Math.min(report.followUpMinHealth,a.health);
+    }
   }
+  assert.ok(saveSim(fork)===saveSim(sim),mark+' more ticks match');
 }
-assert.ok(saveSim(fork)===saveSim(sim),'100 more ticks match');
-report.continued=100;
+report.followUpDeaths=z.counters.deaths-report.deaths;
+report.followUpEscapes=z.counters.escapes-report.escapes;
+assert.equal(report.followUpDeaths+report.followUpEscapes,0);
+assert.equal(report.followUpMinHealth,100,'All original residents should stay healthy after reload');
+assert.ok(start.every(id=>sim.d.byId.animal(id)?.ateAt),'Every original resident should have eaten');
 writeFileSync(join(dir,'lodge.json'),JSON.stringify(report,null,2));
 assert.equal(report.deaths+report.escapes,0);
 assert.equal(report.stillHere,start.length);
