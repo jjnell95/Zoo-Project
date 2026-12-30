@@ -218,6 +218,13 @@ function sendNearby(s: Sim, p: Staff, job: Job): boolean {
   return false;
 }
 
+function careSite(s:Sim,{type,id}:Staff['task']){
+  return type==='feed'||type==='clean'||type==='filter'?s.d.byId.exhibit(id):undefined;
+}
+function urgentCare(site:Exhibit|undefined,type:Task){
+  return !!site && (type==='feed'?site.food<1:type==='clean'?site.dirt>=55:site.waterQuality<60);
+}
+
 /** A colleague may have been busy when the call came in. With no
  * unclaimed work, take over a long approach if the new route cuts at
  * least half the remaining steps. Test the route before releasing anyone. */
@@ -227,7 +234,10 @@ function relieve(s: Sim, p: Staff): boolean {
   const w = s.state.world, longCalls = p.role === 'groundskeeper' || p.role === 'vet';
   let best: Staff | undefined, saving = 0;
   for (const q of s.state.staff) {
-    if (p === q || p.role !== q.role || q.state !== 'walk' || q.path.length < (p.role==='groundskeeper'?12:24) || q.duty?.manualCleanup) continue;
+    if (p===q || p.role!==q.role || q.state!=='walk' || q.path.length<8 || q.duty?.manualCleanup) continue;
+    // A worker finishing a delivery at the rim can save several days of
+    // waiting even when a second worker is only a dozen tiles away.
+    if (p.role==='groundskeeper' ? q.path.length<12 : q.path.length<24 && !urgentCare(careSite(s,q.task),q.task.type)) continue;
     const { type, id, tile } = q.task;
     if (type !== 'sweep' && type !== 'empty' && type !== 'repair' && type !== 'heal' &&
         type !== 'feed' && type !== 'clean' && type !== 'filter') continue;
@@ -332,8 +342,7 @@ function stride(s: Sim, p: Staff): number {
   // An assigned trip can become urgent on the way across a large park.
   // Match a vet's brisk pace until the emergency is resolved.
   const task = p.task.type;
-  const site = task === 'feed' || task === 'clean' || task === 'filter' ? s.d.byId.exhibit(p.task.id) : undefined;
-  const rush = site && (task === 'feed' ? site.food < 1 : task === 'clean' ? site.dirt >= 55 : site.waterQuality < 60);
+  const site=careSite(s,p.task), rush=urgentCare(site,task);
   const urgent = p.task.type === 'heal' ? ((animalOf(s, p)?.health ?? 100) < 30 ? 2.5 : 1.55)
     : p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55
     : p.task.type === 'patrol' ? (s.state.reliefPosts && roaming(p) ? 1.5 : 0.62)

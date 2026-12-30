@@ -22,3 +22,34 @@ test('a hungry long-bodied animal takes one of two equal ways around a house and
   assert.ok(Math.hypot(a.x-18.5,a.y-13.5)<1.5);
   assert.equal(saveSim(s),saveSim(reloaded));
 });
+
+test('a Diplodocus turning beside its meal shortens its stride and takes exactly one serving',()=>{
+  const s=field(),e=yard(s,10,10,17,13,'rampart','jungle');
+  e.food=15;e.foodAt=idx(s.state.world,18,15);
+  // Approaching tangentially, only a quarter tile from the chosen seat.
+  // At its usual minimum speed its turning circle misses that seat.
+  const a=spawnAnimal(s,'diplodocus','m',17.9658,17.11436);
+  a.px=17.949;a.py=17.116;a.heading=-.055;
+  a.tx=17.94058;a.ty=16.85057;a.hunger=21.5;
+  a.act='walk';a.plan='feed';a.actUntil=s.state.tick+420;
+  const copy=loadSim(saveSim(s));
+  let portions=0;
+  for(let elapsed=0;elapsed<80;elapsed++){
+    const food=e.food;
+    const x=a.x,y=a.y;
+    s.step();copy.step();
+    // Ordinary daily spoilage is at most .225 for the starting stock.
+    if(food-e.food>.5){
+      assert.ok(food-e.food>=1&&food-e.food<=1.225);
+      assert.equal(a.act,'eat');
+      portions++;
+    }
+    assert.ok(Math.hypot(a.x-x,a.y-y)<.1,'arrive under the animal’s own power');
+  }
+  assert.equal(a.act,'eat');
+  assert.equal(a.plan,'feed');
+  assert.equal(portions,1);
+  assert.ok(a.hunger>60);
+  assert.ok(Math.hypot(a.x-17.94058,a.y-16.85057)<.14);
+  assert.equal(saveSim(copy),saveSim(s));
+});

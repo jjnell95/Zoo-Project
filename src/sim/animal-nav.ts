@@ -399,7 +399,14 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
   // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
   const stride = !g.mask || a.lure || a.plan==='dive' || a.plan==='riverbed' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
-  const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
+  // Once hungry enough to squeeze past neighbors, a long body
+  // approaching a meal side-on can orbit its seat faster
+  // than it can turn. Use short steps for the last turn. Step / turn is
+  // approximately the turning radius, which must fit inside the stop.
+  const cruise=g.speed*stride;
+  const floor=a.plan==='feed' && a.hunger<28 && left<.8
+    ? Math.min(cruise*g.glide,g.stop*g.turn*.72) : cruise*g.glide;
+  const want = Math.min(Math.max(floor,cruise*Math.cos(off)), 0.35 * left + 0.01);
   // Last tick's displacement also contains any shove from a neighbour
   // and clearance from rocks. A gallop can't carry those impulses forward
   // as extra speed, especially when turning back into the herd.

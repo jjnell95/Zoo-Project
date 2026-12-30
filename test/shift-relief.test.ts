@@ -103,3 +103,29 @@ test('a passing maintenance worker can reach a scrap across a path, never throug
   assert.equal(w.litter[blocked], 57);
   assert.equal(p.task.tile, tile);
 });
+
+test('an idle marine biologist at the rim takes a dirty tank before the incoming worker crosses the park',()=>{
+  const s=field(),w=s.state.world;
+  const e=yard(s,10,14,9,7,'tank_glass');
+  must(s,{type:'moveGate',exhibit:e.id,edge:hEdge(w,14,14)});
+  herd(s,'clownfish',14,17,2);
+  e.food=12;e.waterQuality=100;e.dirt=80;
+  const far=hire(s,'aquarist',31,13);
+  check(s,far);
+  assert.equal(far.task.type,'clean');
+  assert.ok(far.path.length>=10&&far.path.length<24, 'a medium length approach remains');
+  const near=hire(s,'aquarist',15,13);
+  must(s,{type:'assign',staff:near.id,exhibits:[e.id]});
+  check(s,near);
+  assert.equal(near.task.type,'clean');
+  assert.equal(near.task.id,e.id);
+  assert.equal(far.task.type,'none');
+  const copy=loadSim(saveSim(s));
+  for(let i=0;i<80&&near.done===0;i++){
+    s.state.tick++;tickStaff(s);copy.state.tick++;tickStaff(copy);
+  }
+  assert.equal(near.done,1);
+  assert.equal(far.done,0);
+  assert.ok(e.dirt<15);
+  assert.equal(saveSim(s),saveSim(copy));
+});
