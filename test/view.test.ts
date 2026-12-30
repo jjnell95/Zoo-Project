@@ -155,6 +155,31 @@ test('barriers stand on both ends of a slope with upright posts', () => {
 import { Stage } from '../src/render/view.ts'; import { createSim } from '../src/sim/sim.ts'; import { SANDBOX } from '../src/content/index.ts'; import { idx } from '../src/core/grid.ts';
 const zoo = () => createSim({ scenario: { ...SANDBOX, size: [40, 40], seed: 3, setup: z => { z.path(z.entrance.x, z.entrance.y, z.entrance.x, 8, 'brick', 1); z.fence(5, 10, 8, 7, 'moat'); z.terrain(5, 10, 8, 7, 'savanna'); z.animals('zebra', 9, 13, 1, 2); z.fence(24, 10, 6, 5, 'tank_glass'); z.building('snack_kiosk', z.entrance.x + 1, 20, 1); z.scatter(6, 11, 5, 4, ['acacia', 'boulder'], 0.4); } }, zooName: 'Test', allResearch: true, freeBuild: true });
 const shown = (s: Stage) => { let n = 0; s.scene.traverse(o => { if (o instanceof THREE.Mesh && o.visible) n++; }); return n; };
+test('building picks agree with the current park before and after drawing edits, removal and undo',()=>{
+  const sim=zoo(),stage=new Stage(sim,true);
+  try{
+    stage.rig.resize(1200,800);stage.rig.place(20,20,60);
+    const draw=()=>stage.frame(.1,1,null,null);
+    const hit=(x:number,y:number)=>stage.pickBuilding({ox:x+.5,oy:30,oz:y+.5,dx:0,dy:-1,dz:0},100,0,100)?.id;
+    draw();
+    const shop=sim.state.buildings.find(b=>b.def==='snack_kiosk')!;
+    const {x,y,id}=shop;
+    assert.equal(hit(x,y),id);
+    assert.ok(sim.apply({type:'building',from:id,def:shop.def,x:30,y:32,rot:2}).ok);
+    const moved=sim.state.buildings.find(b=>b.def===shop.def)!;
+    for(let i=0;i<2;i++){
+      assert.equal(hit(x,y),undefined);
+      assert.equal(hit(30,32),moved.id);
+      draw();
+    }
+    assert.ok(sim.apply({type:'bulldoze',tiles:[idx(sim.state.world,30,32)],what:'buildings'}).ok);
+    assert.equal(hit(30,32),undefined);draw();assert.equal(hit(30,32),undefined);
+    assert.ok(sim.undo().ok);assert.equal(hit(30,32),moved.id);
+    assert.ok(sim.undo().ok);assert.equal(hit(x,y),id);
+    draw();assert.equal(hit(x,y),id);
+  }finally{stage.dispose();}
+});
+
 test('a selected animal clears both sorts of obstruction without invalidating a settled view',()=>{
   const sim=zoo(),s=new Stage(sim,true),eye=new THREE.Vector3(0,1,1);
   try{

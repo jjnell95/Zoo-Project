@@ -73,7 +73,7 @@ export class Stage {
   readonly galleries:Galleries;
   readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly nests: Nests; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
-  private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
+  private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1, buildings:-1, edits:-1 };
   readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
   readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; readonly birds: WildBirds; private readonly afar = new THREE.Color();
@@ -183,8 +183,35 @@ export class Stage {
     if(this.fences||ports)this.barriers.sync(sim,this.galleries.ports);
     if (land || bent?.length) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
+    s.buildings=v.buildings;s.edits=sim.edits;
   }
   private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
+  /** Use the same footprints we drew, including the exact kerb setback
+   * of each bin and bench. Between an edit and the next frame the new
+   * simulation layout takes precedence over the old rendered positions. */
+  pickBuilding(b: Beam, limit: number, wet: number, floor: number) {
+    const {sim,seen}=this,v=sim.d.versions;
+    const ready=seen.edits===sim.edits&&seen.buildings===v.buildings&&seen.terrain===v.terrain&&
+      seen.paths===v.paths&&seen.exhibits===v.exhibits&&seen.barriers===v.barriers;
+    const sx=Math.abs(b.dz)*.5,sz=Math.abs(b.dx)*.5;
+    let hit: {id:number;t:number;open:boolean}|null=null,near=floor;
+    for(const h of sim.state.buildings){
+      const D=BUILDINGS[h.def];
+      if(!D)continue;
+      const drawn=ready?this.houses.get(h.id):undefined;
+      const p=drawn?.spot??buildingSpot(sim,h.def,h.x,h.y,h.rot);
+      // Project onto the axis normal to the beam in plan. Only the
+      // narrow strip under the cursor needs the exact 3D intersection.
+      if(Math.abs((p.x-b.ox)*b.dz-(p.z-b.oz)*b.dx)>p.w*sx+p.d*sz+.00001)continue;
+      const m=D.onPath?.08:.04;
+      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
+      if(t<0||t>=near)continue;
+      // Through the water, allow only furniture on this tank's floor.
+      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
+      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
+    }
+    return hit;
+  }
   /** Where an entity is right now, between ticks. */
   where(ref: Ref, alpha: number): Sightline | null {
     const { sim } = this, w = sim.state.world, b = sim.d.byId;
@@ -623,21 +650,6 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     for (const p of st.staff) { const at = s.where({ type: 'staff', id: p.id }, last)!; test('staff', p.id, at.x, at.y + 0.3, at.z, 0.42); }
     return best;
   };
-  /** Nearest building or piece of furniture along the beam, and how far off it is. */
-  const standing = (b: Beam, limit: number, wet: number, floor: number): { id: number; t: number; open: boolean } | null => {
-    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = floor;
-    for (const h of sim.state.buildings) {
-      const D = BUILDINGS[h.def]; if (!D) continue;
-      const p = buildingSpot(sim,h.def,h.x,h.y,h.rot),m = D.onPath ? .08 : .04;
-      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
-      if(t<0||t>=near)continue;
-      // Aiming through the water can reach furniture on this tank's
-      // floor, without selecting a building behind the opposite pane.
-      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
-      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
-    }
-    return hit;
-  };
   // Only stationary management views on a software renderer. Moving
   // ghosts stay live over the captured scene. A cutaway, close-up,
   // recolouring preview or photograph always redraws the actual park.
@@ -768,7 +780,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       s.hover = { x: fx, y: g.up, z: fy };
       if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
-      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05), eggs = s.nests.pick(b);
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = s.pickBuilding(b, depth + .05, wet, g.t + .05), eggs = s.nests.pick(b);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
       if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref;
       // Eggs lead to their mother. In a nest that the player built the eggs are aimed at, and the rest of it is the building.
