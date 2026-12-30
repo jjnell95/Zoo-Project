@@ -197,8 +197,10 @@
 .mm .sample-sheet .btn {min-width:0;padding:.31rem .57rem;min-height:2rem;}
 .sample-tabs {flex-wrap:wrap;gap:.28rem;}
 .mm .sample-tabs .btn {flex:auto;padding-inline:.45rem;}
-.mm .sample-tabs .btn:last-child {color:#236141;background:#e1efd0;}
+/* The last group is New arrivals. In the zoo or not are three plain choices. */
+.mm .sample-tabs:not(.sample-owned) .btn:last-child {color:#236141;background:#e1efd0;}
 .mm .sample-tabs .btn[aria-pressed=true] {background:var(--enamel);box-shadow:var(--pressed);color:#fff3c9;}
+.sample-here {display:inline-block;padding:0 .4em;border-radius:.6em;background:#236141;color:#fff3c9;font-weight:650;}
 .sample-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem .37rem;}
 .sample-grid>p {grid-column:1/-1;text-align:center;color:#524026;}
 .sample-tile {
