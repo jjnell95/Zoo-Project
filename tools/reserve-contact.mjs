@@ -41,4 +41,3 @@ try{
   },{frames,rows});
   writeFileSync(dir+'/Wildlife-in-motion.jpg',Buffer.from(data.split(',')[1],'base64'));
 }finally{await browser.close();}
-

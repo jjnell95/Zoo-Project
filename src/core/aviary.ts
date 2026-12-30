@@ -18,4 +18,3 @@ export function birdWalkAt(s:Sim,t:number){
   const id=s.d.exhibitAt?.[t],r=id?s.d.byId.exhibit(id)?.aviary:undefined;
   return r&&onGallery(s.state.world.w,r,t)?r:undefined;
 }
-

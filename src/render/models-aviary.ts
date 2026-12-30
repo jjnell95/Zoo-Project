@@ -70,4 +70,3 @@ export function birdCurtain(){
     k.box(.004,.628,.089,'#fff',{p:[x+i%2*.007,.384,i*.093]});
   return k.build();
 }
-

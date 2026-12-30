@@ -41,4 +41,3 @@ try{
   writeFileSync(join(dir,process.argv[4]?'retakes.json':'frames.json'),JSON.stringify(report,null,2));
   await finish();
 }finally{await browser.close();}
-

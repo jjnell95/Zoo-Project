@@ -150,4 +150,3 @@ export function picnicPanel(app:App,leave:LeaveSheet,r:VisitorReport,status:HTML
   }
   render();return root;
 }
-

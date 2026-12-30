@@ -61,4 +61,3 @@ try{
     await finish();
   }catch(e){console.log((await page.locator('body').innerText()).slice(-530));await shot('Picnic-issue');throw e;}
 }finally{await browser.close();}
-

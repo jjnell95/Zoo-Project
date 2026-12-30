@@ -18,4 +18,3 @@ await pack('habitat');
 const edges=rim(s,x-5,y-17,10,10);
 must(s,{type:'barrier',edges,barrier:null});
 await pack('clearing');
-

@@ -39,4 +39,3 @@ This is a Late Cretaceous pterosaur from Big Bend, Texas. The species choice mat
 The reconstruction uses folded wings with ground contacts, a hindlimb launch, a delayed wing stroke and a braking approach. Launch mechanics and terrestrial gait remain hypotheses. [UC Berkeley’s account of the Big Bend studies](https://news.berkeley.edu/2021/12/07/fleshing-out-the-bones-of-quetzalcoatlus-earths-largest-flier-ever/).
 
 The palette, precise diet, crest treatment, calls, nesting, family structure and short flights inside the fence are artistic choices. Unlocking a fossil species through expeditions, keeping it in an exhibit and housing species from different periods in one park are imaginative play.
-

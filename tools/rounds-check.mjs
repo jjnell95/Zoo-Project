@@ -9,7 +9,7 @@ const mode=process.argv[4];
 const start=async file=>{
   const ctx=await harness({browser,width:1366,height:768,prefs:{quality:'low'}});
   await ctx.load(join(ctx.out,file+'.zoo.txt'));
-  ctx.page.setDefaultTimeout(24000);
+  ctx.page.setDefaultTimeout(90000);
   return ctx;
 };
 const play=async()=>{

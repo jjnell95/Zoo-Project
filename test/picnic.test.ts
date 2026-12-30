@@ -70,4 +70,3 @@ test('one table can fill two gaps, keep an exhibit view clear and seat a real gu
   assert.equal(g.visit!.meal,false);
   assert.equal(g.thoughtTone,1);
 });
-

@@ -125,4 +125,3 @@ export function birdEditor(app:App,id:number,close:()=>void){
   draw();
   return [h('div',{class:'pz-body pg-body'},left,side),footer];
 }
-

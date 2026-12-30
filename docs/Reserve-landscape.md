@@ -31,4 +31,3 @@ These are composition notes for the existing collection. The lodge and Wild Enco
 | Primeval fern valley | Triceratops, Parasaurolophus, Stegosaurus, Brachiosaurus, Iguanodon, Therizinosaurus and Quetzalcoatlus | An imaginative reconstruction spanning different times and places. Keep strong boundaries behind the ferns. Leave the pterosaur a long, open flight lane. |
 
 Other later work includes adjustable bank contours, saved views with obstruction warnings, visual cohorts, fixture range controls and more detailed records of resource use. Time of day remains a visual setting.
-

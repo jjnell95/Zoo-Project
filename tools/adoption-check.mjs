@@ -88,4 +88,3 @@ try{
   console.error(e.message.slice(0,550),h.errors);
   await shot('Adoption-issue').catch(()=>{});throw e;
 }finally{await browser.close();}
-

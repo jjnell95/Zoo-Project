@@ -17,6 +17,8 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Coast Redwood Lodge** | Follow the creek from the bear glade to Elk Meadow. Watch guests dine on the terrace or reuse the planting, palette and blueprint. |
+| **Zoo tours → Wild Encounters** | Meet six new species. Walk among resident birds and join supervised giraffe feeding. |
 | **Zoo tours → Southern Skies** | Meet five Patagonian species, watch three feeding talks or play the four stages of Ranger Days. |
 | **Zoo tours → Lantern Bay Zoo** | Take a glass tunnel through each reef, ride Balloon safari and visit red pandas, giant otters and beavers. |
 | **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
@@ -34,7 +36,13 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The thirteen tours cover all 383 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The fifteen tours cover all 389 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Wildlife and gardens
+
+Start with [Coast Redwood Lodge](docs/Reserve-landscape.md) to try mixed planting, district materials and the Waterside terrace. Open **Wild Encounters** to see the [six new animals](docs/Reserve-wildlife.md), the [walk-through aviary and giraffe feeding deck](docs/Reserve-encounters.md). In the catalog, combine search with filters, compare up to four species and open a result with Enter. Use the care report to check a worker’s route before adding another gate.
+
+For the reserve build, see the [build and verification guide](docs/Reserve-build.md).
 
 ## Southern Skies and Ranger Days
 
@@ -356,12 +364,21 @@ Each award you win comes with a free trophy. Choose **Place trophy** on its card
 
 Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 guests room to grow by 500 at a time.
 
-- **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. The plan resumes as conditions improve.
+- **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. A high average mood can hide a stranded crowd. Growth also waits if at least 5% of your guests are angry, with a minimum of ten people. The plan resumes as conditions improve.
 - Choose **Start on live map** in **Load game** to open a saved park in 2D. You can also choose **Live map** in the Park office or use **Shift + U**. The map runs the same zoo in a lighter overhead view. Set the speed and switch between Animal care, Maintenance and Guests. Select a habitat on the map or in the list and choose **Find exhibit** to return to it in 3D. The clock can pause for a new escape, fallen fence, critical illness or extreme hunger. Conditions already present when you enter appear on the map and let you run the clock.
 - **On duty** shows the current workload. Open **Care rounds** for feeding, cleaning, water and vet visits. Select **View crew** for maintenance workers or **Problems** for urgent repairs. **Plan trash cans** previews up to 12 sites before you build.
 - **Quiet news** keeps warnings and replies to your actions visible. Find other news in **Messages**. The setting applies to this browser.
 - **Stop growth** restores the previous manual gate limit and crowd setting. Editing those settings by hand ends the plan too. A lower limit lets families finish their visit. The plan never hires staff, buys buildings or changes prices.
 - The game represents very large crowds with up to 800 groups. Each can stand for several similar families. Use **On site** for headcount and the group count in **Guest comfort** for the number of groups simulated.
+
+### When the zoo feels crowded
+
+Open **Park office** with **Shift + P**. The following controls also work from the live map.
+
+- Choose **Guest mood** to count people, including guests heading home. Check urgent needs, delays and recorded point losses. Select a cause and use the nearby action to inspect the groups or fix the problem. Several causes can affect the same guest. Expand **How scores work · Exit surveys** to see what went wrong for people who already left. Old parks start collecting these records when play resumes.
+- Select **In line** to separate platform delays from counter lines. Before buying another drink stand, check whether thirsty families are stuck at a station. Review the proposed timetable with **More departures**. **Picnic tables** finds seats for takeout customers.
+- Choose **Guest routes**. Compare successful views this month and last month. **Explorer maps → Some** offers a less visited first stop to 28% of new groups without a trail. **Many** offers it to 68%. Quiet and paused habitats stay off the suggestions. Choose a reachable exhibit and **Garden walk** to preview planting, edging and rest stops along a real route. Review the price and omit sections before building.
+- **Staff coverage** shows actual calls, travel and completed jobs. Turn on **Standby posts** to spread roaming zookeepers, marine biologists, vets and maintenance workers between calls. Your staff keep their assignments and patrols. You can turn this off again.
 
 ### Guest maps and services
 

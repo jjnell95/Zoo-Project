@@ -25,4 +25,3 @@ export function admitted(s:Sim){
   }
   throw Error('No bird walk by tick '+s.state.tick);
 }
-

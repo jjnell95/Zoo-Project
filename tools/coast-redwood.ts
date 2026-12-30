@@ -240,4 +240,3 @@ if(out!=='src/content'){
   writeFileSync(join(out,'before.zoo.txt'),await store.pack(saveSim(before))+'\n');
 }
 console.log(d.name,st.animals.length,st.exhibits.length,st.props.length,st.buildings.length,st.staff.length,text.length);
-

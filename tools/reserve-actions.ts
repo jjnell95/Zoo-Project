@@ -93,4 +93,3 @@ function record(s:Sim,a:Animal,name:string,orbit:number[],zoom:number){
 await Promise.all(saves);
 writeFileSync(join(out,'index.json'),JSON.stringify(list,null,2));
 console.log(list.map(item=>item.name+' '+item.act+' t'+item.tick).join('\n'));
-

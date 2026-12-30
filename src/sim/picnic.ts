@@ -119,4 +119,3 @@ export function picnicOrder(s:Sim,p:PicnicReport,sites:GuestSite[]){
   const upkeep=sites.length*BUILDINGS.picnic_table.upkeep;
   return {cmd,walk,gain,upkeep};
 }
-

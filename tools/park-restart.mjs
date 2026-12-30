@@ -34,7 +34,10 @@ const same=(expected,actual,where)=>{
 const auto='Saved automatically', manual='Saved by you';
 const names=['auto','slot','file'];
 for(const park of parks){
-  const file=join(base,park+'.zoo.txt'), id=park.replaceAll('/','-');
+  const file=park.startsWith('fixtures/')&&process.env.BENCH_FIXTURES
+    ?join(process.env.BENCH_FIXTURES,park.slice('fixtures/'.length)+'.zoo.txt')
+    :join(base,park+'.zoo.txt');
+  const id=park.replaceAll('/','-');
   const original=read(file), live=!original.rest.planning;
   const profile=mkdtempSync(join(tmpdir(),'reserve-session-'));
   let saved;

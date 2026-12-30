@@ -151,4 +151,3 @@ for(let t=0;t<850&&inGrounds(z)<998;t++){
 console.log('Crowd fixture',z.tick,inGrounds(z),z.guests.length,z.animals.length,z.staff.length,z.props.length,z.buildings.length);
 assert(inGrounds(z)>=980&&inGrounds(z)<=1000);
 await save('lodge-1000');
-
