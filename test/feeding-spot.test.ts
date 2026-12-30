@@ -19,7 +19,8 @@ test('a slow turtle leaves enough time to cross a pond for a meal on shore',()=>
   const [a]=herd(s,'mata_mata',24.5,14.5,1);
   a.hunger=52;a.energy=a.composure=90;e.food=3;
   ok(s,{type:'feedingSpot',exhibit:e.id,tile:idx(s.state.world,24,8)});
-  assert.equal(starved(s,a),false);
+  // Six tiles is already most of two weeks for a turtle, so the short trip is called a little early too.
+  a.hunger=62;assert.equal(starved(s,a),false);
   ok(s,{type:'feedingSpot',exhibit:e.id,tile:idx(s.state.world,12,14)});
   assert.equal(starved(s,a),true);
   a.hunger=70;

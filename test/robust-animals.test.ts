@@ -72,7 +72,7 @@ test('an aquarist takes stranded animals back to the water', () => {
 test('an animal that gets hungry on a long detour can hurry without restarting its trip', () => {
   const s = field(), e = yard(s, 10, 10, 28, 20, 'rampart', 'savanna');
   const [a] = herd(s, 'wildebeest', 12.5, 12.5, 1);
-  a.hunger = 27;
+  a.hunger = 42;
   e.food = 12;
   e.foodAt = 27 * s.state.world.w + 35;
   // Start with an ordinary walk while there is time to spare.

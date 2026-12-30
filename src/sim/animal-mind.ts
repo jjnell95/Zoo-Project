@@ -19,6 +19,7 @@ import { pinniped } from './coastal.ts';
 // An animal is either going somewhere (a plan plus a moving act) or busy where it stands (any other act, until actUntil).
 // While it is busy, tx and ty hold the point it is facing. When time runs out it decides again.
 import type { Sim, Animal, AnimalAct, Building, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { TICKS_PER_DAY } from '../core/types.ts';
 import { HOWL_TICKS, packCall } from '../core/chorus.ts';
 import { penguin } from '../core/dive.ts';
 import { launch, poolReach, diveGait } from './penguins.ts';
@@ -36,7 +37,7 @@ import { dig, diggingWeight, scratch } from './digging.ts';
 import { canPair, colonyPair } from './breeding.ts';
 import { checkGroom, groomsOthers, groomTogether, joinGroom } from './animal-grooming.ts';
 import { dancers, dance, checkDisplay, joinDisplay } from './animal-display.ts';
-import { grown, yearsOld, type Plan, TICKS_PER_YEAR } from './animal-memory.ts';
+import { APPETITE, grown, yearsOld, type Plan, TICKS_PER_YEAR } from './animal-memory.ts';
 import { advance, bodyOf, face, fits, keepIn, keepOff, nudge, maskFor, region, roomAt, standable, tileAt, walkTo, wetAt, WATER, type Body, type Crag, type Gait, type Region } from './animal-nav.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { browse, larder, mealAt, scraps, shareOf, shuffle, stance } from './animal-browse.ts';
@@ -364,7 +365,12 @@ function turnIn(s: Sim, a: Animal): boolean {
 }
 const middleOf = (b: Building) => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return { x: b.x + fw / 2, y: b.y + fd / 2 }; };
 
-const HURRY_FOR_FOOD = 25;
+// Below this an animal on its way to the food breaks into a run. It was 25, which is two weeks past hungry for a slow walker.
+const HURRY_FOR_FOOD = 40;
+/** Hunger a walk costs for each tile of it, for an animal of speed 1: the appetite of the days it takes at a walking pace. */
+const ON_FOOT = APPETITE / (TICKS_PER_DAY * STRIDE / 10);
+/** The most a walk is allowed for. Past this the exhibit needs its food moved, not an animal that never leaves the tray. */
+const MOST_ON_FOOT = 24;
 export const HUNGRY = 58, STARVED = 42;   // below the first it eats when it is free to, below the second it eats whatever else is going on
 /** Hunger spent travelling to the food. Slow swimmers can have a long
  * return trip to the bank even in a mixed land and water exhibit. */
@@ -379,8 +385,17 @@ export function haul(s: Sim, a: Animal): number {
   const c = centre(s, ex.foodAt);
   return Math.min(50, Math.hypot(c.x - a.x, c.y - a.y) / sp.speed * .85);
 }
+/** Hunger a walk to the food will cost an animal on dry land. On foot a day goes by every few steps, and a slow animal at the far
+ *  end of a big exhibit used to be called only once it was starved, and then spent a week or two getting there. Now it is called
+ *  early enough to arrive before it is. An animal beside the tray is called when it always was. */
+function onFoot(s: Sim, a: Animal): number {
+  const ex = s.d.byId.exhibit(a.exhibit);
+  if (!ex || ex.tank || isTreetop(a.species)) return 0;
+  const c = centre(s, ex.foodAt);
+  return Math.min(MOST_ON_FOOT, Math.hypot(c.x - a.x, c.y - a.y) / SPECIES[a.species].speed * ON_FOOT);
+}
 // The travel allowance is capped, so well-fed animals need no distance check.
-export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || (a.hunger < 70 && a.hunger < 20 + haul(s, a));
+export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || (a.hunger < 70 && (a.hunger < 20 + haul(s, a) || a.hunger < STARVED + onFoot(s, a)));
 export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY || (a.hunger < 85 && a.hunger < 35 + haul(s, a)) ||
   (!!a.offeredUntil && a.offeredUntil > s.state.tick && a.hunger < 84 && a.composure > 30 && !a.sick && !a.escaped);
 /** Is there anything to eat in its exhibit? */
