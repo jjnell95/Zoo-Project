@@ -142,8 +142,18 @@ builds up. Below 35 for long, health suffers. Sick animals need the vet (more li
 deaths apart from starvation and predation; never graphic.
 Breeding: adult pair in one exhibit, both happiness > 65, chance `breed` monthly, less with crowding. One litter at a time. Offspring inherit bold,
 coefficient of inbreeding from the pedigree (full sib or parent-offspring = .25, half = .125), which cuts health and fertility.
+Meals: an animal eats when free below hunger 58 and drops everything below 42 (`HUNGRY`, `STARVED`). On dry land the second is raised by
+what the walk to the tray will cost, `distance / speed * APPETITE / (TICKS_PER_DAY * STRIDE / 10)`, up to 24, so a slow animal far from its
+food is called early enough to arrive before it is starved. On the way it breaks into a run below 40 (`HURRY_FOR_FOOD`). Before, a giant
+sloth 10 tiles from a full tray spent 53 of 200 days below 35 and fell to 14. Now it spends none and stays above 40.
+
 Escapes: daily tries at the fence, force vs strength*cond, jump vs height, climbs vs climbable under 4 m; unhappy animals try far more often. Also a hole in the
 barrier merges the exhibit with the grounds (exhibit id 0) and residents wander out. Danger >= 1 makes guests flee.
+
+A day out (`src/sim/park-reach.ts`): a visit lasts `outing(exhibits)` ticks, by the number of exhibits up to 42, plus `longWalk()`:
+16 ticks for each step the far side lies beyond 45 steps from the gate, up to 1,400. The far side is the path distance, rides included,
+that three quarters of the reachable exhibits are nearer than. `closingTime()` moves with it, for visits and for trails. Zoos within 45
+steps are unchanged. On a 90-exhibit zoo with the far side at 122 steps, parties went from 2.7 exhibits seen to 5.3.
 
 Breakouts (`src/sim/emergency.ts`): a loose animal of danger 2 or 3 that does not live in water opens one emergency, however many follow it out.
 It is worked out from the animals each tick, never from the code that set them loose. It ends when nobody is out and nobody is on a vet's
