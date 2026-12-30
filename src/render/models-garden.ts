@@ -1,9 +1,9 @@
 // Flower beds in every colour, and hedges clipped into animals: the pretty things along the paths.
 import * as THREE from 'three';
 import type { SpeciesId } from '../core/types.ts';
-import { lathe, facet, orb, upper, TAU, type Tones, type V2, type V3 } from './models-util.ts';
+import { lathe, facet, orb, pipe, rod, upper, TAU, type Tones, type V2, type V3 } from './models-util.ts';
 import { by, type Grow } from './models-trees.ts';
-import { rgb, blend, shade, ramp } from './models-foliage.ts';
+import { rgb, blend, shade, ramp, crown } from './models-foliage.ts';
 import { C, pick } from './models-parts.ts';
 import { beast } from './models-beasts.ts';
 
@@ -46,4 +46,77 @@ const hedgeRow: Grow = (k, _v, s, r) => {
   if (s === 'spring') for (let i = 0; i < 6; i++) { const o = orb(0.016, 5, 2); o.translate(((i * 0.618) % 1 - 0.5) * 0.4, h + 0.02, ((i * 0.38 + 0.2) % 1 - 0.5) * 0.4); k.add(o, C.white); }
 };
 
-export const GARDEN = { flower_bed: bed(MIXED), flower_bed_red: bed(RED), flower_bed_yellow: bed(YELLOW), flower_bed_purple: bed(PURPLE), clipped_hedge: hedgeRow, topiary: clipped('flamingo', 0.56, 0.025, 0.042, 150, 0.15), elephant_topiary: clipped('elephant', 1.06, 0.035, 0.06, 269, 0), giraffe_topiary: clipped('giraffe', 0.86, 0.028, 0.053, 236, 0) } satisfies Record<string, Grow>;
+/* ------------------------------------------------------------------ borders: the plants a gardener sets beside a path for their flowers */
+const out = (a: number, d: number, y: number, o: V3 = [0, 0, 0]): V3 => [o[0] + Math.cos(a) * d, o[1] + y, o[2] + Math.sin(a) * d];
+const BRONZE: Tones = ['#D9A25A', '#A85F33', '#6B3424'];
+/** A low mound that carries a few very large double flowers: full in spring, half of them left by summer, bronze leaves in autumn. */
+const peony: Grow = (k, v, s, r) => {
+  const height = 0.34, n = 7 + v, lumps: number[][] = [], ends: V3[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + r() * 0.5, t = i / n, d = 0.05 + t * 0.16, end = out(a, d, height * (1 - 0.34 * t));
+    k.add(pipe([out(a, d * 0.25, 0), out(a, d * 0.6, end[1] * 0.55), end], [0.013, 0.009, 0.005], 4), s === 'winter' ? '#7A5A3C' : '#6E7F3A');
+    lumps.push([...end, 0.105 + r() * 0.025, height * 0.26]); ends.push(end);
+  }
+  if (s === 'winter') return;
+  crown(k, s === 'autumn' ? BRONZE : SHRUB(s), lumps, 431 + v, 4, { leaf: 'broad', size: 0.115, dense: 0.7, flat: 0.9 });
+  if (s === 'autumn') return;
+  const hue = rgb(['#F28FB4', '#FFF4EC', '#C2274E'][v]), heart = rgb(['#FFD9E6', '#FFE9A8', '#F06A86'][v]);
+  ends.forEach((p, i) => {
+    const a = Math.atan2(p[2], p[0]), R = 0.088 + r() * 0.02, top: V3 = out(a, 0.045, 0.125, p);
+    if (s === 'summer' && i % 2) return;
+    k.bunch('bloom', top, R, shade(hue, 0.9 + r() * 0.2), out(a, 0.35, 0.94), i % 8, 0.92, a);
+    for (let j = 0; j < 4; j++) { const q = a + j * 1.57 + 0.4; k.bunch('petal', out(q, R * 0.5, -R * 0.1, top), R * 0.62, shade(hue, 0.82 + r() * 0.3), out(q, 0.8, 0.55), j, 0.9, q); }
+    k.bunch('petal', [top[0], top[1] + R * 0.25, top[2]], R * 0.5, heart, [0, 1, 0], i % 4);
+  });
+};
+/** Two stems wound round each other to head height, and an umbrella of shoots that hangs with flowers in spring. */
+const wisteria: Grow = (k, v, s, r) => {
+  const H = 0.8 + v * 0.05, bark = '#6B5642', lumps: number[][] = [[0, H + 0.07, 0, 0.16, 0.08]], hang: V3[] = [];
+  for (const turn of [0, Math.PI]) k.add(pipe(Array.from({ length: 6 }, (_, i): V3 => out(turn + i * 1.04, 0.036 * (1 - i / 10), H * i / 5)), [0.034, 0.03, 0.026, 0.022, 0.019, 0.016], 4), bark);
+  for (let i = 0; i < 7; i++) {
+    const a = i * TAU / 7 + v * 0.4 + r() * 0.3, d = 0.2 + r() * 0.05, tip = out(a, d, H - 0.03 - r() * 0.05), mid = out(a, d * 0.55, H + 0.07);
+    k.add(pipe([[0, H, 0], mid, tip], [0.016, 0.011, 0.005], 3), bark);
+    lumps.push([...mid, 0.13, 0.07], [...tip, 0.11, 0.06]); hang.push(tip, out(a + 0.45, d * 0.98, H - 0.03), out(a - 0.3, d * 0.74, H - 0.01));
+  }
+  if (s === 'winter') { for (const p of hang) k.add(rod(p, [p[0], p[1] - 0.1, p[2]], 0.004, 3, 0.002), bark); return; }
+  // The flowers come before most of the leaves, so spring is a thin green cap over the falls of blossom.
+  const thin = s === 'spring';
+  crown(k, by<Tones>(s, ['#C5E07A', '#8DBE52', '#4E8A3A'], ['#A8D060', '#62A244', '#2F6E33'], ['#F2D45C', '#D0A23A', '#8F6B2A'], BRONZE), thin ? lumps.map(([x, y, z, R, h]) => [x, y + 0.03, z, R * 0.72, h * 0.7]) : lumps, 977 + v, 4, { leaf: 'compound', size: thin ? 0.1 : 0.125, dense: thin ? 0.42 : 0.6, flat: 0.72 });
+  if (s === 'autumn') return;
+  const hue = rgb(['#9B7FE0', '#C9A9F2', '#F3EEFF'][v]), pale = blend(hue, rgb('#FFFFFF'), 0.4);
+  hang.forEach((p, i) => {
+    if (s === 'summer' && i % 3) return;
+    const L = 0.3 + r() * 0.14, a = Math.atan2(p[2], p[0]), from = out(a, 0.035, -0.02, p), end: V3 = [from[0] + (r() - 0.5) * 0.03, from[1] - L, from[2] + (r() - 0.5) * 0.03], N = out(a, 0.85, 0.35);
+    k.frond('spire', [end, [(from[0] + end[0]) / 2, from[1] - L * 0.5, (from[2] + end[2]) / 2], from], [0.02, 0.06, 0.052], pale, { tip: shade(hue, 0.85), n: N });
+    for (let j = 0; j < 4; j++) { const t = (j + 0.25) / 4; k.bunch('bloom', [from[0] + (end[0] - from[0]) * t, from[1] - L * t, from[2] + (end[2] - from[2]) * t], 0.076 * (1 - t * 0.5), blend(hue, pale, t), N, (i + j) % 8, 1, j * 1.3); }
+  });
+};
+/** Tulips in a round of turned soil: cups on straight stalks in spring and early summer, leaves alone in autumn, bare earth in winter. */
+const tulips: Grow = (k, v, s, r) => {
+  k.add(lathe([[0.215, 0], [0.2, 0.022], [0, 0.032]], 12), '#5E3F27');
+  // Every season is fitted to the same height, so something has to stand when the bulbs are underground: the gardener's label.
+  k.add(rod([0.15, 0, -0.1], [0.15, 0.3, -0.1], 0.007, 4), '#B08A57'); k.slab([[-0.035, 0], [0.035, 0], [0.035, 0.05], [-0.035, 0.05]], 0.008, '#F3EAD2', { p: [0.15, 0.265, -0.1], r: [0, 0.6, 0] });
+  if (s === 'winter') { for (let i = 0; i < 9; i++) { const a = i * 2.39996 + v, q = Math.sqrt((i + 0.5) / 9), base: V3 = [Math.cos(a) * q * 0.15, 0.024, Math.sin(a) * q * 0.15]; k.add(rod(base, [base[0], 0.05 + r() * 0.02, base[2]], 0.006, 4, 0.002), '#A9C46A'); } return; }
+  const cols = [['#E3262E', '#FFC928'], ['#F78FB6', '#FFFFFF'], ['#8A3FC0', '#FF9A2E']][v], T = SHRUB(s), n = 17;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996 + v, q = Math.sqrt((i + 0.5) / n), base: V3 = [Math.cos(a) * q * 0.17, 0.022, Math.sin(a) * q * 0.17], h = 0.2 + r() * 0.07, top: V3 = [base[0] + (r() - 0.5) * 0.03, h, base[2] + (r() - 0.5) * 0.03];
+    for (const side of [0, 2.7]) k.frond('ribbon', [base, out(a + side, 0.03, h * 0.42, base), out(a + side, 0.065, h * 0.6, base)], [0.016, 0.021, 0.004], ramp(T, 0.3 + r() * 0.4));
+    if (s === 'autumn' || (s === 'summer' && i % 3 === 0)) continue;
+    k.add(rod(base, top, 0.005, 3, 0.004), '#7FA04A');
+    k.add(lathe([[0.004, 0], [0.025, 0.03], [0.018, 0.06], [0, 0.05]], 5, { phase: i }), cols[q > 0.62 ? 1 : 0], { p: top });
+  }
+};
+/** A stone urn on a plinth, planted full and trailing over the rim. The ivy stays green when the flowers are over. */
+const urn: Grow = (k, v, s, r) => {
+  const stone = ([['#E4DCCB', '#BFB5A2', '#8E8576'], ['#D9CDB6', '#B3A489', '#84775F'], ['#C9CED0', '#9FA6A9', '#70777A']] as Tones[])[v], T = SHRUB(s);
+  facet(k, lathe([[0.165, 0], [0.165, 0.045], [0.125, 0.06], [0, 0.06]], 8), stone, {}, 0.08);
+  facet(k, lathe([[0.075, 0.06], [0.047, 0.1], [0.04, 0.15], [0.06, 0.172]], 10), stone, {}, 0.08);
+  facet(k, lathe([[0.06, 0.17], [0.13, 0.22], [0.17, 0.3], [0.18, 0.36], [0.192, 0.382], [0.172, 0.386], [0.15, 0.362], [0, 0.35]], 12), stone, {}, 0.08);
+  crown(k, T, [[0, 0.4, 0, 0.14, 0.075], [0.06, 0.39, 0.05, 0.09, 0.06], [-0.06, 0.39, -0.04, 0.09, 0.06]], 613 + v, 4, { leaf: 'small', size: 0.085, dense: 0.75, flat: 0.8 });
+  for (let i = 0; i < 7; i++) { const a = i * TAU / 7 + v, L = 0.1 + r() * 0.09; k.frond('ribbon', [out(a, 0.13, 0.385), out(a, 0.2, 0.37), out(a, 0.215, 0.37 - L)], [0.02, 0.026, 0.008], ramp(T, 0.25 + r() * 0.3), { tip: ramp(T, 0.7) }); }
+  if (s === 'winter') return;
+  const cols = [['#F2433F', '#FFFFFF'], ['#FFC928', '#8A4FCB'], ['#F78FB6', '#FFF1B0']][v];
+  for (let i = 0; i < 12; i++) { const a = i * 2.39996, q = Math.sqrt((i + 0.5) / 12), p = out(a, q * 0.15, 0.535 - q * q * 0.1 + r() * 0.012), R = 0.05 + r() * 0.014; k.bunch('bloom', p, R, shade(rgb(cols[i % 2]), 0.9 + r() * 0.2), out(a, 0.3 + q * 0.4, 0.9), i % 8, 0.95, a); k.add(orb(0.008, 5, 2), '#FFD246', { p }); }
+};
+
+export const GARDEN = { peony, wisteria, tulips, planted_urn: urn, flower_bed: bed(MIXED), flower_bed_red: bed(RED), flower_bed_yellow: bed(YELLOW), flower_bed_purple: bed(PURPLE), clipped_hedge: hedgeRow, topiary: clipped('flamingo', 0.56, 0.025, 0.042, 150, 0.15), elephant_topiary: clipped('elephant', 1.06, 0.035, 0.06, 269, 0), giraffe_topiary: clipped('giraffe', 0.86, 0.028, 0.053, 236, 0) } satisfies Record<string, Grow>;

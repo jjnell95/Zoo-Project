@@ -270,6 +270,10 @@ Save your best designs under **Buildings → Blueprints** and share them as a sh
 
 Open **Buildings → Colors** (**Shift + C**) to dress every building in one of eight schemes or in two colors of your own. Take the paint brush to give a single building or the whole fence of an exhibit its own color. Hold **Alt** and click to copy a color. Painting is free and can be undone. Put up exhibit signs and a welcome arch, and write your own words on them.
 
+Plant a border along a walk from **Build → Foliage**. Search for **peony**, **wisteria**, **tulips** or **urn** to find four pieces made for paths rather than habitats: peonies with a few very large flowers, a wisteria trained on twisted stems that hangs with blossom in spring and turns gold in autumn, a tulip bed with a gardener's label, and a stone urn whose ivy stays green in winter. They follow the seasons in temperate and continental zoos.
+
+![Wisteria in blossom beside tulip beds, planted urns and peonies in spring](docs/garden-borders.jpg)
+
 Press **K** or the sun key on the map to see your zoo by day, at golden hour, in the evening or on a misty morning. Lamps, shop windows, signs, rides and aquariums glow in the evening in the colors you chose, and fireflies come out near the trees. Choose **Passing day** under the sun key and the light changes by itself while you play, from a misty morning through day and golden hour to evening in about eight minutes. It waits while the zoo is paused, and picking a light ends it. A postcard can use any light you like. It only changes how your zoo looks: guests come and go as before.
 
 ![Willow Bend Zoo in the evening, with lamps along a curved boardwalk](docs/willow-evening.webp)
