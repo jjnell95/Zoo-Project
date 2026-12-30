@@ -82,6 +82,13 @@ export function sharpness(screen: { ratio: number; coarse: boolean; width: numbe
   const small = Math.min(screen.width, screen.height) < 600; return Math.min(screen.ratio || 1, screen.coarse ? (small ? 1.5 : 1.35) : 2);
 }
 
+/** The orthographic park pass scales by the size of the window. Dense
+ * screens still use device pixels for text, controls and wildlife photos.
+ * Cap each depth/color layer, including on external 4K and 5K displays. */
+export function parkDensity(width:number,height:number,requested:number) {
+  return Math.min(requested,1.15,Math.sqrt(1_040_000/Math.max(1,width*height)));
+}
+
 /** A paused park can stay on the compositor without drawing the whole
  * scene again. Keep the UI ticking, and give the camera, new models,
  * transparency fades and feedback time to finish before going quiet. */
@@ -95,5 +102,45 @@ export class FrameDemand {
     if (this.left <= 0) return false;
     this.left -= Math.min(0.1, Math.max(0, step));
     return true;
+  }
+}
+
+/** Count presented 3D frames over roughly the last five seconds of play.
+ * Multiple results before the next browser refresh can be seen only once.
+ * Pauses and time behind a full-screen menu do not dilute the reading. */
+export class FrameRate {
+  private spans:{ms:number; frames:number}[]=[];
+  private ms=0;
+  private frames=0;
+  private last?:number;
+  private seen?:number;
+  private crowd=false;
+  reset(){
+    this.spans.length=this.ms=this.frames=0;
+    this.last=this.seen=undefined;
+  }
+  pause(){ this.last=undefined; }
+  sample(now:number,draws?:number){
+    if((draws!==undefined)!==this.crowd){
+      this.reset();
+      this.crowd=draws!==undefined;
+    }
+    if(this.last!==undefined && now>this.last){
+      this.ms+=now-this.last;
+      if(draws===undefined||draws!==this.seen)this.frames++;
+      if(this.ms>=1000){
+        this.spans.push({ms:this.ms,frames:this.frames});
+        if(this.spans.length>5)this.spans.shift();
+        this.ms=this.frames=0;
+      }
+    }
+    this.last=now;
+    this.seen=draws;
+  }
+  read(){
+    let ms=this.ms, frames=this.frames;
+    for(const s of this.spans){ ms+=s.ms; frames+=s.frames; }
+    if(ms<2000)return;
+    return {crowd:this.crowd,seconds:ms/1000,fps:frames*1000/ms};
   }
 }

@@ -64,7 +64,7 @@ export function bodyPatch(dark: number, half: number, coat: number, ground: numb
 }
 
 export class Blobs {
-  private data = new Float32Array(STRIDE * 128); private n = 0; private geo!: THREE.InstancedBufferGeometry; private buf!: THREE.InstancedInterleavedBuffer; private readonly mesh: THREE.Mesh; private readonly material: THREE.ShaderMaterial;
+  private data = new Float32Array(STRIDE * 128); private n = 0; private geo!: THREE.InstancedBufferGeometry; private buf!: THREE.InstancedInterleavedBuffer; readonly mesh: THREE.Mesh; private readonly material: THREE.ShaderMaterial;
   constructor(private scene: THREE.Object3D, haze: HazeUniforms = hazeUniforms(), air?: MoodUniforms & Record<'uTime' | 'uNoise', THREE.IUniform>) {
     this.material = new THREE.ShaderMaterial({ defines: air ? { AIR: '' } : {}, uniforms: { ...air, uHazeAt: haze.uHazeAt, uHaze: haze.uHaze }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.bind(); scene.add(this.mesh);

@@ -14,6 +14,16 @@ export const SOUTHERN_SKIES_CHALLENGE: OpeningRules = {
     {kind:'guest_happiness',target:80},
   ],
 };
+export const GARDEN_FESTIVAL_CHALLENGE: OpeningRules = {
+  name:'Andean Gardens · Garden Festival', budget:0, research:true, months:0, staged:true,
+  brief:'Use Workshop to give two buildings a festival look. Try the market and tide lab. In Park office, raise the guest target to 1,000. Keep your animals and guests happy as the crowd grows. You have unlimited funds and no deadline.',
+  tasks:[
+    {kind:'facilities',target:2},
+    {kind:'animal_happiness',target:84},
+    {kind:'attendance',target:850},
+    {kind:'guest_happiness',target:84},
+  ],
+};
 export async function tourChallenge(code: string, rules: OpeningRules) {
   const store=openStore();
   const plan=editOpening(loadSim(await store.unpack(code)));

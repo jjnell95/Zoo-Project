@@ -1,12 +1,12 @@
 // The same plant communities can cover a starting map, a hand-painted
 // district or a small exhibit. Only the landscape brush creates new ponds.
 import type { Biome, GameState, PropId, SpeciesId } from '../core/types.ts';
-import { PATAGONIA_ANIMALS } from './ids.ts';
+import { ANDEAN_ANIMALS, PATAGONIA_ANIMALS } from './ids.ts';
 import type { WaterfowlId, LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
-export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia'] as const;
-export type NatureSpecies=typeof PATAGONIA_ANIMALS[number]|WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
+export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','andes'] as const;
+export type NatureSpecies=typeof ANDEAN_ANIMALS[number]|typeof PATAGONIA_ANIMALS[number]|WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -21,6 +21,20 @@ export interface Region {
 }
 
 export const REGIONS:Record<RegionId,Region>={
+  andes:{
+    label:'Andes & Pacific',climate:'temperate',biome:'alpine',
+    animals:[...ANDEAN_ANIMALS],
+    landscape:{
+      name:'Andean foothills',group:'Andes & Pacific',
+      hint:'Plant lenga groves above the lagoon and leave room for mountain puya on the granite slopes.',
+      banks:['lenga_floor','granite','steppe'],pond:'fresh',waterline:.32,
+      mix:['lenga','firebush','mountain_puya','coiron','inca_lily','granite_stack'],
+      also:['monkey_puzzle','copihue','sword_fern','calafate','lupine','pampas','boulder','juniper','maidenhair','sedge','sun_ledge','wild_strawberry'],
+      other:['woodland','scree','meadow'],density:'light',layout:'open',
+    },
+    canopy:['lenga','monkey_puzzle','lenga','juniper'],
+    ground:['sword_fern','mountain_puya','copihue','firebush','inca_lily','coiron','granite_stack'],
+  },
   patagonia:{
     label:'Patagonia',climate:'temperate',biome:'prairie',
     animals:[...PATAGONIA_ANIMALS],

@@ -1,5 +1,6 @@
 // Bundle test/*.test.ts for node:test. Usage: npm test [-- name-fragment]
 // TEST_SHARD=1/4 runs a quarter of the files.
+import { raster } from './raster.mjs';
 import { build, stop } from 'esbuild';
 import { readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -17,6 +18,7 @@ try {
   // hundreds of entry points. Node still isolates each file in a process.
   try {
     await build({
+      define: files.some(f => f.startsWith('raster')) ? await raster() : {},
       entryPoints: files.map(f => 'test/' + f), outdir: out,
       bundle: true, splitting: true, platform: 'node', format: 'esm', sourcemap: 'linked',
       outExtension: { '.js': '.mjs' }, loader: { '.webp': 'dataurl' }, logLevel: 'warning',

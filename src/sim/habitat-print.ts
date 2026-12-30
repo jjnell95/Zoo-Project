@@ -73,7 +73,7 @@ function habitatName(name:string,suffix:string){
 }
 
 export function newEnclosure(s:Sim,species:SpeciesId):Enclosure {
-  const shore=species==='walrus',sp=homeSpecies(species,!shore),safe=suitableFences(s,sp);
+  const shore=species==='walrus'||species==='south_american_sea_lion',sp=homeSpecies(species,!shore),safe=suitableFences(s,sp);
   const window=safe.find(b=>b.id==='glass_wall')?.id??safe.find(b=>b.id==='reinforced_glass')?.id;
   const fence=s.state.freeBuild&&sp.cat&&sp.relief?safe.find(b=>b.id==='rock_bluff')?.id:undefined;
   return {species,...(shore?{shore}:{}),shape:'soft',...habitatSize(species,'soft'),variation:0,

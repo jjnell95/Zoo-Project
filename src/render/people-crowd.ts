@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, PART_IDS, type PartId } from './people-parts.ts';
 import { CAMERA, JOINT, type Outfit, type Piece } from './people-looks.ts';
-import { AHEAD, P } from './people-pose.ts';
+import { AHEAD, P, build, F } from './people-pose.ts';
 import { wrap } from './view-batch.ts';
 import { plainer } from './view-lite.ts';
 import { patch, type Shade } from './view-shade.ts';
@@ -77,10 +77,17 @@ export class Crowd {
     this.fit(); this.bins = PART_IDS.map(id => new Bin(scene, partOf(id), this.material));
   }
   private fit(): void { this.tex.value?.dispose(); const t = this.tex.value = new THREE.DataTexture(this.pose, NUMBERS / 4 * ROW, this.pose.length / (NUMBERS * ROW), THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; }
-  begin(): void { this.n = 0; }
+  // The distant park pass needs joint frames only on visitors with accessories.
+  readonly carried: Float32Array[]=[];
+  private software=false;
+  begin(software=false): void { this.n = 0; this.software=software; }
   /** Take the pose as it stands for one more person. `outfit` null draws only what is carried. */
   add(o: Outfit, x: number, y: number, z: number, heading: number, extra: readonly Piece[], tool: Piece | null, whole = true): void {
     const i = this.n++; if (i * NUMBERS >= this.pose.length) { const p = new Float32Array(this.pose.length * 2); p.set(this.pose); this.pose = p; this.fit(); }
+    if (this.software&&!whole) {
+      build(o,x,y,z,heading);
+      (this.carried[i]??=new Float32Array(F.length)).set(F);
+    }
     // The camera comes and goes with every snapshot, so it is always worn and merely shown.
     const held = tool === CAMERA ? null : tool, r = this.rows[i], w = whole ? o : null; if (!r) { this.rows.push({ outfit: w, extra, tool: held }); this.changed = true; } else if (r.outfit !== w || r.extra !== extra || r.tool !== held) { r.outfit = w; r.extra = extra; r.tool = held; this.changed = true; }
     const d = this.pose, k = i * NUMBERS; d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = heading; d[k + 4] = o.size; d[k + 5] = o.girth; d[k + 6] = o.stoop; d[k + 7] = o.head; d[k + 8] = P.lean; d[k + 9] = P.twist; d[k + 10] = P.drop; d[k + 11] = P.skirt;

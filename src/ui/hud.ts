@@ -130,8 +130,20 @@ export class Hud {
   }
   quietNews(on: boolean) { this.line.quietNews(this.onMap || on); }
   clear() { this.line.clear(); }
-  update() { this.b.update(); this.keep.look(); this.pop?.b.update(); if (this.corner.offsetWidth) this.map.draw(this.app.sim()); }
-  frame(dt: number) { this.line.frame(dt); this.float.frame(dt); this.thoughts.frame(dt); }
+  // Read the panels together on the next frame, after the browser has
+  // laid out the counters. Never force a layout between two HUD writes.
+  private measurements=true;
+  update() {
+    this.b.update(); this.pop?.b.update();
+    this.measurements=true;
+  }
+  frame(dt: number) {
+    if (this.measurements) {
+      this.keep.look();
+      if (this.corner.offsetWidth) this.map.draw(this.app.sim());
+      this.measurements=false;
+    }
+    this.line.frame(dt); this.float.frame(dt); this.thoughts.frame(dt); }
 }
 
 /** One line of news at a time. What the player has just done is answered at once. News from the zoo waits its turn, and everything can be read again in the list. */
@@ -185,12 +197,15 @@ const PANELS = '.side,.panel,.corner,.watch,.bar,.inspect,.news .line,.news>.bac
 /** What everything that floats keeps off: the animals first, then the panels. */
 class Keepoff {
   page: Box = { l: 0, t: 0, r: 0, b: 0 }; panels: Box[] = [];
+  // Reuse the panel measurement for every sale in a tick. Querying the
+  // root font size after each new sum forces a synchronous browser layout.
+  phone = false;
   constructor(private app: App) {}
   /** Panels move only when the player does something, so a few looks a second will do. */
-  look() { const { root } = this.app; this.page = grow(boxOf(root.getBoundingClientRect()), -6); this.panels = [...root.querySelectorAll(PANELS)].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => grow(boxOf(r), 4)); }
+  look() { const { root } = this.app; this.phone = isPhone(); this.page = grow(boxOf(root.getBoundingClientRect()), -6); this.panels = [...root.querySelectorAll(PANELS)].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => grow(boxOf(r), 4)); }
   /** Every animal near enough to this spot on the ground to be hidden by something beside it. From far off they are drawn larger than life. */
   animals(x: number, y: number, by = 0): Box[] {
-    const v = this.app.game.view, px = this.app.root.clientWidth / v.center().zoom, far = 300 / px + 3, want = Math.min(1.7, 45 / (px * (devicePixelRatio || 1)));
+    const v = this.app.game.view, px = Math.max(1,this.page.r - this.page.l + 12) / v.center().zoom, far = 300 / px + 3, want = Math.min(1.7, 45 / (px * (devicePixelRatio || 1)));
     return this.app.sim().state.animals.filter(a => Math.abs(a.x - x) < far && Math.abs(a.y - y) < far).map(a => {
       const sp = SPECIES[a.species], k = sp.size < want ? Math.min(1.7, Math.sqrt(want / sp.size)) : 1, tall = (sp.id === 'giraffe' ? 3.4 : sp.water === 'aquatic' ? sp.size * 0.4 : sp.size * (sp.size > 1.6 ? 1.3 : 1.9) + 0.45) * k * 0.82 * px, half = sp.size * 0.75 * k * px, p = v.project(a.x, a.y, a.z || 0);
       return grow({ l: p.x - half, r: p.x + half, t: p.y - tall, b: p.y + half * 0.35 }, by);
@@ -203,8 +218,11 @@ export class Floaters {
   el = h('div', { class: 'floaters', 'aria-hidden': 'true' }); private pool: { el: HTMLElement; x: number; y: number; dx: number; dy: number; w: number; t: number; age: number; sum: number; on: boolean }[] = [];
   constructor(private app: App, private keep: Keepoff, private others: () => Box[]) { for (let i = 0; i < 3; i++) { const el = h('span', { hidden: true }); this.el.append(el); this.pool.push({ el, x: 0, y: 0, dx: 0, dy: 0, w: 0, t: 0, age: 0, sum: 0, on: false }); } }
   add(d: number, x: number, y: number) {
-    if (Math.abs(d) < 0.05) return; const pool = isPhone() ? this.pool.slice(0, 2) : this.pool;
-    const at = (px: number, py: number) => this.app.game.view.project(px, py, 1.2), here = at(x, y), way = (p: { x: number; y: number }) => { const q = at(p.x, p.y); return Math.max(Math.abs(q.x - here.x) / 90, Math.abs(q.y - here.y) / 44); };
+    if (Math.abs(d) < 0.05) return;
+    const at = (px: number, py: number) => this.app.game.view.project(px, py, 1.2), here = at(x, y);
+    if (here.x < this.keep.page.l-90 || here.x > this.keep.page.r+90 || here.y < this.keep.page.t-90 || here.y > this.keep.page.b+90) return;
+    const pool = this.keep.phone ? this.pool.slice(0, 2) : this.pool;
+    const way = (p: { x: number; y: number }) => { const q = at(p.x, p.y); return Math.max(Math.abs(q.x - here.x) / 90, Math.abs(q.y - here.y) / 44); };
     const same = pool.filter(p => p.on && p.sum > 0 === d > 0).map(p => ({ p, far: way(p) })).sort((a, b) => a.far - b.far)[0], free = pool.find(p => !p.on);
     if (same && same.far < 1 && same.p.t < 1 && same.p.age < 2.5) { const { p } = same; p.sum += d; p.t = Math.min(p.t, 0.35); p.el.textContent = change(p.sum); return; }
     // With every slip in use, a bigger sum takes the place of the smallest. Small change goes without.
@@ -230,7 +248,10 @@ class Bubbles {
   el = h('div', { class: 'bubbles', 'aria-hidden': 'true' }); private live: { el: HTMLElement; group: number; t: number; w: number; h: number; spot: Spot; moved: boolean }[] = []; private wait = 2; private last = -1;
   constructor(private app: App, private keep: Keepoff) {}
   offer(group: number, text: string, tone: -1 | 0 | 1) {
-    if (this.wait > 0 || this.live.length >= (isPhone() ? 1 : 2) || group === this.last || !text || this.app.tools.tool) return; const g = this.app.sim().d.byId.group(group); if (!g) return;
+    if (this.wait > 0 || this.live.length >= (this.keep.phone ? 1 : 2) || group === this.last || !text || this.app.tools.tool) return; const g = this.app.sim().d.byId.group(group); if (!g) return;
+    // Ignore groups clearly outside the view before measuring any text.
+    const here = this.app.game.view.project(g.x, g.y, 0.8), p = this.keep.page;
+    if (here.x < p.l-90 || here.x > p.r+90 || here.y < p.t-90 || here.y > p.b+90) return;
     const el = h('button', { class: `bubble b${tone}`, tabindex: '-1', onclick: () => this.app.show({ type: 'guest', id: group }) }, h('span', null, text)); this.el.append(el);
     const w = el.offsetWidth, hh = el.offsetHeight, spot = this.find(g, w, hh); if (!spot) { el.remove(); this.wait = 0.5; return; }
     this.live.push({ el, group, t: 0, w, h: hh, spot, moved: false }); this.last = group; this.wait = 3.5; this.put(el, spot);
@@ -242,7 +263,7 @@ class Bubbles {
     const e = g.goal.type === 'exhibit' ? this.app.sim().d.byId.exhibit(g.goal.id) : undefined, c = e && centreOf(this.app.sim(), e), [head, foot] = this.ends(g);
     return clearSpot(spots(head, foot, w, hh, c && this.app.game.view.project(c.x, c.y)), w, hh, this.keep.page, [...this.keep.animals(g.x, g.y, 10), ...this.keep.panels, ...this.boxes(me).map(b => grow(b, 6))]);
   }
-  private put(el: HTMLElement, s: Spot) { el.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`; el.dataset.side = s.side; el.style.setProperty('--tail', `${Math.round(s.tail)}px`); }
+  private put(el: HTMLElement, s: Spot) { el.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`; if(el.dataset.side!==s.side)el.dataset.side = s.side; el.style.setProperty('--tail', `${Math.round(s.tail)}px`); }
   /** People walk and so do animals. A remark that is in the way moves over once, and after that it has been said. */
   frame(dt: number) {
     this.wait -= dt; if (!this.live.length) return;

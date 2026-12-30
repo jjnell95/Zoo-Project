@@ -19,6 +19,7 @@
     "@fontsource/lilita-one": "^5.3.1",
     "@types/node": "22.20.8",
     "@types/three": "0.182.0",
+    "assemblyscript": "0.28.9",
     "esbuild": "0.28.2",
     "typescript": "5.9.3"
   }

@@ -878,9 +878,10 @@ export class AnimalRenderer {
   private turn = 0;
   /** While the camera rests, shape the animals that live in other parts of the zoo, one at a time with a pause between, so that they
    *  are there when it moves on. Otherwise a zoo with many species stutters at every exhibit it comes to. */
-  prepare(sim: Sim): void {
-    if (++this.turn % AHEAD) return;
+  prepare(sim: Sim, nearby?: (x:number,y:number)=>boolean): void {
+    if (!nearby&&++this.turn % AHEAD) return;
     for (const a of sim.state.animals) {
+      if(nearby&&!nearby(a.x,a.y))continue;
       const male = a.sex === 'm', young = this.age(sim, a) / (SPECIES[a.species]?.maturity || 1) < 0.6;
       if (!drawnYet(a.species, male, young)) { rigOf(a.species, male, young); return; }
     }
@@ -1425,7 +1426,7 @@ export class AnimalRenderer {
     if(r.plan.swimmer?.haul && !this.cast.has(a.id) && sim.d?.byId.exhibit(a.exhibit)?.tank===false){
       // A rearing bull keeps his head in the picture even with his hips in the shallows.
       const dry=a.act==='roar'&&a.species==='elephant_seal'?1:actor?.cue.dry??(waterAt(sim.state.world,a.x,a.y)?0:1);
-      const lion=a.species==='sea_lion'||a.species==='fur_seal';
+      const lion=a.species==='south_american_sea_lion'||a.species==='sea_lion'||a.species==='fur_seal';
       const crown=actor?.crown??r.spec.len*(lion&&!sleeping?.577:.39);
       const h=lerp((b.max.y-b.min.y)*s,crown*s,dry);
       const nose=half-(lion?.051:.012)*dry*r.spec.len*s;

@@ -2,6 +2,7 @@
 import type { LedgerKey, Sim } from './core/types.ts';
 import { TICKS_PER_MONTH } from './core/types.ts';
 import { ParkClock } from './core/park-clock.ts';
+import { SaveCapture } from './save-capture.ts';
 import type { Game, NewGame, PlanAction, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
 import { expandZoo, expansionOffset } from './sim/expand.ts';
@@ -29,6 +30,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const view = createView(canvas,undefined,loadPrefs().quality==='high'), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
   let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', initialEdits = 0, fresh = false, warned = false;
   const clock=new ParkClock();
+  const capture = new SaveCapture();
   let fallback:number|undefined;
   const changed = () => { for (const cb of listeners) cb(); };
   const medals = store.medals();
@@ -52,6 +54,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     openingRequest++;
     // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
     if (sim && slot !== autoSlot) void autosave();
+    else capture.cancel();
     sim = next; game.sim = next; clock.reset(performance.now(),true); initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
     view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 }, mapFirst && !next.state.planning);
@@ -66,6 +69,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     try {
       const map = ui?.liveMap?.thumbnail();
       if (map) return map;
+      const small=!titled&&view.thumbnail?.();
+      if(small)return small;
       const url = titled ? '' : view.snapshot();
       if (!url) return '';
       const image = new Image();
@@ -80,8 +85,9 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     } catch { return ''; }
   }
   /** Write parks in the order the player saved them. Only their pictures may finish out of order. */
-  async function savePark(m: SaveMeta, park: Sim, shot?: Promise<string>) {
-    const result = await store.put(m, saveSim(park));
+  async function savePark(m: SaveMeta, park: Sim, shot?: Promise<string>, text?: string) {
+    if (m.slot === autoSlot) capture.cancel();
+    const result = await store.put(m, text ?? saveSim(park));
     if (result.ok && shot) void shot.then(thumb => store.thumbnail(m, thumb));
     return result;
   }
@@ -100,13 +106,25 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     const plan=park.state.planning?park:editOpening(park);
     return action==='play'?playOpening(plan):plan;
   };
-  async function autosave(shot?: Promise<string>) {
+  async function autosave(shot?: Promise<string>, periodic = false): Promise<void> {
+    capture.cancel();
     if (!sim) return;
     const park = sim, now = stamp(park);
     due = performance.now() + AUTOSAVE;
     if ((now === kept && !shot) || untouched(park)) return;
+    const m = meta(autoSlot, true);
+    // Do not mark the tick as kept until the write starts. A quit or
+    // park switch during capture must still take a final synchronous copy.
+    if (periodic && capture.start(park.state, text => {
+      if (sim !== park || autoSlot !== m.slot) return;
+      if (text === null) void autosave();
+      else void keep(park, now, m, shot, text);
+    })) return;
+    await keep(park, now, m, shot);
+  }
+  async function keep(park: Sim, now: string, m: SaveMeta, shot?: Promise<string>, text?: string) {
     kept = now;
-    const slot = autoSlot, r = await savePark(meta(slot, true), park, shot);
+    const slot = m.slot, r = await savePark(m, park, shot, text);
     if (!r.ok) {
       // Retry even if the clock is paused and no more edits are made.
       if (park === sim && kept === now) kept = '';
@@ -138,7 +156,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     const who = stage.frame(dt); if (who) audio.play('animal', { species: who, far: true }); if (stage.ready() && !document.hidden) { seen++; gaps += Math.min(0.5, gap); if (gaps > 2.5) { if (gaps / seen > 0.09) { weary = true; strike(); } gaps = seen = 0; } }
   }
   const front = {
-    show(on: boolean) { titled = on; if (!on && stage) strike(); },
+    show(on: boolean) { titled = on; if (on) view.hidePark(); if (!on && stage) strike(); },
     canAnimate: () => !weary && !loadedPrefs().still && loadedPrefs().quality !== 'low',
     animate(on: boolean) { animated = on; },
     ready: () => !!stage?.ready(), point: (x: number, y: number) => stage?.point(x, y), poke: (x: number, y: number) => stage?.poke(x, y) ?? null };
@@ -220,7 +238,10 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       if(r.ok && action)kept=stored='';
       return r;
     },
-    erase: slot => store.remove(slot),
+    erase(slot) {
+      if (slot === autoSlot) capture.cancel();
+      return store.remove(slot);
+    },
     // Even if the gallery entry is a played save, export its original
     // opening park. Inspecting a file must not change the active zoo.
     async exportPlan(slot) {
@@ -271,7 +292,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (visiting) { visiting.frame(dt,gap); return; }
     advance(false);
-    if (sim && now > due) void autosave();
+    if (sim && now > due) void autosave(undefined, !!speed);
     if (titled) { titleFrame(dt, gap); audio.update(null, { x: 0, y: 0, zoom: 30 }, dt); }
     else if (sim) { view.frame(dt, speed ? clock.alpha : 1, !speed, ui!.coversPark); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
     ui!.frame(dt);

@@ -69,7 +69,7 @@ Cell cellAt(vec2 p, bool tankFloor) {
 `;
 
 /** Soil texture, light and shade, variation and scale. Include every saved terrain code. */
-const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> = {
+export const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> = {
   lawn: ['turf', 1.05, 0.7, 1],
   savanna: ['meadow', 0.8, 0.7, 1.15],
   prairie: ['meadow', 1, 0.8, 1.12],

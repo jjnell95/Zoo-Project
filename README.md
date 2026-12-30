@@ -19,6 +19,7 @@ npm run build
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
 | **Zoo tours → Coast Redwood Lodge** | Follow the creek from the bear glade to Elk Meadow. Watch guests dine on the terrace or reuse the planting, palette and blueprint. |
 | **Zoo tours → Wild Encounters** | Meet six new species. Walk among resident birds and join supervised giraffe feeding. |
+| **Zoo tours → Andean Gardens** | Walk the lagoon and mountain trails, visit a tide lab or host a Garden Festival for 850 guests. |
 | **Zoo tours → Southern Skies** | Meet five Patagonian species, watch three feeding talks or play the four stages of Ranger Days. |
 | **Zoo tours → Lantern Bay Zoo** | Take a glass tunnel through each reef, ride Balloon safari and visit red pandas, giant otters and beavers. |
 | **Zoo tours → Tidewater Gardens** | Take the Reef Trail through adjoining tanks, watch a dolphin show and meet 80 animals in 20 exhibits. |
@@ -36,13 +37,21 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The fifteen tours cover all 389 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The sixteen tours cover all 395 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Wildlife and gardens
 
 Start with [Coast Redwood Lodge](docs/Reserve-landscape.md) to try mixed planting, district materials and the Waterside terrace. Open **Wild Encounters** to see the [six new animals](docs/Reserve-wildlife.md), the [walk-through aviary and giraffe feeding deck](docs/Reserve-encounters.md). In the catalog, combine search with filters, compare up to four species and open a result with Enter. Use the care report to check a worker’s route before adding another gate.
 
 For the reserve build, see the [build and verification guide](docs/Reserve-build.md).
+
+## Andean Gardens and Garden Festival
+
+![Garden paths along the Andean Gardens coast](src/ui/art/andean-gardens.webp)
+
+Choose **Zoo tours → Andean Gardens → Visit zoo** to meet Chilean flamingos, southern viscachas, huemuls, kodkods, Darwin’s foxes and South American sea lions. Follow both signed trails and catch a feeding. Select **Play Garden Festival** for four goals in the same park.
+
+Bring these [habitats, facilities and plants](docs/Andes.md) into an existing zoo. Under **Buildings → Places**, rotate a Valley market square to meet a busy crossing, fit a Cloud forest walk between two paths or connect a Lagoon courtyard to your shore.
 
 ## Southern Skies and Ranger Days
 
@@ -82,11 +91,11 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the park with unl
 - **Find the exhibits that need work.** Press **Shift + E** and choose **Needs work**, **No guests last month** or **Costs more than donations**. **Lowest first** turns any order around. Each row names the next thing to do and shows last month's donations less running cost. Wages, tickets and rating are not in that figure, so a popular exhibit can be worth more than it says.
 - **Manage a busy park.** Press **Shift + G** and choose **Manage guests**. Use **Service map** to find long walks to food and restrooms. Open **Trails** to design a signed walk, **Events** to resolve overlaps or **Gate & tickets** to limit arrivals. There, **Crowd size** lets up to 800 groups walk the paths at once instead of 170.
 
-## Build across nine biomes
+## Build across ten biomes
 
-In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands**, **Coast** or **Patagonia** to set the soil and planting. **Climate** controls the weather. Choose **Mix all nine** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands**, **Coast**, **Patagonia** or **Andes & Pacific** to set the soil and planting. **Climate** controls the weather. Choose **Mix all 10** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
 
-Select **Build first → Habitats → Nature plans** to compare 45 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+Select **Build first → Habitats → Nature plans** to compare 51 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -194,7 +203,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 208 land animals, 57 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
+Choose from 234 land animals, 92 aquatic animals, 65 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 320 scenery pieces include 79 trees and perches, 62 shrubs, 60 grasses and flowering plants, 86 aquatic pieces, 25 rocks and eight garden decorations.
 
 ## Fit more exhibits along a path
 
@@ -240,7 +249,7 @@ Choose **Build habitat** and click inside to adopt the group. To build elsewhere
 
 ![Guests at the Savanna viewing bay beside a giraffe exhibit, with a feeding talk on the left](docs/viewing-bay.webp)
 
-Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
+Open **Buildings → Places** for eight guest layouts. Start with a Valley market square, a Cloud forest walk or a Lagoon courtyard. The other five are a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
 
 ## Curve a fence around a pond
 
@@ -369,6 +378,7 @@ Each award you win comes with a free trophy. Choose **Place trophy** on its card
 Press **Shift + P** or choose **Manage guests → Park office**. Enter a guest target up to 20,000 and choose **Grow gradually**. Resume play. Every five steady days, if the zoo is at least 85% full, the gate can raise its limit. Demand and available room for a whole family determine actual attendance. A target of 10,000 gives a park with 6,000 guests room to grow by 500 at a time.
 
 - **Holding the limit** shows why the next increase is on hold. Check urgent care, broken or weak fences, path cleanup and guest happiness. A high average mood can hide a stranded crowd. Growth also waits if at least 5% of your guests are angry, with a minimum of ten people. The plan resumes as conditions improve.
+- Leave **Options → Settings → Picture quality → Auto** on to use the lighter [3D park view](docs/Crowds.md) when attendance reaches 4,500. Choose **Crowds** to switch earlier. Wildlife close-ups keep their detailed models.
 - Choose **Start on live map** in **Load game** to open a saved park in 2D. You can also choose **Live map** in the Park office or use **Shift + U**. The map runs the same zoo in a lighter overhead view. Set the speed and switch between Animal care, Maintenance and Guests. Select a habitat on the map or in the list and choose **Find exhibit** to return to it in 3D. The clock can pause for a new escape, fallen fence, critical illness or extreme hunger. Conditions already present when you enter appear on the map and let you run the clock.
 - **On duty** shows the current workload. Open **Care rounds** for feeding, cleaning, water and vet visits. Select **View crew** for maintenance workers or **Problems** for urgent repairs. **Plan trash cans** previews up to 12 sites before you build.
 - **Quiet news** keeps warnings and replies to your actions visible. Find other news in **Messages**. The setting applies to this browser.
@@ -422,7 +432,7 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Right-click or Escape | Put away a tool or close a panel. Escape then puts away the button back to a sheet |
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
-| Shift + M | Open the Park guide and find an animal or attraction |
+| Shift + M | Find an animal or plaza in the Park guide, or enter a trail’s name to see its stops in order |
 | Shift + P | Park office and gradual growth |
 | Shift + U | Live map with clock controls and emergency pauses |
 | Shift + N | Go to the next problem, worst first |
@@ -455,6 +465,9 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 32 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/park-study.ts park.zoo.txt report.json 180` | Check arrivals, staff, care and welfare in an independent copy of a saved park for 180 game days. |
+| `node tools/attendance-check.mjs dist/zoo-director.html parks frames.json busy` | [Measure 3D play](docs/Crowds.md) on `parks/busy.zoo.txt`. Set `CAMERA=pan` or `CAMERA=zoom` to include camera motion. |
+| `node tools/run.mjs tools/andean-gardens.ts` | Rebuild Andean Gardens with six families, three plazas and two trails. |
 | `node tools/run.mjs tools/southern-skies.ts` | Rebuild Southern Skies with both trails, scheduled feedings and the starting growth plan. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |

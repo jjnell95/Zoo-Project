@@ -201,7 +201,7 @@ for (const [i, park] of tours.entries()) {
   }
   for (const b of buildings) {
     const d = BUILDINGS[b.def];
-    if (!['wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
+    if (!['valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab','wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
     const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
     marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
   }
@@ -209,7 +209,7 @@ for (const [i, park] of tours.entries()) {
   sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
     name === 'Coast Redwood Lodge' ? `Select <b>Zoo tours</b> to open this editable park with ${animals.length} elk and black bears in two separate habitats. Follow the paths to the creek. See <a href="#p${lodge}"><b>Lunch at the lodge · ${lodge}</b></a> to find a view from a table.` :
     name === 'Wild Encounters' ? `In <b>Zoo tours</b>, meet ${animals.length} residents from ${residents.size} species. Select a portrait to see its habitat plan. Read <a href="#p${encounters}"><b>Walk among the birds · ${encounters}</b></a> for the aviary and the feeding talk.` :
-    park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play Ranger Days</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
+    park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play ${park.challenge.name.split(' · ').pop()}</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
     `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
     `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
         <rect width="${world.w}" height="${world.h}" fill="#98b671"/>${svg.join('')}</svg>${marks.join('')}

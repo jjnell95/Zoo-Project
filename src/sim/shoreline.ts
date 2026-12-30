@@ -42,6 +42,9 @@ const rivers:Record<ZooDesign['climate'],Flora>={
   },
 };
 const districts:Record<RegionId,Flora>={
+  andes:{
+    ...rivers.temperate,trees:['lenga','monkey_puzzle','juniper'],meadow:['sword_fern','copihue','inca_lily','sedge'],
+  },
   patagonia:{
     ...rivers.temperate,trees:['lenga','hazel','beech'],meadow:['coiron','calafate','lupine','pampas'],
   },

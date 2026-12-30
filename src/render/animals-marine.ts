@@ -175,6 +175,13 @@ const sea_lion: RigSpec = {
   build:seaLionBody,
 };
 
+const south_american_sea_lion:RigSpec={
+  size:.635,len:2.11,young:.34,female:.72,continuous:true,
+  plan:{...sea_lion.plan,look:1.08,heave:.026},
+  sitter:c=>{c.dry=1;},
+  build:b=>seaLionBody(b,true)
+};
+
 /* ---- walrus: a barrel of wrinkles behind two tusks and a mustache ---- */
 const TOFFEE = '#A07860', TOFFEE_D = '#735244', TOFFEE_L = '#C6A088', TUSK = '#F6EEDB';
 const walrus: RigSpec = {
@@ -585,6 +592,6 @@ const leatherback: RigSpec = {
   },
 };
 
-export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin: oceanDolphin(false), pacific_dolphin: oceanDolphin(true), tiger_shark, leatherback, orca, beluga, sea_lion, walrus, sea_otter:seaOtter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
+export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin: oceanDolphin(false), pacific_dolphin: oceanDolphin(true), tiger_shark, leatherback, orca, beluga, sea_lion, south_american_sea_lion, walrus, sea_otter:seaOtter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
 
 export { afloat, glide, wing, shark, level };

@@ -75,6 +75,7 @@ vec3 rings(vec2 p, float fw, float rain){
 export const SOAK = 1.5, DRY = 5;
 const OVERCAST = { clear: 0, cloudy: 0.6, hot: -0.18, rain: 1, snow: 0.8 };
 export class WeatherView {
+  get particles(){return this.drops;}
   private drops?: ReturnType<typeof precipitation>;
   private cloud?: number;
   private intensity = 0;

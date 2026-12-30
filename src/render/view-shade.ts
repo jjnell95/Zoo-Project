@@ -8,7 +8,7 @@ import { TERRAIN_IDS, PATH_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { PATHS } from '../content/paths.ts';
 import { hash2 } from '../core/rng.ts';
-import { TICKS_PER_MONTH } from '../core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { GLSL_HAZE, GLSL_HAZE_PARS, hazeUniforms } from './view-haze.ts';
 import { GLSL_AIR, GLSL_MOOD, GLSL_MOOD_KEEP, GLSL_MOOD_PARS, moodUniforms } from './view-mood.ts';
 
@@ -69,7 +69,12 @@ float hash1(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 3
 
 /* ------------------------------------------------------------------ seasons */
 /** Months as a float, 0 = first of January, 12 = the next one. */
-export const monthFloat = (s: GameState) => (((s.startMonth + s.tick / TICKS_PER_MONTH) % 12) + 12) % 12;
+export const monthFloat = (s: GameState, crowd = false) => {
+  // In a busy park update seasonal terrain and foliage together every
+  // two game days. The simulation and weather still use the actual tick.
+  const tick = crowd ? s.tick - s.tick % (2 * TICKS_PER_DAY) : s.tick;
+  return (((s.startMonth + tick / TICKS_PER_MONTH) % 12) + 12) % 12;
+};
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Weight of each season, summing to 1, cross-fading over a month and a bit around each turn of the year. */
 export function seasonWeights(m: number): Record<Season, number> {
@@ -176,8 +181,7 @@ export class Shade {
     this.u.uSky.value!.needsUpdate = true;
   }
   /** Recolour the land for the date. Cheap, and skipped until the date has moved a visible amount. */
-  season(s: GameState): void {
-    const m = monthFloat(s);
+  season(s: GameState, m = monthFloat(s)): void {
     if (Math.abs(m - this.last) < 0.01 && s.climate === this.lastClimate) return;
     this.last = m; this.lastClimate = s.climate;
     const w = seasonWeights(m), ws = [w.winter, w.spring, w.summer, w.autumn], k = SWING[s.climate];

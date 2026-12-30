@@ -1,3 +1,4 @@
+import { gardenSeat, glasshouseBonus, shoreMatches } from './garden-visits.ts';
 import { recordExit, recordLoss } from './guest-feedback.ts';
 import { screenedHut } from '../content/buildings.ts';
 import { vacateGlass } from './gallery-safety.ts';
@@ -531,10 +532,10 @@ function seatBeside(s: Sim, v: Visit): Service | undefined {
   const d=today(s),steps=field(s,v.at);
   let near:Service|undefined,far=BESIDE+1;
   for(const c of services(s).list){
-    const garden=c.b.def==='quiet_garden';
+    const garden=gardenSeat(c.b.def);
     if((!garden&&c.b.def!=='bench')||c.door<0||!c.b.open||c.b.price>0)continue;
     const walk=steps[c.door]-(garden?1:0);
-    if(walk>far||walk===far&&(!garden||!near||near.b.def==='quiet_garden'))continue;
+    if(walk>far||walk===far&&(!garden||!near||gardenSeat(near.b.def)))continue;
     if(c.serving.length+c.waiting.length+(d.bound.get(c.b.id)??0)>=(c.def.capacity??1)||shuns(s,v,c.b.id))continue;
     near=c;far=walk;
   }
@@ -563,9 +564,9 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
     if (c.b.def === 'lemonade') score += d.summer ? 18 : d.winter ? -14 : 0;
-    if ((c.b.def === 'family_room' || c.b.def==='trail_lodge') && kids(g)) score += 14;
-    if (c.b.def==='refill_station' && !v.bottle) score+=d.weather==='hot'?20:9;
-    if (c.b.def==='quiet_garden' && g.mood<60) score+=20;
+    if ((c.b.def === 'family_room' || c.b.def==='trail_lodge'||c.b.def==='spring_washrooms') && kids(g)) score += 14;
+    if ((c.b.def==='refill_station'||c.b.def==='spring_washrooms'&&need==='thirst') && !v.bottle) score+=d.weather==='hot'?20:9;
+    if (gardenSeat(c.b.def) && g.mood<60) score+=20;
     if (c.b.def === 'panda_buns' && (g.seen.includes('giant_panda') || g.seen.includes('red_panda'))) score += 17;
     if (c.b.def === 'firefly_glade' && kids(g)) score += 13;
     if (c.b.def==='orchard_cart' && d.weather==='hot') score+=11;
@@ -594,6 +595,8 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def==='coral_nursery') want=g.seen.some(id=>SPECIES[id].group==='marine')?74:34;
     else if (b.def==='fossil_gallery') want=g.seen.some(id=>SPECIES[id].group==='prehistoric')?79:38;
     else if (b.def === 'balloon_safari') want = n ? 73 : 49;
+    else if (b.def==='tide_lab') want=(n?49:33)+9*shoreMatches(g);
+    else if (b.def==='cloud_glasshouse') want=(d.weather==='rain'||d.weather==='snow'?73:51);
     else if (b.def === 'track_lab') want = (n ? 55 : 30) + trackBonus(g);
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
     else if (b.def === 'touch_pool') want = (n ? 57 : 38) + (g.seen.some(id => SPECIES[id].group === 'marine') ? 19 : 0);
@@ -1259,7 +1262,13 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     feel(g, (r.mood ?? 0) * strength);
     if (b.def === 'wildlife_studio') finishPrint(b,g,v,st.tick);
     if (b.def === 'ranger_club') earnPin(s,b,g,v);
-    if (b.def === 'steppe_kitchen') v.bottle=32;
+    if (b.def==='steppe_kitchen'||b.def==='valley_market'||b.def==='spring_washrooms') v.bottle=32;
+    if (b.def==='tide_lab') g.learning=Math.min(100,g.learning+5*shoreMatches(g));
+    if (b.def==='cloud_glasshouse'){
+      const bonus=glasshouseBonus(s,b);
+      g.learning=Math.min(100,g.learning+bonus*2);
+      if(bonus)feel(g,bonus);
+    }
     if (b.def === 'track_lab') g.learning = Math.min(100, g.learning + trackBonus(g));
     if(b.def==='coral_nursery'||b.def==='fossil_gallery'){
       const centerX=b.x+(b.rot%2?def.d:def.w)/2,centerY=b.y+(b.rot%2?def.w:def.d)/2;
@@ -1283,7 +1292,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief', about); }
     else if (def.role === 'rest') {
       if (def.dining === 'table' && v.snack && st.tick >= v.snack) tidy(s, g, v, v.at);
-      if ((b.def === 'bench'||b.def==='quiet_garden'||b.def==='forest_table'||b.def==='firefly_glade') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
+      if ((b.def === 'bench'||gardenSeat(b.def)||b.def==='forest_table'||b.def==='firefly_glade') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
     }
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {

@@ -6,9 +6,11 @@ import lodge from '../content/coast-redwood.zoo.txt';
 import lodgePhoto from './art/coast-redwood.webp';
 import wild from '../content/wild-encounters.zoo.txt';
 import wildPhoto from './art/wild-encounters.webp';
+import andes from '../content/andean-gardens.zoo.txt';
+import andesPhoto from './art/andean-gardens.webp';
 import skies from '../content/southern-skies.zoo.txt';
 import skiesPhoto from './art/southern-skies.webp';
-import { SOUTHERN_SKIES_CHALLENGE } from '../sim/tour-challenge.ts';
+import { GARDEN_FESTIVAL_CHALLENGE, SOUTHERN_SKIES_CHALLENGE } from '../sim/tour-challenge.ts';
 import type { OpeningRules } from '../sim/opening.ts';
 import lantern from '../content/lantern-bay.zoo.txt';
 import lanternPhoto from './art/lantern-bay.webp';
@@ -59,6 +61,19 @@ export async function parkLandscape(park:Park) {
 }
 
 export const parks: Park[] = [
+  {
+    name:'Andean Gardens',
+    code:andes,
+    photo:andesPhoto,
+    animals:31,
+    species:6,
+    size:56,
+    highlights:['chilean_flamingo','south_american_sea_lion'],
+    description:'Take two trails from mountain ledges to a flamingo lagoon. Explore the glasshouse, visit a tide lab and watch the zookeepers feed the animals.',
+    start:[31,36,24],
+    challenge:GARDEN_FESTIVAL_CHALLENGE,
+    design:true,
+  },
   {
     name: 'Southern Skies',
     code: skies,

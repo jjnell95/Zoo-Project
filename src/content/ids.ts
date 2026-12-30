@@ -82,6 +82,7 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
 // Life on bare ground, from sea cliffs and shingle beaches to desert outcrops.
+export const ANDEAN_ANIMALS = ['chilean_flamingo','southern_viscacha','huemul','kodkod','darwins_fox','south_american_sea_lion'] as const;
 export const RESERVE_ANIMALS = ['humboldt_penguin','lowland_tapir','tufted_capuchin','black_howler','atlantic_horseshoe_crab','quetzalcoatlus'] as const;
 export const PATAGONIA_ANIMALS = ['guanaco','patagonian_mara','lesser_rhea','southern_pudu','culpeo'] as const;
 export const OUTCROP_ANIMALS = ['blue_footed_booby','elephant_seal','hamadryas_baboon'] as const;
@@ -148,6 +149,7 @@ export const SPECIES_IDS = [
   ...OUTCROP_ANIMALS,
   ...PATAGONIA_ANIMALS,
   ...RESERVE_ANIMALS,
+  ...ANDEAN_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -297,6 +299,7 @@ export const PROP_IDS = [
   'lenga','calafate','coiron',
   // Borders, for the walks
   'peony','wisteria','tulips','planted_urn',
+  'copihue','firebush','mountain_puya','inca_lily',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -312,6 +315,7 @@ export const RELIC_IDS = [
 export type RelicId = typeof RELIC_IDS[number];
 export type PropId = typeof PROP_IDS[number] | RelicId;
 
+export const ANDES_VENUES=['valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab'] as const;
 export const TRAIL_AMENITIES = [
   'refill_station', 'mist_arch', 'orchard_cart', 'forest_table', 'quiet_garden', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
 ] as const;
@@ -353,8 +357,9 @@ export const BUILDING_IDS = [
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
   'award_trophy',
   'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace','cedar_hide',
+  ...ANDES_VENUES,
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */
-export const PLACE_IDS = ['savanna_bay', 'picnic_nook', 'wetland_overlook', 'cafe_courtyard', 'entrance_garden'] as const;
+export const PLACE_IDS = ['savanna_bay', 'picnic_nook', 'wetland_overlook', 'cafe_courtyard', 'entrance_garden', 'market_square', 'glasshouse_walk', 'tide_court'] as const;
 export type PlaceId = typeof PLACE_IDS[number];

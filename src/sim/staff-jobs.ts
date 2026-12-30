@@ -29,6 +29,8 @@ interface Rounds {
   tick: number; edits: number; barriers: number;
   herd: Map<number, { n: number; hunger: number; hungriest: number; force: number }>;
   loose: Animal[];
+  crew?:{count:number;byRole:Partial<Record<StaffRole,Staff[]>>};
+  land?:Exhibit[]; tanks?:Exhibit[];
   waste?: Dropping[]; dirty?: Set<number>;
   litter: number[] | null; worn: WornPanel[] | null; down: Fallen[] | null;
   bins?: Building[]; crowd?: Map<number, GuestGroup[]>;
@@ -52,10 +54,29 @@ export function rounds(s: Sim): Rounds {
   return r;
 }
 
+/** Index only the stable role membership. Task, assignment, route and
+ * patient data must remain live when colleagues take work in this tick. */
+export function coworkers(s:Sim,role:StaffRole,r=rounds(s)):readonly Staff[] {
+  const staff=s.state.staff;
+  if(!r.crew || r.crew.count!==staff.length) {
+    const byRole:Partial<Record<StaffRole,Staff[]>>={};
+    for(const p of staff) (byRole[p.role]??=[]).push(p);
+    r.crew={count:staff.length,byRole};
+  }
+  return r.crew.byRole[role]??[];
+}
+
 // Even across a large park, a breach outranks an imminent failure (120),
 // and an imminent failure outranks the highest routine score (82).
 const URGENT_TRAVEL = 35;
-const MARGIN = 4;                   // points of condition to keep in hand over what a resident could push through
+// One animal impact can remove four points. Call for preventive
+// work before a single hit can reach the one-point danger band.
+const IMPACT = 4, MARGIN = IMPACT + 2;
+/** The panel still has its four-point safety reserve. Let the crew get
+ * ahead of wear without showing this as an overdue repair. */
+export function isPreventiveRepair(w:Sim['state']['world'],p:WornPanel){
+  return w.barrierCond[p.edge]>=Math.max(MEND_BELOW,p.gives+IMPACT);
+}
 /** Condition at which the strongest animal behind a section could break it, 0 when it never could or always can. */
 function givesAt(s: Sim, edge: number): number {
   const w = s.state.world, herd = rounds(s).herd, push = Math.max(...edgeTiles(w, edge).map(t => (t < 0 ? 0 : herd.get(s.d.exhibitAt[t])?.force ?? 0)));
@@ -136,7 +157,11 @@ function feebleRooms(s: Sim, edges: readonly number[], force: Map<number, number
   return [...out];
 }
 /** So far gone that it could give way at any time. The crew drops routine work for it. */
-const failing = (condition: number, gives: number) => condition <= Math.max(MARGIN, gives + 1);
+const failing = (condition: number, gives: number) => condition <= Math.max(4, gives + 1);
+export function urgentPanel(s:Sim,edge:number) {
+  const w=s.state.world;
+  return !w.barrier[edge]||failing(w.barrierCond[edge],givesAt(s,edge));
+}
 /** Count routine work separately from fences in danger of failing. */
 export function dueRepairs(s: Sim): WornPanel[] {
   const r = rounds(s), { barrierCond } = s.state.world;
@@ -158,12 +183,12 @@ export const larder = (n: number) => 1 + n * 2.4;
 const refillAt = (n: number) => n * 1.15;
 // Even one dropping needs a visit. Shovelling replaces the waste list,
 // so refresh the index after each pickup, including within the same tick.
-function needsCleaning(s: Sim, e: Exhibit): boolean {
+function needsCleaning(s: Sim, e: Exhibit, bookings?:Rounds): boolean {
   if (e.tank) return e.dirt > TANK_CLEAN_ABOVE;
   if (e.dirt > CLEAN_ABOVE) return true;
   const waste = s.state.waste;
   if (!waste?.length) return false;
-  const r = rounds(s);
+  const r = bookings??rounds(s);
   if (!r.dirty || r.waste !== waste) {
     r.waste = waste;
     r.dirty = new Set(waste.map(p => lies(s, p)));
@@ -211,9 +236,12 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   const st = s.state, w = st.world, r = rounds(s), out: Job[] = [], taken: Partial<Record<Task, Set<number>>> = {}, sweeping: number[] = [], rebuilding: { x: number; y: number }[] = [];
   let repairing = 0;
   // Recheck reservations on each dispatch. A colleague may have claimed a job this tick.
-  for (const o of st.staff) {
+  // Escape capture is the only assignment shared across professions.
+  const captures=r.loose.length && (p.role==='keeper'||p.role==='vet'||p.role==='aquarist');
+  for (const o of captures?st.staff:coworkers(s,p.role,r)) {
     const { type, tile, id } = o.task;
     if (o === p || o.dive?.served || type === 'none' || type === 'patrol' || (o.role !== p.role && type !== 'capture')) continue;
+    if(request==='breach' && (type!=='repair'||w.barrier[id]))continue;
     (taken[type] ??= new Set()).add(id);
     if (type === 'sweep' || type === 'empty') sweeping.push(tile);
     if (type === 'repair') {
@@ -223,7 +251,10 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
     }
   }
   // A paleontologist whose exhibits hold no prehistoric animals now looks after the others until some come back.
-  const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e && (p.role !== 'paleontologist' || prehistoricSite(s, e))), roams = assigned.length === 0;
+  const roams = !p.assigned.length || !p.assigned.some(id=>{
+    const e=s.d.byId.exhibit(id);
+    return e && (p.role!=='paleontologist'||prehistoricSite(s,e));
+  });
   const mine = (id: number) => roams || p.assigned.includes(id);
   const add = (type: Task, id: number, tile: number, urgency: number, at: { x: number; y: number }, travelCap = Infinity) => {
     if (tile < 0 || taken[type]?.has(id)) return;
@@ -240,9 +271,11 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
   };
 
   if (p.role === 'keeper' || p.role === 'aquarist') {
-    for (const e of st.exhibits) {
-      if (e.tank !== (p.role === 'aquarist') || !mine(e.id)) continue;
-      const h = r.herd.get(e.id), clean = needsCleaning(s, e), filter = e.tank && e.waterQuality < WATER_BELOW;
+    const sites=p.role==='aquarist' ? (r.tanks??=st.exhibits.filter(e=>e.tank)) :
+        (r.land??=st.exhibits.filter(e=>!e.tank));
+    for (const e of sites) {
+      if (!mine(e.id)) continue;
+      const h = r.herd.get(e.id), clean = needsCleaning(s, e, r), filter = e.tank && e.waterQuality < WATER_BELOW;
       if (!clean && !filter && (!h || e.food >= refillAt(h.n))) continue;
       const door = gateTiles(s, e), from = door.out >= 0 ? door.out : e.tiles[0], at = mid(s, from);
       // Limit the travel penalty so a remote empty trough stays ahead
@@ -307,7 +340,8 @@ export function jobsFor(s: Sim, p: Staff, request?: 1 | 2 | 'breach', note = tru
     for (const b of r.bins) {
       const tile = b.y * w.w + b.x;
       if (b.litterLoad > EMPTY_ABOVE && !sweeping.includes(tile) && (area ? area.has(tile) : roams || nearAssignment(s,p,b.x,b.y)))
-        add('empty', b.id, tile, routine(b.litterLoad * 0.75,cleanupBonus), { x: b.x + 0.5, y: b.y + 0.5 });
+        add('empty', b.id, tile, routine(b.litterLoad * .9,cleanupBonus),
+          { x: b.x + 0.5, y: b.y + 0.5 },b.litterLoad>=80?URGENT_TRAVEL:Infinity);
     }
     // Even one wrapper appears in Cleanliness. Leave light litter on
     // the work list, behind spills, busy cans and urgent repairs.
@@ -505,7 +539,7 @@ export function handOff(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'x' | '
   const radius = grounds ? away * .74 : Math.min(far ? Infinity : 16, away / 2);
   const care = job.type === 'feed' || job.type === 'clean' || job.type === 'filter', key = `${job.type}:${job.id}`;
   const nearby: Staff[] = [];
-  for (const q of s.state.staff) {
+  for (const q of coworkers(s,p.role)) {
     if (q.role !== p.role || q.diveFor || (q.task.type !== 'none' && q.task.type !== 'patrol')) continue;
     if ((care && !serves(q, job.id)) || distance(q) > radius) continue;
     if (q.duty && q.duty.skipTo > s.state.tick && q.duty.skip.includes(key)) continue;

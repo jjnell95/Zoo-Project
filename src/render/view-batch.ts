@@ -22,10 +22,10 @@ export class Culler {
   /** Keep enough margin for shadows from just off screen. Figures can use their own radius in unlit mode. */
   get figureMargin(): number { return this.withShadows ? -2 : 0.86; }
   /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
-  update(r: Rig, dots = Infinity, shadows = true): void {
+  update(r: Rig, dots = Infinity, shadows = true, viewScale = 1, retain = false): void {
     const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
-    const hw = r.span / 2, hh = hw / r.aspect, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) + Math.abs(r.up.y - this.uy) > 1e-4;
-    const holds = (x: number, y: number, z: number, w: number, h: number, reserve: number, pad: number) => { const dx = r.x - x, dz = r.y - z, u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - y) * this.uy; return Math.abs(u) + hw < w - reserve && Math.abs(v) + hh < h - reserve && w < hw * 1.25 + pad * 1.6; };
+    const hw = r.span * viewScale / 2, hh = hw / r.aspect, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) + Math.abs(r.up.y - this.uy) > 1e-4;
+    const holds = (x: number, y: number, z: number, w: number, h: number, reserve: number, pad: number) => { const dx = r.x - x, dz = r.y - z, u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - y) * this.uy; return Math.abs(u) + hw < w - reserve && Math.abs(v) + hh < h - reserve && (retain || w < hw * 1.25 + pad * 1.6); };
     const reserve = shadows ? 3.2 : 0.32, pad = shadows ? 4.5 : 1.2, extra = shadows ? 0.08 : 0.025;
     const wide = shadows === this.withShadows && !turned && holds(this.x, this.y, this.z, this.hw, this.hh, reserve, pad);
     if (wide && (!shadows || holds(this.nx, this.ny, this.nz, this.nw, this.nh, 0.32, 1.2))) return;
@@ -54,6 +54,11 @@ export interface Slot { pool: Pool | null; i: number }
 const CELLS = [0.05, 0.105] as const;
 /** Buildings are few and full of signs and stripes, so they give up less. */
 const HOUSE = [0.02, 0.045] as const;
+/** Distant park copies can be cut before their model enters the view.
+ * A visible model always takes priority over this speculative work. */
+export function prepareShape(g:THREE.BufferGeometry,house=false) {
+  plainer(g,house?HOUSE[1]:CELLS[1],0,true);
+}
 /** `castTo` is the last level at which the shape still throws a shadow. */
 export interface PoolOpts { material: THREE.Material; depth?: THREE.Material; cast?: boolean; receive?: boolean; order?: number; castTo?: number }
 export class Pool {
@@ -147,11 +152,25 @@ export class Pool {
 const white = new THREE.Vector4(1, 1, 1, 1), tint = new THREE.Vector4(), spot = new THREE.Matrix4(), REACH = 8;
 /** Growable BatchedMesh. The colour texture keeps four numbers per copy: tint and state. `userData.edits` counts the changes to what it shows in or near the picture, for whoever keeps a picture of it. */
 export class Batch {
+  private readonly sources: THREE.BufferGeometry[] = [];
+  static readonly owners = new WeakMap<THREE.BatchedMesh, Batch>();
+  /** Visit the exact detail level currently in use, including pending simplifications. */
+  visit(draw:(shape:THREE.BufferGeometry,m:THREE.Matrix4,c:THREE.Vector4)=>void) {
+    const b = this.mesh;
+    for(let i=0;i<this.shapeOf.length;i++) {
+      if(this.shapeOf[i]<0||!b.getVisibleAt(i)) continue;
+      b.getMatrixAt(i,spot);
+      const e = spot.elements;
+      if(this.cull&&!this.cull.shows(e[12], e[13], e[14],REACH)) continue;
+      b.getColorAt(i,tint as unknown as THREE.Color);
+      draw(this.sources[b.getGeometryIdAt(i)],spot,tint);
+    }
+  }
   private mesh: THREE.BatchedMesh; private readonly ids = new Map<string, number>(); private used = 0; private verts = 24000;
   /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
   private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false; private cull: Culler | null = null;
   constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material; stationary?: boolean }) {
-    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.userData.backdropShape=m.id; m.userData.edits = 0; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
+    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); Batch.owners.set(m,this); m.userData.stationary = o.stationary; m.userData.backdropShape=m.id; m.userData.edits = 0; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
   }
   /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
   shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {
@@ -162,7 +181,7 @@ export class Batch {
     const s = this.shapes[shape]; if (s.lite && level === 1) level = 0; const have = s.at[level]; if (have !== undefined) return have;
     const g = level === 2 && s.lite ? s.lite : level ? plainer(s.base, HOUSE[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
     const n = g.attributes.position.count; if (this.used + n > this.verts) { this.verts = Math.ceil((this.used + n) * 1.6); this.mesh.setGeometrySize(this.verts, 0); }
-    this.used += n; return (s.at[level] = this.mesh.addGeometry(g));
+    this.used += n; const id = this.mesh.addGeometry(g); this.sources[id] = g; return (s.at[level] = id);
   }
   /** Swap every copy for one as plain as the distance allows. */
   commit(cull: Culler): void {

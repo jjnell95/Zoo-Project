@@ -449,7 +449,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }));
     if(panel)panel.scrollTop=0;
     sheet.querySelector<HTMLButtonElement>('.hp-wild-tabs [aria-pressed=true]')?.focus({preventScroll:true});
-  },{icon:'tree',title:'Explore editable habitats from nine regions'});
+  },{icon:'tree',title:'Explore editable habitats from every region'});
   function applyDraft(plan:Enclosure,rotation:Rot,mirror:boolean){
     p=plan;turn=rotation;flip=mirror;tab='Animals';activeGroup=undefined;
     drafts.set(key,p);

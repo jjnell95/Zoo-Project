@@ -1,3 +1,4 @@
+import { glasshouseBonus } from '../sim/garden-visits.ts';
 import { terracePanel } from './terrace.ts';
 import { desks,serviceCapacity,queueLimit } from '../sim/guest-report.ts';
 import { careNeeds } from '../sim/care-plan.ts';
@@ -400,6 +401,10 @@ export class Inspector {
       service&&btn('Check facility',()=>app.manageGuests('facilities',undefined,id),{icon:'chart'}),
       x.def==='cedar_terrace'?terracePanel(app,b,B):null,
       h('p', null, d.blurb),
+      x.def==='cloud_glasshouse'?b.text(h('small',{class:'pg-note'}),()=>{
+        const n=glasshouseBonus(sim,B());
+        return n+'/6 plant kinds nearby · +'+2*n+' learning · +'+n+' mood per visit';
+      }):null,
       x.def==='ranger_club' ? h('div',{class:'field-trip'},
         btn('Play ranger quiz',()=>app.fieldTrip(id),{icon:'paw',kind:'main'}),
         b.text(h('small'),()=>num(B().pins??0)+' pins earned')) : null,

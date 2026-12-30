@@ -49,6 +49,7 @@ export class Effects {
     for (const k of Object.keys(CAP) as Kind[]) {
       const g = make[k](); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const mesh = new THREE.InstancedMesh(g, k === 'heart' || k === 'zed' ? this.marks : this.mat, CAP[k]); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
+      mesh.userData.effect=k;
       mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.castShadow = k === 'balloon'; scene.add(mesh);
       this.sets[k] = { mesh, live: [], free: [], tint: [] };
     }

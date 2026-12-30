@@ -127,6 +127,8 @@ function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:n
   const [base,second,third]=REGIONS[id].landscape.banks;
   const exposed=patch+.04*height;
   switch(id){
+    case 'andes':
+      return exposed>.685?second:shade<.474||shore<.028?third:base;
     case 'patagonia':
       return exposed>.668?second:shore<.039||shade>.64?third:base;
     case 'headland':
@@ -333,16 +335,18 @@ export function customGame(d:ZooDesign,planning=false):NewGame {
     allResearch:planning||copy.research,...(planning?{planning:true}:{})};
 }
 
-/** Sketch nine continuous districts over the current landform. The
+/** Sketch continuous districts over the current landform. The
  * result uses the same brush marks as Draw, so it stays editable and
  * the user can replace the base biome without disturbing the others. */
 export function mixBiomes(d:ZooDesign) {
   const n=d.size,seed=seedFrom(d.seed);
   const patches:Record<number,RegionId>={};
-  const districts:readonly RegionId[]=[
-    'rainforest','sierra','headland',
-    'deciduous','patagonia','desert',
-    'redwoods','taiga','floodplain',
+  // Give each row the same fraction of land as its share of the
+  // districts. The middle band is deeper to hold the foothills.
+  const districts:readonly RegionId[][]=[
+    ['rainforest','sierra','headland'],
+    ['deciduous','andes','patagonia','desert'],
+    ['redwoods','taiga','floodplain'],
   ];
   d.region??='taiga';
   for(let y=2;y<n-1;y++)for(let x=2;x<n-2;x++){
@@ -351,7 +355,8 @@ export function mixBiomes(d:ZooDesign) {
     const u=(x+.5)/n,v=(y+.5)/n;
     const across=(u-2/n)/(1-4/n)+.022*wave(1.47*v)+.075*(noise(9*u,6*v,seed+301)-.5);
     const down=(v-2/n)/(1-4/n)+.024*wave(1.92*u)+.068*(noise(6*u,8*v,seed+302)-.5);
-    const id=districts[3*clamp(Math.floor(3*down),0,2)+clamp(Math.floor(3*across),0,2)];
+    const row=districts[down<.3?0:down<.7?1:2];
+    const id=row[clamp(Math.floor(row.length*across),0,row.length-1)];
     if(id!==d.region)patches[tile]=id;
   }
   d.patches=patches;
