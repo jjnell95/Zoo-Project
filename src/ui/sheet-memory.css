@@ -10,6 +10,15 @@
 .chip-f[aria-pressed=true] { background: var(--deep); border-color: var(--deep); color: #fff; }
 .mm .chip-f[aria-pressed=true] { background: var(--pine); border-color: var(--iron); color: var(--ivory); }
 .mm .list .row-t .row-todo { margin-top: .125rem; color: #7a4a00; font-weight: 600; }
+/* Five stars beside a long exhibit name left a narrow column, and the residents and the job to do wrapped inside it to
+   four lines or more. Only the name shares its line with the rating. What follows has the full width under both. */
+.row.row-wide { row-gap: 0; }
+.row.row-wide > .row-t { display: contents; }
+.row.row-wide > .row-pic { grid-column: 1; grid-row: 1 / span 2; align-self: start; }
+.row.row-wide > .row-t > b { grid-column: 2; grid-row: 1; align-self: center; }
+.row.row-wide > .row-t > small { grid-column: 2 / -1; }
+.row.row-wide > .row-t > small:last-child { padding-bottom: .1875rem; }
+.row.row-wide > .row-t + * { grid-column: 3; grid-row: 1; align-self: center; }
 .row-net { grid-column: 2 / -1; display: flex; justify-content: space-between; gap: .5rem; padding-bottom: .125rem; font-weight: 500; line-height: 1.2; text-align: left; color: var(--soft); }
 .row-net[hidden] { display: none; }
 .row-net b { font-weight: 650; white-space: nowrap; color: #2f6e1b; }

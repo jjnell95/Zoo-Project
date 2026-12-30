@@ -175,8 +175,8 @@ export class Lists {
         const id=portrait(g());
         return id?app.portrait('species',id):icon(g().tank?'wave':'yard','pic-ic');
       });
-      const x = this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => liveIn(g()).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
-      x.children[1].append(bb.show(bb.text(h('small', { class: 'row-todo' }), () => todo(g())), () => left(g()) > 0));
+      const x = this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e', title: 'Donations this month and last month together. The list is in this order.' }, bb.text(h('b'), () => cash(got(g()))), h('small', null, 'two months')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => liveIn(g()).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
+      x.classList.add('row-wide'); x.children[1].append(bb.show(bb.text(h('small', { class: 'row-todo' }), () => todo(g())), () => left(g()) > 0));
       if (!free) { const money = bb.text(h('b'), () => delta(net(g()))); x.append(bb.show(h('small', { class: 'row-net', title: NET_NOTE }, h('span', null, 'Donations less running cost last month'), bb.cls(money, 'minus', () => net(g()) < 0)), () => old(g()))); }
       x.addEventListener('click', () => { if (left(g())) app.select({ type: 'exhibit', id: g().id }, 'good'); }); return x;
     }, on.length ? 'No exhibits like that right now.' : 'No exhibits yet. Press Build and draw a fence that goes all the way around.')];
