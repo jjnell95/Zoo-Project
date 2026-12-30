@@ -23,7 +23,8 @@ import { offerCard } from './offers.ts';
 import { ACT_ON, stampCount, PASSPORT_REWARD } from '../sim/guest-memory.ts';
 import { itemOf, lockReason } from './catalogue.ts';
 import { spoken } from '../sim/animal-names.ts';
-import { NEED_FILTER, POST_LINE, ROLE, cap, cash, dayDate, delta, inline, join, lower, money, months, num, taskWord } from './text.ts';
+import { NEED_FILTER, POST_LINE, ROLE, cap, cash, dayDate, delta, inline, join, lower, money, months, num, taskWord, teamLoadSays } from './text.ts';
+import { teamLoad, workRoles, type WorkRole } from '../core/work-log.ts';
 
 const PAGE = 60;
 const HUNGRY = 35;
@@ -183,7 +184,11 @@ export class Lists {
   }
   private staff(b: Binds) {
     const { app } = this, sim = app.sim(), f = STAFF.find(x => x.id === this.by.staff)!, at = (p: Staff) => { const l = p.assigned.map(id => sim.d.byId.exhibit(id)?.name).filter((x): x is string => !!x); return l.length ? join(l.slice(0, 2)) : taskWord(p); };
-    return [this.careButton(), this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
+    // One team at a time: how much of last month it spent on calls, before anybody is hired or let go.
+    const team = (workRoles as readonly string[]).includes(f.id) ? f.id as WorkRole : undefined;
+    const load = team && b.show(b.text(h('p', { class: 'sc-load' }), () => { const t = teamLoad(sim.state, team); return t ? teamLoadSays(t) : ''; }), () => !!teamLoad(sim.state, team));
+    if (load && team) for (const k of ['light', 'stretched'] as const) b.cls(load, k, () => teamLoad(sim.state, team)?.load === k);
+    return [this.careButton(), load, this.browse(b, () => sim.state.staff.filter(p => f.on(p) && (!this.query || this.matches(p.name, ROLE[p.role].name, at(p), ...p.assigned.map(id => sim.d.byId.exhibit(id)?.name)))), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
   }
 
   /* ---- problems ---- */

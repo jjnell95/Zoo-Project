@@ -270,6 +270,10 @@ Save your best designs under **Buildings → Blueprints** and share them as a sh
 
 Open **Buildings → Colors** (**Shift + C**) to dress every building in one of eight schemes or in two colors of your own. Take the paint brush to give a single building or the whole fence of an exhibit its own color. Hold **Alt** and click to copy a color. Painting is free and can be undone. Put up exhibit signs and a welcome arch, and write your own words on them.
 
+Plant a border along a walk from **Build → Foliage**. Search for **peony**, **wisteria**, **tulips** or **urn** to find four pieces made for paths rather than habitats: peonies with a few very large flowers, a wisteria trained on twisted stems that hangs with blossom in spring and turns gold in autumn, a tulip bed with a gardener's label, and a stone urn whose ivy stays green in winter. They follow the seasons in temperate and continental zoos.
+
+![Wisteria in blossom beside tulip beds, planted urns and peonies in spring](docs/garden-borders.jpg)
+
 Press **K** or the sun key on the map to see your zoo by day, at golden hour, in the evening or on a misty morning. Lamps, shop windows, signs, rides and aquariums glow in the evening in the colors you chose, and fireflies come out near the trees. Choose **Passing day** under the sun key and the light changes by itself while you play, from a misty morning through day and golden hour to evening in about eight minutes. It waits while the zoo is paused, and picking a light ends it. A postcard can use any light you like. It only changes how your zoo looks: guests come and go as before.
 
 ![Willow Bend Zoo in the evening, with lamps along a curved boardwalk](docs/willow-evening.webp)
@@ -378,7 +382,7 @@ Open **Park office** with **Shift + P**. The following controls also work from t
 - Choose **Guest mood** to count people, including guests heading home. Check urgent needs, delays and recorded point losses. Select a cause and use the nearby action to inspect the groups or fix the problem. Several causes can affect the same guest. Expand **How scores work · Exit surveys** to see what went wrong for people who already left. Old parks start collecting these records when play resumes.
 - Select **In line** to separate platform delays from counter lines. Before buying another drink stand, check whether thirsty families are stuck at a station. Review the proposed timetable with **More departures**. **Picnic tables** finds seats for takeout customers.
 - Choose **Guest routes**. Compare successful views this month and last month. **Explorer maps → Some** offers a less visited first stop to 28% of new groups without a trail. **Many** offers it to 68%. Quiet and paused habitats stay off the suggestions. Choose a reachable exhibit and **Garden walk** to preview planting, edging and rest stops along a real route. Review the price and omit sections before building.
-- **Staff coverage** shows actual calls, travel and completed jobs. Turn on **Standby posts** to spread roaming zookeepers, marine biologists, vets and maintenance workers between calls. Your staff keep their assignments and patrols. You can turn this off again.
+- **Staff coverage** shows actual calls, travel and completed jobs. Under the work log, one line says how much of the month the team spent on calls and how many were out at a time. A team that mostly waited is marked with its monthly wages, and one with nobody free is marked for hiring. Choose a single team in **Your staff** to see the same line for last month. Turn on **Standby posts** to spread roaming zookeepers, marine biologists, vets and maintenance workers between calls. Your staff keep their assignments and patrols. You can turn this off again.
 
 ### Guest maps and services
 

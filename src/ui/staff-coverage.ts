@@ -1,5 +1,5 @@
 import type { Staff } from '../core/types.ts';
-import { watchedJobs } from '../core/work-log.ts';
+import { teamLoad,watchedJobs } from '../core/work-log.ts';
 import { postRoles, reliefPlan, type PostRole } from '../sim/relief-posts.ts';
 import type { VisitorReport } from '../sim/guest-report.ts';
 import { parkCheck } from '../sim/park-office.ts';
@@ -10,7 +10,7 @@ import type { OpenReport } from './guest-mood.ts';
 import { h,fill } from './dom.ts';
 import { btn,iconBtn } from './parts.ts';
 import { guestMap } from './guest-map.ts';
-import { taskWord,num,plural } from './text.ts';
+import { taskWord,num,plural,teamLoadSays } from './text.ts';
 import './staff-coverage.css';
 
 const titles:Record<PostRole,string>={keeper:'Zookeepers',vet:'Vets',aquarist:'Marine care',groundskeeper:'Maintenance'};
@@ -95,7 +95,7 @@ export function staffCoverage(app:App,depart:LeaveSheet,r:VisitorReport,status:H
     const period=h('select',{'aria-label':'Work log period'},h('option',{value:'month'},'This month'),h('option',{value:'last'},'Last month'));
     period.value=last?'last':'month';
     period.onchange=()=>{last=period.value==='last';render();card.querySelector('select')?.focus({preventScroll:true});};
-    const work=st.workLog?.[last?'last':'month']?.[role];
+    const work=st.workLog?.[last?'last':'month']?.[role],load=teamLoad(st,role,last);
     const records=watchedJobs[role].map(job=>{
       const entry=work?.[job],n=team.filter(q=>q.task.type===job&&!q.dive?.served).length;
       const ratio=entry&&entry.walk+entry.work?Math.round(100*entry.walk/(entry.walk+entry.work))+'%':'—';
@@ -110,6 +110,7 @@ export function staffCoverage(app:App,depart:LeaveSheet,r:VisitorReport,status:H
       h('table',null,h('thead',null,h('tr',null,['Job','Now','Done','Travel'].map(label=>h('th',{scope:'col'},label)))),h('tbody',null,records)),
       h('small',null,'Now shows current calls. Done counts completed jobs. Travel is the share of time on a call spent walking.'),
       !work&&h('small',null,'Recording begins when you resume play.'),
+      load&&h('p',{class:'sc-load '+load.load},teamLoadSays(load,last)),
       h('p',null,help),h('div',{class:'gm-acts'},
         role==='groundskeeper'?btn('Cleanup map',()=>open('clean'),{icon:'trash'}):
           btn('Care rounds',()=>{depart('report');app.manageCare(p?.assigned[0]);},{icon:'paw'}),

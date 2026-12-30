@@ -20,3 +20,9 @@
 .sc-card .gm-acts {margin:.25rem 0 0;}
 @media(max-width:850px),(max-width:54rem){.sc-desk {grid-template-columns:minmax(0,1fr);}.sc-desk .gm-map {width:100%;}}
 @media(max-width:350px){.sc-teams button {padding-inline:.29rem;}.sc-card {padding-inline:.42rem;}.sc-card td,.sc-card th {font-size:.83rem;}}
+
+/* How busy the team was. The colour says which way to look, the words say why. */
+.sc-load {margin:.25rem 0;padding:.3rem .5rem;border-radius:.45rem;border-left:.3rem solid #7fa36a;background:#f3ecd2;color:#2c3b26;font-weight:600;line-height:1.3}
+.sc-load.light {border-left-color:#c9962c;background:#fbefc9;color:#5a3f08}
+.sc-load.stretched {border-left-color:#a3260f;background:#f9dfd6;color:#6f1a0b}
+.list .sc-load {font-size:.9375rem}

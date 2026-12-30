@@ -173,3 +173,13 @@ export function ago(then: number, now: number): string {
   const s = Math.max(0, (now - then) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? `${plural(Math.floor(s / 60), 'minute')} ago` : s < 86400 ? `${plural(Math.floor(s / 3600), 'hour')} ago` : `${plural(Math.floor(s / 86400), 'day')} ago`;
 }
+
+/** One team's month in a sentence or two, for the staff list and the coverage desk. */
+export function teamLoadSays(t: import('../core/work-log.ts').TeamLoad, last = true): string {
+  const pct = t.share < .01 ? 'under 1%' : Math.round(t.share * 100) + '%', when = last ? 'last month' : 'this month so far';
+  const busy = t.busy < 1 ? 'fewer than 1' : 'about ' + num(Math.round(t.busy));
+  const head = `On a call ${pct} of ${when}: ${busy} of ${num(t.people)} at a time.`;
+  return t.load === 'light' ? `${head} Most of this team is waiting. Wages are ${money(t.wages)} a month.`
+    : t.load === 'stretched' ? `${head} Hardly anybody is free for the next call. Hire more, or turn on standby posts to shorten the walks.`
+    : `${head} A steady load.`;
+}

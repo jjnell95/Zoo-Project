@@ -1,4 +1,4 @@
-import type { GameState,Staff } from './types.ts';
+import { TICKS_PER_MONTH, type GameState,type Staff } from './types.ts';
 
 // Real trips and completed tasks. No per-worker history or timers to
 // migrate. A cancelled journey costs walking time but earns no credit.
@@ -44,4 +44,32 @@ export function validWorkMonth(value:unknown){
         const n=row[key];
         return typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=1e9;
       })));
+}
+
+export interface TeamLoad {
+  /** People on the team today. The log keeps no roster, so a month of hiring reads a little light. */
+  people:number;
+  /** Share of the team's time spent on calls, walking there and working: 0 to 1. */
+  share:number;
+  /** How many were on a call at once, on average. */
+  busy:number;
+  wages:number;
+  /** light: most of the team waits most of the time. stretched: hardly anybody is free to take the next call. */
+  load:'light'|'steady'|'stretched';
+}
+const LIGHT=.2,STRETCHED=.75,EARLY=TICKS_PER_MONTH/6;
+/** How hard a team worked: last month, or this one so far. Nothing for a
+ * team of none, a month that was not recorded, or one that has only begun. */
+export function teamLoad(st:GameState,role:WorkRole,last=true):TeamLoad|undefined{
+  const team=st.staff.filter(p=>p.role===role),people=team.length;
+  const book=st.workLog,rows=book?.[last?'last':'month'];
+  if(!people||!book||!rows)return;
+  const span=last?TICKS_PER_MONTH:st.tick%TICKS_PER_MONTH;
+  // A first month leaves last month empty for every team at once.
+  if(last?!Object.keys(rows).length:span<EARLY)return;
+  let calls=0;
+  for(const row of Object.values(rows[role]??{}))calls+=row.walk+row.work;
+  const busy=calls/span,share=Math.min(1,busy/people);
+  const load=share>=STRETCHED?'stretched':share<LIGHT&&people-Math.ceil(busy)>=3?'light':'steady';
+  return {people,share,busy,wages:team.reduce((n,p)=>n+p.wage,0),load};
 }
