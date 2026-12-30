@@ -357,5 +357,12 @@ test('the map redraws gallery shells and glass after moving back into view at ev
     }
     stage.rig.place(17,13,46);frame();
     assert.equal(opaque.count,16);assert.equal(glass.count,16);
+    // With shadows the margin is wider, and a passage across the park is still left out.
+    stage.afford({dots:1,plain:62,shadows:true},1024);
+    stage.rig.place(13,13,9);frame();
+    assert.ok(opaque.count>0&&glass.count>0);
+    stage.rig.place(w.w-4,w.h-4,9);frame();
+    assert.equal(opaque.count,0);
+    assert.equal(glass.visible,false);
   }finally{stage.dispose();}
 });

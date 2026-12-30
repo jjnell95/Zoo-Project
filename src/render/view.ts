@@ -533,7 +533,9 @@ export class Stage {
     const plantPixels=(this.touring?240:animalDots)*this.dense;
     this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     const clip=this.shadows||this.touring||rig.close?undefined:this.cull;
-    this.transit.commit(clip);this.galleries.commit(clip);
+    // Passage shells and glass throw no shadow, so under the lamp they
+    // too are wanted only where the picture or its margin can show them.
+    this.transit.commit(clip);this.galleries.commit(this.touring||rig.close?undefined:this.cull);
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground
