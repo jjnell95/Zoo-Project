@@ -717,7 +717,9 @@ function haul(s: Sim, p: Staff): boolean {
   // It lives wherever it is standing, so it must not swing over somebody else's fence on a corner.
   const behind = at[under(s, x, y)];
   if (behind && behind !== here) { x = p.x; y = p.y; }
-  const inside = at[under(s, x, y)]; if (inside && inside !== a.exhibit) joins(s, a, inside);
+  // Only the exhibit the walk ends in is an arrival. Crossing somebody else's on the way, it stays on the trolley and lives nowhere:
+  // a lion wheeled through the zebras is not one of them, and is not left there when the vet steps out the other side.
+  const over = at[under(s, x, y)], inside = over === at[p.task.tile] ? over : 0; if (inside && inside !== a.exhibit) joins(s, a, inside);
   a.x = a.tx = x; a.y = a.ty = y; a.exhibit = inside; a.escaped = !a.exhibit;
   a.heading = p.heading; a.sedated = Math.max(a.sedated, s.state.tick + 20);
   return true;
