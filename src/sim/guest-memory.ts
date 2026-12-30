@@ -69,8 +69,9 @@ export const MAX_TOLD = 500; // shared with the save reader
 /** Ticks people set aside for a day out, the walk back to the gate included, by how many exhibits there are to see. */
 export const outing = (exhibits: number) =>
   105 + 48 * Math.min(10, exhibits) + 12 * Math.min(32, Math.max(0, exhibits - 10));
-export const freshVisit = (s: Sim, g: GuestGroup, at: number, exhibits: number): Visit => ({
-  at, parties: 1, plan: s.state.tick + Math.floor(outing(exhibits) * (0.8 + 0.4 * hash2(g.id, 7))), sx: -1, sy: -1, off: false, line: 0, slot: 0, via: 0, best: 0, shown: 0, looks: 0, seen: [], looked: 0,
+/** `walk`: ticks a day in this zoo adds for the way to its far side and back. */
+export const freshVisit = (s: Sim, g: GuestGroup, at: number, exhibits: number, walk = 0): Visit => ({
+  at, parties: 1, plan: s.state.tick + Math.floor((outing(exhibits) + walk) * (0.8 + 0.4 * hash2(g.id, 7))), sx: -1, sy: -1, off: false, line: 0, slot: 0, via: 0, best: 0, shown: 0, looks: 0, seen: [], looked: 0,
   snack: 0, pause: 0, plain: 0, spoke: -QUIET, told: [], shun: [], gripe: '', hurt: 0, scared: 0,
 });
 

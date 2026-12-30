@@ -7,7 +7,8 @@ import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
 import { fromTable,seatedAt } from './terrace.ts';
 import { aislePoint } from '../core/terrace.ts';
-import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
+import { STOP, WALK } from './trail-planner.ts';
+import { closingTime, longWalk } from './park-reach.ts';
 import { binAhead,canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
@@ -47,7 +48,7 @@ import { groundRoute } from './staff-nav.ts';
  *  they pay, eat and count, but one is drawn, and one is what an animal has to put up with. More people still look like more people. */
 const PER_TILE = 0.5, OVERRUN = 130, MAX_PARTIES = 12;      // parties to a tile of path, and ticks by which visits run past the plan
 function standsFor(s: Sim, rate: number): number {
-  const load = rate * (outing(draws(s).size) + OVERRUN) / TICKS_PER_DAY / Math.min(mostParties(s.state), 4 + PER_TILE * allPaths(s).length);
+  const load = rate * (outing(draws(s).size) + longWalk(s) + OVERRUN) / TICKS_PER_DAY / Math.min(mostParties(s.state), 4 + PER_TILE * allPaths(s).length);
   return load > 1 ? load ** 0.85 : 1;
 }
 const ARRIVAL_EVERY = 5;                       // ticks between looks at the turnstile
@@ -185,7 +186,7 @@ export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
     hunger: 48 + rand(st) * 50, thirst: 48 + rand(st) * 50, bladder: 52 + rand(st) * 46, energy: 80 + rand(st) * 20, mood: 56 + rand(st) * 14, learning: rand(st) * 8,
     money: cents(money), spent: 0, loves: favourites(s), seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: st.tick,
   });
-  g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size));
+  g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size, longWalk(s)));
   st.guests.push(g);
   return g;
 }
@@ -386,7 +387,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (!walkable(s, v.at) || pathDistance(s, v.at, entranceTile(s)) === Infinity) { crossGrass(s, g, v); return; }
   aim(s, g, 'none', 0, v.at);
   if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
-  if (now - g.arrived > LAST_CALL) { farewell(s, g, v, 'bye_done'); return; }
+  if (now - g.arrived > closingTime(s)) { farewell(s, g, v, 'bye_done'); return; }
 
   const home = pathDistance(s, v.at, entranceTile(s)) / WALK + (packed(s) ? 80 : 0), late = () => now + home > v.plan;
   // A meal from a counter is carried to a table. A very urgent need comes first.
@@ -426,7 +427,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (over) { if (!lastBite(s, g, v)) farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
   const d=today(s),guide=d.guide??=listings(s);
   if(guide.length){
-    const event=guidePick(s,g,v,guide,d.bound,WALK*pace(g),LAST_CALL);
+    const event=guidePick(s,g,v,guide,d.bound,WALK*pace(g),closingTime(s));
     if(event&&visitService(s,g,v,event.c)){
       v.appointment=event.next;
       v.plan=event.plan;
@@ -1420,7 +1421,7 @@ function flee(s: Sim, g: GuestGroup, v: Visit, a: Animal): void {
 export function visitOf(s: Sim, g: GuestGroup): Visit {
   if (g.visit) return g.visit;
   const w = s.state.world, x = Math.floor(g.x), y = Math.floor(g.y);
-  return (g.visit = shapedVisit(freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size)));
+  return (g.visit = shapedVisit(freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size, longWalk(s))));
 }
 function drain(g: GuestGroup, d: Day): void {
   const walking = g.state === 'walk' || g.state === 'wander' || g.state === 'flee' || g.state === 'leave', hot = d.summer ? 1.35 : d.winter ? 0.8 : 1;
