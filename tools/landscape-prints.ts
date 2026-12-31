@@ -1,11 +1,14 @@
 // Regenerate the portable pieces from the same parks and habitat trials
 // used for the pictures. Run after alder-bend.ts and district-walk.ts.
+// With --islands, export the 21 island plans from the habitat designer.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Area, Blueprint } from '../src/core/blueprint.ts';
 import type { Sim, SpeciesId } from '../src/core/types.ts';
-import { SANDBOX, TERRAIN_IDS } from '../src/content/index.ts';
+import { ISLAND_ANIMALS, type IslandAnimal } from '../src/content/ids.ts';
+import { naturePlan } from '../src/sim/nature-plans.ts';
+import { SANDBOX, SPECIES, TERRAIN_IDS } from '../src/content/index.ts';
 import { blankPlot } from '../src/content/creative.ts';
 import { openStore } from '../src/saves.ts';
 import { createSim, loadSim } from '../src/sim/sim.ts';
@@ -15,7 +18,8 @@ import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
 import { printFile, starters } from '../src/ui/blueprints.ts';
 
-const out = process.argv[2] || 'dist/nature-prints';
+const islands = process.argv.includes('--islands');
+const out = process.argv.slice(2).find(s=>s!=='--islands') || (islands?'dist/island-prints':'dist/nature-prints');
 const store = openStore();
 async function open(name: string) {
   return loadSim(await store.unpack(readFileSync('docs/' + name + '.zoo.txt', 'utf8').trim()));
@@ -34,7 +38,6 @@ function garden(park: Sim, area: Area, name: string, plantingOnly = false): Blue
   }
   return { ...piece.print, name };
 }
-const river = await open('Alder-Bend'), gardens = await open('Three-Gardens');
 const land = () => createSim({ scenario: blankPlot(SANDBOX), zooName: 'Glade', size: [56,56], freeBuild: true, allResearch: true });
 const sample = createSim({ scenario: { ...SANDBOX, setup: undefined }, zooName: 'Garden', allResearch: true, freeBuild: true, size: [56,56] });
 function trial(id: SpeciesId, name: string): Blueprint {
@@ -43,7 +46,13 @@ function trial(id: SpeciesId, name: string): Blueprint {
   return { ...result.print, name };
 }
 const district = (name: string) => starters().find(s => s.print.name === name)!.print;
-const pieces = [
+function island(id:IslandAnimal):Blueprint {
+  const result = habitatPrint(sample,naturePlan(sample,id));
+  assert.ok(result,id);
+  return {...result.print,name:SPECIES[id].name};
+}
+const river = !islands && await open('Alder-Bend'), gardens = !islands && await open('Three-Gardens');
+const pieces = river && gardens ? [
   garden(river, { x:15, y:28, w:24, h:22 }, 'Alder Bend'),
   district('Sunbird Square'),
   garden(gardens, { x:29, y:49, w:28, h:16 }, 'Wooded Creek'),
@@ -56,7 +65,7 @@ const pieces = [
   trial('giraffe', 'Giraffe Browse'),
   trial('penguin', 'Penguin Pool'),
   trial('capybara', 'Capybara Pond'),
-];
+] : ISLAND_ANIMALS.map(island);
 
 mkdirSync(out, { recursive:true });
 const catalog = pieces.map(p => {
@@ -78,6 +87,10 @@ const catalog = pieces.map(p => {
       const test = tryExhibit(s, turned);
       assert.ok(typeof test !== 'string', p.name + ' ' + test);
       assert.ok(test.sim.state.animals.length > 0);
+      if (islands) {
+        assert.ok(test.sim.state.animals.every(a=>SPECIES[a.species].name===p.name&&a.suitability>=98),p.name);
+        assert.equal(test.sim.state.exhibits[0].tankLight,p.rooms[0].tankLight);
+      }
     }
     const n = s.state.props.length;
     const made = s.apply(cmd);
@@ -85,6 +98,7 @@ const catalog = pieces.map(p => {
     assert.equal(s.state.props.length - n, print.plants.length);
     assert.equal(s.state.exhibits.length, print.rooms.length);
     assert.equal(s.state.animals.length, 0);
+    if (islands) assert.equal(s.state.exhibits[0].tankLight,p.rooms[0].tankLight);
     if (!print.rooms.length) {
       const w = s.state.world;
       turned.soil.forEach((soil,i) => {

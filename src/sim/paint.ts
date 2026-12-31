@@ -1,5 +1,6 @@
 import { isProgram, tourProgram, type MarineProgram } from '../core/marine.ts';
-// Paint, zoo colors, fence stain, the words on a sign and the award on a trophy. All of it is free, for show, and one step of undo.
+import { isTankLight } from '../core/tank-light.ts';
+// Paint, zoo colors, fence stain, aquarium light, the words on a sign and the award on a trophy. All of it is free, for show, and one step of undo.
 import { canDesign, isFacade } from '../content/architecture.ts';
 import type { Building, Coat, Facade, Command, Exhibit, GameState, Outcome } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
@@ -11,7 +12,7 @@ import { cleanText, type Edit, type SimCore } from './sim-core.ts';
 import { isSign, MOST_WORDS } from './signs.ts';
 import { awardIssue, isTrophy } from './trophies.ts';
 
-export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'signWords' | 'showAward' | 'renovate' }>;
+export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'tankLight' | 'signWords' | 'showAward' | 'renovate' }>;
 type LookPlan = Outcome & { build?: (ed: Edit) => void };
 const no = (reason: string): LookPlan => ({ ok: false, cost: 0, reason });
 /** Set a field that may be absent, and remember how it was. `find` looks the thing up again: undo may come long after. */
@@ -28,6 +29,13 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
     const colors = cmd.colors ?? undefined;
     if (colors !== undefined && !isColors(colors)) return no('There are no such colors.');
     return same(c.state.colors, colors) ? no('Those are the zoo’s colors already.') : dress<GameState, 'colors'>(() => c.state, 'colors', Array.isArray(colors) ? [...colors] : colors);
+  }
+  if (cmd.type === 'tankLight') {
+    const find = () => c.d.byId.exhibit(cmd.exhibit), e = find();
+    if (!e?.tank) return no('Choose an aquarium tank.');
+    if (cmd.light !== null && !isTankLight(cmd.light)) return no('Choose an aquarium light.');
+    const light = cmd.light ?? undefined;
+    return e.tankLight === light ? no('This lighting is already in use.') : dress(find, 'tankLight', light);
   }
   if (cmd.type === 'stain') {
     const e = c.d.byId.exhibit(cmd.exhibit), stain = cmd.stain ?? undefined;

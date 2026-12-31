@@ -4,7 +4,29 @@ import { openStore } from '../saves.ts';
 import { editOpening, playOpening, setOpeningRules, type OpeningRules } from './opening.ts';
 import { loadSim, saveSim } from './sim.ts';
 
-export const SOUTHERN_SKIES_CHALLENGE: OpeningRules = {
+export type TourChallenge=OpeningRules & {title:string};
+export const COAST_PATROL: TourChallenge={
+  title:'Coast Patrol',name:'Whale Coast · Coast Patrol',budget:0,research:true,months:0,staged:true,
+  brief:'Give guests a clear view from the telescopes and hides. Each guest who sees an animal there adds one sighting. Use Park office to raise the guest target from 430 to 650. Keep the crowd happy for a month.',
+  tasks:[
+    {kind:'whale_sightings',target:60},
+    {kind:'predator_sightings',target:70},
+    {kind:'attendance',target:550},
+    {kind:'guest_happiness',target:78},
+  ],
+};
+export const QUOKKA_QUEST: TourChallenge={
+  title:'Quokka Quest',name:'Emerald Isles · Quokka Quest',budget:0,research:true,months:0,staged:true,
+  brief:'Grow the family at Sunlit Hollow to seven quokkas and keep them happy. Give guests a turn on the manta gliders. Help families spot three species before they visit the Junior ranger club to collect their pins.',
+  tasks:[
+    {kind:'have_species',target:7,species:'quokka'},
+    {kind:'animal_happiness',target:84,species:'quokka'},
+    {kind:'glider_rides',target:30},
+    {kind:'ranger_pins',target:40},
+  ],
+};
+export const SOUTHERN_SKIES_CHALLENGE: TourChallenge = {
+  title:'Ranger Days',
   name:'Southern Skies · Ranger Days', budget:0, research:true, months:0, staged:true,
   brief:'Keep the habitats healthy. Guests earn a pin at the club after spotting three species. Use Park office to raise the guest target from 500 to 1,000, then keep the crowd happy. You have unlimited funds and no deadline.',
   tasks:[

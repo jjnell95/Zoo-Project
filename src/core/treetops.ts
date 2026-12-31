@@ -71,6 +71,8 @@ export const KNACKS: Record<TreetopId, Knack> = {
   lion_tailed_macaque: { style: 'run', pace: .085, climb: .068, hang: 0, seat: .135, hold: .122, dangle: .2 },
   siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, hold: 0.13, dangle: 1.6 },
   tufted_capuchin: { style: 'run', pace: .097, climb: .071, hang: 0, seat: .13, hold: .112, dangle: .6 },
+  tree_kangaroo: { style:'balance', pace:.043, climb:.048, hang:0, seat:.17, hold:.15, dangle:.92 },
+  proboscis_monkey: { style:'run', pace:.078, climb:.068, hang:0, seat:.16, hold:.14, dangle:.31 },
   black_howler: { style: 'balance', pace: .038, climb: .041, hang: 0, seat: .18, hold: .151, dangle: 1.75 },
   spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, hold: 0.13, dangle: 2.4 },
   golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, hold: 0.09, dangle: 0.7 },

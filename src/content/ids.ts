@@ -41,7 +41,7 @@ export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
 export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
-export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler','tree_kangaroo','proboscis_monkey'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
 
 export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
@@ -94,6 +94,13 @@ export type WaterfowlId = typeof WATERFOWL_IDS[number];
 
 export const REEF_FISH = ['emperor_angelfish','powder_blue_tang','foxface','firefish','sixline_wrasse','banggai_cardinal'] as const;
 export const AQUARIUM_FISH = [...LAGOON_FISH, ...REEF_FISH] as const;
+
+export const ISLAND_LAND = ['quokka','numbat','tree_kangaroo','proboscis_monkey','crowned_pigeon','bali_myna'] as const;
+export const ISLAND_SEA = ['irrawaddy','bowmouth','cowfish','porcupinefish','spiny_lobster','spotted_jelly'] as const;
+export const OCEAN_WHALES = ['right_whale','fin_whale','gray_whale','pilot_whale'] as const;
+export const WILD_HUNTERS = ['mako','great_hammerhead','sumatran_tiger','harpy_eagle','fossa'] as const;
+export const ISLAND_ANIMALS = [...ISLAND_LAND, ...ISLAND_SEA, ...OCEAN_WHALES, ...WILD_HUNTERS] as const;
+export type IslandAnimal = typeof ISLAND_ANIMALS[number];
 
 export const SPECIES_IDS = [
   // land
@@ -148,6 +155,7 @@ export const SPECIES_IDS = [
   ...OUTCROP_ANIMALS,
   ...PATAGONIA_ANIMALS,
   ...RESERVE_ANIMALS,
+  ...ISLAND_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -239,6 +247,11 @@ export const WILD_GARDEN = [
   'fountain_grass','red_oat','bracken','resurrection_fern','glasswort','sea_lavender',
   'cordgrass','scouring_rush','arrowhead','water_hawthorn','frogbit','golden_club',
 ] as const;
+export const ISLAND_TREES = [
+  'rainbow_gum','moreton_fig','golden_shower','silk_tree','norfolk_pine','frangipani','bottlebrush','lipstick_palm','lychee',
+] as const;
+export const ISLAND_BEDS = ['croton','torch_ginger','rex_begonia','kangaroo_paw','blue_puya','tiare','canna'] as const;
+export const ISLAND_CORALS = ['cherry_coral','red_gorgonian','chalice_coral','blue_coral','reef_window'] as const;
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -297,6 +310,7 @@ export const PROP_IDS = [
   'lenga','calafate','coiron',
   // Borders, for the walks
   'peony','wisteria','tulips','planted_urn',
+  ...ISLAND_TREES, ...ISLAND_BEDS, ...ISLAND_CORALS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -353,6 +367,7 @@ export const BUILDING_IDS = [
   'balloon_safari', 'panda_buns', 'track_lab', 'firefly_glade',
   'award_trophy',
   'wildlife_studio','ranger_club','steppe_kitchen','cedar_terrace','cedar_hide',
+  'whale_watch','predator_hide','manta_gliders','coconut_cafe',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

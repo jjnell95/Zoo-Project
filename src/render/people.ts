@@ -25,6 +25,8 @@ import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
 import { BOARD_TOP,PLACES } from '../core/terrace.ts';
 import { seatedAt } from '../sim/terrace.ts';
+import { isWatch, WATCH_PLACES } from '../core/watch.ts';
+import { GLIDER_RAILS } from '../core/gliders.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
 import { SEAT } from './models-works.ts';
 import { Figures, tailor } from './people-figure.ts';
@@ -225,6 +227,11 @@ export class PeopleRenderer {
         // Party slots are saved by the queue, independent of culling or draw order.
         for(let k=0;k<Math.min(PLACES,n);k++)p.slots.push(g.visit.slot*PLACES+k);
       }
+      else if(house&&isWatch(house.def)&&seats&&g.visit){
+        for(let k=0;k<Math.min(WATCH_PLACES,n);k++)p.slots.push(g.visit.slot*WATCH_PLACES+k);
+      }
+      else if(house?.def==='manta_gliders'&&g.goal.id===house.id&&g.visit?.gliders?.length===n)
+        p.slots=[...g.visit.gliders];
       else if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
       else if (house && seats) { let set = this.taken.get(house.id); if (!set) this.taken.set(house.id, set = new Set()); let k = Math.floor(hash2(g.id, house.id, 27) * seats.length); for (let tries = 0; p.slots.length < n && tries < seats.length; tries++, k = (k + 1) % seats.length) if (!set.has(k)) { set.add(k); p.slots.push(k); } }
     }
@@ -268,7 +275,8 @@ export class PeopleRenderer {
           const m = Math.min(3, n); seated = i < 3; lh = Math.PI / 2;
           if (seated) { lx = (i - (m - 1) / 2) * 0.262; ly = SEAT.y + 0.04; lz = SEAT.z - 0.01; } else { lx = i % 2 ? 0.52 : -0.52; lz = 0.12; }
         } else if (mode === 'seat') {
-          const slot=p.slots[i]??-1,seat=seats![slot];
+          const slot=p.slots[i], waiting=house.def==='manta_gliders'&&slot<0;
+          const seat=waiting?GLIDER_RAILS[-1-slot]:seats![slot];
           if(!seat)continue;
           const walking=theatre&&seatApproach(slot,onSteps,i,aisle?.leaving!==undefined);
           if(walking)({x:lx,y:ly,z:lz,heading:lh}=walking);
@@ -277,7 +285,7 @@ export class PeopleRenderer {
             if(seated)ly+=.036;
           }
           const spin = this.rideAngle?.(house.id) ?? 0;
-          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express' || house.def === 'swan_lake' || house.def === 'bee_flight' || house.def === 'balloon_safari') {
+          if ((house.def === 'manta_gliders'&&!waiting) || house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express' || house.def === 'swan_lake' || house.def === 'bee_flight' || house.def === 'balloon_safari') {
             const c = Math.cos(spin), v = Math.sin(spin), ox = lx;
             lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= spin;
           } else if (house.def === 'ferris_wheel') {

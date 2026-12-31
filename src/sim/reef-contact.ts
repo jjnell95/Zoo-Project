@@ -1,3 +1,4 @@
+import { walksOnBed } from '../core/marine.ts';
 import { glassRoof, clearGallery } from './gallery-height.ts';
 import { bodyFor } from './animal-mind.ts';
 import type { Animal, Sim } from '../core/types.ts';
@@ -45,7 +46,7 @@ export function reefLevel(s:Sim,exhibit:number,x:number,y:number){
 export function placeOnReef(s:Sim,a:Animal){
   const room=s.d.byId.exhibit(a.exhibit);
   if(!room?.tank)return;
-  if(a.species==='atlantic_horseshoe_crab'||a.species==='spider_crab'){
+  if(walksOnBed(a.species)){
     // In a new or paused aquarium the crawler should already be resting
     // on the sand, or on top of a gallery, before its first walking tick.
     const floor=tankBed(s,a,bodyFor(s,a),0).ahead;

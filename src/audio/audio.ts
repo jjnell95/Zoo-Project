@@ -1,5 +1,6 @@
 // All sound is made here, in the browser, from numbers: a small sunny band (band.ts, tunes.ts), the calls of the animals (voices.ts), and the clicks, thuds and jingles below.
-import type { AudioApi, Sfx, SoundOptions } from '../core/game.ts';
+import type { AudioApi, Sfx, SoundOptions, WaterCue } from '../core/game.ts';
+import { waterSamples } from './water.ts';
 import { HOWL_TICKS } from '../core/chorus.ts';
 import { grown } from '../sim/animal-memory.ts';
 import type { Sim, SpeciesId } from '../core/types.ts';
@@ -67,6 +68,17 @@ export class Effects {
   /** From afar a call loses its edge and gains the air between. No two are quite the same. */
   call(id: SpeciesId, t: number, vol: number, pan: number, far:boolean,stage:VoiceStage):void {
     this.sound(this.keep('voice-'+id+'-'+stage,sr=>voiceOf(id,sr,stage),22050), t, vol, { pan, wet: far ? 0.9 : 0.25, rate: 0.95 + this.r() * 0.1, cut: far ? 1900 : 0 }); }
+  /** A pod can surface together. Limit each part of a leap separately so
+   * that a nearby breath never eats the landing sound on fast forward. */
+  water(cue:WaterCue,length:number,pan:number,gain:number){
+    const now=this.c.currentTime,key='water-'+cue;
+    if(now-(this.last[key]??-9)<(cue==='spout'?.54:.23))return;
+    this.last[key]=now;
+    const size=Math.min(1,Math.max(0,(length-.48)/3));
+    const rate=1.27-.49*size+this.r()*.09;
+    const sample=this.keep(key,sr=>waterSamples(cue,sr),22050);
+    this.sound(sample,now+.004,gain*(.22+.52*size),{pan,rate,wet:.17,cut:gain<.55?2200:0});
+  }
   /** A small bird somewhere in the trees. */
   bird(t: number): void { const f = 2100 + this.r() * 1500, n = 2 + Math.floor(this.r() * 4), v = 0.012 + this.r() * 0.012, up = 1 + (this.r() - 0.35) * 0.5; for (let i = 0; i < n; i++) this.slide(f * (1 + 0.05 * i), f * up, 0.06 + this.r() * 0.05, t + i * 0.13, v); }
   /** The sea or the wind, under everything. */
@@ -91,6 +103,7 @@ export function createAudio(): AudioApi {
       d = desk(ctx); d.music.gain.value = fader(musicVol); d.fx.gain.value = fader(fxVol); band = new Band(ctx, d.music, d.wet); fx = new Effects(ctx, d); void ctx.resume().catch(() => {});
     },
     play(s, o) { if (awake() && fxVol > 0) fx!.play1(s, o); },
+    water(cue,length,pan,gain){if(awake()&&fxVol>0)fx!.water(cue,length,pan,gain);},
     setMusic(v) { musicVol = v; set(d?.music, v); }, setEffects(v) { fxVol = v; set(d?.fx, v); }, music: () => musicVol, effects: () => fxVol,
     update(sim: Sim | null, focus, dt) {
       if (!awake()) return; const now = ctx!.currentTime, mood = sim ? moodOf(sim.state) : 'zoo'; band!.play(mood); if (musicVol > 0.001) band!.fill(now + 0.3);

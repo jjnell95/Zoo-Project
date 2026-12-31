@@ -65,6 +65,9 @@ function measure(s: Sim, g: Goal): { value: number; done: boolean } {
       return at([...good].filter(id=>!struggling.has(id)).length);
     }
     case 'ranger_pins': return at(st.counters.rangerPins ?? 0);
+    case 'whale_sightings': return at(st.counters.whaleSightings ?? 0);
+    case 'predator_sightings': return at(st.counters.predatorSightings ?? 0);
+    case 'glider_rides': return at(st.counters.gliderRides ?? 0);
     case 'attendance': return at(inGrounds(st));
     case 'guests_month': return at(Math.max(st.counters.guestsThisMonth, st.counters.guestsLastMonth));
     case 'rating': return at(st.rating);

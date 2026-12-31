@@ -18,6 +18,7 @@ const distances:Partial<Record<SpeciesId,[number,number,number?]>>={
   giraffe:[1.015,.96],zebra:[.93,1.12],grevy:[.93,1.12],wild_ass:[.93,1.12],
   eland:[.74,.96],gazelle:[.97,1.23],waterbuck:[.80,1.06],wildebeest:[.80,1.07],
   elephant:[.72,.98],asian_elephant:[.74,1],lion:[.69,.979,.042],tiger:[.66,.971,.038],
+  sumatran_tiger:[.62,.94,.038], fossa:[.73,.93,.026], quokka:[.6,.93,.012],
   amur_tiger:[.64,.968,.038],cheetah:[.72,.891,.054],leopard:[.79,1.09,.048],gray_wolf:[.89,1.15],
   red_fox:[.71,.95,.03],black_bear:[.63,.96,.05],bison:[.68,.99,.02],moose:[.70,1,.036],
   gaur:[.63,1.02,.02],nilgai:[.86,1.05,.067],chital:[.71,.99,.059],blackbuck:[.76,.97,.045],

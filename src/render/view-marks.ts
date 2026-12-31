@@ -141,8 +141,8 @@ export class Marks {
   private drawn: { of: Ghost; flow: Flow } | null = null;
   private at<T extends { x: number; y: number; px: number; py: number }>(o: T, alpha: number): [number, number] { return [lerp(o.px, o.x, alpha), lerp(o.py, o.y, alpha)]; }
 
-  private selection(sim: Sim, alpha: number, time: number, span: number): void {
-    const r = this.selected; if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
+  private selection(sim: Sim, alpha: number, time: number, span: number, r=this.selected): void {
+    if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
     if (r.type === 'animal') {
       const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
       const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' || a.aloft ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
@@ -362,6 +362,9 @@ export class Marks {
 
   frame(sim: Sim, alpha: number, time: number, dt: number, span: number, running = true): void {
     this.heat(sim, dt, running); this.ink.begin(); this.selection(sim, alpha, time, span);
+    if(this.ghost?.kind==='building'&&this.ghost.sight){
+      this.selection(sim,alpha,time,span,{type:'animal',id:this.ghost.sight});
+    }
     if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0), span); else this.drawing.hide();
     this.planPosts(this.ghost);
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }

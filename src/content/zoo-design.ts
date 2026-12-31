@@ -37,6 +37,9 @@ export const TASKS={
   guests_month:['Guests in one month',10,5000,240],
   attendance:['Guests in the zoo at once',10,MAX_GUEST_LIMIT,500],
   ranger_pins:['Junior ranger pins',1,50000,100],
+  whale_sightings:['Whale sightings',1,50000,60],
+  predator_sightings:['Predator sightings',1,50000,45],
+  glider_rides:['Manta glider rides',1,50000,30],
   guest_happiness:['Guest happiness',10,100,75],
   animal_happiness:['Animal happiness',10,100,85],
   births:['Births',1,500,8],
@@ -103,6 +106,9 @@ export function customGoal(t:Task):Goal {
       case 'rating':return 'Reach a zoo rating of '+n;
       case 'attendance':return 'Have '+count('guest')+' in the zoo at once';
       case 'ranger_pins':return 'Award '+count('junior ranger pin')+' to guests who spotted three species';
+      case 'whale_sightings':return 'Record '+count('guest sighting')+' from whale watch decks';
+      case 'predator_sightings':return 'Record '+count('guest sighting')+' from predator hides';
+      case 'glider_rides':return 'Send guests on '+count('manta glider ride');
       case 'guests_month':return 'Welcome '+count('guest')+' in one month';
       case 'guest_happiness':return 'Keep guest happiness at '+n+' for a month';
       case 'animal_happiness':return 'Keep '+(t.species?SPECIES[t.species].name:'animal')+' happiness at '+n+' for a month';

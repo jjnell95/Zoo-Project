@@ -2,7 +2,9 @@
 // untouched until they choose to edit a plan.
 import type { Rot, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
-import { REGIONS, REGION_IDS, type RegionId } from '../content/regions.ts';
+import { REGIONS, REGION_IDS } from '../content/regions.ts';
+import { ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS } from '../content/ids.ts';
+import { HUNTERS } from '../core/wildlife.ts';
 import { naturePlan, planRegion, plansForRegion, type PlanSpecies } from '../sim/nature-plans.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
 import { turnPrint } from '../sim/blueprint.ts';
@@ -12,7 +14,7 @@ import { btn, iconBtn } from './parts.ts';
 import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
-const hints:Record<PlanSpecies,string>={
+const hints:Partial<Record<PlanSpecies,string>>={
   guanaco:'Leave an open sweep of grass between the rocks. Try Scan the horizon to see a guanaco stand watch.',
   patagonian_mara:'Keep the grass short around the warren. Try Listen for danger and watch those long ears turn.',
   lesser_rhea:'Leave a long runway along the glass. Try Fan spotted wings to see the feathers spread.',
@@ -62,16 +64,28 @@ const hints:Record<PlanSpecies,string>={
 
 export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, turn?:Rot)=>void){
   const sim=app.sim();
-  let region=planRegion(current)??sim.state.design?.region??'taiga';
-  let subject=plansForRegion(region).find(id=>id===current)??first(region);
+  const regions=REGION_IDS.map(id=>({
+    id,label:REGIONS[id].label,picture:app.portrait('prop',REGIONS[id].canopy[1]),choices:plansForRegion(id),
+  }));
+  // Each shortcut opens the same editable drawings as the biome tabs.
+  const hunters=new Set<PlanSpecies>(WILD_HUNTERS);
+  for(const {choices} of regions)for(const id of choices)if(HUNTERS.has(id))hunters.add(id);
+  const groups:{id:string; label:string; picture:HTMLElement; choices:PlanSpecies[]}[]=[
+    {id:'whales',label:'Whales',picture:app.portrait('species','right_whale'),choices:[...OCEAN_WHALES]},
+    {id:'hunters',label:'Predators',picture:app.portrait('species','sumatran_tiger'),choices:[...hunters]},
+    {id:'isles',label:'Islands',picture:app.portrait('species','quokka'),choices:[...ISLAND_LAND,...ISLAND_SEA]},
+    ...regions,
+  ];
+  const region=planRegion(current)??sim.state.design?.region??'taiga';
+  let selected:typeof groups[number]=regions.find(g=>g.id===region)??regions[0];
+  let subject=selected.choices.find(id=>id===current)??first(selected.choices);
   let choice:Enclosure, spin:Rot=0, layout:ReturnType<typeof habitatPrint>;
   const art=h('img',{draggable:'false',alt:'Nature plan model'});
   const title=h('h3'), animals=h('div',{class:'hp-wild-list',role:'group','aria-label':'Habitat plans'});
   const info=h('div',{class:'pz-hint',role:'status'}), summary=h('div');
   const accept=btn('Edit this plan',()=>done(choice,spin),{icon:'check',kind:'main'});
   const exit=btn('Back to draft',()=>done());
-  function first(id:RegionId){
-    const choices=plansForRegion(id);
+  function first(choices:PlanSpecies[]){
     return choices.find(s=>sim.canBuy(s).ok)??choices[0];
   }
   function rotate(step:number){spin=((spin+step+4)%4) as Rot;table.draw();}
@@ -79,10 +93,12 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
     iconBtn('turnLeft','Rotate plan left',()=>rotate(-1)),
     iconBtn('turnRight','Rotate plan right',()=>rotate(1))),
     (light,large)=>layout?app.game.view.design(turnPrint(layout.print,spin,false),large?960:620,undefined,true,light):'');
-  const tabs=REGION_IDS.map(id=>h('button',{'data-region':id,onclick:()=>{
-    if(region===id)return;
-    region=id;subject=first(id);showList();
-  }},app.portrait('prop',REGIONS[id].canopy[1]),h('span',null,REGIONS[id].label)));
+  const tabs=groups.map(group=>h('button',{'data-region':group.id,onclick:()=>{
+    if(selected===group)return;
+    selected=group;
+    if(!selected.choices.includes(subject))subject=first(selected.choices);
+    showList();
+  }},group.picture,h('span',null,group.label)));
   function showPlan(){
     spin=0;
     choice=naturePlan(sim,subject);
@@ -92,7 +108,7 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
     const blocked=!available.ok||!layout;
     title.textContent=choice.name;
     info.classList.toggle('warn',blocked);
-    info.textContent=!available.ok?available.reason??'This species is locked.':!layout?'Research a suitable barrier for this species.':hints[subject];
+    info.textContent=!available.ok?available.reason??'This species is locked.':!layout?'Research a suitable barrier for this species.':hints[subject]??SPECIES[subject].designNote;
     accept.disabled=blocked;
     const group=plannedNumber(subject,choice.groups);
     fill(summary,h('b',null,SPECIES[subject].name),
@@ -101,11 +117,13 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
     if(layout)table.draw();
   }
   function showList(){
-    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(REGION_IDS[i]===region)));
-    fill(animals,plansForRegion(region).map(id=>{
+    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(groups[i]===selected)));
+    fill(animals,selected.choices.map(id=>{
       const p=naturePlan(sim,id), locked=!sim.canBuy(id).ok;
       return h('button',{'data-animal':id,'aria-label':SPECIES[id].name,onclick:()=>{
         if(subject!==id){subject=id;showPlan();}
+        // In a stacked layout, bring the new model back into view.
+        if(title.getBoundingClientRect().top<0)title.scrollIntoView({block:'start'});
       }},app.portrait('species',id),
       h('span',null,h('b',null,SPECIES[id].name),h('small',null,p.name)),
       h('small',null,locked?'Locked':p.width+' × '+p.depth));
@@ -115,9 +133,9 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
   showList();
   return h('div',{class:'hp-wild'},
     h('div',{class:'pz-body'},
-      h('div',{class:'pz-view'},title,table.el,info),
+      h('div',{class:'hp-model'},h('div',{class:'pz-view'},title,table.el),info),
       h('div',{class:'pz-right'},h('h3',null,'Nature plans'),
-        h('div',{class:'hp-wild-tabs',role:'group','aria-label':'Habitat biomes'},tabs),animals,
+        h('div',{class:'hp-wild-tabs',role:'group','aria-label':'Habitat collections and biomes'},tabs),animals,
         h('small',null,'Edit the family, terrain and planting before you build. Your current draft will be kept.'))),
     h('div',{class:'pz-footer'},summary,exit,accept));
 }

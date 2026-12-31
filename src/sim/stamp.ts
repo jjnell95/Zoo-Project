@@ -303,6 +303,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
         e.gallery=mapGallery(r.gallery,on);
         c.d.versions.paths++;
       }
+      if(r.tankLight)e.tankLight=r.tankLight;
       if (r.viewPlan)e.viewPlan={...r.viewPlan};
       if (was?.watching)e.watching=copyVisits(was.watching,undefined,cmd.rot,cmd.flip);
       if (was?.watchingLast)e.watchingLast=copyVisits(was.watchingLast,undefined,cmd.rot,cmd.flip);

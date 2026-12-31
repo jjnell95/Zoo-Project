@@ -285,6 +285,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
       if (ex.tank !== region.tank) {
         ex.tank = region.tank; changed.add(ex.id);
         if (ex.tank) ex.waterQuality = 100;
+        else ex.tankLight=undefined;
         if (PLAIN.test(ex.name)) ex.name = plainName(c, ex);
       }
       continue;
@@ -298,6 +299,7 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     });
     if(old?.aviary&&!region.tank&&galleryFits(state.world.w,state.world.h,region.tiles,old.aviary))fresh.aviary={...old.aviary};
     if (old?.gallery&&region.tank&&galleryFits(state.world.w,state.world.h,region.tiles,old.gallery))fresh.gallery={...old.gallery};
+    if(region.tank&&(old?.tankLight??from?.tankLight))fresh.tankLight=old?.tankLight??from?.tankLight;
     if (old?.viewPlan) fresh.viewPlan={...old.viewPlan};
     if(!fresh.gallery&&fresh.viewPlan?.inside)removeGallery(fresh);
     if (current&&old?.watching) fresh.watching=copyVisits(old.watching);

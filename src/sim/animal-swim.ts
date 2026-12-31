@@ -1,3 +1,4 @@
+import { walksOnBed } from '../core/marine.ts';
 import { preyFor } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase, jetPower } from '../core/octopus.ts';
 import { reefLevel } from './reef-contact.ts';
@@ -8,7 +9,7 @@ import { refuge, shelterSwim } from './refuges.ts';
 import { attend, cleaning } from './cleaning-station.ts';
 import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
 import { inStep, turnSchool, type Schools } from './school.ts';
-import { ALOFT, GAMES, boundAt } from '../core/breach.ts';
+import { ALOFT, GAMES, boundAt, sideBreach } from '../core/breach.ts';
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
 // Swimmers never quite stop. They steer to one point after another and pick the next before reaching the last.
 import type { Sim, Animal, AnimalAct, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -33,6 +34,18 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  irrawaddy: { low:.27, high:.88, breath:205, rest:'surface', school:.83, sway:.35 },
+  bowmouth: { low:.055, high:.25, breath:0, rest:'floor', school:.18, sway:.21 },
+  cowfish: { low:.21, high:.54, breath:0, rest:'floor', school:.16, sway:.64 },
+  porcupinefish: { low:.16, high:.62, breath:0, rest:'floor', school:.12, sway:.65 },
+  spiny_lobster: { low:0, high:.045, breath:0, rest:'floor', school:0, sway:.056 },
+  spotted_jelly: { low:.41, high:.79, breath:0, rest:'cruise', school:.43, sway:.59 },
+  right_whale: { low:.19, high:.76, breath:410, rest:'surface', school:.39, sway:.17 },
+  fin_whale: { low:.23, high:.66, breath:518, rest:'surface', school:.28, sway:.13 },
+  gray_whale: { low:.14, high:.52, breath:391, rest:'surface', school:.41, sway:.18 },
+  pilot_whale: { low:.14, high:.82, breath:357, rest:'surface', school:.91, sway:.31 },
+  mako: { low:.18, high:.86, breath:0, rest:'cruise', school:0, sway:.34 },
+  great_hammerhead: { low:.14, high:.61, breath:0, rest:'cruise', school:.09, sway:.23 },
   spinner_dolphin: { low:.19, high:.89, breath:226, rest:'surface', school:.92, sway:.52 },
   risso: { low:.09, high:.73, breath:401, rest:'surface', school:.74, sway:.3 },
   fur_seal: { low:.11, high:.9, breath:364, rest:'surface', school:.52, sway:.58 },
@@ -167,7 +180,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     const visit=refuge(s,a,r);
     if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
   }
-  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| sp.id==='atlantic_horseshoe_crab'||sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
+  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| walksOnBed(sp.id) || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
@@ -254,7 +267,15 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
 function leap(s: Sim, a: Animal, sp: SpeciesDef, body: Body): boolean {
   const high = GAMES[sp.id]?.[1]; if (!high || a.sick) return false; const k = boundAt(a,s.state.tick), up = 1 - ALOFT; if (k < up - 0.22) return false;
   const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.z <= TANK_DEPTH-.1 && a.plan!=='breach') return false;
-  const want = k < up ? TANK_DEPTH * 0.72 : TANK_DEPTH * 0.86 + high * (0.6 + 0.4 * growth(s, a)) * Math.sin((Math.PI * (k - up)) / ALOFT); a.pz = a.z; a.z = clamp(a.z + clamp(want - a.z, -0.24, 0.24), 0.05, TANK_DEPTH + 2); return true;
+  const t=(k-up)/ALOFT, whale=sideBreach(sp.id);
+  // The big whales load their flukes below the surface. After the
+  // thrust the centre of mass follows a parabola until re-entry.
+  const arc=whale?4*t*(1-t):Math.sin(Math.PI*t);
+  const start=whale?.72+.14*clamp(1+t*2.5,0,1):.72;
+  const want=t<0?TANK_DEPTH*start:TANK_DEPTH*.86+high*(.6+.4*growth(s,a))*arc;
+  a.pz=a.z;
+  a.z=clamp(a.z+clamp(want-a.z,-.24,.24),.05,TANK_DEPTH+2);
+  return true;
 }
 
 /** Move up or down with the same easing as a turn. */
@@ -268,7 +289,7 @@ function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed:
   }
   const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface');
   const floor=bed.ahead;
-  const clearance = sp.id==='motoro'?.067:sp.id==='sea_nettle'?.81:sp.id==='ribbon_eel'?.04:sp.id==='anglerfish'?.31:sp.id === 'seahorse' ? .31 : sp.id === 'leafy_seadragon' ? .3 : sp.id === 'wobbegong' ? .089 : .1 + size * .12;
+  const clearance = sp.id==='motoro'?.067:sp.id==='spotted_jelly'?.58:sp.id==='sea_nettle'?.81:sp.id==='ribbon_eel'?.04:sp.id==='anglerfish'?.31:sp.id === 'seahorse' ? .31 : sp.id === 'leafy_seadragon' ? .3 : sp.id === 'wobbegong' ? .089 : .1 + size * .12;
   const low = Math.min(top, floor + clearance), want = clamp(breath ? top : a.tz, low, top);
   const climbing=clamp((floor+clearance-a.z)*1.8,0,1);
   // Water absorbs the high vertical speed of a landing much faster
@@ -470,7 +491,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     return;
   }
   const bed=tankBed(s,a,bodyFor(s,a),going?sp.speed*.087:0);
-  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'||sp.id==='atlantic_horseshoe_crab'?.002:.02;
+  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'||sp.id==='atlantic_horseshoe_crab'||sp.id==='spiny_lobster'?.002:.02;
   const base=Math.min(TANK_DEPTH-.45,bed.ahead);
   const want=base+clearance+(a.act==='swim'?(sp.id==='axolotl'?.63:.33):0);
   a.pz = a.z;

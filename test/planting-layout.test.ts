@@ -39,7 +39,9 @@ test('a layout costs more than an even mix at times, but never three times as mu
   for (const mix of GARDENS.filter(g => g.layout)) {
     let laid = 0, even = 0; const land = LANDSCAPES.find(l => l.name === mix.name), cost = (l: PlantSite[]) => l.reduce((n, p) => n + PROPS[p.def].cost, 0);
     for (const seed of seeds) {
-      const s = field({ seed }), tiles = box(s, 8, 8, 32, 32); if (land) must(s, landscapeStroke(s, land, tiles));
+      const s = field({ seed }), tiles = box(s, 8, 8, 32, 32);
+      if (mix.name === 'Coral windows') yard(s, 8, 8, 32, 32, 'tank_glass', 'sand');
+      if (land) must(s, landscapeStroke(s, land, tiles));
       laid += cost(scatterMix(s, tiles, mix, 1)); even += cost(scatterMix(s, tiles, { ...mix, layout: undefined }, 1));
     }
     assert.ok(laid > 0 && laid < even * 3, `${mix.name}: ${laid} against ${even}`);
@@ -56,18 +58,22 @@ test('animals like a laid-out mix of their own habitat as much as an even one, a
     'Deciduous woodland':['temperate','bluebell_wood'],'Desert dunes':['desert','wind_sand'],
     'Oxbow meadow':['wetland','flood_meadow'],'Basalt headland':['coast','coastal_turf'],
     'Coast redwood forest':['temperate','sorrel_bed'],'High Sierra':['alpine','alpine_meadow'],'Orchid backwater':['rainforest','jungle'],
+    'Emerald canopy':['rainforest','jungle'],'Island headland':['coast','coastal_turf'],
+    'Rainforest orchard':['rainforest','jungle'],'Golden walk':['rainforest','jungle'],
+    'Rainbow grove':['temperate','woodland'],'Coral windows':['reef','sand'],
   };
   for (const mix of GARDENS.filter(g => g.layout)) {
     const [biome, soil] = home[mix.name], land = LANDSCAPES.find(l => l.name === mix.name);
     // Taiga lakeshore is a conifer forest for living boreal animals.
     // Mammoths and woolly rhinos share the climate but require open steppe.
-    const kinds = Object.values(SPECIES).filter(q => q.biome === biome && q.water !== 'aquatic' &&
+    const tank = biome === 'reef';
+    const kinds = Object.values(SPECIES).filter(q => q.biome === biome && (q.water === 'aquatic') === tank &&
       (mix.name !== 'Taiga lakeshore' || q.group !== 'prehistoric'));
     /** The mean score for Plants, and how often the zookeeper would have some of them cleared. */
     const paint = (even: boolean, strokes: number) => {
       let score = 0, clear = 0, n = 0;
       for (const [w, h] of [[8, 8], [12, 10]]) for (let k = 0; k < 8; k++) {
-        const s = field({ seed: 1000 + k * 37 }), e = yard(s, 10, 10, w, h, 'moat', soil), tiles = [...e.tiles]; if (land) must(s, landscapeStroke(s, land, tiles)); else if (mix.name === 'Lily pond') must(s, { type: 'terrain', terrain: 'fresh', tiles: box(s, 13, 13, 4, 3) });
+        const s = field({ seed: 1000 + k * 37 }), e = yard(s, 10, 10, w, h, tank ? 'tank_glass' : 'moat', soil), tiles = [...e.tiles]; if (land) must(s, landscapeStroke(s, land, tiles)); else if (mix.name === 'Lily pond') must(s, { type: 'terrain', terrain: 'fresh', tiles: box(s, 13, 13, 4, 3) });
         for (let i = 0; i < strokes; i++) { const items = scatterMix(s, tiles, even ? { ...mix, layout: undefined } : mix, i + 1); if (items.length) must(s, { type: 'prop', items }); }
         for (const q of kinds) {
           n++; score += forecast(s, e.id, q.id).parts.find(p => p.key === 'foliage')!.score;
@@ -95,6 +101,31 @@ test('nothing tall stands beside a path and planting thins along a fence', () =>
     rim += n.filter(p => edge.has(at(s, p))).length / edge.size; inner += n.filter(p => !edge.has(at(s, p))).length / (e.tiles.length - edge.size);
   }
   assert.ok(rim < inner * 0.7, `${rim} against ${inner}`);
+});
+
+test('reef shelves frame open sand, step down at the glass and include all the corals', () => {
+  const mix = garden('Coral windows'), types = new Set<string>();
+  let front = 0, back = 0, clear = 0;
+  for (const seed of seeds) {
+    const s = field({ seed }), tank = yard(s, 10, 10, 16, 12, 'tank_glass', 'sand');
+    pave(s, 10, 22, 16, 1);
+    const before = keys(s.state.props);
+    const sites = scatterMix(s, tank.tiles, mix, 1);
+    assert.deepEqual(keys(sites), keys(scatterMix(s, [...tank.tiles].reverse(), mix, 1)));
+    clear += 1 - new Set(sites.map(p => at(s, p))).size / tank.tiles.length;
+    for (const p of sites) {
+      types.add(p.def);
+      if (p.y >= 21) assert.ok(PROPS[p.def].height <= LOW, p.def);
+      if (p.y >= 20) front++;
+      if (p.y < 12) back++;
+    }
+    must(s, { type: 'prop', items: sites });
+    assert.ok(s.undo().ok);
+    assert.deepEqual(keys(s.state.props), before);
+  }
+  assert.ok(back > 2 * front && front > 0);
+  assert.ok(clear / seeds.length > .5 && clear / seeds.length < .9);
+  assert.deepEqual(types, new Set(mix.ids));
 });
 
 test('reeds gather along the water and lilies leave some of it open', () => {
@@ -152,7 +183,7 @@ test('mixes without a layout, or with one nobody knows, plant evenly as before',
 
 test('the four new landscapes keep small pools, a dry wash, matching plants and names of their own', () => {
   const [savanna, glade, rain, wash] = ['Savanna', 'Woodland glade', 'Rainforest floor', 'Desert wash'].map(n => LANDSCAPES.find(l => l.name === n)!);
-  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 19);
+  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 21);
   for (const land of LANDSCAPES) { const mix = landscapeMix(land); assert.ok(mix.ids.length <= 6 && new Set(mix.ids).size === mix.ids.length); assert.ok(mix.layout! in LAYOUTS); }
   for (const seed of seeds) {
     const s = field({ seed }), tiles = box(s, 8, 8, 30, 24), wet = (l: typeof savanna) => landscapeStroke(s, l, tiles).soils!.filter(id => TERRAIN[id].water).length / tiles.length;

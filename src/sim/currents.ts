@@ -1,3 +1,4 @@
+import { walksOnBed } from '../core/marine.ts';
 import { current, swimStyle, throughCurrent, type Current, type Run } from '../core/currents.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { SPECIES } from '../content/index.ts';
@@ -9,7 +10,7 @@ import { likedToys } from './suitability.ts';
 
 export function ridesCurrent(a:Animal,b:Building){
   return current(b.def)&&b.open&&b.condition>0&&likedToys(a.species).includes(b.def)&&
-    !['octopus','atlantic_horseshoe_crab','spider_crab','blue_ring','axolotl','epaulette','frogfish','eurypterus'].includes(a.species);
+    !walksOnBed(a.species)&&!['octopus','blue_ring','axolotl','epaulette','frogfish','eurypterus'].includes(a.species);
 }
 
 function course(a:Animal,b:Building,key:Current,body:Body){

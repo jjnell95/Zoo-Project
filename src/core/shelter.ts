@@ -10,7 +10,7 @@ const COVER = new Set<SpeciesId>([
   'blue_tang','blue_ring','yellow_tang','discus','lionfish','leafy_seadragon','copperband',
   'bannerfish','archerfish','garibaldi','piranha','regal_angelfish','parrotfish','cuttlefish',
   'sea_turtle','hawksbill','epaulette','bluespot','ribbon_eel','motoro','octopus','wrasse',
-  'moray','atlantic_horseshoe_crab','spider_crab','wobbegong','zebra_shark',
+  'spiny_lobster','bowmouth','cowfish','porcupinefish','moray','atlantic_horseshoe_crab','spider_crab','wobbegong','zebra_shark',
 ]);
 
 export function fitsOpening(sp:SpeciesDef,b:BuildingDef){

@@ -71,6 +71,7 @@ import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
 import { Watch } from './problems.ts';
 import { Wildlife } from './wildlife.ts';
+import { FieldStars } from './field-stars.ts';
 import { Inspector } from './inspect.ts';
 import { Books } from './books.ts';
 import { parkGuide } from './guide.ts';
@@ -173,6 +174,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   let keyed = false;                                         // what has the focus was reached with the keyboard. Asked when it gets it: any key pressed later makes a button that was only clicked look just the same
 
   const app: App = {
+    fieldStars:new FieldStars(),
     game, root, prefs, daylight: new Daylight(prefs), tools: null as unknown as Tools, watch: null as unknown as Watch,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q), nameAnimals: ids => dialogs.nameAnimals(ids, refresh),
@@ -291,6 +293,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     show(ref, span, tab) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref, tab); if (p) aim(p.x, p.y, span); },
     go(x, y, span) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y, span); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
+    spotlight(id,route,notes) {
+      if(live||transport.active||dialogs.open())return;
+      keys.clear();hud.closePop();wildlife.spotlight(id,route,notes);
+    },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref,(ref?.type==='staff'&&game.sim?.d.byId.staff(ref.id)?.role==='aquarist')||
       (ref?.type==='building'&&game.sim?.d.byId.building(ref.id)?.def==='show_stadium')); root.classList.toggle('following', !!ref); }, following: () => following,
     book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { app.tools.mark([]); if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
@@ -456,7 +462,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }
     },
     toast: (t, tone) => hud.toast(t, tone), loaded,
-    frame(dt) {
+    frame(dt,elapsed=dt) {
       if (!playing || !game.sim) { title.frame(dt); portraits.pump(share(dt, 6)); return; }
       // The wildlife camera keeps the light it was opened in. Tank tours and trials hold up this frame, and postcards the clock.
       const turned = game.speed() && !wildlife.active ? app.daylight.frame(dt) : null; if (turned) game.view.light(turned, false, SLOW_TURN);
@@ -467,7 +473,11 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }
       if (live) { live.frame(dt); return; }
       if (transport.active) { transport.frame(dt); clock+=dt; if(clock>=REFRESH){clock=0;transport.update();}return; }
-      if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
+      if (!wildlife.active) { pan(dt); app.tools.frame(dt); }
+      // Keep guided visits on real time even when a slow renderer caps
+      // animation steps. A resumed tab never skips an entire animal.
+      else if (!dialogs.open()) wildlife.frame(Math.min(2,elapsed));
+      hud.frame(dt); parkView.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
   function refresh() { if(transport.active) {transport.update();return;} if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
@@ -479,7 +489,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     habitat: () => app.habitat(), walk: () => app.habitat(undefined, undefined, 'walk'),
     gap: () => app.habitat(undefined, undefined, true), office: () => app.manageGuests('office'),
     live: () => { if (!app.sim().state.planning) app.livePark(); },
-    next: () => { app.watch.next(); refresh(); }, guide: () => openGuide(),
+    next: () => { app.watch.next(); refresh(); }, guide: () => openGuide(), spotlight: () => app.spotlight(),
     colors: () => { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); },
     zoo: () => { app.book(books.current() === 'zoo' ? null : 'zoo'); app.sfx('click'); },
   };

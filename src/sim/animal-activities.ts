@@ -56,6 +56,8 @@ const voices:Partial<Record<SpeciesId,string>>={
   mammoth:'Trumpet',trumpeter_swan:'Trumpet',black_swan:'Call',black_necked_swan:'Call',canada_goose:'Honk',bar_headed_goose:'Honk',
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
+  quokka:'Cluck', numbat:'Squeak', tree_kangaroo:'Cluck', proboscis_monkey:'Honk', crowned_pigeon:'Coo', bali_myna:'Whistle',
+  sumatran_tiger:'Roar', harpy_eagle:'Call', fossa:'Growl',
   black_howler:'Howl', tufted_capuchin:'Chatter', humboldt_penguin:'Bray', lowland_tapir:'Whistle', quetzalcoatlus:'Rasp',
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
   elephant_seal:'Rear and bellow',hamadryas_baboon:'Bark',cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'

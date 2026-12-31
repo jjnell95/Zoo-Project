@@ -33,7 +33,7 @@ export class PortraitSight {
   ledge?:{x:number;y:number};
   /** The body and its tangent, independent of where a close shot is aimed. */
   dive?: { x:number;z:number;y:number;span:number;depth:number };
-  swimmer?: { spread?: number; x: number; z: number; up: number; length: number; heading: number };
+  swimmer?: { wake?: { phase:number; strength:number }; spread?: number; x: number; z: number; up: number; length: number; heading: number };
   den?:number; // look into this shelter, keeping the bed and far wall
   audience?:number; // keep ticket holders in a wide stage shot
   venue?:number; // the live stage is part of the subject

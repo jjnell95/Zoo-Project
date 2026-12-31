@@ -12,7 +12,7 @@ export const deskActions = {
   workshop: ['H', 'Building workshop'], plaza: ['J', 'Plazas'], transport: ['T', 'Transport'],
   colors: ['C', 'Colors and paint'], office: ['P', 'Park office and gradual growth'],
   live: ['U', 'Run the zoo on a live map'], next: ['N', 'Go to the next problem'],
-  zoo: ['Z', 'Zoo status'], guide: ['M', 'Park guide'],
+  zoo: ['Z', 'Zoo status'], guide: ['M', 'Park guide'], spotlight: ['V','Watch must-see animals'],
 } as const;
 export type DeskAction = keyof typeof deskActions;
 export const shifted = new Map(Object.entries(deskActions).map(([id, [key]]) => ['Key' + key, id as DeskAction]));

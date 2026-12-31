@@ -17,6 +17,7 @@ const NEEDED: Record<string, Record<string, string>> = {
 };
 const GOT: Partial<Record<BuildingId, string>> = {
   cedar_terrace:'Ate on the cedar terrace', wildlife_studio:'Chose a wildlife print', ranger_club:'Played the ranger quiz', steppe_kitchen:'Shared a plate of empanadas',
+  whale_watch:'Joined a whale watch',predator_hide:'Looked for predators',manta_gliders:'Rode the manta gliders',coconut_cafe:'Shared fruit bowls and cold coconut water',
   balloon_safari: 'Rode in a balloon', panda_buns: 'Picked up warm panda buns',
   track_lab: 'Matched animal tracks', firefly_glade: 'Rested with the fireflies',
   refill_station:'Refilled a bottle', orchard_cart:'Picked up fresh fruit', trail_lodge:'Stopped at the trailhead',

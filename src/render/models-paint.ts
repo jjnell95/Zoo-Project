@@ -20,6 +20,10 @@ const counter = (c: string): Areas => ({ main: [board(c)], accent: [C.gold], not
 const jade = '#16847D', forest = '#235842';
 
 export const AREAS: Record<Painted, Areas> = {
+  whale_watch:{main:['#185474'],accent:['#38B6BA']},
+  predator_hide:{main:['#385E38'],accent:['#CC6732']},
+  manta_gliders:{main:['#185474'],accent:[C.gold]},
+  coconut_cafe:{main:['#137C71'],accent:['#EE6647']},
   balloon_safari: { main: ['#22547A', '#C03242'], accent: [C.gold] },
   wildlife_studio: { main:['#287C88'], accent:['#E7A54D'] },
   ranger_club: { main:['#386344'], accent:['#D4813E'] },

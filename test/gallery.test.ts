@@ -337,7 +337,7 @@ test('the preview shows the replanted reef and actual portals. A vertical route 
 });
 
 import { Stage } from '../src/render/view.ts';
-import type { InstancedMesh } from 'three';
+import { Frustum, Matrix4, type InstancedMesh } from 'three';
 test('the map redraws gallery shells and glass after moving back into view at every quarter turn',()=>{
   const {s,w}=pair(true),stage=new Stage(s,true);
   try{
@@ -364,5 +364,56 @@ test('the map redraws gallery shells and glass after moving back into view at ev
     stage.rig.place(w.w-4,w.h-4,9);frame();
     assert.equal(opaque.count,0);
     assert.equal(glass.visible,false);
+  }finally{stage.dispose();}
+});
+
+test('close-ups keep nearby tunnel bays while a walk inside the tunnel can see the full length',()=>{
+  const {s,w}=pair(true);
+  const near=spawnAnimal(s,'mako','f',12.5,13.5),far=spawnAnimal(s,'sumatran_tiger','f',w.w-7,w.h-7);
+  const stage=new Stage(s,true);
+  try{
+    stage.closeUp(true);
+    const watch=(id:number)=>stage.frame(.05,1,null,{type:'animal',id});
+    const {bays}=glassPassages(s);
+    const picture=new Frustum(),matrix=new Matrix4();
+    // Looking along a tunnel can put all sixteen bays in the margin.
+    // Check the identities of the visible sections at each angle.
+    const check=(mesh:InstancedMesh)=>{
+      assert.ok(mesh.visible&&mesh.count>0);
+      const drawn=new Set<number>();
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix);
+        drawn.add(matrix.elements[12]);
+      }
+      for(const {m} of bays){
+        if(picture.intersectsSphere(mesh.geometry.boundingSphere!.clone().applyMatrix4(m)))
+          assert.ok(drawn.has(m.elements[12]),mesh.name+' at '+m.elements[12]);
+      }
+    };
+    for(const shadows of [false,true]){
+      stage.afford({dots:1,plain:96,shadows,bare:!shadows},1024);
+      for(const [width,height] of [[1280,720],[390,844]]){
+        stage.rig.resize(width,height);
+        stage.rig.inset=height>width?.38:.14;
+        watch(far.id);
+        const shell=stage.scene.getObjectByName('Gallery · lagoon') as InstancedMesh;
+        const glass=stage.scene.getObjectByName('Aquarium passage') as InstancedMesh;
+        assert.equal(shell.count,0);
+        assert.equal(glass.count,0);
+        for(let i=0;i<6;i++){
+          watch(near.id);
+          const cam=stage.rig.camera;
+          picture.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+          check(shell);check(glass);
+          stage.rig.orbit(153,i%2?61:-61);
+        }
+      }
+    }
+    stage.closeUp(false);
+    stage.touring=true;
+    stage.rig.place(w.w-7,w.h-7,4);
+    stage.frame(.05,1,null,null);
+    const all=stage.scene.getObjectByName('Aquarium passage') as InstancedMesh;
+    assert.equal(all.count,16);
   }finally{stage.dispose();}
 });

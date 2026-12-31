@@ -1,3 +1,4 @@
+import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { habitatPool } from './shore-editor.ts';
 import { WATER_SHAPES } from '../sim/pools.ts';
 import { exhibitRow, type RowEdit } from './exhibit-row.ts';
@@ -389,6 +390,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       h('small',null,p.paint?'Painted tiles stay put when you adjust the automatic landscape.':sp.designNote),
       grid(slider('Foliage','foliage'),slider('Rocks','rocks')),
       !tank&&waterLevel(),
+      tank&&choose('Aquarium lighting',[undefined,...TANK_LIGHTS],p.tankLight,
+        key=>key?FILTERS[key].name:'Natural',key=>{p.tankLight=key;}),
       !tank&&h('div',{class:'hp-sizes hp-plant-top'},
         btn('Shape water',water,{icon:'wave',kind:'main'}),
         p.poolPlan&&btn('Automatic pool',()=>{delete p.poolPlan;delete p.water;render();})),
@@ -449,7 +452,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }));
     if(panel)panel.scrollTop=0;
     sheet.querySelector<HTMLButtonElement>('.hp-wild-tabs [aria-pressed=true]')?.focus({preventScroll:true});
-  },{icon:'tree',title:'Explore editable habitats from nine regions'});
+  },{icon:'tree',title:'Find editable habitats by wildlife group or biome'});
   function applyDraft(plan:Enclosure,rotation:Rot,mirror:boolean){
     p=plan;turn=rotation;flip=mirror;tab='Animals';activeGroup=undefined;
     drafts.set(key,p);

@@ -280,7 +280,10 @@ export function readState(text: string): Loaded {
   }
   mendLooks(state.buildings); mendLines(state);
   must(validDistricts(state),'invalid linked district');
-  if(whole(1,1e12)(r.counters?.rangerPins)) state.counters.rangerPins=r.counters!.rangerPins;
+  for(const k of ['rangerPins','whaleSightings','predatorSightings','gliderRides'] as const){
+    const n=r.counters?.[k];
+    if(whole(1,1e12)(n))state.counters[k]=n;
+  }
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;
   if(state.design && r.counters?.birthsBySpecies){

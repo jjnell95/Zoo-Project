@@ -1,6 +1,6 @@
 # Zoo Director · Wildlife and gardens
 
-This edition builds from the editable Southern Skies project. There are 389 species, 151 building definitions, 337 props, 35 research entries, 15 tour parks and 13 scenarios. The source baseline had 383 species and 149 buildings. The original Southern Skies HTML still opens separately.
+The [island parks](ISLANDS.md) bring the collection to 410 species, 155 building definitions, 341 scenery pieces in the catalog and 17 tour parks. The build and test notes below describe the earlier Wildlife and gardens release, which added six species and two buildings to the Southern Skies project.
 
 ## Run and build
 

@@ -1,4 +1,5 @@
 // Paint and colors: the swatches, the scheme cards of the Colors tab, the brush, and the same swatches in the panels of a building, a sign and an exhibit.
+import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { h, Binds, editable, isPhone, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, section } from './parts.ts';
@@ -76,4 +77,25 @@ export function fenceColor(app: App, b: Binds, E: () => Exhibit): HTMLElement {
   const sim = app.sim(), id = E().id; let at = -1, takes = false;
   const can = () => { if (at !== sim.d.versions.barriers) { at = sim.d.versions.barriers; const w = sim.state.world; takes = outline(w, E().tiles).some(e => w.barrier[e] && stainable(BARRIER_IDS[w.barrier[e] - 1])); } return takes; };
   return b.show(section('Fence color', swatches(b, 'Paint', () => E().stain ?? null, v => app.run({ type: 'stain', exhibit: id, stain: v === 'own' ? null : v }, 'click'), { none: null, plain: 'As built' })), can);
+}
+
+/** Cosmetic light filters. Water quality remains visible through all five. */
+export function tankLighting(app:App,b:Binds,get:()=>Exhibit){
+  const label='Aquarium lighting';
+  const chosen=b.text(h('span',{class:'paint-name'}),()=>{
+    const key=get().tankLight;
+    return key?FILTERS[key].name:'Natural';
+  });
+  return h('div',{class:'paint-row',role:'group','aria-label':label},
+    h('p',{class:'paint-head'},h('b',null,label),chosen),
+    h('div',{class:'cans'},[null,...TANK_LIGHTS].map(light=>{
+      const title=light?FILTERS[light].name:'Natural lighting';
+      const swatch=h('button',{title,'aria-label':title,class:'can'+(light?'':' can-own'),
+        style:light?'--paint:'+FILTERS[light].swatch:undefined,
+        onclick:()=>{
+          if((get().tankLight??null)!==light)app.run({type:'tankLight',exhibit:get().id,light},'click');
+          b.update();
+        }},!light&&icon('undo'));
+      return b.attr(swatch,'aria-pressed',()=>String((get().tankLight??null)===light));
+    })));
 }

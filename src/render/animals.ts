@@ -17,7 +17,7 @@ import { dabbleAt, onBack, waterfowl } from '../core/waterfowl.ts';
 import { biteRadius } from './animals-fruit.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
-import { spinnerRoll } from '../core/breach.ts';
+import { spinnerRoll, breachPose } from '../core/breach.ts';
 import { Lanterns } from './animals-lantern.ts';
 import { pinniped } from '../sim/coastal.ts';
 // All animals, instanced per part and animated procedurally.
@@ -55,6 +55,7 @@ import { biteHeight, mealAt, Mouthfuls, settleBite } from './animals-meal.ts';
 import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
 import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
+import type { WaterCue } from '../core/game.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat, reefSurface, SURFACE } from './animals-surfaces.ts';
@@ -94,7 +95,7 @@ import { HOWL_TICKS } from '../core/chorus.ts';
 import { fishingAt, plunger } from '../core/fishing.ts';
 import { coat } from './animals-grooming.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
-import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
+import { Cue, Rig, animate, hurry, settle, strideOf, trick, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
 import { SPRAYS } from './animals-waterlife.ts';
 
@@ -144,11 +145,12 @@ const AHEAD = 8;                     // frames from one animal shaped ahead of t
 /** What the herd's shader makes of a skin (view-herd.ts). */
 const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
 function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
+  if (s === 'gray_whale'||s==='right_whale'||s==='fin_whale'||s==='pilot_whale'||s==='irrawaddy') return SURFACE.whale;
   if (s === 'snowshoe_hare') return 246;
   if (BONY_FISH.has(s)) return s === 'moray' || s === 'seahorse' || s === 'leafy_seadragon' ? 84 : 64;
   if (SHARKS_RAYS.has(s)) return 94;
   if (s === 'atlantic_horseshoe_crab') return 124;
-  if (s === 'spider_crab') return 146;
+  if (s === 'spider_crab' || s === 'spiny_lobster') return 146;
   if (s === 'armadillo' || s === 'pangolin' || s === 'ground_pangolin') return 127;
   if (s === 'marine_iguana' || LAND_REPTILES.has(s) && !SNAKES.has(s)) return 111;
   if (s === 'pallas_cat' || s === 'japanese_macaque' || s === 'mountain_goat' || s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
@@ -214,10 +216,10 @@ class Batch {
 }
 
 /** Everything remembered about one animal between frames. */
-interface Actor {
+class Actor {
   beach?:boolean;
-  support: Bank;
-  a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
+  support = new Bank();
+  cue: Cue; seen = 0;
   skin?: ArtSkin;
   pigment: number;
   /** Local bounds of the posed occupant, including the turn to lie down. */
@@ -228,19 +230,30 @@ interface Actor {
   seat?: Float32Array;
   feet?: Float32Array;
   outline?: Float32Array; // centres of the animated chest, neck, head and hips
-  wake: number;
+  wake = 0;
   pair?: number;           // 0..1 how far two that groom are drawn at the size they have on the ground
   wetFeet?: number;
   drag?: number;
   crown?: number; // height of the posed head above the belly on a beach
   mud?: number;
-  damp: number;            // 0..1 how wet the fur is
+  damp = 0;            // 0..1 how wet the fur is
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
   spine?: Float32Array;
   brow?: THREE.Vector4;
   arms?: Float32Array;
-  x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
-  size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
+  x: number; y: number; z: number; heading: number;
+  scale = 1; floor = 0; sink = 0; nextLook = 0; ground = 0; slope = 0; bank = 0; away = false;
+  size: number; tone: [number, number, number]; apart = 1;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
+
+  constructor(public a: Animal, public rig: Rig, public batches: Batch[], grown: number) {
+    const v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
+    this.cue = new Cue(hash2(a.id, 17), a.sex === 'm');
+    this.cue.grown = grown;
+    this.pigment = pigmentIndex(a.species, colorIndex(a));
+    this.x = a.x; this.y = a.z; this.z = a.y; this.heading = a.heading;
+    this.size = 0.96 + 0.08 * hash2(a.id, 3);
+    this.tone = [v + warm, v, v - warm];
+  }
 }
 
 const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
@@ -337,6 +350,33 @@ function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: numb
   out[o + 14] = cx * m3 + cy * m7 + cz * m11 + root[11];
   out[o + 15] = 1;
 }
+
+/** Batch the pose with one pigment seed per animal. Only muddy coats
+ * need to be shaded separately for each part of the body. */
+function writeParts(k: Actor, J: Joints, tr: number, tg: number, tb: number, surface: number): void {
+  const { cue: c, rig, batches } = k, { bindings } = rig;
+  const seed = k.pigment + Math.min(c.seed,.999998);
+  const spine = rig.plan.serpentine && (k.spine ??= new Float32Array(3*batches.length));
+  for (let i = 0; i < batches.length; i++) {
+    const b = batches[i], n = b.slot(), t = b.color;
+    writeMatrix(b.matrix, n * 16, J, i);
+    b.seeds[n] = seed;
+    if (b.bends && bindings) writeSkin(b.bends,n,J,bindings[i]);
+    if (spine) {
+      const p = n * 16 + 12;
+      spine[i*3] = b.matrix[p]; spine[i*3+1] = b.matrix[p+1]; spine[i*3+2] = b.matrix[p+2];
+    }
+    if (b.surface) b.surface[n] = surface;
+    if (b.lids) b.lids[n] = eyelids(c, rig);
+    if (k.mud) {
+      const coat = k.mud * clamp(1.26-.96*rig.parts[i].at[1]/rig.back,.18,1);
+      t[n*3]=tr*(1-.179*coat); t[n*3+1]=tg*(1-.44*coat); t[n*3+2]=tb*(1-.611*coat);
+    } else {
+      t[n*3]=tr; t[n*3+1]=tg; t[n*3+2]=tb;
+    }
+  }
+}
+
 /** Put the root of a baby on the body that carries it: chest to chest, along the back, or belly to belly. Two on one back lie side by side. */
 function sitOn(by: Actor, k: Actor, id: number): void {
   const m = by.seat!, how = k.rig.plan.carry!, at = by.rig.parts[0].at, s = k.scale, side = how.how === 'back' ? (id % 2 ? 1 : -1) * how.at[2] : 0, p = [how.at[0] - at[0], how.at[1] - at[1], side], ax = [0, 4, 8].map(o => { const l = Math.hypot(m[o], m[o + 1], m[o + 2]) || 1; return [m[o] / l, m[o + 1] / l, m[o + 2] / l]; });
@@ -350,9 +390,9 @@ function sitOn(by: Actor, k: Actor, id: number): void {
 /** A star of the show and the pool it does it in (view-stars.ts): the middle of the building, how it is turned, the height of the water, the ring the simulation has it swim in its own tank, and the one it is drawn on. */
 export interface Turn { x: number; z: number; turn: number; water: number; cx: number; cy: number; ring: { x: number; z: number; rx: number; rz: number } }
 const waterAt = (w: World, x: number, y: number) => inside(w, Math.floor(x), Math.floor(y)) && !!TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(y) * w.w + Math.floor(x)]]]?.water;
-const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: Infinity, seed, style: seed, phase: seed, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, over: 0, leaps: 0, spin: 0, look: 0, grown: 1, male, slope: 0, bank: 0, droop: 0, dive: 0, plunge: 0, peer: 0, beat: -1, carry: false, p: newPose() });
 
 export class AnimalRenderer {
+  onWater?:(cue:WaterCue,x:number,up:number,z:number,length:number)=>void;
   private mat = modelMaterial();
   // A single transparent instance batch for jelly bells. The oral arms and
   // radial canals use the opaque herd pass and show through the bell.
@@ -598,7 +638,6 @@ export class AnimalRenderer {
       const tb = hue[2] * k.tone[2] * (1 + .23 * lit) * k.apart * (soaked + .05*k.damp);
       // Heights 0..6.2 fit a byte in units of 1/40 tile. Zero means dry.
       const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + (k.beach?-POND_SURFACE:TANK_DEPTH))) : 0;
-      const spine = L.serpentine && (k.spine ??= new Float32Array(3 * k.batches.length));
       const drawing = art.animal(a.species,k.rig.box.max.y*k.scale*dots,!!k.skin);
       if (drawing) {
         if (!k.skin) {
@@ -612,20 +651,7 @@ export class AnimalRenderer {
         k.skin.dispose();
         k.skin = undefined;
       }
-      if (!drawing) for (let i = 0; i < k.batches.length; i++) {
-        const b = k.batches[i], n = b.slot(), t = b.color;
-        writeMatrix(b.matrix, n * 16, J, i);
-        b.seeds[n] = k.pigment + Math.min(c.seed,.999998);
-        if (b.bends && k.rig.bindings) writeSkin(b.bends,n,J,k.rig.bindings[i]);
-        if (spine) {
-          const p = n * 16 + 12;
-          spine[i*3] = b.matrix[p]; spine[i*3+1] = b.matrix[p+1]; spine[i*3+2] = b.matrix[p+2];
-        }
-        if (b.surface) b.surface[n] = surface;
-        if (b.lids) b.lids[n] = eyelids(c, k.rig);
-        const coat=k.mud ? k.mud*clamp(1.26-.96*k.rig.parts[i].at[1]/k.rig.back,.18,1) : 0;
-        t[n * 3]=tr*(1-.179*coat);t[n * 3+1]=tg*(1-.44*coat);t[n * 3+2]=tb*(1-.611*coat);
-      }
+      if (!drawing) writeParts(k,J,tr,tg,tb,surface);
       if (this.shade?.u.uPlain.value && half*dots>6 && !L.swimmer && !L.serpentine && k.rig.legs.length) {
         // Use the same joint positions as the mesh so even a bending
         // neck or a bobbing head keeps the right cast on the grass.
@@ -871,9 +897,8 @@ export class AnimalRenderer {
   }
   /** A first sighting: no easing, straight into its present act. */
   private join(a: Animal, grown: number, young: boolean): Actor {
-    const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
-    const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
-    return { a, rig, support:new Bank(), pigment:pigmentIndex(a.species,colorIndex(a)), wake:0, damp:0, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
+    const rig = rigOf(a.species, a.sex === 'm', young);
+    return new Actor(a, rig, this.batchesFor(a.species, rig), grown);
   }
   private turn = 0;
   /** While the camera rests, shape the animals that live in other parts of the zoo, one at a time with a pause between, so that they
@@ -890,7 +915,7 @@ export class AnimalRenderer {
       const id = s + '|' + k;
       let b = this.batches.get(id);
       if (!b) {
-        const material = s === 'moon_jelly' && i === 0 ? this.bell : this.mat;
+        const material = (s === 'moon_jelly'||s==='spotted_jelly') && i === 0 ? this.bell : this.mat;
         this.batches.set(id,b = new Batch(this.scene,rig.geo[i],material));
       }
       return b;
@@ -1277,17 +1302,31 @@ export class AnimalRenderer {
       c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
       const long = r.spec.len * k.scale, high = Math.max(0, (y - TANK_DEPTH) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);
       if (!snap && !held && lastAir < .89 && c.air >= .89 && c.dry < .05 && out === 0 &&
-          (a.species === 'blue_whale' || a.species === 'humpback' || a.species === 'sperm_whale' || a.species === 'livyatan' || a.species === 'basilosaurus')) {
-        const blowhole = long * (a.species === 'sperm_whale' || a.species === 'livyatan' ? .425 : a.species === 'basilosaurus' ? .405 : .296);
-        this.splashes.blow(x + Math.cos(k.heading)*blowhole, top, z + Math.sin(k.heading)*blowhole, long);
+          (a.species==='right_whale'||a.species==='gray_whale'||a.species==='fin_whale'||a.species==='pilot_whale'||
+           a.species === 'blue_whale' || a.species === 'humpback' || a.species === 'sperm_whale' || a.species === 'livyatan' || a.species === 'basilosaurus')) {
+        const blowhole = long * (a.species === 'sperm_whale' || a.species === 'livyatan' ? .425 : a.species === 'basilosaurus' ? .405 : a.species==='pilot_whale' ? .389 : .296);
+        const bx=x+Math.cos(k.heading)*blowhole,bz=z+Math.sin(k.heading)*blowhole;
+        this.splashes.blow(bx,top,bz,long,a.species==='right_whale'?k.heading:undefined);
+        this.onWater?.('spout',bx,top,bz,long);
       }
+      c.breach=act==='play'&&c.dry<.05?breachPose(a,sim.state.tick-1+alpha,y-TANK_DEPTH):undefined;
       // Entering a close-up is not a fresh impact. Preserve existing
       // spray at pause, and only launch new water on a real crossing.
       if (!snap&&!held) {
-        if (out > .02 && was < .02) { c.leaps++; this.splashes.burst(x,top,z,long*.55); }
-        else if (out < .02 && was > .02) this.splashes.burst(x,top,z,long);
+        // Compare the same eased height on both frames. Mixing the raw
+        // height with the last eased value skipped impacts at small steps.
+        const launch=c.over>=.02&&was<.02,land=c.over<.02&&was>=.02;
+        if(launch)c.leaps++;
+        if(launch||land) {
+          this.splashes.burst(x,top,z,long*(launch?.55:1),c.breach?1.36:1);
+          this.onWater?.(launch?'launch':'splash',x,top,z,long);
+          if(c.breach){
+            const reach=long*(land?.29:-.23);
+            this.splashes.skim(x+reach*Math.cos(k.heading),top,z+reach*Math.sin(k.heading),long,k.heading,land);
+          }
+        }
       }
-      if (c.display) c.spin=0;
+      if (c.display||c.breach) c.spin=0;
       else if (a.species==='spinner_dolphin') c.spin=act==='play'&&out>0?spinnerRoll(a,sim.state.tick-1+alpha):0;
       else if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
       k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
@@ -1604,7 +1643,7 @@ export class AnimalRenderer {
     const drawing = authored ? art.animal(s, Infinity) : null;
     const id = `${s}|${sex}|${young}|${!!drawing}`; let g = this.stills.get(id);
     if (!g) {
-      const rig = rigOf(s, sex === 'm', young), c = newCue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1;
+      const rig = rigOf(s, sex === 'm', young), c = new Cue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1;
       if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; } rig.spec.sitter?.(c);
       const J = animate(rig, c), scale = (drawnLength(s) / rig.spec.len) * build(rig.spec, c.grown, c.male), parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4();
       setRoot(0, 0, 0, 0, 0, 0, scale);

@@ -34,6 +34,7 @@ export const PATTERNS = {
   scottish_wildcat:[-.332,0,.385,.463],
   sand_cat:        [-.29,0,.335,.356],
   fallow_deer:     [-.796,0,1.045,1.32],
+  sumatran_tiger:  [-.9,0,1.14,1.35],
 } as const satisfies Partial<Record<SpeciesId, [number, number, number, number]>>;
 // Both sheets use identical normalized coordinates and cell order.
 export const PATTERN_SIDE = 512;

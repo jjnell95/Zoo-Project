@@ -85,6 +85,11 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   cleaner_wrasse:['bubble',1.71,.38], barracuda:['bubble',1.39,.38], discus:['bubble',1.67,.38],
   cardinal_tetra:['bubble',1.71,.38], arapaima:['bubble',0.80,.38], piranha:['bubble',1.63,.38],
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
+  quokka:['cluck',1.28,.52], numbat:['squeak',1.34,.44], tree_kangaroo:['cluck',.91,.62], proboscis_monkey:['wahoo',.82,.8],
+  crowned_pigeon:['hoot',.71,.52], bali_myna:['lakeWhistle',1.56,.68], irrawaddy:['whistle',1.18,.57],
+  bowmouth:['bubble',.78], cowfish:['bubble',1.62], porcupinefish:['bubble',1.26], spiny_lobster:['bubble',1.47], spotted_jelly:['bubble',1.88],
+  right_whale:['song',.62], fin_whale:['song',.41], gray_whale:['song',.78], pilot_whale:['whistle',.63],
+  mako:['bubble',.73], great_hammerhead:['bubble',.52], sumatran_tiger:['roar',1.05,.96], harpy_eagle:['peep',.59,.77], fossa:['growl',1.62,.64],
   humboldt_penguin:['bray',1.67,.62], lowland_tapir:['whistle',.86,.68], tufted_capuchin:['giggle',1.57,.55],
   black_howler:['bellow',.91,.82], atlantic_horseshoe_crab:['bubble',1.32,.27], quetzalcoatlus:['rasp',.81,.79],
   guanaco:['whistle',.78,.56], patagonian_mara:['squeak',1.41,.52], lesser_rhea:['grunt',.93,.7], southern_pudu:['squeak',.66,.44], culpeo:['wolf',1.62,.72],
@@ -484,6 +489,8 @@ const FEMALE:Partial<typeof VOICE>={
   gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  quokka:['squeak',1.31,.53], tree_kangaroo:['squeak',1.18,.47], proboscis_monkey:['peep',1.55,.49],
+  sumatran_tiger:['mew',1.16,.6], harpy_eagle:['peep',1.27,.59], fossa:['squeak',1.19,.54],
   humboldt_penguin:['peep',1.06,.51], lowland_tapir:['whistle',1.42,.58], tufted_capuchin:['squeak',1.41,.47],
   black_howler:['peep',1.18,.42], quetzalcoatlus:['rasp',1.54,.46],
   guanaco:['hum',2.23,.55], patagonian_mara:['squeak',1.72,.49], lesser_rhea:['peep',.95,.45], southern_pudu:['squeak',1.12,.45], culpeo:['squeak',.87,.58],

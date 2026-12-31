@@ -29,6 +29,9 @@ import { weather, type Weather } from './weather.ts';
 import { isAdult } from './animals.ts';
 import { arrivalRate, fairPrice, lookOf, season } from './economy.ts';
 import { cast, line, sightings, worse } from './exposure.ts';
+import { isWatch, watchSubject } from '../core/watch.ts';
+import { watchVisit, watchViews } from './watch.ts';
+import { openSeats, seatFamily } from '../core/gliders.ts';
 import { heard, note, saw, used } from './guest-day.ts';
 import { ACT_ON, attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVisit, outing, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
 import { groupName } from './guest-names.ts';
@@ -103,6 +106,8 @@ function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number
   if(g.visit?.mapStop)g.visit.mapStop = undefined;
   if(g.visit?.appointment)g.visit.appointment = undefined;
   if(g.visit?.aisle)g.visit.aisle = undefined;
+  if(g.visit?.railUsers)g.visit.railUsers = undefined;
+  if(g.visit?.gliders)g.visit.gliders = undefined;
   g.goal = { type, id, tile };
   tally(d, g, 1);
 }
@@ -230,6 +235,18 @@ function atGate(s: Sim, g: GuestGroup, v: Visit): void {
   st.counters.guestsTotal += g.members.length * w; st.counters.guestsThisMonth += g.members.length * w;
   if (ratio > 1.12) { feel(g, -16 * Math.min(1.5, ratio - 1), 'ticket'); if (chance(st, 0.6)) remark(s, g, v, 'gate_dear', { price }, 4); }
   else if (ratio < 0.62) { feel(g, 5); if (chance(st, 0.35)) remark(s, g, v, 'gate_fair', { price }); }
+  // A clear view beside the gate can draw a party straight to the
+  // instruments. Leave room for scheduled walks and ordinary sightseers.
+  if(hash2(g.id,2731,st.seed)<.22&&st.buildings.some(b=>isWatch(b.def)&&b.open)){
+    const d=today(s);
+    for(const c of services(s).list){
+      const {b,door}=c;
+      if(!isWatch(b.def)||!b.open||door<0||b.price*g.members.length>g.money||
+          c.serving.length+c.waiting.length+(d.bound.get(b.id)??0)>=(c.def.capacity??1)||
+          pathDistance(s,v.at,door)>12||!watchViews(s,b).length)continue;
+      if(visitService(s,g,v,c))return;
+    }
+  }
   if(st.trails?.length)offerTrail(s,g,v,today(s).bound,pace(g));
   if (st.explorerMaps && !g.trail && offerMap(s,g,v,st.explorerMaps)) return;
   decide(s, g, v);
@@ -558,7 +575,7 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if (d.weather === 'rain' || d.weather === 'snow') {
       if (c.def.dining === 'restaurant' || (c.b.def === 'picnic_pavilion' || c.b.def==='forest_table')) score += 14;
     }
-    if (d.weather === 'hot' && (c.b.def === 'smoothie' || c.b.def === 'lemonade')) score += 9;
+    if (d.weather === 'hot' && (c.b.def === 'coconut_cafe' || c.b.def === 'smoothie' || c.b.def === 'lemonade')) score += 9;
     if (c.b.def === 'fish_chips' && g.seen.some(id => SPECIES[id].group === 'marine')) score += 15;
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
@@ -593,6 +610,8 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
     else if (b.def==='coral_nursery') want=g.seen.some(id=>SPECIES[id].group==='marine')?74:34;
     else if (b.def==='fossil_gallery') want=g.seen.some(id=>SPECIES[id].group==='prehistoric')?79:38;
+    else if (isWatch(b.def)) want = g.loves.some(id=>watchSubject(b.def,id)) ? 93 : (n ? 68 : 54);
+    else if (b.def === 'manta_gliders') want = (n ? 72 : 43) + (g.seen.some(id=>SPECIES[id].group==='marine') ? 18 : 0);
     else if (b.def === 'balloon_safari') want = n ? 73 : 49;
     else if (b.def === 'track_lab') want = (n ? 55 : 30) + trackBonus(g);
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
@@ -1070,9 +1089,12 @@ export function hearTalk(s: Sim, g: GuestGroup, staff: string, exhibit: number, 
 const LEDGER: Partial<Record<string, LedgerKey>> = { food: 'food', drink: 'food', ride: 'rides', house: 'rides', show: 'rides' };
 
 /** How many in the party will pay this price for this. */
-function buyers(s: Sim, g: GuestGroup, c: Service): number {
+function buyers(s: Sim, g: GuestGroup, c: Service, riders?:number[]): number {
   const { def, b } = c, base = def.price ?? 0;
-  if (b.price <= 0||b.feeding?.deck) return g.members.length;
+  if (b.price <= 0||b.feeding?.deck){
+    if(riders)for(let i=0;i<g.members.length;i++)riders.push(i);
+    return g.members.length;
+  }
   // Up to the usual price almost everybody buys. At double, hardly anybody does.
   const ratio = base > 0 ? b.price / base : 1 + b.price * 4, will = clamp(1.95 - ratio * 0.95 + (g.mood - 60) / 250, 0, 1);
   if (b.def === 'umbrella_cart' || b.def === 'safari_hats') {
@@ -1080,17 +1102,22 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
     return buying && b.price <= g.money && chance(s.state, will) ? 1 : 0;
   }
   let n = 0;
-  for (const m of g.members) {
-    const child = m.kind === 'child';
+  for (let i=0;i<g.members.length;i++) {
+    const m=g.members[i], child = m.kind === 'child';
     let want = 0.95;
     if (b.def === 'ferris_wheel') want = 0.85;
     else if (b.def === 'face_paint') want = child ? 0.95 : 0.07;
     else if (def.role === 'ride') want = child ? 0.95 : m.kind === 'senior' ? 0.2 : 0.4;
     else if (b.def === 'balloon_cart') want = child ? 0.85 : 0.04;
     else if (def.role === 'shop') want = (child ? 0.55 : 0.32) * clamp(g.mood / 65, 0.2, 1.3);
-    if (chance(s.state, want * will)) n++;
+    if (chance(s.state, want * will)) { riders?.push(i); n++; }
   }
   return Math.min(n, Math.floor(g.money / b.price + 1e-6));
+}
+// The gliders have room for four parties, subject to the twelve seats.
+function canServe(c:Service){
+  return c.serving.length < (c.def.capacity ?? 1) &&
+    (c.b.def!=='manta_gliders'||openSeats(c.serving,0).length>0);
 }
 function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id);
@@ -1109,7 +1136,7 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
     shun(s, v, c.b.id, 90); decide(s, g, v); return;
   }
   if (!c || !c.b.open || (c.def.role === 'show' && !boarding(s, c.b))) { decide(s, g, v); return; }
-  if (c.serving.length < (c.def.capacity ?? 1) && !c.waiting.length) { serve(s, g, v, c); return; }
+  if (!c.waiting.length && canServe(c)) { serve(s, g, v, c); return; }
   if (c.waiting.length >= lineLimit(c)) {
     lineOutcome(c.b,g,s.state.tick,'full');
     // Somebody else has the bench: try another. A full line is worth a remark.
@@ -1132,7 +1159,10 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   if (b.def==='wildlife_studio' && (v.portrait || !printSubject(g)) || b.def==='ranger_club' && v.ranger) {
     v.line=0;shun(s,v,b.id,FOR_GOOD);decide(s,g,v);return;
   }
-  const n = b.def === 'sponsor' && !gift ? 0 : buyers(s, g, c);
+  const rays=b.def==='manta_gliders'?openSeats(c.serving,Math.floor(b.used/2)):undefined;
+  const riders:number[]|undefined=rays?[]:undefined;
+  const wanted=b.def === 'sponsor' && !gift ? 0 : buyers(s,g,c,riders);
+  const n=rays?Math.min(wanted,rays.length):wanted;
   const declined=!n&&price>0&&(b.def!=='sponsor'||gift);
   lineOutcome(b,g,s.state.tick,declined?'price':'served');
   v.line = 0;
@@ -1163,8 +1193,13 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     else if (ratio < 0.72 && chance(s.state, 0.25)) remark(s, g, v, 'bargain', { building: b.def, price });
   }
   if (!reserved && b.def !== 'encounter') b.used += n * v.parties;
+  if(b.def==='manta_gliders'){
+    const counts=s.state.counters;
+    counts.gliderRides=(counts.gliderRides??0)+n*v.parties;
+  }
   v.slot = 0;
   while (c.serving.some(o => o.visit!.slot === v.slot)) v.slot++;
+  if(rays&&riders)v.gliders=seatFamily(g.members.length,v.slot,rays,riders,n);
   c.serving.push(g);
   g.state = def.role === 'rest' ? 'rest' : 'use';
   // A show lets everybody out together.
@@ -1179,7 +1214,8 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     feel(g, 3);
     remark(s, g, v, 'seated', {}, 0, true);
   }
-  if(b.def==='cedar_terrace'){
+  if(b.def==='cedar_terrace'||isWatch(b.def)){
+    v.railUsers=isWatch(b.def)&&n<g.members.length?n:undefined;
     v.seen=[];v.looked=s.state.tick;v.best=0;
   }
   [v.sx, v.sy] = servePoint(s, c, g, v.slot);
@@ -1260,6 +1296,10 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     if (b.def === 'wildlife_studio') finishPrint(b,g,v,st.tick);
     if (b.def === 'ranger_club') earnPin(s,b,g,v);
     if (b.def === 'steppe_kitchen') v.bottle=32;
+    if (b.def==='coconut_cafe'&&today(s).weather==='hot'){
+      v.cooledUntil=Math.max(v.cooledUntil??0,st.tick+135);
+      feel(g,4);
+    }
     if (b.def === 'track_lab') g.learning = Math.min(100, g.learning + trackBonus(g));
     if(b.def==='coral_nursery'||b.def==='fossil_gallery'){
       const centerX=b.x+(b.rot%2?def.d:def.w)/2,centerY=b.y+(b.rot%2?def.w:def.d)/2;
@@ -1307,7 +1347,7 @@ function moveLines(s: Sim): void {
   for (const c of services(s).list) {
     if (c.b.queue || c.waiting.length) {
       c.waiting.sort((a, b) => a.visit!.line - b.visit!.line || a.id - b.id);
-      while (c.waiting.length && c.b.open && c.serving.length < (c.def.capacity ?? 1)) { const g = c.waiting.shift()!; serve(s, g, g.visit!, c); }
+      while (c.waiting.length && c.b.open && canServe(c)) { const g = c.waiting.shift()!; serve(s, g, g.visit!, c); }
       for (let i = 0; i < c.waiting.length; i++) [c.waiting[i].visit!.sx, c.waiting[i].visit!.sy] = linePoint(s, c, i);
       c.b.queue = c.waiting.reduce((n, g) => n + people(g), 0);   // in people, as everywhere guests are counted
     }
@@ -1503,8 +1543,9 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
         if(c.b.def==='cedar_terrace'&&!verandaStep(g,v,c.b,true))return;
         finishService(s, g, v); return;
       }
+      if(!v.line&&isWatch(c.b.def))watchVisit(s,c.b,g,v);
       if(!v.line&&c.b.def==='cedar_terrace'){terraceMeal(s,g,v,c.b);return;}
-      if ((c.b.def === 'carousel' || c.b.def === 'turtle_twirl') && !v.line) {
+      if ((c.b.def === 'carousel' || c.b.def === 'turtle_twirl' || c.b.def === 'manta_gliders') && !v.line) {
         const [fw, fd] = footprint(c.def, c.b.rot), t = hash2(g.id, c.b.id) * Math.PI * 2 + now * 0.05;
         v.sx = c.b.x + fw / 2 + Math.cos(t) * 0.95; v.sy = c.b.y + fd / 2 + Math.sin(t) * 0.95;
       }

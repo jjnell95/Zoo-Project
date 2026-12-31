@@ -1,0 +1,78 @@
+/* A single way into the two wildlife routes, separate from park planning. */
+.field-pass,.field-stop {
+  border:1px solid #947140;box-shadow:inset 0 0 0 1px #fff9dc,0 2px 1px #77542b35;
+  border-radius:.52rem;cursor:pointer;display:flex;align-items:center;gap:.63rem;
+  padding:.5rem .78rem;text-align:left;line-height:1.16;color:#154f3a;
+  background:linear-gradient(#fffcdf,#f1d597);font:inherit;
+}
+.field-pass {
+  width:100%;margin-bottom:.72rem;
+  color:#fff6d2;background:linear-gradient(105deg,#143f36,#276553 58%,#175043);
+  border-color:#184234;box-shadow:inset 0 0 0 1px #e3ba79,0 2px 1px #77542b45;
+}
+.field-pass>span {color:#f9edd1;font-size:.95rem;}
+.field-pass>b,.field-pages h3 {font:700 1.19rem/1.16 var(--plate-font);}
+.field-pass>.ic:first-child {height:1.72rem;width:1.72rem;color:#ffd16f;}
+.field-pass strong,.field-pages h3 span {
+  display:flex;align-items:center;gap:.36rem;white-space:nowrap;margin-left:auto;
+  font:700 .97rem var(--text);background:#112e29a6;color:#ffefb7;
+  padding:.27rem .68rem;border-radius:1.2rem;
+}
+.field-pass strong .ic,.field-pages h3 .ic,.field-stop.earned>.ic {
+  color:#ffca48;filter:drop-shadow(0 1px 0 #7f431d);width:1.05rem;height:1.05rem;
+}
+.field-pass:hover {background:#367253;}
+.field-pass:disabled {cursor:wait;}
+.modal.field-album {width:min(65rem,calc(100vw - .9rem));}
+.field-album .modal-body {padding:.84rem 1rem;}
+.field-pages {display:grid;gap:.8rem;line-height:1.24;}
+.field-intro {font-weight:600;color:#274a36;}
+.field-pages>small {font-size:.92rem;color:var(--caption);}
+.field-pages h3 {display:flex;align-items:center;gap:.4rem;margin:0 0 .43rem;color:#17475c;}
+.field-pages section {--wash:#a4d7e3;--ink:#275961;}
+.field-pages section+section {--wash:#bfdb91;--ink:#256045;}
+.field-pages h3::after {content:'';height:1px;flex:1;background:#bf9e65;order:1;}
+.field-pages h3,.field-stop {color:var(--ink);}
+.field-pages h3 span {order:2;background:var(--ink);font-size:.88rem;min-width:5.1rem;justify-content:center;}
+.field-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.43rem;}
+.field-stop {min-width:0;padding:.18rem .67rem .18rem .24rem;background:linear-gradient(#fffee8,#f6e6bc);gap:.59rem;}
+.field-stop b,.field-stop small {display:block;line-height:1.07;}
+.field-stop small {color:#624d2e;font-size:.92rem;margin-top:.19rem;}
+.field-stop>.ic {margin-left:auto;width:.9rem;height:.9rem;flex:none;}
+.field-print {
+  height:3.32rem;width:4.82rem;flex:none;display:grid;place-items:center;
+  border-radius:.37rem;background:radial-gradient(ellipse at center bottom,#fff4ad,transparent 67%),linear-gradient(var(--wash),#ffffdf);
+  box-shadow:inset 0 .06rem .12rem #25483340;
+}
+.field-stop .portrait {width:100%;height:100%;}
+.field-stop.earned {background:linear-gradient(#fff1b6,#f5d58c);border-color:#9a692d;}
+.field-stop.earned>.ic {color:#f2a416;stroke:#8f5a1b;stroke-width:1.55;width:1.25rem;height:1.25rem;}
+.field-stop:is(:hover,:focus-visible,[aria-busy=true]) {background:var(--ink);color:#fffbce;border-color:#264b35;}
+.field-stop:is(:hover,:focus-visible,[aria-busy=true]) small {color:#fff2c1;}
+.field-pages[aria-busy=true] .field-stop {cursor:wait;}
+@container mm (max-width:57rem) {
+  .field-cards {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .field-print {width:4rem;}
+}
+@container mm (max-width:44rem) {
+  .field-pass {padding:.4rem .5rem;gap:.44rem;}
+  .field-pass>span {display:none;}
+  .field-pass>b {font-size:1.06rem;}
+  .field-stop {gap:.37rem;padding-right:.38rem;}
+  .field-stop b {font-size:.94rem;}
+  .field-stop small {font-size:.86rem;}
+  .field-print {width:3.4rem;height:3rem;}
+  .field-album .modal-body {padding:.6rem;}
+}
+@container mm (max-width:34rem) {
+  .field-pass {display:grid;grid-template-columns:auto 1fr auto;gap:.14rem .57rem;}
+  .field-pass>.ic:first-child {grid-column:1;grid-row:1/3;}
+  .field-pass>.ic:last-child {grid-column:3;grid-row:1/3;}
+  .field-pass strong {margin:0;font-size:.85rem;grid-column:2;background:none;padding:0;}
+  .field-pass strong .ic {width:.93rem;height:.93rem;}
+  .field-pages {gap:.57rem;}
+  .field-pages h3 {font-size:1.05rem;}
+  .field-cards {grid-template-columns:minmax(0,1fr);}
+  .field-print {width:4.36rem;}
+  .field-stop {padding-right:.72rem;gap:.63rem;}
+}

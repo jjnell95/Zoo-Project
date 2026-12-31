@@ -30,6 +30,7 @@ export interface Plumage {
   broad?: boolean;
   underwing?:string;
   fingers?:boolean;
+  talons?:boolean;
 }
 
 export function flightPose(j: Joints, c: Cue, frequency: number, glide = 0) {
@@ -131,6 +132,12 @@ function grasp(b: RigBuilder, p: Plumage, zygodactyl: boolean, tag: string) {
             [-0.05, 0],
           ];
       for (const [x, f] of arcs) {
+        if(p.talons){
+          const tip:V3=[x*.82,.013,z+f];
+          s.jointed([[0,.023,z],[x*.43,.019,z+f*.56],tip],[.013,.012,.009],p.toes,6);
+          s.jointed([tip,[x*.998,.019,z+f],[x*1.18,.016,z+f],[x*1.27,.001,z+f]],[.01,.009,.006,.0004],ink,5);
+          continue;
+        }
         const base: V3 = [0, 0.019, z],
           end: V3 = [x * 0.886, 0.008, z + f * 0.9];
         s.jointed([base, [x * 0.42, 0.014, z + f * 0.48], [x * 0.68, 0.012, z + f * 0.72], end], [0.0084, 0.0062, 0.0068, 0.0048], p.toes, 4);

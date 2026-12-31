@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { TERRAIN_IDS } from '../content/ids.ts';
 import type { Sim } from '../core/types.ts';
 import { MAX_LEVEL } from '../sim/world.ts';
+import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { LEVEL_H, TANK_DEPTH } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
 import type { PortraitSight } from './view-camera.ts';
@@ -206,6 +207,7 @@ ${IN_FRONT}
 uniform vec4 uRaft;
 uniform float uSpread;
 uniform float uSurface;
+uniform vec2 uBreach;
 // When the animal breaks the surface, show a fine moving edge of water
 // and ripples travelling away from the length of its back. The depth
 // test keeps paws, noses and fins above water in front of the light.
@@ -234,6 +236,26 @@ void skim(inout float white, inout vec3 through, inout float glow) {
   white = min(.83,white + fade*(sky*.89 + near*sparkle));
   through *= vec3(1.) + fade*(vec3(-.152,-.045,-.026) + near*.094*rip - shadow);
   glow += fade*.072;
+  if (uBreach.y > .0) {
+    // The departing flukes leave a broken oval of white water astern.
+    // On re-entry the flank drives a second, wider sheet out in front.
+    float t = uBreach.x;
+    float splash = uBreach.y*(1.-.48*uDirt);
+    float behind = length(vec2((f.x+.088+.299*t)*.78,f.y)) + bend;
+    float ahead = length(vec2((f.x-.135)*.63,f.y)) + bend;
+    float impact = smoothstep(.74,1.,t);
+    float trail = behind - (.084+.37*t);
+    float bow = ahead - (.105+.5*max(.0,t-.83));
+    float foam = (1.-smoothstep(.017,.124,abs(trail)))*(.93-.47*t)
+      + (1.-smoothstep(.026,.157,abs(bow)))*impact;
+    float churn = (1.-smoothstep(.03,.33,behind))*(1.-.61*t)
+      + (1.-smoothstep(.05,.34,ahead))*impact;
+    float peak = smoothstep(.55,1.,cos(trail*65.))*(1.-smoothstep(.04,.38,abs(trail)));
+    float surf = foam*(.23+.64*lace+.25*gleam)+churn*lace*.63+peak*(.15+.31*shine);
+    white = min(.83,white+splash*(.024+.044*gleam+.78*surf));
+    through *= vec3(1.)-vec3(.19,.09,.048)*splash;
+    glow += splash*(.058+.032*gleam);
+  }
 }
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
@@ -310,6 +332,7 @@ void main(){
 ${UNDER_GLASS}
 if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
+const aquariumLights=new Map(TANK_LIGHTS.map(key=>[key,raw(...FILTERS[key].light)]));
 const TWILIGHT=raw(.295,.493,.694);
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
@@ -422,14 +445,15 @@ export class Water {
       u.uDirt.value = Math.min(1,Math.max(0,q*1.15-.08));
       const residents=sim.d.animalsIn(e.id);
       const deep=residents.length?residents.some(a=>a.species==='anglerfish'):e.intended==='anglerfish';
-      u.uClear.value = deep?TWILIGHT:CLEAR[e.salinity];
+      u.uClear.value = e.tankLight?aquariumLights.get(e.tankLight):deep?TWILIGHT:CLEAR[e.salinity];
       u.uPortrait.value = t.id === portraitTank;
       u.uLevel.value = t.level;
       if(t.id === portraitTank) {
         featured = t;
         const a=sight?.swimmer;
         u.uSpread.value=a?.spread??0;
-        u.uSurface.value=a ? 1-THREE.MathUtils.smoothstep(Math.abs(t.level-a.up)/a.length,.08,.34) : 0;
+        u.uBreach.value.set(a?.wake?.phase??0,a?.wake?.strength??0);
+        u.uSurface.value=a?Math.max(a.wake?.strength??0,1-THREE.MathUtils.smoothstep(Math.abs(t.level-a.up)/a.length,.08,.34)):0;
         if(a) u.uRaft.value.set(a.x,a.z,a.length*Math.cos(a.heading),a.length*Math.sin(a.heading));
       }
     }
@@ -437,7 +461,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uBreach: { value: new THREE.Vector2() }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

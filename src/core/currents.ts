@@ -19,7 +19,7 @@ export function swimStyle(id:Current,sp:SpeciesId):Method{
   if(id==='kelp_thicket')return 'weave';
   if(id!=='plankton_spring')return 'rise';
   if(sp==='manta_ray')return 'loop';
-  return sp==='whale_shark'||sp==='leedsichthys'||sp==='humpback'||sp==='blue_whale'?'filter':'skim';
+  return sp==='right_whale'||sp==='fin_whale'||sp==='gray_whale'||sp==='whale_shark'||sp==='leedsichthys'||sp==='humpback'||sp==='blue_whale'?'filter':'skim';
 }
 export function swimName(id:Current,sp:SpeciesId){
   switch(swimStyle(id,sp)){

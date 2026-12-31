@@ -995,6 +995,36 @@ test('the forepaws of a sunning cat bend flat onto the stone at the wrists',()=>
   }
 });
 
+test('a tiger lowers its shoulders for a stalk without tipping its paws or sliding on its heels',()=>{
+  for(const male of [true,false])for(const young of [true,false]){
+    const r=rigOf('sumatran_tiger',male,young);
+    for(const observing of [0,.06,.15,.28,.5,.86,.95,1]){
+      const c=cue('enrich',{male,grown:young?.25:1,observing});
+      settle(r,c);
+      const j=animate(r,c);
+      if(observing===.5)assert.ok(j.oy[0]<-.16);
+      for(const leg of r.legs){
+        const mesh=r.geo[leg.lower].clone(),o=leg.lower*12;
+        bendPortrait(mesh,j,r.bindings![leg.lower]);
+        const p=mesh.attributes.position;
+        let ground=Infinity,tip=-Infinity,toes=Infinity;
+        for(let i=0;i<p.count;i++){
+          const at=(axis:number)=>j.m[o+axis]*p.getX(i)+j.m[o+axis+1]*p.getY(i)+j.m[o+axis+2]*p.getZ(i)+j.m[o+axis+3];
+          ground=Math.min(ground,at(4));
+          if(at(0)>tip){tip=at(0);toes=at(4);}
+        }
+        assert.ok(Math.abs(ground)<.009,'paw contact '+ground);
+        assert.ok(toes<leg.pad!*.61,'raised toes '+toes);
+        assert.ok(tip>leg.sole[0]+leg.pad!*1.27,'front of pad '+tip);
+        mesh.dispose();
+      }
+    }
+    const rest=cue('idle',{male});
+    settle(r,rest);
+    assert.equal(animate(r,rest).plantPads,false);
+  }
+});
+
 test('a binturong braces on the boards before walking the rope one paw at a time', () => {
   // A tower and a smaller post at different elevations. Measure the paws
   // after the joint solve, including the steps up from and down to the deck.

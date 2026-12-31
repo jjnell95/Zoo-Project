@@ -1,15 +1,19 @@
 // Starting points for the habitat designer. Keep the drawings editable
 // and use the same settings for the portable plans and the Wildwood tour.
 import type { AnimalGroup, EdgingId, PathId, Sim, SpeciesId } from '../core/types.ts';
+import { ISLAND_ANIMALS, ISLAND_SEA, OCEAN_WHALES, TERRAIN_IDS, type IslandAnimal } from '../content/ids.ts';
+import { SPECIES } from '../content/species.ts';
 import { PATHS } from '../content/paths.ts';
 import { featuredRegion, REGIONS, REGION_IDS, type NatureSpecies, type RegionId } from '../content/regions.ts';
 import { newEnclosure, type Enclosure } from './habitat-print.ts';
 
 // Extra drawings belong to the library. Keep the featured species used
 // for regional landscapes and the Wildwood tour unchanged.
-export type PlanSpecies=NatureSpecies|'river_otter'|'beaver'|'red_panda';
+export type PlanSpecies=NatureSpecies|IslandAnimal|'river_otter'|'beaver'|'red_panda';
 const extra:Partial<Record<RegionId,PlanSpecies[]>>={
-  floodplain:['river_otter','beaver'],deciduous:['red_panda'],
+  floodplain:['river_otter','beaver'],deciduous:['red_panda','quokka','numbat'],
+  rainforest:['sumatran_tiger','harpy_eagle','fossa','tree_kangaroo','proboscis_monkey','crowned_pigeon','bali_myna'],
+  headland:[...OCEAN_WHALES,'mako','great_hammerhead',...ISLAND_SEA],
 };
 export function plansForRegion(id:RegionId):PlanSpecies[] {
   // Show the new plans after the region's usual opening selection.
@@ -29,6 +33,27 @@ const group=(females:number,males:number,youngFemales=0,youngMales=0):AnimalGrou
   ({females,males,youngFemales,youngMales});
 type Plan=[name:string,width:number,depth:number,variation:number,group:AnimalGroup];
 const plans:Record<PlanSpecies,Plan>={
+  quokka:['Sunlit Hollow',10,8,5,group(3,1,1)],
+  numbat:['Striped Glade',10,8,4,group(1,0,0,1)],
+  tree_kangaroo:['Ginger Heights',12,9,7,group(1,1,1)],
+  proboscis_monkey:['Mangrove Crossing',14,10,2,group(4,1,0,1)],
+  crowned_pigeon:['Sapphire Court',11,9,6,group(2,2)],
+  bali_myna:['White Wings',11,9,3,group(3,2)],
+  irrawaddy:['Pearl Inlet',15,11,4,group(2,1,1)],
+  bowmouth:['Guitar Bay',14,10,8,group(1,1)],
+  cowfish:['Lemon Drop Reef',9,7,3,group(2,1)],
+  porcupinefish:['Pincushion Point',9,7,7,group(1,1)],
+  spiny_lobster:['Painted Caves',9,7,8,group(3,2)],
+  spotted_jelly:['Moonlit Garden',9,7,5,group(6,5)],
+  right_whale:['Mother’s Sound',22,15,7,group(1,0,1)],
+  fin_whale:['Silver Passage',24,14,2,group(1,1)],
+  gray_whale:['Sandbar Bay',21,14,5,group(1,0,0,1)],
+  pilot_whale:['Whistling Strait',21,14,4,group(3,1,1)],
+  mako:['Bluewater Run',18,12,6,group(1,1)],
+  great_hammerhead:['Hammerhead Shoals',18,12,5,group(1,1)],
+  sumatran_tiger:['Tiger Lagoon',15,11,7,group(1,0,0,1)],
+  harpy_eagle:['Harpy Heights',14,10,3,group(1,1)],
+  fossa:['Fossa Ridge',12,9,5,group(1,1)],
   guanaco:['Windward Steppe',15,10,7,group(3,1,1)],
   patagonian_mara:['Mara Warren',10,8,3,group(2,2,1,1)],
   lesser_rhea:['Rhea Run',14,9,6,group(2,1,1,1)],
@@ -85,6 +110,7 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
     walk:'front',surface,edging,wide:true,lamps:true,
     pool:variation%2?'left':'right',shape:variation%3||species==='moose'?'oval':'soft',
   };
+  if(ISLAND_ANIMALS.some(id=>id===species))return islandPlan(p);
   // Short grass and low shrubs keep the steppe visible from the front.
   // A steep back wall and a deeper planted edge shelter the woodland pair.
   if(species==='guanaco')return {...p,garden:'backdrop',clearing:.46,canopy:'lenga',pool:'left'};
@@ -147,5 +173,96 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
   if(species==='addax'||species==='cape_porcupine'||species==='crested_porcupine')p.fence='stone_wall';
   if(species==='crested_porcupine')p.window='split_rail';
   if(species==='scottish_wildcat'||species==='sand_cat'||species==='sable')p.toys=['scent_log','scent_post'];
+  return p;
+}
+
+// Anchor the silhouette at the rear and keep a channel from the window
+// to the feeding spot. Each anchor is an ordinary, movable planting.
+function islandPlan(p:Enclosure):Enclosure{
+  const {species:id,variation:v}=p;
+  const plants:NonNullable<Enclosure['arrangement']>['plants']=[];
+  const put=(id:NonNullable<typeof plants[number]['id']>,x:number,y:number,clump=false,rot?:number)=>
+    plants.push({id,x,y,clump,rot});
+  p.arrangement={plants,furnishings:[]};
+  p.garden='backdrop';
+  p.clearing=.38;
+  p.shape=v%2?'soft':'oval';
+  if(SPECIES[id].water==='aquatic'){
+    const shelf=SPECIES[id].biome==='reef';
+    p.tankLight=id==='spotted_jelly'?'twilight':shelf||id==='irrawaddy'||id==='mako'?'atoll':'pelagic';
+    const pelagic=id==='mako'||id==='great_hammerhead'||id==='irrawaddy'||id==='pilot_whale';
+    p.hills=false;
+    p.shape=shelf?'soft':v%2?'oval':'soft';
+    p.clearing=shelf?.42:.53;
+    p.garden=shelf?'islands':'backdrop';
+    p.foliage=shelf?1.11:1;
+    if(id==='pilot_whale'||id==='gray_whale'){
+      // A crescent of pale sand picks out the pod against dark volcanic
+      // sand. The patches remain editable with the ordinary terrain brush.
+      const w=p.width,h=p.depth,tiles=new Uint8Array(w*h);
+      const crest=TERRAIN_IDS.indexOf('dunes')+1,bank=TERRAIN_IDS.indexOf('sand')+1;
+      for(let x=0;x<w;x++)for(let y=0;y<h;y++){
+        const u=(x+.5)/w-.5,v=(y+.5)/h;
+        const center = id==='pilot_whale' ? .36+.52*u*u-.12*u : .61-.72*u*u+.18*u;
+        const edge=(u/.375)**2+((v-center)/.25)**2;
+        if(edge<1)tiles[y*w+x]=edge<.58?crest:bank;
+      }
+      p.paint={w,h,tiles};
+    }
+    if(shelf){
+      put('reef_window',.27,.26,false,.23);
+      put('reef_window',.71,.38,false,5.92);
+      put('cherry_coral',.24,.416,true);
+      put('turtle_grass',.15,.57,true);
+      put('red_gorgonian',.51,.14,true);
+      put('blue_coral',.77,.23,true);
+      put('chalice_coral',.68,.71,true);
+      put('rose_anemone',.42,.284);
+    }else{
+      put('arch_rock',.154,.263);
+      put('basalt_columns',.84,.28);
+      put('reef_window',.748,.218,false,.34);
+      put('bull_kelp',.207,.216,true);
+      put('kelp',.783,.322,true);
+      put('oarweed',.225,.337,true);
+      put('ribbon_kelp',.688,.116,true);
+      put('surfgrass',.16,.67,true);
+      put('turtle_grass',.81,.613,true);
+      if(id==='spotted_jelly')put('blue_coral',.701,.362);
+      if(pelagic){
+        put('red_gorgonian',.26,.196,true);
+        put('blue_coral',.701,.362,true);
+        put('cherry_coral',.184,.593,true);
+      }
+    }
+    return p;
+  }
+  if(id==='quokka'||id==='numbat'){
+    put('rainbow_gum',.24,.214);
+    put('bottlebrush',.74,.253,true);
+    put('berry_bush',.186,.52,true);
+    put('kangaroo_paw',.355,.75,true);
+    put('kangaroo_paw',.768,.615,true);
+    put('hollow_log',.33,.332);
+    if(id==='numbat')p.toys=['termite_feeder','puzzle_feeder'];
+    return p;
+  }
+  const flying=id==='harpy_eagle'||id==='crowned_pigeon'||id==='bali_myna';
+  p.garden=flying?'backdrop':v%3?'drifts':'islands';
+  p.clearing=flying?.41:.32;
+  put('moreton_fig',.149,.314,false,5.94);
+  put(flying?'rainbow_gum':'golden_shower',.838,.29,false,3.51);
+  put('lychee',.622,.158,false,4.75);
+  put('lipstick_palm',.281,.219);
+  put('torch_ginger',.233,.418,true);
+  put('croton',.764,.31,true);
+  put('tiare',.812,.624,true);
+  put('rex_begonia',.274,.763,true);
+  if(id==='harpy_eagle')p.canopy='moreton_fig';
+  if(id==='sumatran_tiger'||id==='fossa'){
+    p.shelter='rock_den';
+    p.toys=['scent_log','lure_reel'];
+    p.pool=id==='sumatran_tiger'?'left':'right';
+  }
   return p;
 }
