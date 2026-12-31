@@ -445,3 +445,24 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
   .home.has-save .planks {gap:.2rem;}
   .home.has-save .title-sign {width:39vw;}
 }
+/* Over the live stage the menu keeps out of the animals' way: on a small screen the two tours are planks like the rest, without the picture. */
+@media (aspect-ratio < 1/1), (max-height:480px) {
+  .front.live .cover-tour { height:auto; min-height:clamp(32px,5.6vh,48px); justify-content:center; }
+  .front.live .cover-tour .tour-paint { display:none; }
+  .front.live .cover-tour b { padding:.21rem 0; background:none; white-space:nowrap; }
+}
+@media (aspect-ratio < 1/1) {
+  .front.live .home.has-save .title-sign { width:min(80vw,40vh,30rem); }
+  .front.live .home.has-save .planks { gap:.28rem; }
+  .front.live .home.has-save :is(.again,.creative) { grid-column:auto; }
+  .front.live .home.has-save :is(.again .plank,.creative) { padding:.21rem .5rem;  justify-content:center; text-align:center; min-height:clamp(32px,6vh,52px); }
+  .front.live .home.has-save :is(.again .plank,.creative) :is(small,.menu-land,.menu-emblem),.front.live .home.has-save .again .plank::after { display:none; }
+  .front.live .home.has-save .creative b { font-size:clamp(.86rem,3.89vw,1.06rem); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height:480px) {
+  .front.live .home .title-sign,.front.live .home.has-save .title-sign { width:min(34vw,40vh); }
+  .front.live .home .planks,.front.live .home.has-save .planks { gap:.2rem; padding:.4rem; }
+  .front.live .home :is(.plank,.plank.creative,.cover-tour),.front.live .home.has-save :is(.plank,.plank.creative) { min-height:clamp(28px,10vh,42px); padding-block:.1rem; }
+  .front.live .home .cover-tour b { font-size:clamp(13px,1.9vw,.95rem); gap:.2rem; padding:0; }
+  .front.live .home .cover-tour .ic { display:none; }
+}
