@@ -1,12 +1,14 @@
 // A family that sees nobody from where it stands walks along the fence to where somebody shows, before it gives up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnGroup } from '../src/sim/guests.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { sightings } from '../src/sim/exposure.ts';
-import { NOTICE, viewSpotInfo } from '../src/sim/paths.ts';
+import { connected, NOTICE, viewSpotInfo } from '../src/sim/paths.ts';
 import { sightingStats } from '../src/sim/visiting.ts';
 import { tx } from '../src/core/grid.ts';
+import { openStore } from '../src/saves.ts';
 import type { Sim } from '../src/core/types.ts';
 import { field, herd, must, pave, yard } from './fixture-people.ts';
 
@@ -43,4 +45,16 @@ test('with nobody showing from anywhere it leaves as before, and says so', () =>
   assert.ok(!viewSpotInfo(s, e.id).some(p => sightings(s, p.x, p.y).some(q => q.animal === a && q.clarity >= NOTICE)));
   until(s, () => sightingStats(e.watching).stops > 0);
   assert.equal(sightingStats(e.watching).saw, 0); assert.equal(sightingStats(e.watching).missed, g.members.length); assert.equal(g.visit!.along, undefined);
+});
+
+test('the deep exhibits of the ready-made parks can be watched from the back as well', async () => {
+  for (const [file, names] of [['coast-redwood', ['Berry Hollow']], ['wild-encounters', ['Cretaceous Rise']], ['whale-coast', ['Tiger Lagoon', 'Fossa Ridge']]] as const) {
+    const s = loadSim(await openStore().unpack(readFileSync(`src/content/${file}.zoo.txt`, 'utf8'))), hidden = new Map<string, number>();
+    const homes = names.map(n => s.state.exhibits.find(e => e.name === n)!);
+    for (let t = 0; t < 1200; t++) {
+      s.step(); if (t % 20) continue;
+      for (const e of homes) if (!viewSpotInfo(s, e.id).some(p => connected(s, p.tile) && sightings(s, p.x, p.y).some(q => q.animal.exhibit === e.id && q.clarity >= NOTICE))) hidden.set(e.name, (hidden.get(e.name) ?? 0) + 1);
+    }
+    for (const e of homes) assert.ok((hidden.get(e.name) ?? 0) <= 3, `${e.name}: nobody shows ${hidden.get(e.name)} times in 60`);
+  }
 });

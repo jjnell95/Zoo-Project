@@ -492,6 +492,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/landscape-prints.ts --islands` | Export the 21 island habitats to `dist/island-prints` and test each rotation and reflection. |
 | `node tools/run.mjs tools/island-parks.ts src/content` | Rebuild the two island tours, check the habitat layouts and verify that each opening can be edited after a reload. |
 | `node tools/island-check.mjs dist/zoo-director.html` | Visit both parks in Chromium with keyboard, mouse and touch. Check the automatic tour, earn a star, export a stamped postcard and reopen the album. Requires Playwright. |
+| `node tools/run.mjs tools/far-rails.ts` | Add the walks and windows round Berry Hollow, Cretaceous Rise, Tiger Lagoon and Fossa Ridge. Run it after rebuilding Coast Redwood, Wild Encounters or the island tours. |
 | `node tools/run.mjs tools/southern-skies.ts` | Rebuild Southern Skies with both trails, scheduled feedings and the starting growth plan. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |
@@ -516,7 +517,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally append a benchmark summary or one or more matching fixed-route summaries. |
 | `node tools/compare-runs.mjs .shots/measurements` | Summarise interleaved benchmark runs as described in the [visual review](docs/VISUAL-DEVELOPMENT.md). |
 | `node tools/frame-counters.mjs [html] [folder]` | Count triangles and draw calls at fixed views, for comparing two builds on a busy machine. Add `--compare` and two folders to see the difference. |
-| `node tools/desk-check.mjs` | Check the park at 15 layout settings, the live menu at 10 compact sizes and search, filters, book navigation and the folded phone catalogue. |
+| `node tools/desk-check.mjs` | Check the park at 15 layout settings, the live menu at 10 compact sizes and search, filters, book navigation and the folded phone catalogue. Every pull request runs it with the tests. |
 | `node tools/check-models.mjs` | Verify the standalone GLB and JSON glTF paths, image failure and procedural fallbacks after a normal build. |
 | `node tools/blender/bake.mjs --out .tmp/gallery --blend` | Optionally regenerate the two GLBs and editable projects with Blender. |
 

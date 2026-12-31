@@ -1,4 +1,5 @@
 // node tools/run.mjs tools/coast-redwood.ts [directory]
+// Run tools/far-rails.ts afterwards for the walks behind the deep exhibits.
 // A Freeform park assembled with the map editor and ordinary player commands.
 // Nothing here runs on a visit or over an existing game.
 import {writeFileSync,mkdirSync} from 'node:fs';

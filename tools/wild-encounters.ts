@@ -1,4 +1,5 @@
 // node tools/run.mjs tools/wild-encounters.ts [directory]
+// Run tools/far-rails.ts afterwards for the walks behind the deep exhibits.
 // Editable Freeform tour for all six residents and the two visitor programmes.
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
