@@ -87,7 +87,7 @@ export class Title {
       open.classList.toggle('main', !m&&!featured);
       this.page.classList.toggle('has-save', !!m||!!featured);
       fill(again, m ? plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}${m.where==='temporary'?' · This tab only':''}`) :
-        featured?plank('play','Play '+featured.zooName,()=>void this.resume(featured),'main',featured.label+' · Live map'):null);
+        featured?plank('play','Play '+featured.zooName,()=>void this.resume(featured),'main',featured.label+' · 3D'):null);
     };
     const designs = plank('book','My designs',()=>this.design(true),'saved-designs');
     const creative = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, '', SPECIES_IDS.length+' species at Suncrest');
@@ -112,15 +112,10 @@ export class Title {
     const source=this.page.firstChild;
     const current=()=>!!source?.isConnected&&!this.dialogs.open();
     this.dialogs.release();
-    // A running custom zoo retains its original design. Only the editable
-    // plan itself needs the construction view on Continue.
-    const live='code' in m||m.plan?.playing!==false&&includedParks().some(p=>p.zooName===m.zooName);
+    // Start and resume in 3D. The load dialog offers the optional live map.
     const game=this.app.game;
-    const r='code' in m?await game.importCode(m.code,undefined,live,current):await game.load(m.slot,undefined,live,current);
-    if(r.ok){
-      this.onLoad(live);
-      if(live&&this.app.playing())this.app.livePark();
-    }
+    const r='code' in m?await game.importCode(m.code,undefined,false,current):await game.load(m.slot,undefined,false,current);
+    if(r.ok)this.onLoad(false);
     else if(current()) this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad');
   }
   private design(library=false){

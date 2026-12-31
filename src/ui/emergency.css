@@ -1,0 +1,74 @@
+/* A breakout. Red enamel while a dangerous animal is out, amber once it is asleep or on the trolley, green for the all clear.
+   It stands at the top of the park, between the tools and whatever is open on the right, and nothing else is ever put away for it. */
+.emergency {
+  --from-left: var(--slot); --from-right: 0rem;
+  position: absolute; z-index: 9; top: var(--gap); left: calc((100% + var(--from-left) - var(--from-right)) / 2); transform: translateX(-50%);
+  width: max-content; max-width: min(46rem, calc(100% - var(--from-left) - var(--from-right) - 1rem)); pointer-events: none;
+}
+.emergency > * { pointer-events: auto; }
+.dock-open .emergency, .list-open .emergency { --from-left: calc(var(--slot) + var(--panel)); }
+.has-inspect .emergency { --from-right: var(--info); }
+.mm:not(.playing) .emergency, .mm:is(.has-book, .scenic, .shooting) .emergency { display: none; }
+.mm:has(> .legend:not([hidden])) .emergency { top: 4.35rem; }
+.mm:has(> .coach:not([hidden])) .emergency { top: auto; bottom: calc(var(--foot) + 3.6rem); }
+
+.em-live, .em-done {
+  display: flex; align-items: center; gap: .7rem; padding: .4rem .55rem .45rem .45rem; border: 2px solid #4a1008; border-radius: 1.1rem;
+  background: linear-gradient(#bf3620, #8d2011); color: #fff3cf; box-shadow: inset 0 1px #ffffff47, inset 0 -2px #00000030, 0 3px 10px #1b0a0670;
+}
+.emergency:is(.em-asleep, .em-carried) .em-live { border-color: #4a2c08; background: linear-gradient(#a8701c, #7d4d10); }
+.em-done { border-color: #3a2a12; background: linear-gradient(#6b5a3c, #4d3f28); padding-left: .7rem; }
+.emergency.em-clear .em-done { border-color: #0f3323; background: linear-gradient(#2a7a55, #145040); }
+
+.em-face { position: relative; flex: none; width: 2.75rem; height: 2.75rem; }
+.em-pic { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: #fff0cd; border: 2px solid #ffd98a; box-shadow: 0 0 0 0 #ffd98aaa; animation: em-ring 1.6s ease-out infinite; }
+.em-pic > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.emergency:is(.em-asleep, .em-carried) .em-pic { animation: none; }
+@keyframes em-ring { 0% { box-shadow: 0 0 0 0 #ffd98acc; } 100% { box-shadow: 0 0 0 .7rem #ffd98a00; } }
+@media (prefers-reduced-motion: reduce) { .em-pic { animation: none; } }
+/* Which way to look. Once the animal is in the picture there is nothing to point at. */
+.em-arrow { position: absolute; right: -.4rem; bottom: -.3rem; width: 1.35rem; height: 1.35rem; display: grid; place-items: center; border-radius: 50%; background: #fff3cf; color: #8d2011; border: 1.5px solid #4a1008; transform: rotate(var(--turn, 0deg)); }
+.em-arrow .ic { width: .85rem; height: .85rem; stroke-width: 3.2; }
+.em-arrow.seen { display: none; }
+
+.em-words { display: grid; gap: .1rem; min-width: 0; line-height: 1.2; }
+.em-title { font: 700 1.02rem/1.15 var(--plate-font); overflow-wrap: anywhere; text-shadow: 0 1px #00000055; }
+/* How many more: in words where there is room, as a count on a phone. */
+.em-plus { display: none; margin-left: .35rem; padding: 0 .4rem; border-radius: .6rem; background: #00000038; font: 700 .8rem/1.4 var(--text); vertical-align: .08em; }
+.em-plus:empty { display: none !important; }
+.em-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .55rem; font-size: .875rem; color: #ffe6c4; }
+.em-since { white-space: nowrap; padding: 0 .45rem; border-radius: .6rem; background: #00000038; color: #fff3cf; }
+.em-acts { display: flex; align-items: center; gap: .35rem; margin-left: .2rem; flex: none; }
+.em-need:empty { display: none; }
+.emergency .btn { white-space: nowrap; }
+.emergency .em-main { box-shadow: 0 0 0 2px #ffd02e, var(--shadow, none); }
+.em-follow[aria-pressed=true] { background: #ffe08a; }
+.em-done > b { font: 700 1rem/1.2 var(--plate-font); }
+.em-tick { flex: none; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 50%; background: #fff3cf; color: #145040; }
+.emergency:not(.em-clear) .em-tick { display: none; }
+.em-tick .ic { width: 1rem; height: 1rem; stroke-width: 3; }
+.em-x { color: #fff3cf; }
+
+@container mm (max-width: 62.49rem) {
+  .has-inspect.dock-open .emergency { --from-right: 0rem; }
+  .emergency .em-follow { display: none; }
+}
+/* A phone: one line under the bar, and the news moves down a line rather than away. */
+@container mm (max-width: 44.99rem) {
+  .mm .emergency { --from-left: 0rem; --from-right: 0rem; top: calc(var(--top) + .3rem); max-width: calc(100% - .75rem); z-index: 11; }
+  .mm:has(> .legend:not([hidden])) .emergency { top: calc(var(--top) + 3.5rem); }
+  .mm:has(> .work-slip:not([hidden])) .emergency { top: calc(var(--top) + 2.95rem); }
+  .em-live, .em-done { gap: .5rem; padding: .25rem .4rem .3rem .3rem; border-radius: .9rem; }
+  .em-face { width: 2.1rem; height: 2.1rem; }
+  .em-sub, .em-show > span, .em-need .btn > .ic { display: none; }
+  .em-also { display: none; } .em-plus { display: inline-block; }
+  .em-title { font-size: .92rem; }
+  .mm:has(> .emergency:not([hidden])) :is(.news, .has-inspect .news, .has-card .news) { top: calc(var(--top) + 3.3rem); }
+}
+/* A phone on its side: the bar is at the bottom again and the catalog takes the left, so the banner keeps to the top right of it. */
+@container mm (max-height: 29rem) {
+  .mm .emergency { top: .3rem; }
+  .em-live, .em-done { padding: .2rem .4rem .25rem .3rem; }
+  .em-face { width: 2rem; height: 2rem; }
+  .em-sub { display: none; }
+}

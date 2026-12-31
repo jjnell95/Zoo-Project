@@ -103,5 +103,5 @@ function knock(s: Sim, e: number, ratio: number): void {
   const w = s.state.world, loss = Math.round(4 * clamp(ratio, 0, 1));
   if (loss < 1) return;
   w.barrierCond[e] = Math.max(1, w.barrierCond[e] - loss);
-  s.emit('barriers', { edges: [e] });
+  s.emit('barriers', { edges: [e], wearOnly: true });
 }

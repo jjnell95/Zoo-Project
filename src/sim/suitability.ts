@@ -127,6 +127,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   right_whale:'pod', fin_whale:'pod', gray_whale:'pod', pilot_whale:'pod', mako:'group', great_hammerhead:'group',
   sumatran_tiger:'pair', harpy_eagle:'pair', fossa:'pair',
   humboldt_penguin:'colony', lowland_tapir:'family', tufted_capuchin:'troop', black_howler:'troop', atlantic_horseshoe_crab:'group', quetzalcoatlus:'flock',
+  southern_viscacha:'colony', huemul:'herd',chilean_flamingo:'flock',darwins_fox:'family',kodkod:'pair',south_american_sea_lion:'colony',
   guanaco:'herd', patagonian_mara:'colony', lesser_rhea:'flock', southern_pudu:'herd', culpeo:'pair',
   blue_footed_booby:'colony', elephant_seal:'colony', hamadryas_baboon:'troop',
   axolotl:'group', anglerfish:'pair', frogfish:'pair',

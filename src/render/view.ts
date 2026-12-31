@@ -48,7 +48,7 @@ import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
-import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
+import { FrameDemand, FrameRate, Pace, parkDensity, sharpness, type Step } from './view-pace.ts';
 import { rememberUnpack } from './gl-memory.ts';
 import { Studio } from './view-portrait.ts';
 import { leavesFor } from '../sim/animal-browse.ts';
@@ -63,12 +63,30 @@ import { WildBirds } from './view-birds.ts';
 import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
 import { Nests } from './view-nests.ts';
-import { alsoCarved, carve, carved, wanted } from './view-lite.ts';
+import { inGrounds } from '../sim/admissions.ts';
+import { ParkPass } from './raster/park.ts';
+import { alsoCarved, carve, carved, carvePark, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['whale_watch','predator_hide','manta_gliders','balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk','cedar_terrace','cedar_hide', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
+  park?:ParkPass|null;
+  quick=false;
+  private priorSpan=0;
+  private prepareTurn=0;
+  /** Work only between frames, and never block an active gesture on
+   * offscreen models. Keep each slice bounded by one costly new shape. */
+  prepareNearby(){
+    if(!this.quick||this.rig.moving||this.zooming||this.touring)return;
+    const until=performance.now()+1.4, c=this.cull, margin=Math.max(11,this.rig.span*.45);
+    const n=this.prepareTurn++%7;
+    if(n===1)this.animals.prepare(this.sim,(x,z)=>c.sees(x,0,z,margin));
+    else if(n===3||n===6)this.houses.prepare(c,margin,until);
+    else this.plants.prepare(this.sim,c,margin,until);
+  }
+  zooming=false;
+  zoomMargin=1;
   touring=false;
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
@@ -78,7 +96,7 @@ export class Stage {
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1, buildings:-1, edits:-1 };
   readonly sky: WeatherView;
   /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
-  readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; readonly birds: WildBirds; private readonly afar = new THREE.Color();
+  readonly mood: Mood; readonly lamps: Lamps; private readonly motes: Motes; readonly birds: WildBirds; private readonly afar = new THREE.Color();
   backdrop?: Backdrop;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
@@ -98,10 +116,10 @@ export class Stage {
     }
     this.framed = '';
   }
-  dense = 1; cutaway = false; private shadows = true; private stood = '';
+  dense = 1; cutaway = false; shadows = true; private stood = '';
   /** A still is being taken: the wildlife camera shows what stands in its way whole or not at all. */
   print = false;
-  constructor(readonly sim: Sim, still: boolean, picture: HeadShot = async () => null, wake = () => {}) {
+  constructor(readonly sim: Sim, still: boolean, picture: HeadShot = async () => null, readonly wake = () => {}) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.afar; const lights = fillLights(this.scene); this.sun = new Sun(this.scene);
@@ -114,7 +132,15 @@ export class Stage {
     this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime); this.birds = new WildBirds(this.scene, this.shade, sim, (x, z) => this.ground.footing(x, z));
     this.barriers.onMend = (x, y, z) => this.effects.dust(x, y, z, 0.7, 0.7);
     this.offs.push(
-      sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
+      sim.on('terrain', e => this.land(e.tiles)),
+      sim.on('barriers', e => {
+        // A shove can change the panel without changing the boundary.
+        // Only structural changes need paths, tanks and houses rebuilt.
+        if (e.wearOnly) { this.barriers.checkWear(); return; }
+        this.fences = true;
+        for (const x of e.edges) this.cut(x);
+      }),
+      sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); this.birds.startle(b.x + fw / 2, b.y + fd / 2); }
         for (const b of e.added) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.effects.dust(s.x, s.low, s.z, s.w, s.d); } }),
       sim.on('reaction', e => this.faces.react(e)), sim.on('thought', e => { if (e.tone > 0 && sim.d.byId.group(e.group)?.state === 'view' && Math.random() < 0.3) this.faces.tell(e.group, 'heart'); }),
@@ -180,7 +206,11 @@ export class Stage {
     // Grass does not grow through floors: a new building only thins the tufts under it.
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms || bent?.length || this.fences) this.water.buildTanks(sim);
-    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length || this.fences) this.houses.reseat(sim); this.ropes.sync(sim);
+    if(!this.quick){this.plants.sync(sim);this.houses.sync(sim);}
+    if(land)this.plants.reseat(sim,land==='all'?null:this.spread(land));
+    if(bent?.length)this.plants.reseat(sim,new Set(bent));
+    if(land||bent?.length||this.fences)this.houses.reseat(sim);
+    this.ropes.sync(sim);
     const ports=(this.fences||land||this.rooms)&&this.galleries.sync(sim);
     if(this.fences||ports)this.barriers.sync(sim,this.galleries.ports);
     if (land || bent?.length) this.barriers.refit(sim);
@@ -535,7 +565,19 @@ export class Stage {
     rig.update(dt);
     const animalDots=this.touring?Math.max(640,rig.width/3):rig.width/rig.span;
     const plantPixels=(this.touring?240:animalDots)*this.dense;
-    this.cull.update(rig,plantPixels,this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    this.zooming=this.quick&&this.priorSpan>0&&Math.abs(this.priorSpan-rig.span)>1e-5;
+    // During an outward gesture, fit one wider stationary view in advance.
+    // On release always request the exact final camera, even when paused.
+    this.zoomMargin=this.zooming&&rig.span>this.priorSpan?(this.park?.zoomMargin()??1):1;
+    if(this.zooming)this.wake();
+    this.priorSpan=rig.span;
+    this.cull.update(rig,plantPixels,this.shadows,this.zoomMargin,this.zooming);
+    if(this.quick){
+      this.plants.sync(sim,false,this.cull);
+      this.houses.sync(sim,false,this.cull);
+    }
+    if(this.quick && plantPixels<92) {this.cull.far=true; this.cull.level=2;}
+    this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     const clip=this.shadows||this.touring||rig.close?undefined:this.cull;
     this.transit.commit(clip);
     // Wildlife close-ups use the same orthographic rig as the park. The
@@ -545,17 +587,22 @@ export class Stage {
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground
-    this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
+    const m = monthFloat(sim.state,this.quick);
+    this.shade.season(sim.state,m); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value);
+    if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
+    if(this.quick)carvePark(rig.moving);
+    else carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
     // pixels per tile even when a whole reed bed is visible in the park.
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
     this.water.reflections.u.uRain.value = this.ground.u.uRain.value = this.sky.rain;
-    this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt, running);
+    this.water.tint(sim, sight && watched ? watched.exhibit : worker?.dive?worker.task.id:0, sight); this.plants.turn(sim,90,this.quick); this.barriers.weather(sim, dt, running, !this.quick || this.marks.wantsWear || this.shade.u.uWear.value > .5);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
-    this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
+    // In Crowds, open a sightline in one paint. Repainting all the
+    // stationary park for each step of a leaf fade can stall selection.
+    this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight, this.quick);
     this.inlays.sync(sim);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     this.animals.roofSeen=this.houses.roofSeen;
@@ -564,14 +611,15 @@ export class Stage {
     // The orthographic rig follows the lens only to stream the nearby
     // scenery. Never apply the distant map's size boost under the glass.
     this.animals.sync(drawn,alpha,this.time,dt,animalDots,this.cull);
-    if (!rig.moving && !this.touring) { const t = performance.now(); this.animals.prepare(sim); alsoCarved(performance.now() - t); }
-    this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
+    if (!rig.moving && !this.touring && !this.quick) { const t = performance.now(); this.animals.prepare(sim); alsoCarved(performance.now() - t); }
+    if(!this.quick)this.herd.gather(this.cull.level,animalDots*this.dense/this.cull.plain,this.shadows);
+    this.people.parkPass=this.quick;
     this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.birds.frame(dt, rig, running, this.mood.now.dusk); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
     if(sight?.meal&&watched)sight.brow=this.animals.brow(watched.id);
-    this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
+    this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight, this.quick);
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.nests.frame(sim, dt, running, rig.still, this.cull);
     this.ropes.commit(this.cull, rig.width * this.dense / rig.span,
       sight && watched && watched.aloft && (watched.aloft.way==='rope'||watched.act==='swing') ? {
@@ -583,13 +631,13 @@ export class Stage {
     const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle, this.houses.restyled); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {
-    this.backdrop?.dispose();
+    this.park?.dispose(); this.backdrop?.dispose();
     for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.nests, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.birds, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
-export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
+export interface Bench { hidePark():void; parkStats():ParkPass["stats"]|undefined; borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
 function softwareGL(chip:WebGL2RenderingContext){
   const info=chip.getExtension('WEBGL_debug_renderer_info');
   return !!info&&/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
@@ -618,7 +666,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   // shadow maps. Start with the lighter shaders there. Best remains available.
   const software = softwareGL(chip);
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
+  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' | 'crowd' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
   // Automatic starts with the park sheet. Upgrade once for a wildlife
@@ -635,18 +683,24 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const closePattern = () => stage?.rig.close && chase?.type === 'animal' &&
     patterned(stage.sim.d.byId.animal(chase.id)?.species);
   let firstFrame = false;
+  let screenRect:DOMRect|undefined;
   const resize = () => {
+    screenRect=undefined;
     demand.wake();
     width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight);
     // A close-up has a smaller draw list, so keep the detail in fur and leaves.
-    const ratio = stage?.rig.close ? Math.max(pace.now.dots, Math.min(1, 1920 / Math.max(width, height))) : pace.now.dots;
+    const ratio = stage?.rig.close ? Math.max(pace.now.dots, Math.min(1, 1920 / Math.max(width, height))) : stage?.quick ? parkDensity(width,height,pace.now.dots) : pace.now.dots;
     gl.setPixelRatio(ratio); gl.setSize(width, height, false);
     if (stage) { stage.dense = ratio; stage.rig.resize(width, height); }
   };
   /** Start again from what this device should manage, or put into effect a change of pace. */
-  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.least(); suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
+  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if ((quality === 'auto' && software) || quality==='crowd') pace.least(); suit(); }, suit = () => {
+    const step=pace.now;
+    stage?.afford(stage.quick?{...step,plain:Math.max(115,step.plain),shadows:false,bare:true}:step, coarse ? 1024 : 2048);
+    resize();
+  };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
-  const screen = (x: number, up: number, y: number) => { const r = canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
+  const screen = (x: number, up: number, y: number) => { const r = screenRect??=canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
   const beam = (nx: number, ny: number): Beam => { const r = stage!.rig, hw = r.span / 2, hh = hw / r.aspect; v.copy(r.camera.position).addScaledVector(r.right, nx * hw).addScaledVector(r.up, ny * hh); ray.origin.copy(v); ray.direction.copy(r.toEye).negate(); return { ox: v.x, oy: v.y, oz: v.z, dx: ray.direction.x, dy: ray.direction.y, dz: ray.direction.z }; };
   /** When nothing is hit squarely, take the closest creature within a fingertip. */
   const nearby = (nx: number, ny: number): Ref | null => {
@@ -668,6 +722,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
     gl.info.render.frame++;
     if(glass){
+      s.park?.hide();
       s.water.overview(false);
       glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
       ground.show(gl,glass,w,h,dt,true);
@@ -675,6 +730,17 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       return;
     }
     snap(rig.camera, w, h);
+    const direct=s.quick;
+    if (s.quick && s.park && dt>0) {
+      try { s.park.render(gl,w,h,!s.marks.previewModels); return; }
+      catch (error) {
+        console.warn('Returning to WebGL park view',error);
+        s.park.dispose(); s.park=null; s.quick=false; suit();
+      }
+    }
+    if(!direct)s.park?.hide();
+    // Still photographs and the fallback renderer use the merged animal mesh.
+    if(direct)s.herd.gather(s.cull.level,s.rig.width/s.rig.span*s.dense/s.cull.plain,s.shadows);
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
     const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
@@ -712,8 +778,21 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   let ready: HeadShot = async () => null;
   const head: HeadShot = async id => { const have = await ready(id); if (have) return have; const url = view.portrait('species', id, 192); if (!url) return null; const img = new Image(); img.src = url; await img.decode(); return img; };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
+  function crowded(s:Stage) {
+    if (held || glass || s.rig.close || s.touring || !(quality==='crowd' || (quality==='auto' && ((software && s.sim.state.guests.length>=250) || inGrounds(s.sim.state)>=(s.quick?3500:4500))))) return false;
+    if (s.park===undefined) {
+      try { s.park=ParkPass.create(s); }
+      catch { s.park=null; }
+    }
+    return !!s.park;
+  }
+  const rate=new FrameRate();
+  const pauseRate=()=>rate.pause();
   const view: View = {
+    frameRate:()=>rate.read(),
+    thumbnail:()=>stage?.quick&&stage.park?stage.park.thumbnail():'',
     setSim(sim, opening, mapFirst = false) {
+      rate.reset();
       if (!shared) coats(false);
       glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
@@ -733,17 +812,18 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
       // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
+      next.quick=crowded(next);
       const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // For a normal opening keep shaders shared with the previous park.
       // A map opening only needs the rig and listeners. The first visible
       // 3D frame will build the scene around the location the player chose.
-      if (!mapFirst) {
+      if (!mapFirst&&!next.quick) {
         next.frame(0, 1, null, null);
         gl.compile(next.scene, next.rig.camera);
         next.ground.sheet.compile(gl, next.rig.camera);
       }
       old?.dispose(); gl.renderLists.dispose(); resize();
-      if (!mapFirst) carve(250);
+      if (!mapFirst&&!next.quick) carve(250);
       pace.pause();
     },
     passageAnimal(cx,cy){
@@ -771,23 +851,31 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       demand.wake();
     },
     frame(dt, alpha, paused = false, covered = false) {
+      screenRect=undefined;
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
+      if (covered||paused||document.hidden)rate.pause();
+      else rate.sample(start,stage.quick?stage.park?.stats.draws:undefined);
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
       // A full-screen plan can stay interactive on a large running zoo.
       // Keep timing and dimensions current, then draw on the first frame back.
-      if (covered) { spent = 0; demand.wake(); return; }
+      if (covered) { stage.park?.cancel(); spent = 0; demand.wake(); return; }
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active || stage.mood.turning)) {
         // Simplifying models can outlast the glide to a large park. These
         // copies make future frames cheaper, but the current one is complete.
-        if (wanted()) carve(4);
+        if (wanted()) { if(stage.quick)carvePark(false);else carve(4); }
+        stage.prepareNearby();
         spent = 0;
         return;
       }
       if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0), wanted())) suit(); spent = 0;
       firstFrame = false; carved();
       // Cutting plain copies is work for later frames and none of the drawing of this one.
-      stage.frame(step, alpha, ghost, chase); draw(step, paused); const cut = carved(); spent = Math.max(0, (performance.now() - start - cut) / 1000); watch(start + cut);
+      const quick=crowded(stage);
+      if(quick!==stage.quick) { stage.quick=quick; suit(); }
+      stage.frame(step, alpha, ghost, chase); draw(step, paused);
+      if(stage.quick && performance.now()-start<12)stage.prepareNearby();
+      const cut = carved(); spent = Math.max(0, (performance.now() - start - cut) / 1000); watch(start + cut);
     },
     resize,
     pick(cx, cy) {
@@ -909,19 +997,23 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
   const lost=(e:Event)=>e.preventDefault();
   const restored=()=>{stage?.ground.sheet.drop();stage?.water.reflections.dispose();stage?.backdrop?.drop();suit();};
+  document.addEventListener('visibilitychange',pauseRate);
   canvas.addEventListener('webglcontextlost',lost);
   canvas.addEventListener('webglcontextrestored',restored);
   fresh();
   const bench: Omit<Bench, 'info'> = {
     // Only one view draws at a time. Reuse the context, compiled programs
     // and headshot library, while each view keeps its own scene and camera.
+    hidePark(){ stage?.park?.hide(); demand.wake(); },
     borrow(){
+      bench.hidePark();
       const visitor=createView(canvas,gl);
       visitor.heads?.(ready);
       visitor.quality(quality);
       return visitor;
     },
     release(){
+      document.removeEventListener('visibilitychange',pauseRate);
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',restored);
       if(probe){chip.deleteSync(probe);probe=null;}
@@ -930,6 +1022,6 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       gl.renderLists.dispose();
       if(!shared)gl.dispose();
     },
-    gl, scene: () => stage?.scene ?? null, herdDetail:()=>stage?.herd.detail(), hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+    gl, parkStats:()=>stage?.quick?stage.park?.stats:undefined, scene: () => stage?.scene ?? null, herdDetail:()=>stage?.herd.detail(), hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

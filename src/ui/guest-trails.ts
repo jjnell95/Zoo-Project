@@ -7,7 +7,8 @@ import { cleanText } from '../core/text.ts';
 import { TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
 import type { Visits } from '../core/visiting.ts';
 import { alongTrail, coveragePercent, NEARBY, needs, type VisitorReport } from '../sim/guest-report.ts';
-import { LAST_CALL, shortestTrail, suggestTrail, traceTrail, trailStop, type TrailStop } from '../sim/trail-planner.ts';
+import { closingTime } from '../sim/park-reach.ts';
+import { shortestTrail, suggestTrail, traceTrail, trailStop, type TrailStop } from '../sim/trail-planner.ts';
 import type { App } from './app.ts';
 import { fill, h, type Child } from './dom.ts';
 import { guestMap } from './guest-map.ts';
@@ -124,7 +125,7 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
       h('div',{class:'gt-switch'},tab('Edit','edit'),tab('Report','report')));
   }
   function routeInfo(rows:TrailStop[],trip:ReturnType<typeof traceTrail>){
-    const n=rows.length,steps=Number.isFinite(trip.cost),long=trip.ticks>LAST_CALL;
+    const n=rows.length,steps=Number.isFinite(trip.cost),long=trip.ticks>closingTime(s);
     const hint=mode==='edit'?'Click exhibits to add or remove stops.':'Choose Edit to change this walk.';
     const issue=n<2?'Choose at least 2 exhibits':rows.some(q=>q.issue)?'Sign-ups on hold · Check marked stops':
       long?'Too long for a visit · Shorten this trail':plan.offer==='pause'?'New sign-ups paused':

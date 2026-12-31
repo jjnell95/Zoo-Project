@@ -227,7 +227,7 @@ for (const [i, park] of tours.entries()) {
   }
   for (const b of buildings) {
     const d = BUILDINGS[b.def];
-    if (!['manta_gliders','whale_watch','coconut_cafe','predator_hide','wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
+    if (!['manta_gliders','whale_watch','coconut_cafe','predator_hide','valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab','wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
     const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
     marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
   }

@@ -40,6 +40,7 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  huemul:[.774,.673,.732,.708,.531],
   quokka:[.43,.184,.267,.302,.251],tree_kangaroo:[.425,.366,.391,.374,.312],proboscis_monkey:[.412,.338,.362,.373,.342],
   southern_pudu:[.46,.421,.471,.46,.363],
   black_howler:[.445,.279,.321,.343,.309],
@@ -71,7 +72,7 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,lowland_tapir:1.064,black_howler:.814,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,sumatran_tiger:.89,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
-  guanaco:.93, lesser_rhea:.92, southern_pudu:.94, culpeo:.94,
+  huemul:.92, guanaco:.93, lesser_rhea:.92, southern_pudu:.94, culpeo:.94,
   hamadryas_baboon:.76,jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
   javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };

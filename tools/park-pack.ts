@@ -21,7 +21,7 @@ for(const p of files){
   const file=readFileSync(resolve(dirname(manifest),p.file),'utf8');
   const code=await readZooFile({size:Buffer.byteLength(file),text:async()=>file});
   const sim=loadSim(await store.unpack(code));
-  if(sim.state.planning)throw Error('Only playable parks can start on the live map.');
+  if(sim.state.planning)throw Error('Choose a playable park for the title screen.');
   let photo:string|undefined;
   if(p.photo){
     const bytes=readFileSync(resolve(dirname(manifest),p.photo));

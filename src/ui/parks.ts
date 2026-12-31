@@ -2,7 +2,7 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
-import { COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
+import { GARDEN_FESTIVAL_CHALLENGE, COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
 import type { App } from './app.ts';
 import whaleCoast from '../content/whale-coast.zoo.txt';
 import whalePhoto from './art/whale-coast.webp';
@@ -12,6 +12,8 @@ import lodge from '../content/coast-redwood.zoo.txt';
 import lodgePhoto from './art/coast-redwood.webp';
 import wild from '../content/wild-encounters.zoo.txt';
 import wildPhoto from './art/wild-encounters.webp';
+import andes from '../content/andean-gardens.zoo.txt';
+import andesPhoto from './art/andean-gardens.webp';
 import skies from '../content/southern-skies.zoo.txt';
 import skiesPhoto from './art/southern-skies.webp';
 import lantern from '../content/lantern-bay.zoo.txt';
@@ -93,6 +95,19 @@ export const islandPark:Park={
 
 export const parks: Park[] = [
   whalePark,islandPark,
+  {
+    name:'Andean Gardens',
+    code:andes,
+    photo:andesPhoto,
+    animals:31,
+    species:6,
+    size:56,
+    highlights:['chilean_flamingo','south_american_sea_lion'],
+    description:'Take two trails from mountain ledges to a flamingo lagoon. Explore the glasshouse, visit a tide lab and watch the zookeepers feed the animals.',
+    start:[31,36,24],
+    challenge:GARDEN_FESTIVAL_CHALLENGE,
+    design:true,
+  },
   {
     name: 'Southern Skies',
     code: skies,

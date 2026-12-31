@@ -246,8 +246,8 @@ export class CustomZoo {
     const mix=()=>this.edit(()=>{if(mixed)delete this.d.patches;else mixBiomes(this.d);});
     return h('div',{class:'zd-biomes',role:'group','aria-label':label},
       h('div',null,h('b',null,label),!draw&&h('button',{
-        title:mixed?'Remove the local biomes and keep your terrain and paths':'Add nine editable biomes to this landscape. Fine-tune them in Draw.',
-        onclick:mix},mixed?'Clear patches':'Mix all nine'),h('button',{
+        title:mixed?'Remove the local biomes and keep your terrain and paths':'Add every biome to this landscape. Fine-tune them in Draw.',
+        onclick:mix},mixed?'Clear patches':'Mix all '+REGION_IDS.length),h('button',{
         title:draw?'Restore the map biome here, keeping your other brush marks':'Use the climate’s usual soil and trees',
         'aria-pressed':String(selected===(draw?'eraseRegion':undefined)),onclick:()=>select()},
         draw?'Restore biome':'Use climate')),

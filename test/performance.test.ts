@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { dice, land } from './core-util.ts';
 import { derive, noticeLitter, smoothScenery } from '../src/sim/derive.ts';
 import { Batch, Culler, Pool } from '../src/render/view-batch.ts';
-import { FrameDemand } from '../src/render/view-pace.ts';
+import { FrameDemand, FrameRate } from '../src/render/view-pace.ts';
 import { frameTicks } from '../src/core/game.ts';
 import { Rig } from '../src/render/view-camera.ts';
 
@@ -176,4 +176,19 @@ test('a pool keeps the near end of a long copy scaled along local Z in both pass
     assert.ok(mesh.visible && mesh.count === 1, 'visible end was clipped');
   }
   pool.dispose();
+});
+
+test('the play reading counts completed 3D frames, excludes time in menus and resets at a mode switch',()=>{
+  const rate=new FrameRate();
+  for(let i=0;i<=50;i++) rate.sample(i*20,Math.floor(i/2));
+  assert.equal(rate.read(),undefined);
+  rate.pause();
+  for(let i=0;i<=50;i++) rate.sample(101000+i*20,1000+Math.floor(i/2));
+  assert.deepEqual(rate.read(),{fps:25,crowd:true,seconds:2});
+  for(let i=0;i<=200;i++) rate.sample(103000+i*10);
+  assert.deepEqual(rate.read(),{fps:100,crowd:false,seconds:2});
+  for(let i=1;i<=100;i++) rate.sample(105000+i*50);
+  assert.deepEqual(rate.read(),{fps:20,crowd:false,seconds:5});
+  rate.reset();
+  assert.equal(rate.read(),undefined);
 });

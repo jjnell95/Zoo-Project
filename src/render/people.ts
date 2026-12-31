@@ -58,6 +58,8 @@ function weatherAt(sim: Sim, tick: number): Weather {
 
 /** Guests and staff, instanced. */
 export class PeopleRenderer {
+  parkPass=false;
+  get carried(){return this.crowd?.carried;}
   private divers?:Divers;
   private sight?: PortraitSight;
   private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
@@ -80,7 +82,7 @@ export class PeopleRenderer {
     this.sight = sight;
     this.watchSky(sim, dt);
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
-    this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
+    this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin(this.parkPass);
     for (const g of sim.state.guests) if (!g.journey || g.journey.car < 0) this.party(sim, g, alpha, time, dt);
     this.divers?.begin();
     for (const s of sim.state.staff) this.worker(sim, s, alpha, time, dt);

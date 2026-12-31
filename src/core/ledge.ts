@@ -6,7 +6,7 @@ export const CAVE_TOP=1.225;
 export const LEAPERS=new Set<SpeciesId>([
   'fossa','sumatran_tiger','lion','tiger','amur_tiger','jaguar','black_panther','amur_leopard','leopard','snow_leopard',
   'cheetah','cougar','lynx','clouded_leopard','ocelot','caracal','serval','fishing_cat',
-  'scottish_wildcat','canada_lynx','sand_cat','sable',
+  'kodkod','southern_viscacha','scottish_wildcat','canada_lynx','sand_cat','sable',
   'smilodon','pallas_cat','mountain_goat','ibex','bighorn','markhor','hamadryas_baboon'
 ]);
 /** A baboon climbs low rocks to look about and sun itself, and leaves the roof of a den to the cats and goats. */

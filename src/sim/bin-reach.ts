@@ -46,12 +46,17 @@ export function binsByPath(s:Sim){
 export function canFor(s:Sim,tile:number):Building|'full'|undefined{
   const options=binsByPath(s).get(tile);
   if(!options)return;
-  let full=false;
-  for(const {bin} of options){
+  // The routes are already shortest-first. When the closest can is
+  // getting full, take up to two more open steps to a quieter one.
+  let full=false,best:Building|undefined,cost=Infinity;
+  for(const {bin,steps} of options){
+    if(steps>=cost)break;
     if(!bin.open)continue;
-    if(bin.litterLoad<100)return bin;
-    full=true;
+    if(bin.litterLoad>=100){full=true;continue;}
+    const effort=steps+Math.max(0,bin.litterLoad-60)/15;
+    if(effort<cost){best=bin;cost=effort;}
   }
+  if(best)return best;
   if(full)return 'full';
 }
 

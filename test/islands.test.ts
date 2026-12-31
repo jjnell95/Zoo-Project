@@ -71,7 +71,8 @@ test('all new planting is available from a mix and watch lists cover every featu
   for(const id of WILD_HUNTERS)assert.ok(HUNTERS.has(id));
   assert.ok(!WHALES.has('whale_shark'));
   assert.ok(WHALES.has('livyatan')&&WHALES.has('basilosaurus'));
-  for(const id of ['alligator','black_panther','sand_tiger','megalodon','tyrannosaurus'] as const)assert.ok(HUNTERS.has(id));
+  for(const id of ['alligator','black_panther','sand_tiger','megalodon','tyrannosaurus','kodkod','darwins_fox'] as const)assert.ok(HUNTERS.has(id),id);
+  assert.ok(!HUNTERS.has('huemul'));
   assert.ok(buildingModel('manta_gliders').spin);
   assert.equal(SEATS.manta_gliders?.length,12);
 });

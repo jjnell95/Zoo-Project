@@ -94,7 +94,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'leafy_seadragon') return 'Hiding among the plants';
   }
   if (a === 'swim') {
-    if(species==='painted_stork'||species==='sandhill_crane'||species==='crowned_crane'||species==='flamingo'||species==='shoebill'||species==='scarlet_ibis')return 'Wading';
+    if(species==='painted_stork'||species==='sandhill_crane'||species==='crowned_crane'||species==='chilean_flamingo'||species==='flamingo'||species==='shoebill'||species==='scarlet_ibis')return 'Wading';
     if(species&&waterfowl(species))return 'Gliding on the water';
     if (species === 'platypus') return 'Searching the bottom for food';
     if (species === 'leafy_seadragon') return 'Drifting like seaweed';

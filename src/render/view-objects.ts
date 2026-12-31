@@ -29,7 +29,7 @@ import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
 import { trays } from '../sim/meals.ts';
 import { traySurface } from './animals-meal.ts';
 import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
-import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
+import { Batch, Pool, prepareShape, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_ID } from './view-relief.ts';
@@ -496,28 +496,69 @@ export class Plants {
   /** What the shader hears of a plant: how far it has faded, and that no snow falls on what stands in a tank. */
   private look(s: Planted): number { return packState(s.sunk ? 0 : 100, s.op); }
   private matrix(s: Planted): THREE.Matrix4 { return plantMatrix(mA, s.p.def, s.x, s.y, s.z, s.p.rot, s.p.scale); }
-  /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
-  sync(sim: Sim, force = false): void {
-    if (!force && sim.d.versions.props === this.version) return;
-    this.version = sim.d.versions.props; this.stamp++;
-    const m = monthFloat(sim.state);
-    for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
-      this.marks.set(p.id, this.stamp);
-      // Moving a reef beside a passage keeps its IDs. Replace the old
-      // instances when a plant has a new location or a new pose.
-      const previous=this.all.get(p.id);
-      if(previous?.p===p)continue;
-      if(previous)previous.slot.pool!.remove(previous.slot);
-      const d = PROPS[p.def]; if (!d) continue;
-      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, sunk: this.sunk(p), variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
-      const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
-      this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), this.look(s)); this.all.set(p.id, s);
+  // A large reserve can contain thousands of plants in hundreds of
+  // seasonal forms. Keep each object as game data until it is near the
+  // camera. Once visible, keep its slot for the rest of this park.
+  private pending: Prop[]=[];
+  private ahead=0;
+  private nearby=-1;
+  /** Prime the immutable shapes, never the visible slots. An edit can
+   * replace a prop while the rest of its neighborhood is still waiting. */
+  prepare(sim:Sim,c:Culler,margin:number,until:number) {
+    if(c.version!==this.nearby){this.nearby=c.version;this.ahead=0;}
+    const m=monthFloat(sim.state,true);
+    while(this.ahead<this.pending.length){
+      const p=this.pending[this.ahead++];
+      if(!c.sees(p.x,0,p.y,margin))continue;
+      const season=plantSeason(m,sim.state.climate,(hash2(p.id,7,3)-.5)*.9);
+      prepareShape(propShape(p.def,variantOf(p),season));
+      if(performance.now()>=until)return;
     }
-    for (const [id, s] of this.all) if (this.marks.get(id) !== this.stamp) { s.slot.pool!.remove(s.slot); this.all.delete(id); this.marks.delete(id); }
-    this.list = [...this.all.values()]; this.tall = this.list.filter(s => s.tall > 0.8);
+  }
+  private field=-1;
+  private add(sim:Sim,p:Prop,m:number){
+    const d=PROPS[p.def], lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, sunk: this.sunk(p), variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
+    const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
+    this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), this.look(s)); this.all.set(p.id, s);
+    this.list.push(s);
+    if(s.tall>.8)this.tall.push(s);
+  }
+  sync(sim:Sim,force=false,c?:Culler):void{
+    const changed=force||sim.d.versions.props!==this.version;
+    if(changed) {
+      this.version=sim.d.versions.props;this.nearby=-1;
+      this.stamp++;
+      this.pending.length=0;
+      for(const p of this.wild.length?sim.state.props.concat(this.wild):sim.state.props){
+        const prev=this.all.get(p.id);
+        if(prev?.p===p)this.marks.set(p.id,this.stamp);
+        else if(PROPS[p.def])this.pending.push(p);
+      }
+      // A changed pose can retain the plant id. Never let the old
+      // slot stand in for a replacement outside the current picture.
+      for(const [id,s] of this.all)if(this.marks.get(id)!==this.stamp){
+        s.slot.pool!.remove(s.slot);this.all.delete(id);this.marks.delete(id);
+      }
+      this.list=[...this.all.values()];
+      this.tall=this.list.filter(s=>s.tall>.8);
+    }
+    if(!this.pending.length||(!changed&&c&&this.field===c.version))return;
+    this.field=c?.version??-1;
+    const m=monthFloat(sim.state,!!c),w=sim.state.world;
+    let left=0;
+    for(const p of this.pending){
+      if(c){
+        const height=PROPS[p.def].height*(p.scale||1);
+        const y=p.id<0?outerY(w,p.x,p.y):groundY(w,p.x,p.y);
+        if(!c.sees(p.x,y+height*.5,p.y,height*.5+1.8)){this.pending[left++]=p;continue;}
+      }
+      this.add(sim,p,m);
+    }
+    this.pending.length=left;
   }
   /** Put plants back on the ground after it moved. */
   reseat(sim: Sim, tiles: Set<number> | null): void {
+    this.field=-1;
     const w = sim.state.world;
     for (const s of this.list) {
       if (tiles && !tiles.has(Math.floor(s.p.y) * w.w + Math.floor(s.p.x))) continue;
@@ -525,9 +566,17 @@ export class Plants {
       const [x, z] = this.spot(sim, s.p), y = this.seat(sim, s.p, [x, z]); if (Math.abs(y - s.y) + Math.abs(x - s.x) + Math.abs(z - s.z) < 1e-4) continue; s.x = x; s.y = y; s.z = z; s.slot.pool!.move(s.slot.i, this.matrix(s));
     }
   }
-  /** Let a few plants at a time notice that the season has changed. */
-  turn(sim: Sim, share = 90): void {
-    const m = monthFloat(sim.state), n = this.list.length;
+  private shownMonth = -1;
+  private shownClimate?: Sim['state']['climate'];
+  /** In the ordinary view a few plants turn at a time. With reusable
+   * scenery, group changes on the same frame as the ground colours.
+   * Each tree keeps its own timing. Newly visible plants start in sync. */
+  turn(sim: Sim, share = 90, crowd = false): void {
+    const m = monthFloat(sim.state,crowd), n = this.list.length;
+    if (crowd && m === this.shownMonth && sim.state.climate === this.shownClimate) return;
+    if (crowd || this.shownMonth >= 0) share = n;
+    this.shownMonth = crowd ? m : -1;
+    this.shownClimate = sim.state.climate;
     for (let k = 0; k < Math.min(share, n); k++) {
       const s = this.list[this.cursor = (this.cursor + 1) % n], season = plantSeason(m, sim.state.climate, s.lag); if (season === s.season) continue;
       s.season = season; const to = this.pool(propShape(s.p.def, s.variant, season), s.p.def), from = s.slot.pool!; if (to === from) continue;
@@ -536,7 +585,7 @@ export class Plants {
   }
   private photographing = false;
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
-  clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
+  clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight, instant=false): void {
     this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     // Treetop ropes can pass directly behind a crown, even when the animal
@@ -557,7 +606,7 @@ export class Plants {
       else if (s.tall <= .8) goal = 1;
       if (goal === s.op) continue;
       this.fading=true;
-      s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
+      s.op += (goal - s.op) * (full||instant ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
     }
   }
   /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
@@ -577,7 +626,7 @@ export class Plants {
     }
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
-  dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.list = []; this.tall = []; }
+  dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.pending.length=0; this.list = []; this.tall = []; }
 }
 
 /* ------------------------------------------------------------------ barriers */
@@ -651,15 +700,25 @@ export class Barriers {
   refit(sim: Sim): void { for (const [e, f] of this.all) this.fit(sim, e, f); }
   private wearVersion = -1;
   private wearTick = -1;
-  weather(sim: Sim, dt: number, running = true): void {
+  private showWear = true;
+  checkWear(): void { this.wearVersion = -1; }
+  weather(sim: Sim, dt: number, running = true, showWear = true): void {
     // A paused view sleeps before the next periodic check. Refresh on edits
     // and once after the final simulation tick, including a staff repair.
     const version = sim.d.versions.barriers, tick = sim.state.tick;
-    if ((this.clock += dt) < 0.8 && version === this.wearVersion && (running || tick === this.wearTick)) return;
+    const reveal = showWear && !this.showWear;
+    this.showWear = showWear;
+    if (!reveal && (this.clock += dt) < 0.8 && version === this.wearVersion && (running || tick === this.wearTick)) return;
     this.clock = 0; this.wearVersion = version; this.wearTick = tick;
     const c = sim.state.world.barrierCond;
     let other: [number, Fence][] | null = null;
-    for (const [e, f] of this.all) if (ruinOf(c[e]) !== f.ruin) (other ??= []).push([e, f]); else if (Math.round(c[e] / 10) !== Math.round(f.cond / 10)) this.fit(sim, e, f);
+    for (const [e, f] of this.all) {
+      if (ruinOf(c[e]) !== f.ruin) (other ??= []).push([e, f]);
+      // Above the first damage stage all panels still stand straight.
+      // Changing just the hidden wear tint would redraw the whole park.
+      // Keep the last painted condition until the overlay needs it.
+      else if ((showWear || f.ruin) && Math.round(c[e] / 10) !== Math.round(f.cond / 10)) this.fit(sim, e, f);
+    }
     // Boards come off, or somebody has put them back.
     for (const [e, f] of other ?? []) { const mended = ruinOf(c[e]) < f.ruin; this.drop(e, f); this.put(sim, e, f.type, f.gate, f.flip, f.wet); if (mended) this.onMend?.(f.x, f.y, f.z); }
   }
@@ -690,16 +749,47 @@ export class Houses {
     this.scrap = scalar(slim(new Kit().sheet([[[-0.045, 0.004, -0.03], [-0.005, 0.022, -0.035], [0, 0.02, 0.035], [-0.04, 0.004, 0.03]], [[-0.005, 0.022, -0.035], [0.045, 0.006, -0.025], [0.04, 0.004, 0.035], [0, 0.02, 0.035]]], '#FFFFFF').build()), 'aGlow', () => 0);
   }
   get(id: number): House | undefined { return this.all.get(id); }
-  sync(sim: Sim, force = false): void {
-    if (!force && sim.d.versions.buildings === this.version && this.edited === sim.edits) return;
-    this.version = sim.d.versions.buildings; this.edited = sim.edits;
-    const live = new Set<number>();
-    for (const b of sim.state.buildings) {
-      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot && h.style === styleOf(b)) { h.b = b; continue; }
-      if (h && h.style !== styleOf(b)) this.restyled++;
-      if (h) this.drop(b.id, h); if (BUILDINGS[b.def]) this.put(sim, b);
+  private pending:Building[]=[];
+  private ahead=0;
+  private nearby=-1;
+  prepare(c:Culler,margin:number,until:number) {
+    if(c.version!==this.nearby){this.nearby=c.version;this.ahead=0;}
+    while(this.ahead<this.pending.length) {
+      const b=this.pending[this.ahead++];
+      if(!c.sees(b.x,0,b.y,margin+3))continue;
+      prepareShape(shapeOf(b).body,true);
+      if(performance.now()>=until)return;
     }
-    for (const [id, h] of this.all) if (!live.has(id)) this.drop(id, h);
+  }
+  private field=-1;
+  sync(sim:Sim,force=false,c?:Culler):void{
+    const changed=force||sim.d.versions.buildings!==this.version||this.edited!==sim.edits;
+    if(changed){
+      this.version=sim.d.versions.buildings;this.edited=sim.edits;this.nearby=-1;
+      const live=new Set<number>();
+      this.pending.length=0;
+      for(const b of sim.state.buildings){
+        live.add(b.id);
+        const h=this.all.get(b.id);
+        if(h&&h.b.def===b.def&&h.b.x===b.x&&h.b.y===b.y&&h.rot===b.rot&&h.style===styleOf(b)){h.b=b;continue;}
+        if(h&&h.style!==styleOf(b))this.restyled++;
+        if(h)this.drop(b.id,h);
+        if(BUILDINGS[b.def])this.pending.push(b);
+      }
+      for(const [id,h] of this.all)if(!live.has(id))this.drop(id,h);
+    }
+    if(!this.pending.length||(!changed&&c&&this.field===c.version))return;
+    this.field=c?.version??-1;
+    let left=0;
+    for(const b of this.pending){
+      if(c){
+        const d=BUILDINGS[b.def],x=b.x+(b.rot%2?d.d:d.w)*.5,z=b.y+(b.rot%2?d.w:d.d)*.5;
+        const radius=(d.w+d.d+d.height)*.5+1;
+        if(!c.sees(x,groundY(sim.state.world,x,z)+d.height*.5,z,radius)){this.pending[left++]=b;continue;}
+      }
+      this.put(sim,b);
+    }
+    this.pending.length=left;
   }
   /** Only the moving parts of a ride need a new matrix every frame. */
   private spin(h: House): void {
@@ -774,7 +864,7 @@ export class Houses {
     if (h.glass >= 0) this.glass.remove(h.glass);
     this.all.delete(id);
   }
-  reseat(sim: Sim): void {
+  reseat(sim: Sim): void { this.field=-1;
     for (const i of this.heaps.values()) this.turning.remove(i);
     this.heaps.clear();
     for (const h of this.all.values()) {
@@ -795,11 +885,13 @@ export class Houses {
   }
   commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); this.thickets?.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
-  tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
+  tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight, crowd=false): void {
     this.fading=false;
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     for (const h of this.all.values()) {
-      let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
+      // The 3D crowd view has no weathering shader on buildings. The
+      // detailed view catches up from the last condition actually painted.
+      let look = h.b.open !== h.open || (!crowd && Math.round(h.b.condition / 10) !== h.cond);
       if (h.spin >= 0 && h.b.open && running) { h.turn += dt * (h.b.def === 'turtle_twirl' || h.b.def === 'bee_flight' ? 0.96 : h.b.def === 'manta_gliders' ? 0.695 : h.b.def === 'swan_lake' ? 0.36 : h.b.def === 'koi' ? 0.29 : 0.5); this.spin(h); }
       const D = BUILDINGS[h.b.def]; let goal = cutaway && D.height > 0.8 && !D.onPath ? 0.3 : 1;
       if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
@@ -816,7 +908,7 @@ export class Houses {
         this.stuff.opening.set(bed,Math.max(.31,sight.height*.751,sight.halfWidth*.79));
       }
       if(!!h.den!==occupied){h.den=occupied;look=true;}
-      if (goal !== h.op) { this.fading=true; h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
+      if (goal !== h.op) { this.fading=true; h.op += (goal - h.op) * (sight||crowd ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
     if ((this.clock += dt) < 0.6 && (running || this.sweepTick === sim.state.tick)) return;
@@ -892,5 +984,5 @@ export class Houses {
     }
     this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;
   }
-  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); this.thickets?.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); this.heaps.clear(); }
+  dispose(): void { this.pending.length=0; this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); this.thickets?.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); this.heaps.clear(); }
 }

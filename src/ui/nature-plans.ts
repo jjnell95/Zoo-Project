@@ -15,6 +15,12 @@ import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
 const hints:Partial<Record<PlanSpecies,string>>={
+  chilean_flamingo:'Keep the mud island low and open. Try Show wing feathers to see the black flight feathers beneath the pink.',
+  southern_viscacha:'Keep a dry landing beside the rocks. Try Listen on the rocks to see the ears swivel.',
+  huemul:'Keep leafy branches and a quiet clearing within reach. Try Watch the hillside when a buck steps out.',
+  kodkod:'Keep the approach to the rocks clear. Try Look into the canopy to see this little cat track movement overhead.',
+  darwins_fox:'Set a scent log near the woodland edge. Try Sniff for food and follow the fox’s gaze.',
+  south_american_sea_lion:'Leave a clear slope between the salt pool and the beach for the pups. Watch how the colony comes ashore.',
   guanaco:'Leave an open sweep of grass between the rocks. Try Scan the horizon to see a guanaco stand watch.',
   patagonian_mara:'Keep the grass short around the warren. Try Listen for danger and watch those long ears turn.',
   lesser_rhea:'Leave a long runway along the glass. Try Fan spotted wings to see the feathers spread.',

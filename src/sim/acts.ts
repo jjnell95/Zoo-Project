@@ -18,7 +18,7 @@ export interface DisplayPose {
 }
 export function displayPose(p: MarineProgram, id: SpeciesId, time:number, i:number, n:number): DisplayPose {
   const cue=segment(p,time), u=cue.progress, h=Math.sin(Math.PI*u)**2;
-  const seal=id==='sea_lion'||id==='harbor_seal'||id==='fur_seal';
+  const seal=id==='south_american_sea_lion'||id==='sea_lion'||id==='harbor_seal'||id==='fur_seal';
   const leap=seal?.72:id==='beluga'?.91:id==='orca'?1.53:1.21;
   const base=TANK_DEPTH-.105;
   let z=base, travel=time, roll=0, rise=0, pitch:number|undefined;

@@ -31,10 +31,10 @@ import { guestMap, TINT } from './guest-map.ts';
 export type GuestPage=Tab|'mood'|'reach'|'coverage'|'garden'|'queues'|'picnic';
 type Tab='office'|'trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
-  hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','pizza_stand']},
-  thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
-  bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
-  energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
+  hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','steppe_kitchen','cedar_terrace','valley_market','pizza_stand']},
+  thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain','spring_washrooms']},
+  bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge','spring_washrooms']},
+  energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','orchid_court','forest_table','picnic_table']}
 };
 const pages:Record<Tab,[string,IconId]>={office:['Park office','chart'],map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
 const shortPage:Record<Tab,string>={office:'Office',map:'Map',exhibits:'Exhibits',trails:'Trails',facilities:'Facilities',events:'Events',clean:'Cleanup',gate:'Tickets'};

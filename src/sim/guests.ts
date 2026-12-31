@@ -1,3 +1,4 @@
+import { gardenSeat, glasshouseBonus, shoreMatches } from './garden-visits.ts';
 import { recordExit, recordLoss } from './guest-feedback.ts';
 import { screenedHut } from '../content/buildings.ts';
 import { vacateGlass } from './gallery-safety.ts';
@@ -6,7 +7,8 @@ import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
 import { fromTable,seatedAt } from './terrace.ts';
 import { aislePoint } from '../core/terrace.ts';
-import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
+import { STOP, WALK } from './trail-planner.ts';
+import { closingTime, longWalk } from './park-reach.ts';
 import { binAhead,canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
@@ -49,7 +51,7 @@ import { groundRoute } from './staff-nav.ts';
  *  they pay, eat and count, but one is drawn, and one is what an animal has to put up with. More people still look like more people. */
 const PER_TILE = 0.5, OVERRUN = 130, MAX_PARTIES = 12;      // parties to a tile of path, and ticks by which visits run past the plan
 function standsFor(s: Sim, rate: number): number {
-  const load = rate * (outing(draws(s).size) + OVERRUN) / TICKS_PER_DAY / Math.min(mostParties(s.state), 4 + PER_TILE * allPaths(s).length);
+  const load = rate * (outing(draws(s).size) + longWalk(s) + OVERRUN) / TICKS_PER_DAY / Math.min(mostParties(s.state), 4 + PER_TILE * allPaths(s).length);
   return load > 1 ? load ** 0.85 : 1;
 }
 const ARRIVAL_EVERY = 5;                       // ticks between looks at the turnstile
@@ -189,7 +191,7 @@ export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
     hunger: 48 + rand(st) * 50, thirst: 48 + rand(st) * 50, bladder: 52 + rand(st) * 46, energy: 80 + rand(st) * 20, mood: 56 + rand(st) * 14, learning: rand(st) * 8,
     money: cents(money), spent: 0, loves: favourites(s), seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: st.tick,
   });
-  g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size));
+  g.visit = shapedVisit(freshVisit(s, g, gate, draws(s).size, longWalk(s)));
   st.guests.push(g);
   return g;
 }
@@ -402,7 +404,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (!walkable(s, v.at) || pathDistance(s, v.at, entranceTile(s)) === Infinity) { crossGrass(s, g, v); return; }
   aim(s, g, 'none', 0, v.at);
   if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
-  if (now - g.arrived > LAST_CALL) { farewell(s, g, v, 'bye_done'); return; }
+  if (now - g.arrived > closingTime(s)) { farewell(s, g, v, 'bye_done'); return; }
 
   const home = pathDistance(s, v.at, entranceTile(s)) / WALK + (packed(s) ? 80 : 0), late = () => now + home > v.plan;
   // A meal from a counter is carried to a table. A very urgent need comes first.
@@ -442,7 +444,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (over) { if (!lastBite(s, g, v)) farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
   const d=today(s),guide=d.guide??=listings(s);
   if(guide.length){
-    const event=guidePick(s,g,v,guide,d.bound,WALK*pace(g),LAST_CALL);
+    const event=guidePick(s,g,v,guide,d.bound,WALK*pace(g),closingTime(s));
     if(event&&visitService(s,g,v,event.c)){
       v.appointment=event.next;
       v.plan=event.plan;
@@ -548,10 +550,10 @@ function seatBeside(s: Sim, v: Visit): Service | undefined {
   const d=today(s),steps=field(s,v.at);
   let near:Service|undefined,far=BESIDE+1;
   for(const c of services(s).list){
-    const garden=c.b.def==='quiet_garden';
+    const garden=gardenSeat(c.b.def);
     if((!garden&&c.b.def!=='bench')||c.door<0||!c.b.open||c.b.price>0)continue;
     const walk=steps[c.door]-(garden?1:0);
-    if(walk>far||walk===far&&(!garden||!near||near.b.def==='quiet_garden'))continue;
+    if(walk>far||walk===far&&(!garden||!near||gardenSeat(near.b.def)))continue;
     if(c.serving.length+c.waiting.length+(d.bound.get(c.b.id)??0)>=(c.def.capacity??1)||shuns(s,v,c.b.id))continue;
     near=c;far=walk;
   }
@@ -580,9 +582,9 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
     if (c.b.def === 'lemonade') score += d.summer ? 18 : d.winter ? -14 : 0;
-    if ((c.b.def === 'family_room' || c.b.def==='trail_lodge') && kids(g)) score += 14;
-    if (c.b.def==='refill_station' && !v.bottle) score+=d.weather==='hot'?20:9;
-    if (c.b.def==='quiet_garden' && g.mood<60) score+=20;
+    if ((c.b.def === 'family_room' || c.b.def==='trail_lodge'||c.b.def==='spring_washrooms') && kids(g)) score += 14;
+    if ((c.b.def==='refill_station'||c.b.def==='spring_washrooms'&&need==='thirst') && !v.bottle) score+=d.weather==='hot'?20:9;
+    if (gardenSeat(c.b.def) && g.mood<60) score+=20;
     if (c.b.def === 'panda_buns' && (g.seen.includes('giant_panda') || g.seen.includes('red_panda'))) score += 17;
     if (c.b.def === 'firefly_glade' && kids(g)) score += 13;
     if (c.b.def==='orchard_cart' && d.weather==='hot') score+=11;
@@ -613,6 +615,8 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (isWatch(b.def)) want = g.loves.some(id=>watchSubject(b.def,id)) ? 93 : (n ? 68 : 54);
     else if (b.def === 'manta_gliders') want = (n ? 72 : 43) + (g.seen.some(id=>SPECIES[id].group==='marine') ? 18 : 0);
     else if (b.def === 'balloon_safari') want = n ? 73 : 49;
+    else if (b.def==='tide_lab') want=(n?49:33)+9*shoreMatches(g);
+    else if (b.def==='cloud_glasshouse') want=(d.weather==='rain'||d.weather==='snow'?73:51);
     else if (b.def === 'track_lab') want = (n ? 55 : 30) + trackBonus(g);
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
     else if (b.def === 'touch_pool') want = (n ? 57 : 38) + (g.seen.some(id => SPECIES[id].group === 'marine') ? 19 : 0);
@@ -1295,7 +1299,13 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     feel(g, (r.mood ?? 0) * strength);
     if (b.def === 'wildlife_studio') finishPrint(b,g,v,st.tick);
     if (b.def === 'ranger_club') earnPin(s,b,g,v);
-    if (b.def === 'steppe_kitchen') v.bottle=32;
+    if (b.def==='steppe_kitchen'||b.def==='valley_market'||b.def==='spring_washrooms') v.bottle=32;
+    if (b.def==='tide_lab') g.learning=Math.min(100,g.learning+5*shoreMatches(g));
+    if (b.def==='cloud_glasshouse'){
+      const bonus=glasshouseBonus(s,b);
+      g.learning=Math.min(100,g.learning+bonus*2);
+      if(bonus)feel(g,bonus);
+    }
     if (b.def==='coconut_cafe'&&today(s).weather==='hot'){
       v.cooledUntil=Math.max(v.cooledUntil??0,st.tick+135);
       feel(g,4);
@@ -1323,7 +1333,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief', about); }
     else if (def.role === 'rest') {
       if (def.dining === 'table' && v.snack && st.tick >= v.snack) tidy(s, g, v, v.at);
-      if ((b.def === 'bench'||b.def==='quiet_garden'||b.def==='forest_table'||b.def==='firefly_glade') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
+      if ((b.def === 'bench'||gardenSeat(b.def)||b.def==='forest_table'||b.def==='firefly_glade') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
     }
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {
@@ -1451,7 +1461,7 @@ function flee(s: Sim, g: GuestGroup, v: Visit, a: Animal): void {
 export function visitOf(s: Sim, g: GuestGroup): Visit {
   if (g.visit) return g.visit;
   const w = s.state.world, x = Math.floor(g.x), y = Math.floor(g.y);
-  return (g.visit = shapedVisit(freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size)));
+  return (g.visit = shapedVisit(freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s), draws(s).size, longWalk(s))));
 }
 function drain(g: GuestGroup, d: Day): void {
   const walking = g.state === 'walk' || g.state === 'wander' || g.state === 'flee' || g.state === 'leave', hot = d.summer ? 1.35 : d.winter ? 0.8 : 1;

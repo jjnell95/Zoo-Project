@@ -1,6 +1,6 @@
 # Zoo Director · Wildlife and gardens
 
-The [island parks](ISLANDS.md) bring the collection to 410 species, 155 building definitions, 341 scenery pieces in the catalog and 17 tour parks. The build and test notes below describe the earlier Wildlife and gardens release, which added six species and two buildings to the Southern Skies project.
+With Andean Gardens and the [island parks](ISLANDS.md), the collection has 416 species, 160 building definitions, 345 scenery pieces in the catalog and 18 tour parks. The build and test notes below describe the earlier Wildlife and gardens release, which added six species and two buildings to the Southern Skies project.
 
 ## Run and build
 

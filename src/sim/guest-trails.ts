@@ -3,7 +3,8 @@ import { blankTrail, sameOrder, type Trail, type TrailCard, type TrailExit } fro
 import { hash2 } from '../core/rng.ts';
 import { people } from './admissions.ts';
 import { feel, type Visit } from './guest-memory.ts';
-import { LAST_CALL, WALK, trailStop, trailTime, tripLength, type TrailStop } from './trail-planner.ts';
+import { closingTime } from './park-reach.ts';
+import { WALK, trailStop, trailTime, tripLength, type TrailStop } from './trail-planner.ts';
 
 export const OFFER={quiet:.12,regular:.38,featured:.78,pause:0};
 const crowded=(q:TrailStop,n:number)=>n>0&&(q.e?.viewPlan?.pace==='quiet'||n>=q.rooms*3);
@@ -20,6 +21,7 @@ export function offerTrail(s:Sim,g:GuestGroup,v:Visit,bound:ReadonlyMap<number,n
   if(g.trail||!s.state.trails?.length)return;
   const places=new Map<number,TrailStop>();
   let pick:Trail|undefined,until=0,best=-Infinity;
+  const close=closingTime(s);
   for(const t of s.state.trails){
     const draw=hash2(g.id,t.id,s.state.seed);
     if(draw>=OFFER[t.offer])continue;
@@ -36,14 +38,14 @@ export function offerTrail(s:Sim,g:GuestGroup,v:Visit,bound:ReadonlyMap<number,n
     }
     if(stops.length!==t.stops.length)continue;
     const cost=tripLength(s,stops);
-    if(trailTime(cost,stops.length)>LAST_CALL)continue;
+    if(trailTime(cost,stops.length)>close)continue;
     const duration=trailTime(cost,stops.length,WALK*pace);
-    if(duration>LAST_CALL)continue;
+    if(duration>close)continue;
     const weight=draw/OFFER[t.offer]+.55*loved-.2*busy;
     // Reserve slack for a late train or a drink and a meal. Families
     // still respect closing time, budgets and unmet needs.
     const slack=Math.min(350,55+stops.length*44);
-    if(weight>best){pick=t;best=weight;until=g.arrived+Math.min(LAST_CALL,duration+slack);}
+    if(weight>best){pick=t;best=weight;until=g.arrived+Math.min(close,duration+slack);}
   }
   if(!pick)return;
   const {id,name,color,stops}=pick;

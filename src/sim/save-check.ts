@@ -137,4 +137,6 @@ export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   colors: isColors,
   waste: list(shape({ x: num(0, MAX_SIDE), y: num(0, MAX_SIDE), size: num(0, 10), meat: maybe(v => v === true) }), 900),
   fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),
+  // A breakout in progress. A record that cannot be read is dropped, and the next tick starts a fresh one from the animals that are out.
+  emergency: exactly({ since: TICK, out: list(ID, 5000), quiet: maybe(whole(0, 1000)), by: maybe(text(80)) }),
 };

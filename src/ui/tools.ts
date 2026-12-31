@@ -385,7 +385,9 @@ export class Tools {
   private heed(t: Pt) { const { state, d } = this.app.sim(), w = state.world, id = inside(w, t.x, t.y) ? d.exhibitAt[idx(w, t.x, t.y)] : 0; if (id && (d.animalsIn(id).length || planOf(this.app.sim(), id))) this.over = id; }
   /** Take an animal, a guest or somebody of the staff onto the cursor. False for anything that stays where it is. */
   lift(r: Ref): boolean {
-    const d = this.app.sim().d.byId;
+    const d = this.app.sim().d.byId, loose = r.type === 'animal' ? d.animal(r.id) : undefined;
+    // Nobody carries a loose animal by hand. Saying so here beats handing over a crate that can never be put down.
+    if (loose?.escaped) { this.app.toast(`${loose.name} is loose. Your staff have to catch ${loose.sex === 'm' ? 'him' : 'her'} first.`, 'bad'); return true; }
     if (r.type === 'animal' && d.animal(r.id)) this.set({ kind: 'moveAnimal', animal: r.id }); else if (r.type === 'staff' && d.staff(r.id)) this.set({ kind: 'moveStaff', staff: r.id }); else if (r.type === 'guest' && d.group(r.id)) this.set({ kind: 'moveGuest', guest: r.id }); else return false;
     this.app.follow(null); return true;
   }

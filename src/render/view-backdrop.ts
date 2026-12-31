@@ -48,7 +48,7 @@ export const SOON = 1.45,
 
 /** A number that moves whenever what a kept surface shows has been touched:
  * another shape, other copies of it, or another lamp over it. */
-function mark(o: THREE.Object3D): number {
+export function mark(o: THREE.Object3D): number {
   if (o instanceof THREE.Light) return Math.round(o.intensity * 50) + o.color.getHex();
   const mesh = o as THREE.Mesh,
     g = mesh.geometry;

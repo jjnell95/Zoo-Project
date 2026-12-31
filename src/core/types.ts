@@ -510,7 +510,7 @@ export interface Outcome { ok: boolean; cost: number; parts?: BuildParts; accept
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
-  barriers: { edges: number[] };
+  barriers: { edges: number[]; wearOnly?: true };  // a knock leaves the fence line intact
   props: { added: Prop[]; removed: Prop[] };
   buildings: { added: Building[]; removed: Building[] };
   exhibits: { ids: number[] };                     // created, changed shape or removed
@@ -604,6 +604,8 @@ export interface PassageEye {
   x:number; y:number; across:boolean; height:number; yaw:number; pitch:number; fov:number;
 }
 export interface View {
+  thumbnail?():string;
+  frameRate?():{crowd:boolean; seconds:number; fps:number}|undefined;
   passageEye?(eye:PassageEye):void;
   passageAnimal?(cx:number,cy:number):number|undefined;
   setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }, mapFirst?: boolean): void;
@@ -641,5 +643,5 @@ export interface View {
   light(mood: LightId, atOnce?: boolean, seconds?: number): void;
   snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone
   readonly softwareGraphics?:boolean;
-  quality(q: 'auto' | 'low' | 'high'): void;
+  quality(q: 'auto' | 'low' | 'high' | 'crowd'): void;
 }

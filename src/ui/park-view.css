@@ -1,3 +1,15 @@
+/* While the crowded park is presented directly, keep the WebGL canvas
+   available for input without compositing its last frame under every tree.
+   Give the two moving layers their own backing on high-density displays. */
+#c.park-input { opacity:0; }
+#c.park-input ~ :is(.park-pixels,#ui) { will-change:transform; }
+
+/* Skip the per-icon shadows and swaying cable cars on the busy park's
+   permanent controls. Leave hover states, status indicators and menus alone. */
+#c.park-input ~ #ui :is(.big-pic,.quick .portrait,.sm .ic,.place-name i .ic,.bd-art .portrait) { filter:none; }
+#c.park-input ~ #ui .big-pic { transition:none; }
+#c.park-input ~ #ui .bd-art :is(.menu-near,.menu-far) { animation:none; }
+
 /* Nameplates sit on the terrain, below the management desk. */
 .place-names { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:2; }
 .mm.playing .place-name {

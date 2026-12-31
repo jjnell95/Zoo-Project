@@ -147,6 +147,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
   great_white: { low: 0.25, high: 0.7, breath: 0, rest: 'cruise', school: 0, sway: 0.2 },
   dolphin: { low: 0.2, high: 0.85, breath: 300, rest: 'surface', school: 0.75, sway: 0.4 },
   beluga: { low: 0.15, high: 0.8, breath: 380, rest: 'surface', school: 0.6, sway: 0.25 },
+  south_american_sea_lion:{low:.126, high:.91, breath:380, rest:'surface', school:.45, sway:.58},
   sea_lion: { low: 0.15, high: 0.92, breath: 340, rest: 'surface', school: 0.4, sway: 0.5 },
   sea_otter: { low: 0.1, high: 0.95, breath: 180, rest: 'surface', school: 0.45, sway: 0.4 },
   sea_turtle: { low: 0.1, high: 0.75, breath: 700, rest: 'floor', school: 0, sway: 0.15 },

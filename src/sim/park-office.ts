@@ -6,7 +6,7 @@ import { angry } from './guest-feedback.ts';
 import { inGrounds, people, visitorMood } from './admissions.ts';
 import { careNeeds, residentsByExhibit } from './care-plan.ts';
 import { gaps } from './ruins.ts';
-import { dueRepairs, failingFences, feebleFences } from './staff-jobs.ts';
+import { dueRepairs, failingFences, feebleFences, isPreventiveRepair } from './staff-jobs.ts';
 
 export const STEADY_DAYS = 5;
 export const FULL_ENOUGH = .85;
@@ -64,7 +64,8 @@ export function parkCheck(s: Sim) {
     if (b.litterLoad >= 100) full++;
   }
   const maintenance = staff.filter(p => p.role === 'groundskeeper').length;
-  const repairs = dueRepairs(s).length;
+  const panels=dueRepairs(s), repairs=panels.length;
+  const early=panels.filter(p=>isPreventiveRepair(w,p)).length;
   const broken = gaps(s).length;
   const failing = failingFences(s).filter(p => herds.has(p.ea) || herds.has(p.eb)).length;
   const weak = feebleFences(s).length;
@@ -85,7 +86,9 @@ export function parkCheck(s: Sim) {
   if (water) hold('care', 'A tank needs clean water.');
   if (filthy > Math.floor(herds.size / 40) || dirty > Math.max(2, herds.size * .15))
     hold('care', 'Exhibit cleaning is falling behind.');
-  if (repairs > Math.max(6, maintenance * 2)) hold('safety', 'Fence repairs are piling up.');
+  const capacity=Math.max(6,maintenance*2);
+  if(repairs>capacity)hold('safety',!maintenance?'Hire a maintenance worker to repair fences.':repairs-early>capacity?'Fence repairs are piling up.':
+    'Crews are catching up on preventive fence work.');
   if (litter > Math.max(3, maintenance) || full > Math.floor(maintenance / 4))
     hold('clean', 'The paths need more cleanup.');
   if (mood !== null && mood < HAPPY_ENOUGH) hold('services', 'Average mood is below ' + HAPPY_ENOUGH + ' out of 100.');
@@ -93,7 +96,7 @@ export function parkCheck(s: Sim) {
     hold('services','At least '+ANGRY_PERCENT+'% of guests are angry. Check Guest mood.');
   return {
     here, mood, upset, closed, holds, loose, sick: sick.length, waiting, hungry, empty, missed, starving, water, dirty, filthy,
-    litter, full, bins, maintenance, repairs, broken, failing, weak,
+    litter, full, bins, maintenance, repairs, early, broken, failing, weak,
     feeding: working('feed'), cleaning: working('clean') + working('filter'), treating: patients.size,
     tidying: working('sweep') + working('empty'), mending: working('repair'),
   };

@@ -103,6 +103,8 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   pajama_cardinal:[.47,.53,.102], garibaldi:[.47,.53,.104], cleaner_wrasse:[.47,.53,.082], barracuda:[.49,.51,.049],
   discus:[.47,.54,.102], cardinal_tetra:[.47,.53,.082], arapaima:[.47,.53,.098], piranha:[.47,.53,.103],
   arowana:[.54,.53,.067], archerfish:[.47,.53,.084], blue_ram:[.47,.54,.094],
+  chilean_flamingo:[.478,.368,.136],southern_viscacha:[.432,.627,.166],huemul:[.607,.47,.182],
+  kodkod:[.574,.755,.119],darwins_fox:[.514,.739,.133],south_american_sea_lion:[.477,.527,.14],
   humboldt_penguin:[.278,.215,.211], lowland_tapir:[.605,.432,.194], tufted_capuchin:[.522,.607,.145],
   black_howler:[.522,.633,.145], atlantic_horseshoe_crab:[.349,.659,.252], quetzalcoatlus:[.795,.208,.114],
   guanaco:[.605,.47,.14], patagonian_mara:[.56,.48,.185], lesser_rhea:[.545,.5,.205], southern_pudu:[.56,.46,.17], culpeo:[.525,.71,.095],

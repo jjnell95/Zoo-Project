@@ -24,6 +24,7 @@ import { settle, undo } from './sim-edit.ts';
 import { cleanName, MESSAGE_CAP, SimCore, freshBooks, type Engine } from './sim-core.ts';
 import { tickShows } from './shows.ts';
 import { tickStaff } from './staff.ts';
+import { tickEmergency } from './emergency.ts';
 import { liking } from './suitability.ts';
 import { customLand } from './designer.ts';
 import { MAX_SIDE, MIN_SIDE, makeLand, plantSite } from './world.ts';
@@ -48,6 +49,7 @@ function step(c: SimCore): void {
   tickExposure(c);
   tickGuests(c);
   tickStaff(c);
+  tickEmergency(c);
   if (s.growth) tickGrowth(c);
   tickLetters(c);
   tickAwards(c);

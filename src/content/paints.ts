@@ -35,6 +35,7 @@ export const PAINTED = [
   'rainforest_cafe', 'pizza_stand', 'pretzel_cart', 'lemonade', 'coffee', 'photo_booth', 'face_paint', 'gazebo', 'family_room', 'trail_sign', 'wildlife_express', 'petting_farm', 'fossil_store', 'cotton_candy', 'lighthouse', 'tree_house',
   'taco_truck', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats', 'umbrella_cart', 'sponsor', 'picnic_pavilion', 'washrooms', 'swan_lake', 'nursery', 'pan_mine', 'encounter', 'high_walk',
   'balloon_safari', 'panda_buns', 'track_lab',
+  'valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab',
   'wildlife_studio', 'ranger_club', 'steppe_kitchen','cedar_terrace','cedar_hide',
   'whale_watch','predator_hide','manta_gliders','coconut_cafe','bench','lamp','drinking_fountain','viewing_blind',
   'orchard_cart', 'trail_lodge', 'coral_nursery', 'fossil_gallery', 'forest_table', 'refill_station', 'mist_arch',

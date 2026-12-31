@@ -17,7 +17,7 @@ export interface Nest { tile: number; laid: number }
 const NESTS: Partial<Record<SpeciesId, Nesting>> = {};
 const lay = (kind: NestKind, keeper: Keeper, ids: readonly SpeciesId[], { sits = true, place = 'ground' as NestPlace } = {}) => { for (const id of ids) NESTS[id] = { kind, keeper, sits: sits && keeper !== 'nobody', place }; };
 // Birds. The kiwi's eggs stay in his burrow, and an emperor penguin's on the feet of its father.
-lay('sand', 'pair', ['ostrich', 'flamingo', 'blue_footed_booby']);
+lay('sand', 'pair', ['ostrich', 'chilean_flamingo', 'flamingo', 'blue_footed_booby']);
 lay('sand', 'mother', ['snowy_owl']);
 lay('stones', 'pair', ['penguin', 'peregrine', 'california_condor', 'andean_condor']);
 lay('stones', 'mother', ['eagle_owl']);

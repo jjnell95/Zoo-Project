@@ -18,15 +18,32 @@ export const modelMaterial = () => new THREE.MeshLambertMaterial({ vertexColors:
 /** Smooth normals across every edge that bends less than `degrees`, and keep the sharper ones crisp. Triangles must not be indexed. */
 export function soften(g: THREE.BufferGeometry, degrees = 62): THREE.BufferGeometry {
   const P = g.attributes.position; if (!P || !P.count) return g;
-  const a = P.array as Float32Array, n = P.count, face = new Float32Array(n), N = new Float32Array(n * 3), least = Math.cos(degrees * Math.PI / 180), at = new Map<number, number[]>(), key = (v: number) => Math.round(v * 2048) + 65536;
+  const a = P.array as Float32Array, n = P.count, face = new Float32Array(n), N = new Float32Array(n * 3), least = Math.cos(degrees * Math.PI / 180), at = new Map<number, number>(), key = (v: number) => Math.round(v * 2048) + 65536;
+  // Keep the faces at each shared corner in insertion order. Contiguous
+  // indices avoid a separate dynamic array and two map lookups per seam.
+  const first = new Int32Array(n), next = new Int32Array(n), last = new Int32Array(n);
   for (let i = 0; i < n * 3; i += 9) {
     const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2], vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z), t = i / 9;
     face[t * 3] = l ? x / l : 0; face[t * 3 + 1] = l ? y / l : 1; face[t * 3 + 2] = l ? z / l : 0;
-    for (let k = 0; k < 9; k += 3) { const q = (key(a[i + k]) * 131072 + key(a[i + k + 1])) * 131072 + key(a[i + k + 2]), have = at.get(q); if (have) have.push(t); else at.set(q, [t]); }
+    for (let k = 0; k < 9; k += 3) {
+      const j = i + k, v = j / 3;
+      const q = (key(a[j]) * 131072 + key(a[j + 1])) * 131072 + key(a[j + 2]);
+      let start = at.get(q);
+      if (start === undefined) { start = v; at.set(q, v); }
+      else next[last[start]] = v;
+      first[v] = start;
+      last[start] = v;
+    }
   }
   for (let i = 0; i < n; i++) {
     const t = Math.floor(i / 3) * 3, fx = face[t], fy = face[t + 1], fz = face[t + 2]; let x = 0, y = 0, z = 0;
-    for (const o of at.get((key(a[i * 3]) * 131072 + key(a[i * 3 + 1])) * 131072 + key(a[i * 3 + 2]))!) { const gx = face[o * 3], gy = face[o * 3 + 1], gz = face[o * 3 + 2]; if (gx * fx + gy * fy + gz * fz >= least) { x += gx; y += gy; z += gz; } }
+    // The next vertex in a chain always has a larger index, so zero
+    // terminates it even for a chain starting at vertex zero.
+    for (let j = first[i]; ; j = next[j]) {
+      const o = j - j % 3, gx = face[o], gy = face[o + 1], gz = face[o + 2];
+      if (gx * fx + gy * fy + gz * fz >= least) { x += gx; y += gy; z += gz; }
+      if (!next[j]) break;
+    }
     const l = Math.sqrt(x * x + y * y + z * z); if (l > 1e-6) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; } else { N[i * 3] = fx; N[i * 3 + 1] = fy; N[i * 3 + 2] = fz; }
   }
   g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
@@ -38,8 +55,21 @@ export class Kit {
   size = 0;
   /** Add any geometry in one colour. `top` recolours up-facing faces. `jitter` nudges vertices for a hand-cut look. */
   add(g: THREE.BufferGeometry, color: string | number, o: Place = {}): this {
-    let geo = g.index ? g.toNonIndexed() : g.clone();
-    for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
+    // UVs and normals on the source primitive are discarded. Only
+    // expand positions, and keep the original primitive reusable.
+    const src = g.attributes.position, order = g.index?.array, nVerts = order?.length ?? src.count;
+    const geo = new THREE.BufferGeometry(), pos = new Float32Array(nVerts * 3);
+    if (src instanceof THREE.BufferAttribute && !src.normalized && src.itemSize === 3) {
+      if (!order) pos.set(src.array);
+      else for (let i = 0; i < nVerts; i++) {
+        const j = order[i] * 3;
+        pos[i * 3] = src.array[j]; pos[i * 3 + 1] = src.array[j + 1]; pos[i * 3 + 2] = src.array[j + 2];
+      }
+    } else for (let i = 0; i < nVerts; i++) {
+      const j = order?.[i] ?? i;
+      pos[i * 3] = src.getX(j); pos[i * 3 + 1] = src.getY(j); pos[i * 3 + 2] = src.getZ(j);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     if (o.jitter) {
       const p = geo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {
@@ -89,5 +119,10 @@ export class Kit {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return this.add(g, color, o);
   }
   get empty() { return !this.parts.length; }
-  build(): THREE.BufferGeometry { const g = this.parts.length ? soften(mergeGeometries(this.parts)!) : new THREE.BufferGeometry(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
+  /** Plants still have to be fitted to their plot before shading. */
+  protected join(): THREE.BufferGeometry { return mergeGeometries(this.parts)!; }
+  build(): THREE.BufferGeometry {
+    const g = this.parts.length ? soften(this.join()) : new THREE.BufferGeometry();
+    g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  }
 }
