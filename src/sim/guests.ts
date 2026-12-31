@@ -872,7 +872,7 @@ function holdSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, best: ViewSpot): 
   }
   [v.sx, v.sy] = standAt(s, best, v);
 }
-const ALONG = 12, TRIES = 2;           // steps along the rail a party will go to find the animals, and how often in one stop
+const ALONG = 30, TRIES = 2;           // steps along the rail a party will go to find the animals, about halfway round a big enclosure, and how often in one stop
 /** Nobody shows from here. People do not turn round and go home at that: they walk along the fence to the nearest place from which somebody
  *  can be made out. It is still the same stop, so it is counted once, by how it ends. */
 function alongRail(s: Sim, g: GuestGroup, v: Visit): boolean {

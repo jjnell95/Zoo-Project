@@ -1,4 +1,5 @@
 // node tools/run.mjs tools/island-parks.ts [output directory]
+// Run tools/far-rails.ts afterwards for the walks behind the deep exhibits.
 // Regenerate the playable tours through ordinary construction, adoption
 // and staffing commands. The drawings are also editable in Custom zoo.
 import { writeFileSync, mkdirSync } from 'node:fs';
