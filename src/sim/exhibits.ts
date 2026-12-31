@@ -173,15 +173,17 @@ export function automaticFood(c:Sim,e:Exhibit){
     // In a completely furnished tank keep the existing rim fallback.
   }
   if (e.gate < 0) return e.tiles[0] ?? 0;
-  const m = edgeMid(w, e.gate), inner = sides(w, e, e.gate, c.d.exhibitAt).inner, walks: { x: number; y: number }[] = [];
+  const m = edgeMid(w, e.gate), inner = sides(w, e, e.gate, c.d.exhibitAt).inner, walks: number[] = [];      // x, y in turn
   const x0 = Math.floor(m.x), y0 = Math.floor(m.y), near = CARRY + QUIET;
-  if (!e.tank) for (let y = Math.max(0, y0 - near); y <= Math.min(w.h - 1, y0 + near); y++) for (let x = Math.max(0, x0 - near); x <= Math.min(w.w - 1, x0 + near); x++) if (w.path[idx(w, x, y)]) walks.push({ x: x + 0.5, y: y + 0.5 });
+  if (!e.tank) for (let y = Math.max(0, y0 - near); y <= Math.min(w.h - 1, y0 + near); y++) for (let x = Math.max(0, x0 - near); x <= Math.min(w.w - 1, x0 + near); x++) if (w.path[idx(w, x, y)]) walks.push(x, y);
   let best = inner, score = Infinity;
   for (const t of e.tiles) {
     const p = centre(w, t), d = Math.hypot(p.x - m.x, p.y - m.y);
     if (d > CARRY) continue;
-    let quiet = QUIET;
-    for (const q of walks) quiet = Math.min(quiet, Math.hypot(q.x - p.x, q.y - p.y));
+    // Every exhibit is asked after each change to a path or a fence. Whole tiles apart, so compare squares and take one root.
+    let near2 = QUIET * QUIET;
+    for (let k = 0, x = tx(w, t), y = ty(w, t); k < walks.length; k += 2) { const dx = walks[k] - x, dy = walks[k + 1] - y, d2 = dx * dx + dy * dy; if (d2 < near2) near2 = d2; }
+    const quiet = Math.sqrt(near2);
     const s = (e.aviary&&onGallery(w.w,e.aviary,t)?120:0) + 0.3 * Math.abs(d - 1.5) - quiet + (taken(c, t) ? 50 : 0) + (!e.tank && waterAt(w, t) ? 30 : 0);
     if (s < score - 1e-9) { score = s; best = t; }
   }
