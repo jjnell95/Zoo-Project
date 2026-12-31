@@ -165,9 +165,11 @@ export function compareSides(row:Viewing,previous=false){
   // alone unless one of the rails is distinctly less crowded.
   const comparable=observed.length>1;
   const clearer=comparable&&best.saw/best.stops-next.saw/next.stops>=.05-1e-9;
+  // Two good sides can tie while a third shows nothing. Do not call that similar.
+  const trailing=comparable?observed.filter(p=>best.saw/best.stops-p.saw/p.stops>=.05-1e-9):[];
   const quieter=comparable&&!clearer&&best.arrived&&next.arrived&&next.crowd-best.crowd>=.1;
   const total=sightingStats(record);
   const known=views.reduce((sum,p)=>sum+p.stops,sightingStats(record?.gallery).stops);
-  return {views,total,unassigned:total.stops-known,comparable,quieter,
+  return {views,total,unassigned:total.stops-known,comparable,quieter,trailing,
     best:row.herd.length&&best?.saw&&(clearer||quieter)?best:undefined};
 }

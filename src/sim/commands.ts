@@ -471,10 +471,15 @@ function planExhibitFence(c:SimCore,cmd:FenceOrder):Plan{
 
 /** Somebody who lives on land in a yard that these sections would turn into a tank, if there is anybody. */
 function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: Animal } | null {
-  const w = c.state.world, { label, regions } = scanRegions({ ...w, barrier: w.barrier.map((v, e) => (v || !edges.includes(e) ? v : code)) }), closing = new Set(edges);
+  const w = c.state.world, closing = new Set(edges), barrier = w.barrier.slice();
+  for (const e of edges) if (e >= 0 && e < barrier.length && !barrier[e]) barrier[e] = code;
+  const { label, regions } = scanRegions({ ...w, barrier }), walled = new Map<number, boolean>();      // asked once for a yard, not for each of the herd in it
   for (const a of c.state.animals) {
-    const t = tileOf(w, a), r = t < 0 ? undefined : regions[label[t]], ex = c.d.byId.exhibit(a.exhibit);
-    if (r && ex && !ex.tank && homeSpecies(a.species,false).water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
+    const t = tileOf(w, a), at = t < 0 ? -1 : label[t], r = regions[at], ex = c.d.byId.exhibit(a.exhibit);
+    if (!r || !ex || ex.tank || homeSpecies(a.species,false).water === 'aquatic') continue;
+    let all = walled.get(at);
+    if (all === undefined) walled.set(at, all = rimEdges(w, r.tiles, i => label[i] === at).every(e => closing.has(e) || barrierAt(w, e)?.tank));
+    if (all) return { ex, a };
   }
   return null;
 }

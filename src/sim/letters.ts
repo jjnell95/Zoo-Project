@@ -68,10 +68,16 @@ const HIS = { m: { he: 'he', him: 'him', his: 'his' }, f: { he: 'she', him: 'her
 const house = (from: string) => from.split(', ').slice(1).join(', ') || from;
 
 interface Home { e: Exhibit; herd: Animal[]; happy: number }
-/** Every exhibit with somebody in it. */
-function homes(c: SimCore): Home[] {
+type Herds = ReadonlyMap<number, Animal[]>;
+/** Who lives where, for looking through every exhibit without going through all the animals for each. */
+function herds(c: SimCore): Herds {
   const by = new Map<number, Animal[]>();
   for (const a of c.state.animals) if (a.exhibit) { const l = by.get(a.exhibit); if (l) l.push(a); else by.set(a.exhibit, [a]); }
+  return by;
+}
+/** Every exhibit with somebody in it. */
+function homes(c: SimCore): Home[] {
+  const by = herds(c);
   return c.state.exhibits.filter(e => by.has(e.id)).map(e => { const herd = by.get(e.id)!; return { e, herd, happy: mean(herd.map(a => a.happiness)) }; });
 }
 const homeOf = (c: SimCore, l: Letter): Home | undefined => homes(c).find(y => y.e.id === n(l, 'exhibit'));
@@ -153,12 +159,13 @@ const roomFor = (sp: SpeciesDef, heads: number) => sp.space + sp.spaceEach * (he
 /** An empty exhibit that was built for a dinosaur the scenario asks for is not for a camel. */
 const reserved = (c: SimCore, ex: Exhibit) => c.scenario.goals.some(g => g.species && SPECIES[g.species].group === 'prehistoric' && !c.state.animals.some(a => a.species === g.species) && ex.tiles.length >= 0.8 * SPECIES[g.species].space && holds(c, ex.id, g.species).ok);
 /** The best exhibit for newcomers: empty, or with only their own kind and good friends in it. Or what is in the way. Exhibits in `spoken` are promised to somebody else. */
-function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>): Berth | Full {
+function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>, by = herds(c)): Berth | Full {
   const sp = SPECIES[id], w = c.state.world, need = roomFor(sp, heads), full: Full = { why: '', near: 0 };
   let best: Berth | null = null, top = 0;
   for (const ex of c.state.exhibits) {
-    const kin = c.d.animalsIn(ex.id), empty = !kin.length, mixed = kin.some(a => a.species !== id);
-    if (ex.tank !== (sp.water === 'aquatic') || spoken?.has(ex.id) || kin.some(a => a.species !== id && !pals(a.species, id)) || (empty && reserved(c, ex))) continue;
+    if (ex.tank !== (sp.water === 'aquatic') || spoken?.has(ex.id)) continue;
+    const kin = by.get(ex.id) ?? [], empty = !kin.length, mixed = kin.some(a => a.species !== id);
+    if ((mixed && kin.some(a => a.species !== id && !pals(a.species, id))) || (empty && reserved(c, ex))) continue;
     const held = holds(c, ex.id, id);
     if (!held.ok && !empty) continue;
     const fit = forecast(c, ex.id, id, heads), no = !held.ok ? `it will not hold them. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'it is too small.' : '';
@@ -209,7 +216,10 @@ const RULES: Record<LetterKind, Rule> = {
         return sp.group!=='prehistoric'&&sp.cost<=3000&&sp.groupMin<=4&&
           !have.has(id)&&!wanted(c,id)&&keepable(c,id,true);
       });
-      const all = could.map(id => { const sp = SPECIES[id], heads = sp.groupMin > 1 && sp.cost <= 700 ? 2 : 1; return { sp, heads, now: sp.popularity >= STAR && 'at' in berth(c, id, heads) }; }).sort((p, q) => q.sp.popularity - p.sp.popularity), ready = all.filter(x => x.now);
+      const all = could.map(id => { const sp = SPECIES[id]; return { sp, heads: sp.groupMin > 1 && sp.cost <= 700 ? 2 : 1 }; }).sort((p, q) => q.sp.popularity - p.sp.popularity);
+      // Looking for a place is the slow part, so begin with the most exciting and stop when there are enough of them.
+      const ready: typeof all = [], by = herds(c);
+      for (const x of all) { if (ready.length === STARS || x.sp.popularity < STAR) break; if ('at' in berth(c, x.sp.id, x.heads, undefined, by)) ready.push(x); }
       return (ready.length ? ready : all).slice(0, STARS).flatMap(({ sp, heads }) => (heads > 1 ? (['f'] as const) : SEXES).map(sex => {
         const fence = fenceFor(c, sp)!, space = roomFor(sp, heads), poor = sp.water !== 'aquatic' && !c.state.freeBuild && c.state.money < PLAIN + PER_TILE * space, sections = 4 * Math.ceil(Math.sqrt(space));
         return { data: { species: sp.id, heads, sex, ...(poor ? { fence: fence.id, n: sections } : {}) }, vars: { who, zoo, offer: heads > 1 ? `a pair of young ${called(sp.id)[1]}` : `a young ${called(sp.id)[0]}`, crate: poor ? ` You also get ${sections} sections of ${fence.name.toLowerCase()} to build it with.` : '' } };
@@ -376,16 +386,16 @@ export function tickLetters(c: SimCore): void {
   if (now < p.next) return;
   if (inClass(c)) p.next = now + 4 * DAY; else deliver(c, p, all);
 }
-/** Every message that would make sense today, and what each could be about. */
-export function sensible(c: SimCore): { kind: LetterKind; found: Found[] }[] {
-  return LETTER_KINDS.filter(kind => !(c.state.freeBuild && RULES[kind].cash)).map(kind => ({ kind, found: RULES[kind].find(c) })).filter(x => x.found.length > 0);
+/** Every message that would make sense today, and what each could be about. `may` leaves out kinds that are not wanted before anything is looked up for them. */
+export function sensible(c: SimCore, may: (kind: LetterKind) => boolean = () => true): { kind: LetterKind; found: Found[] }[] {
+  return LETTER_KINDS.filter(kind => !(c.state.freeBuild && RULES[kind].cash) && may(kind)).map(kind => ({ kind, found: RULES[kind].find(c) })).filter(x => x.found.length > 0);
 }
 function deliver(c: SimCore, p: Post, all: Letter[]): void {
   const st = c.state, now = st.tick, open = all.filter(l => l.state === 'open'), asked = all.filter(l => asks(l) && (l.state === 'open' || l.state === 'taken')).length, last = all.at(-1), queue = inLine(c).length;
   // An offer that has to wait for an exhibit to be built does not keep the next message away.
   const settled = (l: Letter) => { const a = answer(c, l.id, true); return typeof a !== 'string' && !a.waits; }, room = open.length < FULL && open.filter(settled).length < DESK;
   const fresh = (kind: LetterKind) => { const was = p.sent[kind]; return (was === undefined || (!RULES[kind].once && now - was >= REST)) && !(LETTERS[kind].task && asked >= FULL) && !(RULES[kind].bring && queue >= WAITING); };
-  const may = room ? sensible(c).filter(x => fresh(x.kind)) : [], offers = may.filter(x => !LETTERS[x.kind].task), wants = may.filter(x => LETTERS[x.kind].task);
+  const may = room ? sensible(c, fresh) : [], offers = may.filter(x => !LETTERS[x.kind].task), wants = may.filter(x => LETTERS[x.kind].task);
   // An animal first. After that offers and requests take turns, as long as there are some of both.
   const animal = last ? [] : may.filter(x => x.kind === 'farm_sale'), turn = animal.length ? animal : (last && !asks(last) && asked < DESK ? wants : offers), bag = turn.length ? turn : may;
   if (!bag.length) { p.next = now + 5 * DAY; return; }
