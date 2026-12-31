@@ -14,7 +14,7 @@ const percent=(rate:number|null)=>rate===null?'—':rate+'%';
 /** Arrivals and completed visits use separate denominators. There may
  * be no compass data for some of the stops in an older save. */
 export function sideHistory(row:Viewing,last:boolean,period:(last:boolean)=>void,prefer:(side?:Rot)=>void){
-  const {e}=row,{total,unassigned,best,views,comparable,quieter}=compareSides(row,last);
+  const {e}=row,{total,unassigned,best,views,comparable,quieter,trailing}=compareSides(row,last);
   const plan=e.viewPlan?.side;
   const passage=(last?e.watchingLast:e.watching)?.gallery;
   function month(previous:boolean){
@@ -49,6 +49,7 @@ export function sideHistory(row:Viewing,last:boolean,period:(last:boolean)=>void
   const suggestion=!row.herd.length?'Add residents before favoring a side.':
     best?directions[best.side]+(quieter?' had fewer crowded arrivals and a strong sighting rate.':
       ' has the best sighting rate among sides with room.'):
+    trailing.length?'Guests on the '+trailing.map(v=>directions[v.side].toLowerCase()).join(' and ')+(trailing.length>1?' sides':' side')+' saw animals less often. The other sides are similar.':
     comparable?'Sighting rates are similar. Guests can use any side with room.':
     total.stops?'Compare sides with room after three parties finish on each of two sides.':
     last?'No visits finished last month.':'No visits finished this month.';

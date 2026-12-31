@@ -8,7 +8,7 @@ import { saveSim, loadSim } from '../src/sim/sim.ts';
 import { makePlan } from '../src/sim/remix.ts';
 import { spawnGroup } from '../src/sim/guests.ts';
 import { compareSides, viewArrival, viewOutcome, viewingReport } from '../src/sim/visiting.ts';
-import { field, must, rim, smallZoo, yard } from './fixture-people.ts';
+import { field, herd, must, pave, rim, smallZoo, yard } from './fixture-people.ts';
 
 test('a visit straddling the monthly close contributes to the right month and survives saving',()=>{
   const s=field(),e=yard(s,13,14,9,10,'steel_mesh'),st=s.state;
@@ -84,6 +84,24 @@ test('only compare connected sides with room and several separate reports, even 
   row.seats=row.seats.filter(t=>t.side!==second);
   assert.equal(compareSides(row).best,undefined);
   assert.equal(compareSides(row).views[second].rate,100);
+});
+
+test('a side where nobody sees the animals is named, though two others tie for the best',()=>{
+  const s=field(),e=yard(s,13,14,9,10,'steel_mesh');herd(s,'zebra',17,18,1);
+  pave(s,11,12,13,1);pave(s,11,25,13,1);pave(s,11,12,1,14);pave(s,23,12,1,14);
+  const {x,y}=s.state.entrance;pave(s,Math.min(x,11),25,Math.abs(x-11)+1,1);pave(s,x,25,1,y-24);
+  const g=spawnGroup(s)!,w=s.state.world,row=viewingReport(s).find(q=>q.e===e)!;
+  const sides=[...new Set(row.seats.map(p=>p.side))];assert.ok(sides.length>2,'sides '+sides);
+  const watch=(i:number,seen:boolean)=>{
+    g.goal={type:'exhibit',id:e.id,tile:row.seats.find(p=>p.side===i)!.tile};
+    viewArrival(w,e,g,false);viewOutcome(e,g,seen?'saw':'far',w);
+  };
+  for(let n=0;n<4;n++){watch(sides[0],true);watch(sides[1],true);}
+  assert.deepEqual(compareSides(row).trailing,[]);
+  for(let n=0;n<4;n++)watch(sides[2],false);
+  const {best,trailing}=compareSides(row);
+  assert.equal(best,undefined);
+  assert.deepEqual(trailing.map(p=>p.side),[sides[2]]);
 });
 
 test('mirroring and moving a habitat turns both reports, an undo restores the old compass',()=>{

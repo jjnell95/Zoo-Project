@@ -278,11 +278,13 @@ try {
     await sides.first().waitFor();
     await shot('review');
     const prefer=room.getByRole('button',{name:/^Prefer (North|East|South|West)$/});
-    assert.equal(await prefer.count(),1);
-    const aim=await prefer.innerText();
-    await prefer.click();
-    const choiceName=aim.replace('Prefer ','Favor ');
-    assert.equal(await button(choiceName).getAttribute('aria-pressed'),'true');
+    // Two sides can tie for the best. Then there is nothing to prefer, and the note says so.
+    if(await prefer.count()){
+      const aim=await prefer.innerText();
+      await prefer.click();
+      const choiceName=aim.replace('Prefer ','Favor ');
+      assert.equal(await button(choiceName).getAttribute('aria-pressed'),'true');
+    }else assert.match(await room.locator('.vs-note').innerText(),/similar/);
     await shot('preferred');
     await page.getByLabel('Sort exhibits').selectOption('packed');
     assert.equal(await months.first().getAttribute('aria-pressed'),'true');

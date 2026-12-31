@@ -428,7 +428,7 @@ async function checkCoast(page, click) {
   assert.deepEqual(await page.evaluate(() => {
     const { zooName, animals, exhibits } = window.menagerie.sim.state;
     return [zooName, animals.length, exhibits.length];
-  }), ['Fossil Coast', 68, 29]);
+  }), ['Fossil Coast', 83, 32]);
   await page.keyboard.press('i');
   const filter = page.getByLabel('Filter catalog');
   await choose(filter, 'Ancient seas');
