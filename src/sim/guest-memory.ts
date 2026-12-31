@@ -31,6 +31,7 @@ export interface Visit {
   aisle?: { venue:number; entered:number; leaving?:number; seats:number[] }; // staged walk from the doorway
   gliders?: number[]; // one reserved seat or viewing place per family member
   railUsers?: number; // members admitted to a wildlife deck when only part of the group pays
+  along?: number;               // times this stop has moved along the rail to where somebody shows
   ticket?: { start:number; count:number; price:number }; // show reservation, payable after the last act
   appointment?: number;         // published event start during a walk to the venue
   feeding?: number;             // scheduled start of the talk being attended

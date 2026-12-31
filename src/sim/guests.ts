@@ -110,6 +110,7 @@ function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number
   if(g.visit?.aisle)g.visit.aisle = undefined;
   if(g.visit?.railUsers)g.visit.railUsers = undefined;
   if(g.visit?.gliders)g.visit.gliders = undefined;
+  if(g.visit?.along)g.visit.along = undefined;
   g.goal = { type, id, tile };
   tally(d, g, 1);
 }
@@ -854,6 +855,12 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number, max
     if (u > top) { top = u; best = p; }
   }
   if (!best || !walkTo(s, g, v, best.tile, 'walk')) return false;
+  holdSpot(s, g, v, e, best);
+  return true;
+}
+/** Take a place at the rail, beside whoever is there already. */
+function holdSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, best: ViewSpot): void {
+  const d = today(s);
   aim(s, g, 'exhibit', e.id, best.tile);
   v.via = lookoutOpen(s, best) ? best.via : 0;
   v.slot = 0;
@@ -864,7 +871,24 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number, max
     while (taken.has(v.slot)) v.slot++;
   }
   [v.sx, v.sy] = standAt(s, best, v);
-  return true;
+}
+const ALONG = 12, TRIES = 2;           // steps along the rail a party will go to find the animals, and how often in one stop
+/** Nobody shows from here. People do not turn round and go home at that: they walk along the fence to the nearest place from which somebody
+ *  can be made out. It is still the same stop, so it is counted once, by how it ends. */
+function alongRail(s: Sim, g: GuestGroup, v: Visit): boolean {
+  const e = s.d.byId.exhibit(g.goal.id), tries = v.along ?? 0;
+  if (!e || tries >= TRIES || e.viewPlan?.pace === 'pause' || s.state.tick - g.arrived > closingTime(s) || !s.d.animalsIn(e.id).length) return false;
+  const d = today(s), steps = field(s, v.at, true), near = spots(s, e.id).filter(p => steps[p.tile] > 0 && steps[p.tile] <= ALONG).sort((p, q) => steps[p.tile] - steps[q.tile] || p.tile - q.tile);
+  for (const p of near) {
+    if (worth(s, p) <= 0.03 || (d.spot.get(p.tile) ?? 0) >= (s.d.exhibitAt[p.tile] === e.id ? 2 : PER_SPOT)) continue;
+    const up = lookoutOpen(s, p), x = up ? p.x : tx(s.state.world, p.tile) + 0.5, y = up ? p.y : ty(s.state.world, p.tile) + 0.5;
+    // A little clearer than it need be, for they will not stand on the very spot and the animal will not wait for them.
+    if (!sightings(s, x, y).some(q => q.animal.exhibit === e.id && q.clarity >= NOTICE * 1.3)) continue;
+    if (!walkTo(s, g, v, p.tile, 'walk')) continue;
+    holdSpot(s, g, v, e, p); v.along = tries + 1;
+    return true;
+  }
+  return false;
 }
 const ROW: [number, number][] = [[0, 0.2], [-0.31, 0.24], [0.31, 0.24], [-0.17, -0.16], [0.18, -0.18], [0.02, -0.34], [-0.36, -0.1]];   // [sideways, forward]
 function standAt(s: Sim, p: ViewSpot, v: Visit): [number, number] {
@@ -964,9 +988,11 @@ function beginView(s: Sim, g: GuestGroup, v: Visit): void {
   const love = r?.species.some(x => g.loves.includes(x)) ? 18 : 0;
   g.until = s.state.tick + (r ? 24 + Math.round(Math.min(26, r.appeal * 0.24)) + love + randInt(s.state, 0, 12) : 16);
   const lookout = v.via && s.d.byId.building(v.via); if (lookout) lookout.used += people(g);
-  const packed=(d.spot.get(g.goal.tile)??0)>4;
-  viewArrival(s.state.world,e,g,packed);
-  if(g.trail)atTrailStop(s,g,e.id);
+  const packed=!v.along&&(d.spot.get(g.goal.tile)??0)>4;
+  if(!v.along){
+    viewArrival(s.state.world,e,g,packed);
+    if(g.trail)atTrailStop(s,g,e.id);
+  }
   if (packed) { feel(g, -2, 'crowd'); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
   const p = spots(s, e.id).find(q => q.tile === g.goal.tile);
   if (p) face(g, p.lookX, p.lookY, 0.8);
@@ -1524,7 +1550,7 @@ function act(s: Sim, g: GuestGroup, v: Visit, d: Day): void {
     case 'view':
       if (!s.d.byId.exhibit(g.goal.id) || !walkable(s, v.at) || shutOut(s, v)) { decide(s, g, v); return; }
       if (v.looked + LOOK_EVERY <= now) look(s, g, v);
-      if (now >= g.until || (v.best < NOTICE && now > g.until - 18)) endView(s, g, v);
+      if (now >= g.until || (v.best < NOTICE && now > g.until - 18)) { if (v.best >= NOTICE || !alongRail(s, g, v)) endView(s, g, v); }
       // The talk beside them is about the animals they are watching, so it is worth being home a little later for.
       else if (v.best >= NOTICE && listens(s, g) && talkFor(s, g, v, true)) { lookedAt(s, g, v); if (!attendTalk(s, g, v, true)) decide(s, g, v); }
       return;

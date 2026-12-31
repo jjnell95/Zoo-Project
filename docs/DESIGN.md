@@ -152,7 +152,7 @@ barrier merges the exhibit with the grounds (exhibit id 0) and residents wander 
 
 A day out (`src/sim/park-reach.ts`): a visit lasts `outing(exhibits)` ticks, by the number of exhibits up to 42, plus `longWalk()`:
 16 ticks for each step the far side lies beyond 45 steps from the gate, up to 1,400. The far side is the path distance, rides included,
-that three quarters of the reachable exhibits are nearer than. `closingTime()` moves with it, for visits and for trails. Zoos within 45
+that three quarters of the reachable exhibits with animals in them are nearer than. `closingTime()` moves with it, for visits and for trails. Zoos within 45
 steps are unchanged. On a 90-exhibit zoo with the far side at 122 steps, parties went from 2.7 exhibits seen to 5.3.
 
 Transport and the far side: rides already count in every route as steps of `(trip + wait) / 4`, so guests take one whenever it is
@@ -181,6 +181,11 @@ happiness. Seeing an animal clearly and calm raises mood (popularity x clarity);
 sick or crowded animals, litter, queues, no toilets, high prices lower it. Thoughts are what families at a zoo say, short, and always tied to a cause.
 
 **Guest passports** (`guest-memory.ts`, `guests.ts`, `ui/passport.ts`). A party keeps the first species or activity that earned each stamp, in order. Three stamps come from real sightings of land, marine and prehistoric animals. The four other stamps come from food and drink, a ride or show, a discovery activity and a souvenir. Guests favor experiences they have yet to try. Their third distinct stamp earns an explorer badge and a mood boost of 6 before scaling. Completing all seven adds another 12. Older saves start with no stamps. The monthly badge count includes each family represented by a party and appears in unlimited play.
+
+**Looking for the animals** (`alongRail()` in `sim/guests.ts`). A party used to stand at one place on the rail and leave if nobody showed there,
+though in 78% of those stops an animal was in clear view from another place within twelve steps. Now it walks along to the nearest place from
+which somebody can be made out, up to twice in a stop. The stop is counted once, on the side where it ends. Over the 18 ready-made parks this took
+stops without a sighting from 4.7% to 1.1%. What is left is mostly exhibits where at times nobody shows from any path, which takes a deck, a wider path or thinner planting.
 
 **Their day so far** (`sim/guest-day.ts`, `ui/guest-day.ts`). A party keeps up to 12 lines about its visit in `visit.day`, oldest first, each written when the thing happens and never worked out afterwards: animals seen, talks, shows, rides, houses, food, drinks, souvenirs, seats, the badge, and what failed with the reason. A line is a short list, `[did, tick, id, of, n, why]`, because hundreds of parties are saved with a dozen of them. Repeats become one line with a count. When there is no room the oldest of the least interesting lines goes, and a failure only when nothing else is left. Nothing in the sim reads the list back and writing it draws no random numbers, so a zoo runs the same with it and without (`test/guest-day.test.ts`). A bad line in a save is dropped, and the rest of the visit is kept. A need that goes unmet has one reason (none there, price, line, too far), and what the party says aloud comes from the same one. The panel shows no dates: a visit runs over several weeks of the calendar, and the order tells the story.
 
