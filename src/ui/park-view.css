@@ -69,7 +69,7 @@
 
 /* Narrow landscapes use one row for the clock and counts. Keep the
    camera and map below the shortcuts even at the large text setting. */
-@container mm (min-width:28rem) and (max-width:44.99rem) and (max-height:25rem) {
+@container mm (min-width:25rem) and (max-width:44.99rem) and (max-height:25rem) {
   .mm.playing:not(.has-tool,.has-inspect,.has-book,.touring,.following,.more-open,.routing,.shooting,.dock-open,.list-open)>* { --top:2.91rem; --foot:4.13rem; }
   .mm.playing:not(.has-tool,.has-inspect,.has-book,.touring,.following,.more-open,.routing,.shooting,.dock-open,.list-open) .bar {
     grid-template:1fr / 1.44fr 1.17fr 1.05fr .65fr .67fr .59fr; gap:.15rem;
@@ -104,4 +104,23 @@
   .mm.playing .park-plate { padding-block:.17rem; }
   .mm.playing .park-plate span { display:block; text-overflow:ellipsis; white-space:nowrap; }
   .mm.playing .side .smalls { row-gap:.17rem; padding-top:.29rem; margin-top:.25rem; }
+}
+
+/* One action from the live map into the wildlife camera. */
+.mm .view-actions .view-wildlife {
+  background:linear-gradient(#fff6b7,#f6c35f);color:#193c32;box-shadow:inset 0 1px #fff7de,inset 0 -.14rem #ce9041;
+}
+.mm .view-actions .view-wildlife[hidden],.mm .view-wildlife :is(span,b) {display:none;}
+/* On a phone the map is usually folded and there is no hover label. */
+@container mm (min-width:21rem) and (max-width:44.99rem) and (min-height:30rem) {
+  .mm:not(.map-on) .view-actions .view-wildlife {
+    width:auto;grid-template-columns:auto auto;gap:.26rem;padding-inline:.41rem .55rem;
+  }
+  .mm:not(.map-on) .view-wildlife b {display:inline;font:720 .94rem/1 var(--text);}
+}
+@container mm (min-width:53rem) and (min-height:30rem) {
+  .mm .view-actions .view-wildlife {
+    width:auto;grid-template-columns:auto auto;gap:.38rem;padding-inline:.59rem .8rem;
+  }
+  .mm .view-wildlife span {display:inline;font:730 .94rem/1.1 var(--plate-font);text-shadow:0 1px #ffefae;}
 }

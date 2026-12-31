@@ -4,6 +4,8 @@
 import { Euler, Quaternion, Vector3, type BufferGeometry } from 'three';
 import type { Joints, Rig } from './animals-motion.ts';
 
+// The shin and paw share one mesh. The pose solver plants this pivot.
+export const padJoint=(height:number)=>.865*height;
 export const BEND_FLOATS = 28; // rest position and two sets of pivot, plane, quaternion
 /** Marks a pivot in use. Anything added to it slides the blend along the plane's normal. */
 const PLANE = 4;
@@ -136,7 +138,7 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false, limbs = fals
       // plane above the toes to flatten the pad as the elbow folds.
       if(leg.pad&&r.plan.levelPaws){
         const h=leg.pad;
-        link(leg.lower,leg.lower,false,[ex,ey+.865*h,0],0,-1,.53*h,-.59);
+        link(leg.lower,leg.lower,false,[ex,ey+padJoint(h),0],0,-1,.53*h,-.59);
         bindings[leg.lower].links.at(-1)!.pad=true;
       }
       continue;

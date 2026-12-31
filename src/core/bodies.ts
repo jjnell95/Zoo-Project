@@ -17,6 +17,12 @@ export const STANCE_SAMPLE = .36;
 
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  quokka:[.473,.752,.204], numbat:[.639,.944,.148], tree_kangaroo:[.44,.861,.146], proboscis_monkey:[.504,.822,.144],
+  crowned_pigeon:[.445,.546,.165], bali_myna:[.466,.526,.167], harpy_eagle:[.444,.555,.156],
+  irrawaddy:[.495,.508,.083], bowmouth:[.477,.524,.139], cowfish:[.495,.552,.222], porcupinefish:[.495,.552,.215],
+  spiny_lobster:[.691,.477,.113], spotted_jelly:[.483,.483,.48],
+  right_whale:[.495,.508,.092], fin_whale:[.497,.508,.061], gray_whale:[.494,.508,.071], pilot_whale:[.489,.508,.083],
+  mako:[.513,.522,.074], great_hammerhead:[.49,.522,.15], sumatran_tiger:[.553,.613,.117], fossa:[.503,1.023,.10],
   scottish_wildcat:[.63,.81,.15],sand_cat:[.66,.85,.15],canada_lynx:[.58,.47,.14],
   sable:[.61,.88,.14],european_badger:[.62,.57,.18],binturong:[.59,1.15,.17],bairds_tapir:[.62,.42,.18],
   brush_tailed_porcupine:[.53,.85,.16],cape_porcupine:[.54,.52,.16],

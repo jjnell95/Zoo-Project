@@ -11,6 +11,8 @@ import { crossedTiles, edgeRun, edgesIn, outline, perimeter, rectOf, rectTiles, 
 import { hash2 } from '../core/rng.ts';
 import { frontAccess } from '../sim/paths.ts';
 import { deckSite } from '../sim/browse-deck.ts';
+import { isWatch } from '../core/watch.ts';
+import { watchViews } from '../sim/watch.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { previewCare, type CarePreview } from '../sim/preview-care.ts';
 import { careCard } from './care-preview.ts';
@@ -208,7 +210,7 @@ export class Tools {
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
-  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
+  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type==='tankLight'?{undo:'the aquarium lighting'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   /** Something done elsewhere that undo cannot take back. It says so once before it goes on to older work. */
   stays(text: string) { this.done({ stays: text }); }
   private done(d: Deed) { if ('undo' in d) this.undone = []; this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
@@ -742,6 +744,16 @@ export class Tools {
       this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
     }
     if (g?.kind === 'animal' && out.spots) g.spots = out.spots;
+    if(g?.kind==='building'&&out.ok&&isWatch(g.def)){
+      const animals=watchViews(this.app.sim(),g),best=animals[0];
+      if(best){
+        g.sight=best.id;
+        plan.note='In view · '+SPECIES[best.species].name+(animals.length>1?' + '+(animals.length-1):'');
+      }else{
+        plan.note=g.def==='whale_watch'?'No whales in view now':'No predators in view now';
+        if(!out.reason)plan.warn='Turn the rail toward the animals or try a closer spot.';
+      }
+    }
     if (g?.kind === 'tiles' && this.tool.kind === 'path' && !this.opts.borderOnly && this.stroke && out.ok) { const { cut, warn } = pathGap(this.app.sim(), g.tiles, out.bad); g.cut = cut; if (warn) plan.warn = out.reason ? `${out.reason} ${warn}` : warn; }
     if (this.tool.kind === 'place' && plan.warn && out.ok && out.reason) plan.warn = `${out.reason} ${plan.warn}`;
     if (g?.kind === 'prop' && out.planting) {
@@ -887,12 +899,26 @@ export class Tools {
       this.tag.classList.toggle('no', !!r.bad);
     }
     this.tag.hidden = false; this.carry(at);
+    // A turn can move the entrance to the other side of the pointer.
+    if (this.plan?.front) this.markFront();
     const box = this.app.root.getBoundingClientRect(), { ceiling, floor, wall } = this.clear(box), tw = this.tag.offsetWidth, th = this.tag.offsetHeight, up = this.touch;
     const high = !up && (this.tool?.kind === 'building' || this.tool?.kind === 'place' || this.tool?.kind === 'stamp');      // clear of the ground the front opens on
     let x = up ? at.x - tw / 2 : at.x + (high ? 44 : 20), y = up ? at.y - th - 46 : high ? at.y - th - 18 : at.y + 22;
     const lies = this.plan?.ghost?.kind === 'stamp' && !up ? below(this.app, this.plan.ghost) : null; if (lies) { x = lies.x - tw / 2; y = Math.min(lies.y + 14, floor - th - 6); }   // a whole design is not to be written over, or only its near corner
     if (!up && x + tw > box.right - 8) x = at.x - tw - 16; if (!up && y + th > floor) y = Math.min(at.y - th - 14, floor - th);
-    this.tag.style.transform = `translate(${Math.round(Math.max(wall, Math.min(x, box.right - tw - 8)))}px,${Math.round(Math.max(ceiling, y))}px)`;
+    x = Math.max(wall, Math.min(x, box.right - tw - 8));
+    y = Math.max(ceiling, y);
+    if (this.plan?.front) {
+      // Leave the path marker and its small arrow readable next to a long price or sighting.
+      const door = this.front.firstElementChild!.getBoundingClientRect();
+      if (x < door.right + 6 && x + tw > door.left - 6 && y < door.bottom + 6 && y + th > door.top - 14) {
+        if (door.top - 14 - th >= ceiling) y = door.top - 14 - th;
+        else if (door.bottom + 8 + th <= floor) y = door.bottom + 8;
+        else if (door.left - 8 - tw >= wall) x = door.left - 8 - tw;
+        else if (door.right + 8 + tw <= box.right - 8) x = door.right + 8;
+      }
+    }
+    this.tag.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   /** How far up and down a tag may lie: between the bar, which is at the top of a phone, and whatever stands along the bottom. `wall` is the side of an open catalog. */
   private clear(box: DOMRect): { ceiling: number; floor: number; wall: number } {

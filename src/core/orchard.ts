@@ -5,6 +5,7 @@ type Crop={name:string;kind:'windfall'|'berry'|'melon'|'pods';color:string;fall:
 const fruit=(name:string,color:string,fall=.72,radius=.063):Crop=>({name,color,fall,radius,kind:'windfall'});
 const berry=(name:string,color:string,fall=.63):Crop=>({name,color,fall,kind:'berry',radius:.028});
 export const crops:Partial<Record<PropId,Crop>>={
+  moreton_fig:fruit('figs','#C64B54',.647,.047),lychee:fruit('lychees','#E85C51',.62,.048),
   crabapple:fruit('crab apples','#E04124',.633,.052),
   persimmon:fruit('persimmons','#F98C28'),mulberry:berry('mulberries','#662242',.69),
   marula:fruit('marula fruit','#ECBD3D',.74,.052),guava:fruit('guavas','#CAD339'),
@@ -30,6 +31,7 @@ menu(['berry','windfall'],[
   'coati','skunk','european_badger','coyote','maned_wolf','binturong','lemur','red_ruffed','mandrill',
   'gorilla','orangutan','chimpanzee','japanese_macaque','lion_tailed_macaque','siamang','spider_monkey',
   'tapir','bairds_tapir','lowland_tapir','black_howler','tufted_capuchin','cassowary','red_river_hog','brush_tailed_porcupine','peafowl','whitetail',
+  'crowned_pigeon','bali_myna','tree_kangaroo','quokka',
   'red_deer','elk','fallow_deer','wild_turkey','box_turtle','dodo','sasquatch'
 ]);
 menu(['berry'],['arctic_fox','sable','red_panda','emu','sandhill_crane','kiwi']);

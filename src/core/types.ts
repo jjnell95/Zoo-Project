@@ -140,7 +140,7 @@ export interface ResearchNode { id: string; name: string; track: Track; tier: 1 
 
 export interface DigSite { id: string; name: string; place: string; age: string; note: string; cost: number; months: number; yields: Partial<Record<SpeciesId, number>>; research?: string } // yields: average DNA/skeleton completeness points per expedition
 
-export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
+export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'whale_sightings' | 'predator_sightings' | 'glider_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
 export interface Goal { kind: GoalKind; target: number; species?: SpeciesId; count?: number; label: string }
 export interface ScenarioDef {
   design?: import('../content/zoo-design.ts').ZooDesign;
@@ -196,6 +196,7 @@ export interface Building {
   price: number; open: boolean; condition: number;               // 0..100
   gallery?: { species: SpeciesId; name: string; tick: number; favorite: boolean }[];
   pins?: number; // junior ranger pins earned at this club
+  watch?: { visitors: number; species: SpeciesId; tick: number; display: boolean }; // last sighting and lifetime observer count
   sticks?:number; // branches woven into a lodge by its residents
   inGuide?:true; // publish the schedule so parties can plan a longer walk
   eventDelay?:number; // chosen delay after opening or building a copy
@@ -239,6 +240,7 @@ export interface Exhibit {
   id: number; name: string; tiles: number[];       // tile indices
   gate: number;                                    // edge id of the service gate, -1 if none
   gateManual: boolean;
+  tankLight?:import('./tank-light.ts').TankLight;
   tank: boolean; salinity: 'fresh' | 'salt'; waterQuality: number; // 0..100, tanks and ponds
   food: number;                                    // meals on hand, 0..
   feedingSpot?: number;                            // preferred tile, even if temporarily blocked
@@ -387,7 +389,7 @@ export interface GameState {
   rating: number;                                  // 0..100
   ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
   conservation: number;                            // cumulative points
-  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; rangerPins?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; whaleSightings?: number; predatorSightings?: number; gliderRides?: number; rangerPins?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   transport?: TransitLine[];                         // absent until a route is built
@@ -491,6 +493,7 @@ export type Command =
   | { type:'browseDeck'; building:number; mode:'open'|'talk'|'cancel' }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
+  | { type: 'tankLight'; exhibit:number; light:import('./tank-light.ts').TankLight|null }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
   | { type: 'setMarketing'; level: 0 | 1 | 2 | 3 }
   | { type: 'setResearchBudget'; level: 0 | 1 | 2 | 3 }
@@ -589,6 +592,7 @@ export type Ghost =
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
   | { kind: 'edges'; edges: number[]; bad?: number[]; kept?:number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade; award?: string;
+      sight?: number; // animal visible from a proposed watch deck or hide
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
   | { kind: 'prop'; def: PropId; bad?:number[]; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }

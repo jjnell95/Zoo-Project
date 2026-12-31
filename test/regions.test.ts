@@ -124,7 +124,7 @@ test('District files reject unknown biomes and invalid positions and can hold bo
 });
 
 test('Common animal names and habitat words lead to the same species in the wishlist and the adoption catalogue',()=>{
-  assert.equal(SPECIES_IDS.length,395);
+  assert.equal(SPECIES_IDS.length,416);
   for(const [q,id] of [
     ['guiña','kodkod'],['mountain vizcacha','southern_viscacha'],['zorro chilote','darwins_fox'],
     ['Fire goby','firefish'],['Powderblue surgeonfish','powder_blue_tang'],['Fox face','foxface'],

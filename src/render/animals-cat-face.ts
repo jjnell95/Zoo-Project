@@ -1,7 +1,7 @@
 import { bands, blot, stripe, type RigBuilder, type Shape, type V2 } from './animals-rig.ts';
 import { pelt } from './animals-pelt.ts';
 
-export type BigCat='lion'|'cheetah'|'tiger'|'amur_tiger'|'leopard'|'amur_leopard'|'black_panther'|'snow_leopard'|'jaguar';
+export type BigCat='lion'|'cheetah'|'tiger'|'amur_tiger'|'sumatran_tiger'|'leopard'|'amur_leopard'|'black_panther'|'snow_leopard'|'jaguar';
 export interface CatHead {
   id:BigCat; tag:string;
   x:number; y:number; size:number;
@@ -35,7 +35,7 @@ export function lionMane(s:Shape,x:number,y:number,k:number){
 export function catFace(b:RigBuilder,o:CatHead){
   const {id,x,y,tag,fur,crown,chin,dark,leather}=o;
   const cub=b.v.young,lion=id==='lion',king=lion&&!cub&&b.v.male,spotted=id==='cheetah',
-    snow=id==='snow_leopard',panther=id==='black_panther',bars=id==='tiger'||id==='amur_tiger';
+    snow=id==='snow_leopard',panther=id==='black_panther',bars=id==='tiger'||id==='amur_tiger'||id==='sumatran_tiger';
   const k=o.size*(cub?1.177:b.v.male?1:.965),X=(n:number)=>x+n*k,Y=(n:number)=>y+n*k;
   const w=(id==='jaguar'?1.096:spotted?.961:1)*(cub?1.052:1);
   const end=(lion?.522:spotted?.414:bars?.473:.446)-(cub?.043:0);
@@ -117,8 +117,8 @@ export function catFace(b:RigBuilder,o:CatHead){
     if(king)lionMane(s,x,y,k);
     else pelt(s,{n:id==='amur_tiger'?77:bars||snow||id==='amur_leopard'?54:32,far:7,close:snow||bars?187:98,color:chin,seed:16,both:true,
       keep:(u,v,z,n)=>u<X(.087)&&v<Y(.038)&&z>.114*k&&n[2]>.12,
-      long:k*(id==='amur_tiger'?.383:id==='amur_leopard'?.248:bars?.29:snow?.257:spotted?.116:.181),wide:.104*k,flow:()=>[-1,-.696,.297],
-      lift:id==='amur_tiger'?.546:snow||bars?.417:.322,hang:.169,tint:.17});
+      long:k*(id==='sumatran_tiger'?(tag==='male'?.442:.352):id==='amur_tiger'?.383:id==='amur_leopard'?.248:bars?.29:snow?.257:spotted?.116:.181),wide:.104*k,flow:()=>[-1,-.696,.297],
+      lift:id==='sumatran_tiger'?.613:id==='amur_tiger'?.546:snow||bars?.417:.322,hang:.169,tint:.17});
     // Paired whisker pads and the dark line at the corners of the mouth.
     for(const z of [1,-1]){
       s.limb([[X(.083),Y(-.115),.051*k,.061*k],[X(end-.16),Y(-.124),.111*k,.118*k],

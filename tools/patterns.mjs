@@ -12,7 +12,7 @@ try {
   // Keep the original supersampled painting and random sequence. The two
   // resolutions must agree down to the placement of each spot and hair.
   const files = await page.evaluate(draw, {frames: PATTERNS, size: 640, cols: PATTERN_COLS,
-    profiles:[['patterns',PATTERN_SIDE,.87,31],['patterns-small',PATTERN_SMALL,.84,15]]});
+    profiles:[['patterns',PATTERN_SIDE,.86,31],['patterns-small',PATTERN_SMALL,.84,15]]});
   for(const [name,bytes] of files){
     const data=Buffer.from(bytes.split(',')[1],'base64');
     writeFileSync('src/render/'+name+'.webp',data);
@@ -202,20 +202,23 @@ function draw({frames, size, cols, profiles}) {
       ellipse(x,y,.0045+rand()*.003,.005,0,'#fff7dd');
     }
   }
-  function tiger() {
+  function tiger(island=false) {
     const k = '#281c18';
-    base('#fce6c4','#dd8132','#9f4821',.43,1.16);
+    if(island)base('#ffebd1','#d75f23','#8f3118',.43,1.16);
+    else base('#fce6c4','#dd8132','#9f4821',.43,1.16);
     wash(-.53,.29,.18,.61,'#ce6d21'); wash(.52,.36,.23,.64,'#d97020');
     wash(.88,1.07,.3,.32,'#dd7832'); wash(0,.48,.44,.14,'#fffdf4');
     wash(-.2,.55,.23,.12,'#fffcf5'); wash(.67,.61,.13,.21,'#fffae1');
-    for(const [i,x] of [-.78,-.704,-.61,-.49,-.397,-.268,-.182,-.04,.033,.184,.306,.403,.492,.6,.702,.779,.855,.945].entries()) {
-      const run = i<4? .21 : i>11 ? .21 : .35;
-      const w=.039+near(.022), h=1.033+near(.062)+(i>13?.15:0);
-      const dx=.07+near(.083), b=h-run-near(.136);
+    const bars=island?[-.78,-.717,-.64,-.577,-.515,-.44,-.349,-.28,-.203,-.161,-.09,-.016,.061,.14,.203,.266,.325,.412,.472,.534,.606,.687,.76,.826,.908,.967]:
+      [-.78,-.704,-.61,-.49,-.397,-.268,-.182,-.04,.033,.184,.306,.403,.492,.6,.702,.779,.855,.945];
+    for(const [i,x] of bars.entries()) {
+      const run = island ? (x<-.43||x>.48?.25:.389) : i<4? .21 : i>11 ? .21 : .35;
+      const w=island?.032+near(.013):.039+near(.022), h=1.033+near(.062)+(x>.699?.15:0);
+      const dx=island?.047+near(.05):.07+near(.083), b=h-run-near(.136);
       stroke([[x-.04,h+.12,w*.8],[x,h,w],[x+.036,h-.1,w*.92],[x+dx,h-.185,w*.86],
         [x+dx-.033,mix(h-.185,b,.58),w*.57],[x+dx-.065,b,0]],k,.007);
       if (i%3===1) stroke([[x+dx,h-.16,w*.51],[x+dx+.036,h-.24,w*.56],[x+dx+.052,h-.302,.001]],k,.006);
-      if(i>3 && i<12 && i%2) stroke([[x+.008,b+.16,0],[x-.018,b+.021,.016],[x-.054,b-.04,.026],[x-.1,b-.09,.003]],k,.005);
+      if((island?x>-.48&&x<.61:i>3 && i<12) && i%2) stroke([[x+.008,b+.16,0],[x-.018,b+.021,.016],[x-.054,b-.04,.026],[x-.1,b-.09,.003]],k,.005);
     }
     for (let i=0; i<5; i++) {
       const y=.761-i*.082,x=-.69+.019*i;
@@ -710,6 +713,7 @@ function draw({frames, size, cols, profiles}) {
     if (name==='zebra') zebra();
     else if(name==='grevy') grevy();
     else if(name==='amur_tiger')amur();
+    else if(name==='sumatran_tiger')tiger(true);
     else if(name==='guineafowl')speckles();
     else if(name==='aardwolf')aardwolf();
     else if(name==='chital')chital();

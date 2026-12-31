@@ -14,6 +14,7 @@ export const LAYOUTS: Record<Layout, { name: string; hint: string }> = {
   open: { name: 'Open country', hint: 'A few trees together, drifts of low plants and plenty of bare ground.' },
   grove: { name: 'Groves', hint: 'Clumps of trees with shrubs around the edge and sunny clearings between.' },
   layered: { name: 'Layered', hint: 'Thick planting that steps down from tall trees to low plants beside the path.' },
+  reef: { name: 'Reef shelves', hint: 'Group corals along the tank walls. Leave open sand between them and low plants by the viewing path.' },
   margin: { name: "Water's edge", hint: 'Reeds and lush plants gather along the water and thin out behind it.' },
 };
 export const isLayout = (v: unknown): v is Layout => typeof v === 'string' && Object.hasOwn(LAYOUTS, v);
@@ -35,6 +36,7 @@ const PLANS: Record<Layout, Plan> = {
   open: { size: 5, gap: 1.4, wood: 0.18, trees: 0.8, lone: 0.05, small: 0.3, specimen: true, beds: [0.35, 0.5, 0.15], thick: 2.5, mix: [[4, 1, 1], [3, 3, 1], [1, 5, 3]], stones: 0.5 },
   grove: { size: 5.2, gap: 1.4, wood: 0.42, trees: 0.92, lone: 0.02, small: 0.2, beds: [0.2, 0.7, 0.08], thick: 2.2, mix: [[3, 1, 2], [4, 2, 1], [1, 3, 3]], stones: 0.5 },
   layered: { size: 5.5, gap: 1.4, wood: 0.5, trees: 0.7, lone: 0.12, small: 0.55, beds: [0.5, 0.66, 0.22], thick: 1.75, mix: [[4, 2, 2], [4, 2, 2], [2, 2, 4]], stones: 0.3 },
+  reef: { size: 4, gap: 1.6, wood: 0.36, trees: 0.64, lone: 0.04, small: 0.55, beds: [0.45, 0.64, 0.2], thick: 1.55, mix: [[1, 4, 1], [1, 3, 2], [1, 1, 4]], stones: 0.35 },
   margin: { size: 5.5, gap: 2, wood: 0.42, trees: 0.9, lone: 0.06, small: 0.35, beds: [0.25, 0.3, 0.18], thick: 1.5, mix: [[3, 2, 2], [3, 3, 2], [1, 3, 2]], stones: 0.35 },
 };
 /** Light, natural and lush, against the greenery the animals of the habitat like. A light planting still suits them, and so does a lush one. */
@@ -50,14 +52,18 @@ const role = (d: PropDef): Role => d.height <= 0.36 ? 'ground' : d.kind === 'shr
 const wetFeet = (d: PropDef) => d.kind !== 'rock' && d.kind !== 'tree' && d.needs !== 'water' && (d.needs === 'any' || d.needs === 'tidal' || d.biomes.includes('wetland'));
 
 /** How much greenery to a tile a mix should come to (`leafOf`). Animals of the open plains mind more than a few trees and tufts, the ones from the jungle hardly know
- *  what too much is. So it is read from the land animals of the habitat most of the plants belong to: a little more than they need, which all but the pickiest still like. */
+ *  what too much is. Reef animals need swimming space between the coral heads.
+ *  Reserve 10% of the reef cover for the gaps between shelves. On land, allow 40% extra for clearings. */
 const greens = new Map<Biome, number>();
 function greenery(ids: readonly PropId[]): number {
   const n = new Map<Biome, number>(); for (const id of ids) for (const b of PROPS[id].biomes) if (b !== 'garden') n.set(b, (n.get(b) ?? 0) + 1);
-  const home = [...n].reduce<[Biome, number]>((a, b) => (b[1] > a[1] ? b : a), ['garden', 0])[0]; let v = greens.get(home);
+  const home = [...n].reduce<[Biome, number]>((a, b) => (b[1] > a[1] ? b : a), ['garden', 0])[0];
+  let v = greens.get(home);
   if (v === undefined) {
-    const all = SPECIES_IDS.map(id => SPECIES[id]).filter(q => q.water !== 'aquatic'&&q.group!=='cryptid'), own = all.filter(q => q.biome === home), who = own.length ? own : all;
-    greens.set(home, v = 1.4 * who.reduce((a, q) => a + idealLeaf(q), 0) / who.length);
+    const reef = home === 'reef';
+    const all = SPECIES_IDS.map(id => SPECIES[id]).filter(q => (q.water === 'aquatic') === reef && q.group !== 'cryptid');
+    const own = all.filter(q => q.biome === home), who = own.length ? own : all;
+    greens.set(home, v = (reef ? .9 : 1.4) * who.reduce((a, q) => a + idealLeaf(q), 0) / who.length);
   }
   return v;
 }
@@ -235,7 +241,18 @@ class Page {
     const plants = whole ? [] : this.low(t, x, y).filter(q => q.kind !== 'rock'), out: Bed = { rank: -9, want: 0, from: [], share: [1, 1, 1], leaf: 0, tree };
     this.beds.set(t, out); if (!plants.length) return out;
     const wetter = plants.filter(wetFeet), floats = plants.filter(q => q.needs === 'water');
-    if (wet && !this.sim.d.byId.exhibit(this.sim.d.exhibitAt[t])?.tank) {
+    const home = this.sim.d.exhibitAt[t], tank = wet && this.sim.d.byId.exhibit(home)?.tank;
+    if (p === PLANS.reef && tank) {
+      // Group the tallest colonies by glass away from the path. Rank
+      // sites by their distance to the wall so adjacent strokes join up.
+      const wall = this.away(t, 3, q => this.sim.d.exhibitAt[q] !== home);
+      const front = this.path(t, 3);
+      const shelf = (4 - wall) / 3, view = (4 - front) / 3;
+      out.from = plants;
+      out.share = p.mix[view > .5 ? 2 : shelf > .5 ? 0 : 1];
+      out.rank = bed + .57 * shelf - .68 * view;
+      out.want = p.thick * (.74 + .42 * shelf);
+    } else if (wet && !tank) {
       // Lilies lie in rafts with open water between. Reeds keep to the shallows. The rest of the water is planted last of all.
       if (wetter.length && shore === 1 && bed > 0.55) { out.from = wetter; out.rank = bed - 0.55; out.want = 1.2 + out.rank * 4; }
       else if (floats.length && bed < 0.36) { out.from = floats; out.rank = 0.36 - bed; out.want = 0.5 + out.rank * 5; }

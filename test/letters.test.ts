@@ -100,6 +100,11 @@ test('a zoo that has spent its money gets the fence as well', () => {
   assert.ok(say(s, l).ok); assert.equal(l.state, 'taken'); assert.equal(s.state.post!.shed[def], n, 'the fence comes at once'); const { x, y } = s.state.entrance; assert.equal(ok(s, { type: 'barrier', edges: rect(s, x - 2 - side, y - 12, side, side), barrier: def }).cost, 0);
   run(s, DAY); assert.equal(l.state, 'done', told(s)); assert.ok(s.state.animals.some(q => q.species === l.data!.species)); assert.deepEqual(audit(s), []);
   const t = oneYard(); quiet(t); const two = gift(t, 'ostrich', 2); second(t); say(t, two); const [a, b] = t.state.animals.filter(q => q.species === 'ostrich'); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.3, 'not one on top of the other'); assert.notEqual(a.sex, b.sex); assert.match(told(t), /Your new ostriches are here!/);
+  // The first available neighbor in exhibit order wins a tie.
+  const tiles=t.state.exhibits.find(e=>e.id===a.exhibit)!.tiles, width=t.state.world.w;
+  const mid=tiles[tiles.length>>1], tile=(bird:typeof a)=>Math.floor(bird.x)+width*Math.floor(bird.y);
+  assert.equal(tile(a),mid);
+  assert.equal(tile(b),tiles.find(i=>Math.abs(i%width-mid%width)+Math.abs(Math.floor(i/width)-Math.floor(mid/width))===1));
 });
 test('a message that nobody answers goes away and costs nothing', () => {
   const a = oneYard(), b = oneYard(); quiet(a); quiet(b); const l = send(a, 'pacing_study'); send(b, 'pacing_study'); assert.equal(say(b, b.state.letters![0], false).ok, true); assert.equal(b.state.letters![0].state, 'declined');
@@ -325,6 +330,18 @@ test('answers of every sort leave a sound zoo', () => {
     run(s, 20 + r.int(60)); assert.deepEqual(audit(s).slice(0, 2), []); assert.ok(Math.abs(unexplained(s) - 60000) < 0.05);
   }
   assert.ok(given > 12, `${given}`); assert.equal(saveSim(loadSim(saveSim(s))), saveSim(s));
+});
+test('animal offers still check the fences on sale in each park after reading the catalog',()=>{
+  const park=(limited:boolean)=>smallZoo({
+    scenario:{...SANDBOX,setup:undefined,noBarriers:limited?BARRIER_IDS.filter(id=>!['chain_link','split_rail'].includes(id)):[]},
+    allResearch:true,money:60000
+  });
+  const list=(s:Sim)=>sensible(s as SimCore).find(x=>x.kind==='reading_list')?.found.map(f=>f.data.species)??[];
+  const full=park(false),before=list(full),restricted=list(park(true));
+  assert.ok(before.includes('sumatran_tiger'));
+  assert.ok(!restricted.includes('sumatran_tiger'));
+  assert.ok(restricted.length>0);
+  assert.deepEqual(list(full),before);
 });
 test('messages are no work for the machine', () => {
   const s = smallZoo({ money: 60000 }); run(s, MONTH); s.state.post = openingPost(); const t0 = performance.now(); for (let i = 0; i < 200; i++) { s.state.tick = Math.ceil(s.state.tick / DAY) * DAY; sensible(s as SimCore); tickLetters(s as SimCore); } const each = (performance.now() - t0) / 200; assert.ok(each < 5, `${each.toFixed(2)} ms`);

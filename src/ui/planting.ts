@@ -36,6 +36,10 @@ export const GARDENS: GardenMix[] = [
   { name: 'Freshwater garden', ids: ['vallisneria','waterweed','hornwort','willow_moss'], density: 'lush', width: 3 },
   { name: 'Kelp garden', ids: ['kelp', 'ribbon_kelp', 'sea_lettuce', 'seagrass', 'dulse'], density: 'lush', width: 5 },
   ...LANDSCAPES.map(landscapeMix),
+  {name:'Rainforest orchard',ids:['lychee','moreton_fig','mango','guava','croton','rex_begonia'],density:'lush',width:7,layout:'grove'},
+  {name:'Golden walk',ids:['golden_shower','silk_tree','frangipani','tiare','torch_ginger','croton'],density:'lush',width:5,layout:'layered'},
+  {name:'Rainbow grove',ids:['rainbow_gum','bottlebrush','kangaroo_paw','blue_puya','bracken','hollow_log'],density:'natural',width:7,layout:'grove'},
+  {name:'Coral windows',ids:['reef_window','cherry_coral','blue_coral','red_gorgonian','chalice_coral','turtle_grass'],density:'light',width:5,layout:'reef'},
 ];
 const STORAGE = 'zd-planting-v1';
 const catalog = new Set<unknown>(PROP_IDS);

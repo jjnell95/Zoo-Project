@@ -2,7 +2,7 @@ import type { PropId, TerrainId } from '../core/types.ts';
 
 import { REGIONS, REGION_IDS } from './regions.ts';
 
-export type Layout = 'open' | 'grove' | 'layered' | 'margin';
+export type Layout = 'open' | 'grove' | 'layered' | 'margin' | 'reef';
 /** A landscape keeps the land brush, the matching planting mix and the
  * shop filters together. Related items can also be used individually. */
 export interface Landscape {
@@ -142,6 +142,20 @@ export const LANDSCAPES: Landscape[] = [
     density:'lush',layout:'layered',
   },
   ...REGION_IDS.map(id=>REGIONS[id].landscape),
+  {
+    name:'Emerald canopy', group:'Emerald Isles', hint:'Towering figs and flowering palms above a forest pool.',
+    banks:['jungle','woodland','moss'], pond:'fresh', waterline:.34,
+    mix:['moreton_fig','lipstick_palm','torch_ginger','rex_begonia','birds_nest_fern','canna'],
+    also:['lychee','rainbow_gum','golden_shower','croton','tiare','banyan','frangipani'],
+    density:'lush',layout:'layered',
+  },
+  {
+    name:'Island headland',group:'Whale Coast',hint:'Island pines, white flowers and sea lavender above a saltwater cove.',
+    banks:['woodland','coastal_turf','sand'], pond:'salt', waterline:.384,
+    mix:['norfolk_pine','frangipani','tiare','sea_lavender','sea_oats','seagrass'],
+    also:['coconut','bottlebrush','blue_puya','silk_tree','croton','date_palm','sea_palm'],
+    density:'natural',layout:'margin',
+  },
 ];
 
 export const landscapeGroups = (id: PropId | TerrainId) =>

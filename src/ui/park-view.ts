@@ -23,6 +23,7 @@ const IDLE='.playing:not(.has-tool,.has-card,.has-inspect,.has-book,.touring,.fo
  * and view switches leave the screen together. */
 export class ParkView {
   private names=h('div',{class:'place-names',role:'group','aria-label':'Places in the zoo'});
+  private spotlight=iconBtn('binoculars','Watch must-see animals (Shift V)',()=>this.app.spotlight(),'view-wildlife');
   private toggle=iconBtn('signpost','Place names (Z)',()=>this.toggleNames());
   private full=iconBtn('expand','Hide controls (F2)',()=>this.clear(true));
   private back=iconBtn('shrink','Show controls (F2)',()=>this.clear(false),'restore-controls');
@@ -36,11 +37,13 @@ export class ParkView {
   private showing=false;
   readonly tools:HTMLElement;
   constructor(private app:App,find:()=>void){
+    this.spotlight.setAttribute('aria-keyshortcuts','Shift+V');
+    this.spotlight.append(h('span',null,'Must-see animals'),h('b',null,'Watch'));
     this.toggle.setAttribute('aria-keyshortcuts','Z');
     this.full.setAttribute('aria-keyshortcuts','F2');
     this.back.setAttribute('aria-keyshortcuts','F2 Escape');
     this.tools=h('div',{class:'view-actions wood',role:'group','aria-label':'Park view'},
-      iconBtn('search','Find in catalog (/)',find),this.toggle,this.full);
+      this.spotlight,iconBtn('search','Find in catalog (/)',find),this.toggle,this.full);
     app.root.append(this.names,this.tools,this.back);
   }
   get clearView(){return this.app.root.classList.contains('scenic');}
@@ -120,6 +123,7 @@ export class ParkView {
   frame(dt:number){
     const app=this.app,s=app.sim(),on=this.enabled();
     this.age+=dt;
+    if(this.spotlight.hidden===!!s.state.animals.length)this.spotlight.hidden=!s.state.animals.length;
     if(this.toggle.getAttribute('aria-pressed')!==String(on))this.toggle.setAttribute('aria-pressed',String(on));
     const show=on&&this.idle()&&app.overlay()==='none';
     if(!show){

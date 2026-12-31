@@ -1,5 +1,6 @@
 import { plantedForm, plantForm } from '../core/plant-forms.ts';
 import { WALK_SHORT, WALK_LONG, walkCost } from '../core/aviary.ts';
+import { isTankLight } from '../core/tank-light.ts';
 import { galleryCost, galleryFits, galleryTiles, mapGallery } from '../core/gallery.ts';
 import { isSchedule, type Schedule } from '../core/events.ts';
 import { isViewPlan } from '../core/visiting.ts';
@@ -136,6 +137,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
   for (const e of rooms) {
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
     if (species) room.species = species;
+    if(e.tank&&e.tankLight)room.tankLight=e.tankLight;
     if (e.viewPlan) room.viewPlan={...e.viewPlan};
     if (e.aviary) room.aviary={...mapGallery(e.aviary,t=>(Math.floor(t/w.w)-y0)*pw+t%w.w-x0),closed:e.aviary.closed};
     if (e.gallery) room.gallery=mapGallery(e.gallery,t=>(Math.floor(t/w.w)-y0)*pw+t%w.w-x0);
@@ -271,6 +273,7 @@ export function soundPrint(p: Blueprint): boolean {
     if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
     if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
     const floor=roomTiles(p,r);
+    if(r.tankLight!==undefined&&(!r.salinity||!isTankLight(r.tankLight)))return false;
     if(r.viewPlan!==undefined&&(!isViewPlan(r.viewPlan)||r.viewPlan.inside&&!r.gallery))return false;
     if(r.aviary!==undefined){
       if(r.salinity||!galleryFits(p.w,p.h,floor,r.aviary)||typeof r.aviary.closed!=='boolean')return false;

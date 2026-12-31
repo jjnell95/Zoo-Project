@@ -1,4 +1,5 @@
 import { FORMS } from '../core/plant-forms.ts';
+import { TANK_LIGHTS } from '../core/tank-light.ts';
 import { GALLERY_STYLES } from '../core/gallery.ts';
 import { isSchedule, MAX_DELAY } from '../core/events.ts';
 import { VISITING } from '../core/visiting.ts';
@@ -29,7 +30,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629, POSES = 31 * FULL;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13, SIZES = 14, WALKS = 15;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13, SIZES = 14, WALKS = 15, TANK_LIGHT = 16;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -75,7 +76,9 @@ export function printCode(p: Blueprint): string {
   const galleries=p.rooms.flatMap((r,i)=>r.gallery?[{i,g:r.gallery}]:[]);
   const sizes=p.rooms.flatMap((r,i)=>r.sizes?[{i,keep:r.sizes}]:[]);
   const walks=p.rooms.flatMap((r,i)=>r.aviary?[{i,g:r.aviary}]:[]);
-  const further=courses.length||programs.length||visits.length||dates.length||galleries.length||sizes.length||walks.length;
+  const lights=p.rooms.flatMap((r,i)=>r.tankLight?[{i,light:r.tankLight}]:[]);
+  const tails=walks.length||lights.length;
+  const further=courses.length||programs.length||visits.length||dates.length||galleries.length||sizes.length||tails;
   const living=families.length||meals.length||groups.length||further;
   // Every optional section requires its predecessors, including an
   // empty paint section when a plain room only carries visit settings.
@@ -124,7 +127,7 @@ export function printCode(p: Blueprint): string {
     o.num(COURSES);o.num(courses.length);
     for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
   }
-  if(programs.length||visits.length||dates.length||galleries.length||sizes.length||walks.length){
+  if(programs.length||visits.length||dates.length||galleries.length||sizes.length||tails){
     o.num(PROGRAMS);o.num(programs.length);
     for(const {i,show} of programs){
       o.num(i); o.text(show.title); o.num(show.days==='monthly'?31:show.days); o.num(+(show.stage==='tank'));
@@ -132,23 +135,23 @@ export function printCode(p: Blueprint): string {
       for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
     }
   }
-  if(visits.length||dates.length||galleries.length||sizes.length||walks.length){
+  if(visits.length||dates.length||galleries.length||sizes.length||tails){
     o.num(VISITS);o.num(visits.length);
     for(const {i,plan} of visits){
       o.num(i);o.num(VISITING.indexOf(plan.pace));o.num(plan.inside?5:plan.side===undefined?0:plan.side+1);
     }
   }
-  if(dates.length||galleries.length||sizes.length||walks.length){
+  if(dates.length||galleries.length||sizes.length||tails){
     o.num(SCHEDULES);o.num(dates.length);
     for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num((plan.days??0)+(plan.inGuide?32:0)+(plan.browse?64:0));}
   }
-  if(galleries.length||sizes.length||walks.length){
+  if(galleries.length||sizes.length||tails){
     o.num(PASSAGES);o.num(galleries.length);
     for(const {i,g} of galleries){
       o.num(i);o.num(g.from);o.num(g.to);o.num(GALLERY_STYLES.indexOf(g.style));
     }
   }
-  if(sizes.length||walks.length){
+  if(sizes.length||tails){
     o.num(SIZES);o.num(sizes.length);
     for(const {i,keep} of sizes){
       const ids=Object.keys(keep) as SpeciesId[];
@@ -156,11 +159,15 @@ export function printCode(p: Blueprint): string {
       for(const id of ids){o.num(species.get(id)!);o.num(keep[id]!);}
     }
   }
-  if(walks.length){
+  if(tails){
     o.num(WALKS);o.num(walks.length);
     for(const {i,g} of walks){
       o.num(i);o.num(g.from);o.num(g.to);o.num(GALLERY_STYLES.indexOf(g.style));o.num(+g.closed);
     }
+  }
+  if(lights.length){
+    o.num(TANK_LIGHT);o.num(lights.length);
+    for(const {i,light} of lights){o.num(i);o.num(TANK_LIGHTS.indexOf(light));}
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -338,6 +345,14 @@ export function readPrintCode(text: unknown): Blueprint | string {
         const r:PrintRoom=pick(rooms,i.num());
         if(r.aviary)return damaged;
         r.aviary={from:i.num(),to:i.num(),style:pick(GALLERY_STYLES,i.num()),closed:!!i.num(1)};
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==TANK_LIGHT)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.tankLight||!r.salinity)return damaged;
+        r.tankLight=pick(TANK_LIGHTS,i.num());
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

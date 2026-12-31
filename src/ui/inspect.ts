@@ -1,4 +1,6 @@
 import { glasshouseBonus } from '../sim/garden-visits.ts';
+import { isWatch } from '../core/watch.ts';
+import { watchPanel } from './watch-panel.ts';
 import { terracePanel } from './terrace.ts';
 import { desks,serviceCapacity,queueLimit } from '../sim/guest-report.ts';
 import { careNeeds } from '../sim/care-plan.ts';
@@ -38,7 +40,7 @@ import { animalPlay, itemPlay } from './enrichment.ts';
 import { residentSitter } from './animal-study.ts';
 import { colorIndex, coatOfAnimal } from '../core/animal-colors.ts';
 import { comments } from './comments.ts';
-import { buildingColors, dressed, fenceColor, signPanel } from './paint-shop.ts';
+import { buildingColors, dressed, fenceColor, signPanel, tankLighting } from './paint-shop.ts';
 import { trophyPanel } from './trophies.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
@@ -237,6 +239,7 @@ export class Inspector {
         const size=E().tiles.length,required=exhibitRoom(sim,E(),living(),false).now;
         return 'Area · '+size+' tiles / '+required+' needed now'+(required>size?' · Short by '+(required-size):'');
       }),()=>living().length>0),
+      e.tank&&tankLighting(app,bb,E),
       bb.show(btn('Trace care',()=>app.manageCare(id),{icon:'map'}),()=>living().length>0),
       bb.show(btn('Manage these animals', () => app.manageAnimals('all', id), { icon: 'paw' }), () => living().length > 0),
       bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
@@ -400,6 +403,7 @@ export class Inspector {
     const body = h('div', { class: 'paper tab-body only' },service,
       service&&btn('Check facility',()=>app.manageGuests('facilities',undefined,id),{icon:'chart'}),
       x.def==='cedar_terrace'?terracePanel(app,b,B):null,
+      isWatch(x.def)?watchPanel(app,b,B):null,
       h('p', null, d.blurb),
       x.def==='cloud_glasshouse'?b.text(h('small',{class:'pg-note'}),()=>{
         const n=glasshouseBonus(sim,B());

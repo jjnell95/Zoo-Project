@@ -182,10 +182,13 @@ async function tour() {
 test('Adoption, the flight directory and saved names point to the right birds during a crossing', async () => {
   const s = await tour();
   const adoption = allItems().filter((i) => i.species && matches(i, 'flying birds'));
-  assert.equal(adoption.length, 18);
+  assert.equal(adoption.length, 21);
   assert.deepEqual(new Set(adoption.map((i) => i.species)), CANOPY_BIRDS);
   const airborne = s.state.animals.filter((a) => a.act === 'fly');
-  assert.deepEqual(new Set(airborne.map((a) => a.species)), FOREST_FLYERS);
+  // The original tour covers the fourteen forest flyers present at launch.
+  const canopy = new Set(FOREST_FLYERS);
+  for (const id of ['crowned_pigeon','bali_myna','harpy_eagle'] as const) assert.ok(canopy.delete(id));
+  assert.deepEqual(new Set(airborne.map((a) => a.species)), canopy);
   const book = directory(s),
     birds = searchStops(book, 'Flight', '');
   assert.equal(birds.length, 31);

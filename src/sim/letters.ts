@@ -1,7 +1,7 @@
 import { LAND_BIRDS } from '../core/wildlife.ts';
 // Offers and requests: who writes, when, what they want, and what comes of it. The words are in src/content/letters.ts.
 // A message carries all it needs in its own `data`, so a saved one can be judged by whatever version of the game opens it. (The code says letter, as saves do.)
-import type { Animal, Exhibit, LedgerKey, Letter, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
+import type { Animal, BarrierDef, Exhibit, LedgerKey, Letter, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PROPS, RESEARCH, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { LETTERS, LETTER_KINDS, type LetterKind, type Prize } from '../content/letters.ts';
@@ -96,16 +96,47 @@ const shadedBenches = (c: SimCore) => c.state.buildings.filter(b => b.def === 'b
 const allowed = (c: SimCore, id: SpeciesId) => !c.scenario.only || c.scenario.only.includes(id);
 /** The scenario asks for these, so nobody gives them away or takes one in trade. */
 const wanted = (c: SimCore, id: SpeciesId) => c.scenario.goals.some(g => g.species === id);
-/** The fences that can be bought here and will hold it. */
-const fences = (c: SimCore, sp: SpeciesDef) => BARRIER_IDS.map(b => BARRIERS[b]).filter(d => c.unlocked(d) && !c.scenario.noBarriers?.includes(d.id) && !!d.tank === (sp.water === 'aquatic') && sp.jump <= d.height && sp.force <= d.strength && !(sp.climbs && d.climbable && d.height < 4));
-const fenced = (c: SimCore, sp: SpeciesDef) => fences(c, sp).length > 0;
+/** Several offers read the whole catalog each day. Only the physical
+ * fit is fixed. Scenario rules and research can change between offers. */
+const bySpecies=new Map<SpeciesId,BarrierDef[]>();
+function suitable(sp:SpeciesDef){
+  let list=bySpecies.get(sp.id);
+  if(!list){
+    list=BARRIER_IDS.map(b=>BARRIERS[b]).filter(d=>!!d.tank===(sp.water==='aquatic') &&
+      sp.jump<=d.height && sp.force<=d.strength && !(sp.climbs&&d.climbable&&d.height<4));
+    bySpecies.set(sp.id,list);
+  }
+  return list;
+}
+const forSale=(c:SimCore,d:BarrierDef)=>c.unlocked(d)&&!c.scenario.noBarriers?.includes(d.id);
+const fenced=(c:SimCore,sp:SpeciesDef)=>suitable(sp).some(d=>forSale(c,d));
 /** One of those that guests can see through as well. A bear behind a stone wall is no present. */
-const viewable = (c: SimCore, sp: SpeciesDef) => fences(c, sp).some(d => d.view >= 0.4);
+const viewable=(c:SimCore,sp:SpeciesDef)=>suitable(sp).some(d=>d.view>=.4&&forSale(c,d));
 /** The one to name to somebody who asks: the cheapest that can be seen through and has a little strength to spare, or else that can at least be seen through. */
-function fenceFor(c: SimCore, sp: SpeciesDef) { const all = fences(c, sp).sort((a, b) => a.cost - b.cost), clear = all.filter(d => d.view >= 0.4); return clear.find(d => d.strength >= sp.force * 1.15) ?? clear.at(-1) ?? all.at(-1); }
+function fenceFor(c: SimCore, sp: SpeciesDef) { const all = suitable(sp).filter(d=>forSale(c,d)).sort((a, b) => a.cost - b.cost), clear = all.filter(d => d.view >= 0.4); return clear.find(d => d.strength >= sp.force * 1.15) ?? clear.at(-1) ?? all.at(-1); }
 const cold = (c: SimCore) => c.state.climate !== 'tropical', hot = (c: SimCore) => c.state.climate === 'arid' || c.state.climate === 'tropical';
 /** Can be bought today, held by a fence that is for sale, and brought through the winter. */
-const keepable = (c: SimCore, id: SpeciesId) => { const sp = SPECIES[id]; return sp.group!=='cryptid'&&c.canBuy(id).ok && fenced(c, sp) && (sp.coldHardy || !cold(c) || c.unlocked(BUILDINGS.heated_house)); };
+function keepable(c:SimCore,id:SpeciesId,needsView=false){
+  const sp=SPECIES[id];
+  return sp.group!=='cryptid'&&c.canBuy(id).ok &&
+    (needsView?viewable(c,sp):fenced(c,sp)) &&
+    (sp.coldHardy||!cold(c)||c.unlocked(BUILDINGS.heated_house));
+}
+// The value of a trade depends on the catalog. Research and which
+// species are already in the park still have to be checked each day.
+const trades = new Map<SpeciesId, { id: SpeciesId; heads: number; worth: number }[]>();
+function tradePartners(mine: SpeciesId) {
+  let entries = trades.get(mine);
+  if (!entries) {
+    entries = [];
+    for (const id of SPECIES_IDS) {
+      const sp = SPECIES[id], heads = sp.groupMin, worth = heads * sp.cost, share = worth / SPECIES[mine].cost;
+      if (sp.group === 'land' && heads <= 2 && share >= 0.6 && share <= 2.2) entries.push({ id, heads, worth });
+    }
+    trades.set(mine, entries);
+  }
+  return entries;
+}
 /** What the weather here would do to an animal, said before anybody agrees to take it. */
 function weather(c: SimCore, sp: SpeciesDef, him: string): string {
   if (sp.water === 'aquatic') return '';
@@ -128,11 +159,24 @@ function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>): Bert
   for (const ex of c.state.exhibits) {
     const kin = c.d.animalsIn(ex.id), empty = !kin.length, mixed = kin.some(a => a.species !== id);
     if (ex.tank !== (sp.water === 'aquatic') || spoken?.has(ex.id) || kin.some(a => a.species !== id && !pals(a.species, id)) || (empty && reserved(c, ex))) continue;
-    const fit = forecast(c, ex.id, id, heads), held = holds(c, ex.id, id), no = !held.ok ? `it will not hold them. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'it is too small.' : '';
+    const held = holds(c, ex.id, id);
+    if (!held.ok && !empty) continue;
+    const fit = forecast(c, ex.id, id, heads), no = !held.ok ? `it will not hold them. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'it is too small.' : '';
     if (no) { if (empty) { full.near = Math.max(full.near, Math.min(0.9, ex.tiles.length / need) * (held.ok ? 1 : 0.7)); if (!full.why) { full.why = `${ex.name} is empty, but ${no}`; full.ex = ex; } } continue; }
-    if (mixed && fit.score < FRIENDLY) continue;
-    const mid = centre(w, ex.tiles[ex.tiles.length >> 1]), mask = maskFor(sp, ex.tank), spots = ex.tiles.filter(t => standable(c, t, mask)).map(t => centre(w, t)).sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y));
-    if (spots.length && fit.score > top) { top = fit.score; best = { ex, at: spots[0], beside: spots[1] ?? spots[0] }; }
+    if ((mixed && fit.score < FRIENDLY) || fit.score <= top) continue;
+    // Keep the first two positions in a stable distance ordering. A large
+    // lagoon can have hundreds of suitable tiles for just one pair.
+    const mid = centre(w, ex.tiles[ex.tiles.length >> 1]), mask = maskFor(sp, ex.tank);
+    let first = Infinity, second = Infinity;
+    let at: Berth['at'] | undefined, beside: Berth['beside'] | undefined;
+    for (const t of ex.tiles) if (standable(c, t, mask)) {
+      const p = centre(w, t), d = Math.hypot(p.x - mid.x, p.y - mid.y);
+      if (d < first) {
+        second = first; beside = at;
+        first = d; at = p;
+      } else if (d < second) { second = d; beside = p; }
+    }
+    if (at) { top = fit.score; best = { ex, at, beside: beside ?? at }; }
   }
   return best ?? full;
 }
@@ -159,7 +203,12 @@ const RULES: Record<LetterKind, Rule> = {
   farm_sale: {
     find: c => {
       const have = onShow(c), [who, zoo] = NEIGHBORS[Math.floor(c.state.tick / YEAR) % NEIGHBORS.length], tank = c.state.exhibits.some(e => e.tank);
-      const could = SPECIES_IDS.filter(id => { const sp = SPECIES[id]; return sp.group !== 'prehistoric' && sp.cost <= 3000 && sp.groupMin <= 4 && !have.has(id) && !wanted(c, id) && keepable(c, id) && viewable(c, sp) && (sp.water !== 'aquatic' || tank) && (sp.heatHardy || !hot(c) || sp.water === 'aquatic'); });
+      const could = SPECIES_IDS.filter(id => {
+        const sp=SPECIES[id];
+        if(sp.water==='aquatic'?!tank:!sp.heatHardy&&hot(c))return false;
+        return sp.group!=='prehistoric'&&sp.cost<=3000&&sp.groupMin<=4&&
+          !have.has(id)&&!wanted(c,id)&&keepable(c,id,true);
+      });
       const all = could.map(id => { const sp = SPECIES[id], heads = sp.groupMin > 1 && sp.cost <= 700 ? 2 : 1; return { sp, heads, now: sp.popularity >= STAR && 'at' in berth(c, id, heads) }; }).sort((p, q) => q.sp.popularity - p.sp.popularity), ready = all.filter(x => x.now);
       return (ready.length ? ready : all).slice(0, STARS).flatMap(({ sp, heads }) => (heads > 1 ? (['f'] as const) : SEXES).map(sex => {
         const fence = fenceFor(c, sp)!, space = roomFor(sp, heads), poor = sp.water !== 'aquatic' && !c.state.freeBuild && c.state.money < PLAIN + PER_TILE * space, sections = 4 * Math.ceil(Math.sqrt(space));
@@ -183,9 +232,8 @@ const RULES: Record<LetterKind, Rule> = {
       for (const y of homes(c)) for (const mine of new Set(y.herd.map(a => a.species))) {
         const kin = y.herd.filter(a => a.species === mine && grown(c, a)), sent = kin.filter(a => !a.sick && !a.pregnant).at(-1);
         if (!sent || wanted(c, mine) || kin.length <= SPECIES[mine].groupMin) continue;
-        for (const id of SPECIES_IDS) {
-          const sp = SPECIES[id], heads = sp.groupMin, worth = heads * sp.cost, share = worth / SPECIES[mine].cost;
-          if (sp.group === 'land' && heads <= 2 && share >= 0.6 && share <= 2.2 && !have.has(id) && !wanted(c, id) && keepable(c, id)) out.push({ data: { leaving: sent.id, species: id, heads, worth }, vars: { count: count(kin.length), mine: called(mine)[1], offer: heads > 1 ? `a pair of ${called(sp.id)[1]}` : withA(called(sp.id)[0]) } });
+        for (const { id, heads, worth } of tradePartners(mine)) {
+          if (!have.has(id) && !wanted(c, id) && keepable(c, id)) out.push({ data: { leaving: sent.id, species: id, heads, worth }, vars: { count: count(kin.length), mine: called(mine)[1], offer: heads > 1 ? `a pair of ${called(id)[1]}` : withA(called(id)[0]) } });
         }
       }
       return out;
@@ -232,7 +280,11 @@ const RULES: Record<LetterKind, Rule> = {
   reading_list: {
     find: c => {
       const have = onShow(c), purse = c.state.freeBuild ? Infinity : c.state.money, tanks = c.state.exhibits.some(e => e.tank);
-      return SPECIES_IDS.filter(id => { const sp = SPECIES[id]; return !have.has(id) && keepable(c, id) && sp.groupMin * sp.cost + PLAIN + PER_TILE * (sp.space + sp.spaceEach * (sp.groupMin - 1)) <= purse && (sp.water !== 'aquatic' || tanks); }).map(id => { const sp = SPECIES[id]; return { data: { species: id, n: sp.groupMin, pay: tens(sp.groupMin * sp.cost * 0.2, 150, 900) }, vars: { count: count(sp.groupMin), them: sp.groupMin > 1 ? called(sp.id)[1] : called(sp.id)[0] } }; });
+      return SPECIES_IDS.filter(id => {
+        const sp=SPECIES[id];
+        return (sp.water!=='aquatic'||tanks) && !have.has(id) &&
+          sp.groupMin*sp.cost+PLAIN+PER_TILE*roomFor(sp,sp.groupMin)<=purse && keepable(c,id);
+      }).map(id => { const sp = SPECIES[id]; return { data: { species: id, n: sp.groupMin, pay: tens(sp.groupMin * sp.cost * 0.2, 150, 900) }, vars: { count: count(sp.groupMin), them: sp.groupMin > 1 ? called(sp.id)[1] : called(sp.id)[0] } }; });
     },
     test: (c, l) => { const id = kindOf(l.data?.species); return id ? clamp(c.state.animals.filter(a => a.exhibit && a.species === id).length / Math.max(1, n(l, 'n')), 0, 1) : null; },
   },

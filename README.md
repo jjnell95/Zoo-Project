@@ -17,6 +17,8 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Whale Coast** | Meet a southern right whale and her calf at the pier, visit the tiger cub and walk below two shark lagoons. Choose **Zoo tours → Play Coast Patrol** for a challenge. |
+| **Emerald Isles** | Start at the dolphin lagoon, then find the quokkas, cross two walk-through aviaries and ride the manta gliders. Try **Zoo tours → Play Quokka Quest**. |
 | **Zoo tours → Coast Redwood Lodge** | Follow the creek from the bear glade to Elk Meadow. Watch guests dine on the terrace or reuse the planting, palette and blueprint. |
 | **Zoo tours → Wild Encounters** | Meet six new species. Walk among resident birds and join supervised giraffe feeding. |
 | **Zoo tours → Andean Gardens** | Walk the lagoon and mountain trails, visit a tide lab or host a Garden Festival for 850 guests. |
@@ -37,9 +39,17 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The sixteen tours cover all 395 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The 18 tours cover all 416 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Wildlife and gardens
+
+For a specific animal, open **Zoo tours → Must-see animals**. Choose a portrait to start a fresh visit with the camera on that animal and its field notes open. Stars beside the portraits show which behaviors you have watched.
+
+Choose **Whale Coast** or **Emerald Isles** on the title screen to open a staffed park. Select the gold binoculars or press **Shift + V** to visit the must-see animals. Choose **Whales** or **Predators** in a park that has them. The camera follows real animals in your zoo. Press **T** for an automatic tour, **F** for field notes and **P** for a postcard. Try **Breach the surface → Invite** with a southern right whale or **Stalk through cover → Invite** with a Sumatran tiger.
+
+![The shark tunnel, lighthouse and whale lagoon at Whale Coast](docs/whale-coast.webp)
+
+The [island field guide](docs/ISLANDS.md) covers all 21 new animals, guest sightings, planting mixes, aquarium lighting and both four-stage challenges. In **Field notes**, choose any portrait to jump to an animal. Try **Invite** and watch its signature behavior to collect a star. Find nine on Whale Coast and twelve on Emerald Isles. The stars stay in this browser across parks. Each star adds an optional **Field stamp** to that animal’s postcards.
 
 Start with [Coast Redwood Lodge](docs/Reserve-landscape.md) to try mixed planting, district materials and the Waterside terrace. Open **Wild Encounters** to see the [six new animals](docs/Reserve-wildlife.md), the [walk-through aviary and giraffe feeding deck](docs/Reserve-encounters.md). In the catalog, combine search with filters, compare up to four species and open a result with Enter. Use the care report to check a worker’s route before adding another gate.
 
@@ -98,7 +108,7 @@ Choose **Zoo tours → Lantern Bay Zoo → Visit zoo** to play the park with unl
 
 In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous**, **Desert**, **Redwoods**, **Sierra**, **Wetlands**, **Coast**, **Patagonia** or **Andes & Pacific** to set the soil and planting. **Climate** controls the weather. Choose **Mix all 10** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
 
-Select **Build first → Habitats → Nature plans** to compare 51 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+Select **Build first → Habitats → Nature plans** to compare 72 editable starting points. Choose **Whales**, **Predators**, **Islands** or a biome, pick an animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
 
 | Try this | What to watch in **Test habitat** |
 |---|---|
@@ -206,7 +216,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 234 land animals, 92 aquatic animals, 65 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 320 scenery pieces include 79 trees and perches, 62 shrubs, 60 grasses and flowering plants, 86 aquatic pieces, 25 rocks and eight garden decorations.
+Choose from 243 land animals, 104 aquatic animals, 65 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 345 scenery pieces include 88 trees and perches, 66 shrubs, 62 grasses and flowering plants, 92 aquatic pieces, 25 rocks and 12 garden decorations.
 
 ## Fit more exhibits along a path
 
@@ -356,7 +366,13 @@ Try photographing two zebras in the same exhibit. Look at the bends in their str
 
 ## Give guests a day out
 
-The 146 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+Point a **Whale watch deck** at a lagoon or a **Predator hide** at a habitat. Press **R** to turn the building before placing it. A gold ring marks the animal with the clearest view from the rail. Line up the entrance with a path and leave a gap in the trees. Select the building to see who is in view, follow an animal or open a guest’s journal.
+
+Try placing **Manta gliders** just beyond an aquarium and a **Coconut café** near a busy junction. Each of the six rays seats two. Watch family members gather on the corner platforms while the riders pass overhead. A full ride holds the line until seats open up.
+
+![Guests riding the manta gliders beside the aquarium on Whale Coast](docs/manta-gliders.webp)
+
+The 160 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Place a **Bottle refill station** or **Cooling mist arch** on a hot stretch of path. Pair an **Orchard cart** with a **Cedar picnic shelter**. Add a **Quiet garden** or **Trail rest stop** along a long walk. A **Coral nursery** and **Fossil gallery** give guests extra chances to learn near working scientists.
 
@@ -436,6 +452,8 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Find an animal or plaza in the Park guide, or enter a trail’s name to see its stops in order |
+| Shift + V | Open the wildlife camera on the must-see route |
+| Left / Right, T, F in the wildlife camera | Change animals, start or stop a tour, open or close field notes |
 | Shift + P | Park office and gradual growth |
 | Shift + U | Live map with clock controls and emergency pauses |
 | Shift + N | Go to the next problem, worst first |
@@ -471,11 +489,14 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/park-study.ts park.zoo.txt report.json 180` | Check arrivals, staff, care and welfare in an independent copy of a saved park for 180 game days. |
 | `node tools/attendance-check.mjs dist/zoo-director.html parks frames.json busy` | [Measure 3D play](docs/Crowds.md) on `parks/busy.zoo.txt`. Set `CAMERA=pan` or `CAMERA=zoom` to include camera motion. |
 | `node tools/run.mjs tools/andean-gardens.ts` | Rebuild Andean Gardens with six families, three plazas and two trails. |
+| `node tools/run.mjs tools/landscape-prints.ts --islands` | Export the 21 island habitats to `dist/island-prints` and test each rotation and reflection. |
+| `node tools/run.mjs tools/island-parks.ts src/content` | Rebuild the two island tours, check the habitat layouts and verify that each opening can be edited after a reload. |
+| `node tools/island-check.mjs dist/zoo-director.html` | Visit both parks in Chromium with keyboard, mouse and touch. Check the automatic tour, earn a star, export a stamped postcard and reopen the album. Requires Playwright. |
 | `node tools/run.mjs tools/southern-skies.ts` | Rebuild Southern Skies with both trails, scheduled feedings and the starting growth plan. |
 | `node tools/run.mjs tools/lantern-bay.ts` | Rebuild the editable Lantern Bay tour with its aquarium tunnels, trails and feeding talks. |
 | `node tools/run.mjs tools/redwood-bay.ts` | Rebuild the editable Redwood Bay and The Hidden Glen parks and check their habitats. |
 | `node tools/run.mjs tools/wildwood.ts` | Rebuild Wildwood Reserve, its landscape and the 15 portable blueprints from the designer settings. |
-| `node tools/region-check.mjs dist/zoo-director.html` | Exercise six biomes, design files, habitat drafts, the three Wildwood starting points and both new editable parks in desktop Chromium. |
+| `node tools/region-check.mjs dist/zoo-director.html` | Exercise six biomes, design files, habitat drafts, the three Wildwood starting points and five editable parks in desktop Chromium. |
 | `WILDWOOD=1 WIDTH=1176 node tools/habitat-review.mjs` | Render each of the 15 habitats at both camera distances in daylight and golden hour. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
 | `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Then run `node tools/run.mjs tools/treetop-walk.ts` to add the four homes on ropes, and `npm run build`. |

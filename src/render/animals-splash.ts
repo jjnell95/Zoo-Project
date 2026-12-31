@@ -9,25 +9,32 @@ const SPARKS=192, DROPS = 160, RINGS = 42, PULL = 5.2;
 const vertexShader = /* glsl */`
 varying vec2 vPoint;
 varying vec3 vWave;
+varying float vRim;
 void main() {
   vPoint = position.xz;
   vWave = instanceColor; // age, form, phase
   vec4 p = instanceMatrix*vec4(position,1.);
-  // A short-lived sheet rises round the impact. Its rim breaks into
-  // fingers, collapses into the pool, and leaves a flat spreading wake.
-  if (vWave.y > .75 && vWave.x < .44) {
+  // The lip rolls out and breaks into mist before the leading ring
+  // flattens. Vary its radius and phase so it never forms a regular star.
+  vRim = 0.;
+  if (vWave.y > .75 && vWave.x < .42) {
     float age = vWave.x, seed = vWave.z;
     float a = atan(position.x,position.z);
-    float comb = .52+.26*sin(9.*a+seed)+.22*sin(14.*a-seed);
-    float rim = 1.-smoothstep(.025,.26,abs(length(position.xz)-.76));
-    float lift = smoothstep(0.,.092,age)*(1.-smoothstep(.092,.44,age));
-    p.y += lift*rim*(.19+.55*comb*comb)*length(instanceMatrix[0].xyz);
+    float swell = sin(5.*a+seed+age*6.);
+    float comb = .52+.24*swell+.16*sin(9.*a-seed+3.*age)+.08*cos(13.*a+seed);
+    float mid = .705+.048*swell+.066*age;
+    float d = (length(position.xz)-mid)*6.;
+    float rise = smoothstep(0.,.10,age)*(1.-smoothstep(.10,.42,age));
+    vRim = rise*exp(-d*d)*(.46+.54*comb);
+    p.y += vRim*(.18+.355*comb)*length(instanceMatrix[0].xyz);
+    p.xz += (p.xz-instanceMatrix[3].xz)*vRim*(.075+.34*age);
   }
   gl_Position = projectionMatrix*modelViewMatrix*p;
 }`;
 const fragmentShader = /* glsl */`
 varying vec2 vPoint;
 varying vec3 vWave;
+varying float vRim;
 void main() {
   float age = vWave.x, form = vWave.y;
   float phase = vWave.z + age * 2.9;
@@ -47,10 +54,16 @@ void main() {
   vec3 water = vec3(.67,.94,1.);
   if (form > .75) {
     float lace = sin(p.x*51.+age*3.)*sin(p.y*49.-phase)+n;
-    float crown = (1.-smoothstep(.10,.46,age))*(1.-smoothstep(.04,.25,abs(r-.755)));
+    // Fine foam tears out of the translucent lip. Fade the detail on
+    // distant ripples instead of letting it shimmer at sub-pixel scale.
+    float detail = 1.-smoothstep(.014,.062,pixel);
+    float flecks = sin(113.*p.x+3.*n+phase)*cos(102.*p.y-13.*age);
+    float mist = smoothstep(-.54,.9,.69*lace+.82*flecks*detail);
     float veil = (1.-smoothstep(.27,.79,age))*(1.-smoothstep(.28,.83,r));
-    alpha = max(alpha,(.83*crown+.53*veil)*smoothstep(-1.6,.97,lace));
-    water = mix(vec3(.18,.63,.69),vec3(.94,1.,1.),clamp(.68+.22*lace,0.,1.));
+    float lip = smoothstep(.035,.58,vRim);
+    float foam = (.75*lip+.48*veil)*(.24+.76*mist);
+    alpha = max(alpha,foam)*mix(1.,.13+.87*mist,smoothstep(.48,.93,vRim)*detail);
+    water = mix(vec3(.19,.62,.72),vec3(.96,1.,1.),.39+.61*mist);
   }
   gl_FragColor = vec4(water,alpha);
   #include <colorspace_fragment>
@@ -64,19 +77,21 @@ export class Splashes {
     const make = (g: THREE.BufferGeometry, material: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.visible = false; o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 4; return o; };
     this.bead = make(new THREE.OctahedronGeometry(1, 1),
       new THREE.MeshBasicMaterial({color:'#F2FBFC',transparent:true,opacity:.92,depthWrite:false}), DROPS+SPARKS);
-    this.foam = make(new THREE.RingGeometry(.035,1,36,8).rotateX(-Math.PI/2),
+    this.foam = make(new THREE.RingGeometry(.035,1,64,10).rotateX(-Math.PI/2),
       new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}), RINGS);
     this.foam.name = 'Surface ripples';
   }
   private r(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   /** A narrow exhalation disperses quickly, well before the drops would
    * fall back. Reuse the swimming spray, including its bounded pool. */
-  blow(x: number, y: number, z: number, size: number): void {
+  blow(x: number, y: number, z: number, size: number, forkHeading?:number): void {
     const h = Math.sqrt(size);
     for (let i = 0; i < 36; i++) {
       const theta = this.r() * Math.PI * 2, v = this.r() * .27;
-      const d: Drop = { x, y: y + .043, z, vx: Math.cos(theta)*v + .18, vy: h*(1.16 + .91*this.r()),
-        vz: Math.sin(theta)*v, life: .33 + .32*this.r(), t: 0, floor: y, size: (.006+.012*this.r())*h };
+      // The two separate jets on a right whale spread across its heading.
+      const fork = forkHeading === undefined ? 0 : h*(i%2 ? -.71 : .71);
+      const d: Drop = { x, y: y + .043, z, vx: Math.cos(theta)*v + .18 - fork*Math.sin(forkHeading??0), vy: h*(1.16 + .91*this.r()),
+        vz: Math.sin(theta)*v + fork*Math.cos(forkHeading??0), life: .33 + .32*this.r(), t: 0, floor: y, size: (.006+.012*this.r())*h };
       if (this.drops.length < DROPS) this.drops.push(d);
       else this.drops[Math.floor(this.r()*DROPS)] = d;
     }
@@ -169,7 +184,7 @@ export class Splashes {
   }
   /** `size` is about how long the animal is, in tiles. */
   burst(x: number, y: number, z: number, size: number, foam = 1): void {
-    const n = Math.min(39,Math.round(13+size*19)), up=.71+Math.min(1.5,size)*.92;
+    const n = Math.min(foam>1?69:39, Math.round(13+size*19)), up=.71+Math.min(1.5,size)*.92;
     for(let i=0;i<n;i++){
       const a=i*2.39996+this.r()*.94,dx=Math.cos(a),dz=Math.sin(a);
       const spread=this.r(),speed=(.22+.72*spread)*Math.sqrt(size);

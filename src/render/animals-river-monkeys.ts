@@ -34,7 +34,7 @@ function inspect(j:Joints,c:Cue){
   }
 }
 
-function fingers(s:Shape,x:number,z:number,f:number,color:string){
+export function fingers(s:Shape,x:number,z:number,f:number,color:string){
   s.limb([[x-.018,.026*f,.022*f,.019*f],[x+.014*f,.018*f,.017*f,.026*f],
     [x+.051*f,.012*f,.01*f,.024*f]],color,{seg:6,z});
   for(let i=0,n=s.fine?4:2;i<n;i++){

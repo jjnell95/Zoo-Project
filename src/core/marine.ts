@@ -1,5 +1,10 @@
 // The reusable part of a show contains no live simulation state.
 import { cleanText } from './text.ts';
+import type { SpeciesId } from './types.ts';
+
+/** Residents that stay on the seabed even when startled. */
+export const walksOnBed = (id:SpeciesId) =>
+  id==='atlantic_horseshoe_crab'||id==='spider_crab'||id==='spiny_lobster';
 
 export const ACTS = {
   parade: { name: 'Surface parade', ticks: 40, text: 'Glide past the crowd in a single file, backs breaking the surface.' },

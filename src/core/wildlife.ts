@@ -1,6 +1,6 @@
 import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
-import { ANDEAN_ANIMALS, RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
+import { ANDEAN_ANIMALS, ISLAND_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS, RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LEGENDS_ANIMALS } from '../content/ids.ts';
@@ -19,6 +19,13 @@ export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
   southern_viscacha:['Listen on the rocks','Listening for danger'],
   kodkod:['Look into the canopy','Watching the canopy'],
   darwins_fox:['Sniff for food','Sniffing for food'],
+  quokka:['Sniff the air','Sniffing the air'],
+  numbat:['Taste for termites','Probing the soil for termites'],
+  crowned_pigeon:['Bow and coo','Bowing beneath its crest'],
+  bali_myna:['Raise the crest','Raising its crest'],
+  harpy_eagle:['Scan the clearing','Surveying the clearing'],
+  fossa:['Test a scent','Testing a scent'],
+  sumatran_tiger:['Stalk through cover','Crouching in ambush'],
   guanaco:['Scan the horizon','Watching over the herd'],
   patagonian_mara:['Listen for danger','Pricking up its ears'],
   lesser_rhea:['Fan spotted wings','Fanning its wings'],
@@ -87,7 +94,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   'pelican',
 ]);
 export const SHARKS_RAYS = new Set<SpeciesId>([
-  'motoro','epaulette',
+  'bowmouth','mako','great_hammerhead','motoro','epaulette',
   'reef_shark',
   'hammerhead',
   'manta_ray',
@@ -104,6 +111,7 @@ export const SHARKS_RAYS = new Set<SpeciesId>([
   'wobbegong',
 ]);
 export const BONY_FISH = new Set<SpeciesId>([
+  'cowfish','porcupinefish',
   ...AQUARIUM_FISH,
   'sunfish',
   'marlin',
@@ -119,11 +127,30 @@ export const BONY_FISH = new Set<SpeciesId>([
   'moorish_idol',
   'triggerfish',
 ]);
-const INVERTEBRATES = new Set<SpeciesId>(['blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'atlantic_horseshoe_crab', 'spider_crab']);
+const INVERTEBRATES = new Set<SpeciesId>(['spiny_lobster','spotted_jelly','blue_ring','sea_nettle','octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'atlantic_horseshoe_crab', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
 const PATAGONIA = new Set<SpeciesId>(PATAGONIA_ANIMALS);
 const ANDES=new Set<SpeciesId>(ANDEAN_ANIMALS);
-const RECENT = new Set<SpeciesId>([...ANDEAN_ANIMALS,...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const ISLES = new Set<SpeciesId>([...ISLAND_LAND,...ISLAND_SEA]);
+// Shared by camera routes and guest observation buildings. Extinct
+// animals use the dedicated fossil filters in the adoption catalog.
+export const WHALES = new Set<SpeciesId>([
+  ...OCEAN_WHALES,'humpback','blue_whale','sperm_whale','beluga','narwhal','orca','livyatan','basilosaurus',
+]);
+export const HUNTERS = new Set<SpeciesId>([
+  ...WILD_HUNTERS,'kodkod','darwins_fox',
+  'lion','leopard','black_panther','tiger','amur_tiger','amur_leopard','snow_leopard','jaguar','cheetah','clouded_leopard','cougar',
+  'caracal','serval','lynx','canada_lynx','ocelot','fishing_cat','pallas_cat','sand_cat','scottish_wildcat',
+  'gray_wolf','painted_dog','dhole','coyote','hyena','brown_bear','polar_bear','wolverine','honey_badger','tasmanian_devil',
+  'crocodile','saltwater_crocodile','alligator','gharial','spectacled_caiman','komodo_dragon',
+  'king_cobra','gaboon_viper','anaconda','emerald_boa','reticulated_python','rattlesnake',
+  'bald_eagle','peregrine','snowy_owl','eagle_owl','great_grey_owl','barn_owl','secretary_bird','kestrel','american_kestrel',
+  'great_white','tiger_shark','hammerhead','reef_shark','thresher','lemon_shark','sand_tiger','wobbegong',
+  'orca','pilot_whale','sperm_whale','leopard_seal','barracuda','giant_squid','moray','arapaima','piranha','lionfish',
+  'tyrannosaurus','giganotosaurus','spinosaurus','velociraptor','smilodon','thylacine','allosaurus','carnotaurus','utahraptor','yutyrannus',
+  'megalodon','livyatan','basilosaurus','mosasaurus','tylosaurus','liopleurodon','dunkleosteus',
+]);
+const RECENT = new Set<SpeciesId>([...ISLAND_ANIMALS,...ANDEAN_ANIMALS,...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -132,7 +159,25 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='chilean_flamingo'?'flamenco austral salt lagoon':
+  const names=id==='quokka'?'marsupial rottnest wallaby':
+    id==='tree_kangaroo'?'tree kangaroo goodfellow tree roo marsupial':
+    id==='numbat'?'banded anteater marsupial':
+    id==='bali_myna'?'mynah bali starling':
+    id==='crowned_pigeon'?'victoria crown pigeon':
+    id==='proboscis_monkey'?'long nosed monkey primate':
+    id==='bowmouth'?'shark ray guitar fish':
+    id==='cowfish'?'boxfish cow fish long horn':
+    id==='porcupinefish'?'porcupine fish puffer balloonfish pufferfish':
+    id==='spiny_lobster'?'painted rock lobster crustacean':
+    id==='spotted_jelly'?'australian jelly fish jellyfish':
+    id==='irrawaddy'?'orcaella dolphin':
+    id==='mako'?'short fin mako shark':
+    id==='gray_whale'?'grey whale':
+    id==='great_hammerhead'?'great hammerhead shark hammer head':
+    id==='pilot_whale'?'short finned pilot whale dolphin':
+    id==='harpy_eagle'?'raptor eagle':
+    id==='fossa'?'madagascar mongoose':
+    id==='chilean_flamingo'?'flamenco austral salt lagoon':
     id==='southern_viscacha'?'mountain vizcacha chinchilla rodent':
     id==='huemul'?'south Andean deer Patagonian':
     id==='kodkod'?'guiña guina forest cat':
@@ -179,7 +224,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
     id==='cape_porcupine'?'South African porcupine':'';
   const habitat=biome==='boreal'?'taiga tagia boreal':
     biome==='temperate'?'temperate deciduous woodland':biome==='rainforest'?'rain forest tropical':'';
-  return [local??'',habitat,names,ANDES.has(id)?'Andes Pacific coast Chile South America':'',PATAGONIA.has(id)?'Patagonia steppe Andes Chile Argentina South America':''].join(' ');
+  return [local??'',habitat,names,ISLES.has(id)?'Emerald Isles':'',ANDES.has(id)?'Andes Pacific coast Chile South America':'',PATAGONIA.has(id)?'Patagonia steppe Andes Chile Argentina South America':''].join(' ');
 }
 
 /** The groups apply within the two living collections. A penguin is in Land
@@ -207,6 +252,9 @@ export function animalGroups({ id, group, salinity }: SpeciesDef): string[] {
   if (CANOPY_BIRDS.has(id)) tags.push('Flying birds');
   if (SNAKES.has(id)) tags.push('Snakes');
   if (ANDES.has(id)) tags.push('Andes & Pacific');
+  if (ISLES.has(id)) tags.push('Emerald Isles');
+  if (WHALES.has(id)) tags.push('Whales');
+  if (HUNTERS.has(id)) tags.push('Predators');
   if (PATAGONIA.has(id)) tags.push('Patagonia');
   if (SHORES.has(id)) tags.push('Wild Shores');
   if (isNewArrival(id)) tags.push('New arrivals');

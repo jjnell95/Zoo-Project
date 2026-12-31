@@ -1,6 +1,7 @@
 // Buildings as visitors see them: where the door is, where the line forms, who is being served.
 import type { Building, BuildingDef, GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
+import { isWatch, watchPosition } from '../core/watch.ts';
 import { tableAt } from '../core/terrace.ts';
 import { deckStop } from '../core/browse-deck.ts';
 import { DIRS, footprint, tx, ty } from '../core/grid.ts';
@@ -73,6 +74,9 @@ export function linePoint(s: Sim, v: Service, n: number): [number, number] {
 /** Where a party stands or sits while being served. */
 export function servePoint(s: Sim, v: Service, g: GuestGroup, place: number): [number, number] {
   const w = s.state.world, { b, def } = v;
+  if(isWatch(b.def)){
+    const p=watchPosition(b,place);return [p.x,p.y];
+  }
   if(b.def==='cedar_terrace'){
     const p=tableAt(b,place);return [p.x,p.y];
   }

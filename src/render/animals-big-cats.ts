@@ -131,17 +131,30 @@ export const cheetah:RigSpec={
 };
 
 /** Larger paws and a much denser winter ruff on the Amur tiger. */
-function striped(north:boolean):RigSpec{
+function striped(north:boolean,sumatra=false):RigSpec{
   return {
-    size:north?.66:.6,len:north?2.52:2.4,young:north?.325:.34,female:north?.86:.9,
-    plan:{...CAT,foldHock:true,flexRun:.54,tailRest:north?.16:.2,walkNeck:-.15,bob:.06,shy:.52},
+    size:sumatra?.568:north?.66:.6,len:north?2.52:2.4,young:north?.325:.34,female:sumatra?.89:north?.86:.9,
+    plan:{...CAT,foldHock:true,flexRun:.54,tailRest:north?.16:.2,walkNeck:-.15,bob:.06,shy:.52,
+      pose:sumatra?(j,c)=>{
+        if(c.observing===undefined)return;
+        // Shoulders sink first. The tail tip keeps twitching while the face stays level.
+        const t=c.observing,k=Math.min(1,Math.sin(t*Math.PI)*1.59);
+        j.plantPads=true;
+        j.oy[0]-=.208*k;
+        j.rz[0]-=.113*k;
+        j.rz[j.at('neck')]-=.203*k;
+        j.rz[j.rig.head]+=.311*k;
+        j.ry[j.rig.head]+=.117*k*Math.sin(t*8);
+        j.ry[j.at('tail2')]+=.65*k*Math.sin(t*19);
+        j.rz[j.at('tail')]-=.213*k;
+      }:null},
     build(b){
-      const fur=north?'#E39A49':'#DF7D30',light=north?'#FFF6E5':'#FEF0DD';
+      const fur=sumatra?'#D66024':north?'#E39A49':'#DF7D30',light=north?'#FFF6E5':'#FEF0DD';
       const rings=bands(fur,ink,fur,ink,fur,ink,fur,ink,light,ink,ivory,ink);
-      build(b,{id:north?'amur_tiger':'tiger',length:north?1.61:1.52,height:north?1.108:1.032,
+      build(b,{id:sumatra?'sumatran_tiger':north?'amur_tiger':'tiger',length:north?1.61:1.52,height:north?1.108:1.032,
         chest:north?.649:.597,width:north?.305:.281,tuck:north?.134:.11,
         throat:north?.279:.24,head:north?[1.031,1.109,.707]:[.961,1.051,.651],arm:north?.092:.084,paw:north?.113:.103,
-        fur,crown:north?'#BD7129':'#CA6424',chin:light,foot:north?'#F0DCBF':'#E3B680',dark:ink,
+        fur,crown:sumatra?'#A8421C':north?'#BD7129':'#CA6424',chin:light,foot:north?'#F0DCBF':'#E3B680',dark:ink,
         iris:north?'#CE9334':'#C37F23',leather:'#AB605A',pattern:rings,
         tail:north?[[-.77,.961,.066],[-.874,.839,.058],[-.949,.712,.056],[-1.019,.584,.055],
           [-1.088,.47,.054],[-1.16,.375,.052],[-1.241,.312,.052],[-1.323,.286,.051],
@@ -155,6 +168,7 @@ function striped(north:boolean):RigSpec{
 
 export const amur_tiger=striped(true);
 export const tiger=striped(false);
+export const sumatran_tiger=striped(false,true);
 
 /** Jaguars have particularly wide temples, a thick neck and relatively
  * short legs. The tail has only a few black rings toward its end. */

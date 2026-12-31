@@ -1,3 +1,4 @@
+import { walksOnBed } from '../core/marine.ts';
 import { waterfowl } from '../core/waterfowl.ts';
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
 import { SPECIES } from '../content/index.ts';
@@ -102,12 +103,18 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if(species==='frogfish'&&a==='walk')return 'Walking on fins';
   if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican'||species==='blue_footed_booby') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
-  if ((species === 'atlantic_horseshoe_crab' || species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
+  if (species && (walksOnBed(species) || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
-  if (a === 'swing' && species === 'binturong') return 'Balancing on the rope';
-  if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque')) return 'Running along the ropes';
+  if (a === 'swing' && (species === 'binturong'||species==='tree_kangaroo')) return 'Balancing on the rope';
+  if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque'||species==='proboscis_monkey')) return 'Running along the ropes';
   if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
+    if(species==='crowned_pigeon')return 'Cooing';
+    if(species==='bali_myna')return 'Whistling';
+    if(species==='proboscis_monkey')return 'Honking to the troop';
+    if(species==='quokka'||species==='tree_kangaroo')return 'Clucking';
+    if(species==='numbat')return 'Squeaking';
+    if(species==='fossa')return 'Growling';
     if(species==='black_howler')return 'Howling to the troop';
     if(species==='tufted_capuchin')return 'Chattering';
     if(species==='humboldt_penguin')return 'Calling across the colony';
@@ -126,7 +133,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='american_badger'||species==='honey_badger')return 'Growling';
     if(species==='whitetail')return 'Snorting';
     if(species==='hippo')return 'Wheezing and honking';
-    if(species==='lion'||species==='tiger'||species==='amur_tiger'||species==='jaguar'||species==='leopard')return 'Roaring';
+    if(species==='lion'||species==='tiger'||species==='amur_tiger'||species==='sumatran_tiger'||species==='jaguar'||species==='leopard')return 'Roaring';
     if (species === 'siamang') return 'Singing';
     if (species === 'frilled_lizard') return 'Flaring its frill';
     if (species === 'green_iguana') return 'Displaying its dewlap';

@@ -5,7 +5,7 @@ import type { Sim, SpeciesId } from './types.ts';
 
 export interface Aviary extends Gallery { closed:boolean }
 export type BirdVisit='enter'|'watch'|'exit'|'return';
-export const WALK_BIRDS:readonly SpeciesId[]=['lorikeet','toucan','kookaburra'];
+export const WALK_BIRDS:readonly SpeciesId[]=['lorikeet','toucan','kookaburra','crowned_pigeon','bali_myna'];
 export const WALK_SHORT=5,WALK_LONG=22;
 export const walkSize=(w:number,r:Gallery)=>1+(r.to-r.from)/galleryStride(w,r);
 export const walkCapacity=(w:number,r:Gallery)=>Math.min(24,6+2*(walkSize(w,r)-2));

@@ -4,7 +4,7 @@ import {clamp} from './grid.ts';
 export const isLedgeStone=(id:PropId)=>id==='sun_ledge'||id==='sandstone_slab'||id==='ice_slab';
 export const CAVE_TOP=1.225;
 export const LEAPERS=new Set<SpeciesId>([
-  'lion','tiger','amur_tiger','jaguar','black_panther','amur_leopard','leopard','snow_leopard',
+  'fossa','sumatran_tiger','lion','tiger','amur_tiger','jaguar','black_panther','amur_leopard','leopard','snow_leopard',
   'cheetah','cougar','lynx','clouded_leopard','ocelot','caracal','serval','fishing_cat',
   'kodkod','southern_viscacha','scottish_wildcat','canada_lynx','sand_cat','sable',
   'smilodon','pallas_cat','mountain_goat','ibex','bighorn','markhor','hamadryas_baboon'

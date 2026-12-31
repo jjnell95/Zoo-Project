@@ -27,7 +27,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const TILL: Partial<Record<LedgerKey, number>> = { transfers: 20, grants: 20, refunds: 40, animals: 20, construction: 100, loan: 1 };
 
 export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
-  const view = createView(canvas,undefined,loadPrefs().quality==='high'), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
+  const audio=createAudio(), view=createView(canvas,undefined,loadPrefs().quality==='high',audio.water);
+  const store=openStore(), listeners=new Set<() => void>();
   let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', initialEdits = 0, fresh = false, warned = false;
   const clock=new ParkClock();
   const capture = new SaveCapture();
@@ -295,7 +296,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (sim && now > due) void autosave(undefined, !!speed);
     if (titled) { titleFrame(dt, gap); audio.update(null, { x: 0, y: 0, zoom: 30 }, dt); }
     else if (sim) { view.frame(dt, speed ? clock.alpha : 1, !speed, ui!.coversPark); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
-    ui!.frame(dt);
+    ui!.frame(dt,gap);
   }
   requestAnimationFrame(t => { last = t; frame(t); });
   addEventListener('resize', () => { if (stage) stage.resize(); else view.resize(); }); addEventListener('pointerdown', () => audio.start(), { passive: true }); addEventListener('keydown', () => audio.start());

@@ -9,9 +9,11 @@ export function frameTicks(seconds: number, speed: Speed) {
 }
 export type Sfx = 'click' | 'open' | 'close' | 'place' | 'path' | 'fence' | 'plant' | 'demolish' | 'deny' | 'cash' | 'good' | 'bad' | 'birth' | 'alarm' | 'win' | 'lose' | 'unlock' | 'animal' | 'happy' | 'sad' | 'award';
 export interface SoundOptions { species?:string; pan?:number; far?:boolean; sex?:'m'|'f';young?:boolean }
+export type WaterCue = 'spout' | 'launch' | 'splash';
 export interface AudioApi {
   start(): void;                                 // call from a user gesture
   play(s: Sfx, opts?:SoundOptions): void;
+  water(cue:WaterCue, length:number, pan:number, gain:number):void;
   setMusic(v: number): void; setEffects(v: number): void; music(): number; effects(): number;  // 0..1
   update(sim: Sim | null, focus: { x: number; y: number; zoom: number }, dt: number): void; // ambience follows the camera
 }
@@ -50,7 +52,7 @@ export interface Game {
 export interface Ui {
   readonly coversPark: boolean;
   readonly liveMap: { thumbnail(): string } | undefined;
-  frame(dt: number): void;
+  frame(dt: number, elapsed?: number): void;
   simChanged(): void;
   loaded(): void;
   toast(text: string, tone?: 'good' | 'bad' | 'info'): void;

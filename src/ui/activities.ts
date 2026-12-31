@@ -1,4 +1,5 @@
 import type { Animal, Sim } from '../core/types.ts';
+import { momentOf } from '../core/field-moments.ts';
 import { BUILDINGS } from '../content/index.ts';
 import { activitiesFor } from '../sim/animal-activities.ts';
 import { enjoys } from '../sim/enrichment.ts';
@@ -32,7 +33,10 @@ export function activityPicker(app:App,a:Animal,hint?:(message:string)=>void){
       const copies=toys.filter(b=>b.def===t.def);
       return h('option',{value:t.id},BUILDINGS[t.def].name+(copies.length>1?' '+(copies.indexOf(t)+1):''));
     })):null);
-  const selected=lastChoice.get(a);
+  // Lead with an animal's signature behaviour when opening the camera.
+  const feature=hint&&[momentOf(a.species)?.[0],'breach','observe','flight','climb','walkBed','forage','current_jet']
+    .find(k=>choices.some(c=>c.key===k));
+  const selected=lastChoice.get(a)??feature;
   if(selected&&[...menu.options].some(q=>q.value===selected))menu.value=selected;
   menu.onchange=()=>{lastChoice.set(a,menu.value);hint?.('');};
   const offer=btn('Invite',()=>{

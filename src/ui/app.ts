@@ -24,6 +24,7 @@ export interface Client { species: SpeciesId[]; exhibit: number }
 
 export interface HabitatTarget { name:string; nextTo?:number; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
+  fieldStars:import('./field-stars.ts').FieldStars;
   game: Game; root: HTMLElement; prefs: Prefs; daylight: Daylight; tools: Tools; watch: Watch;
   /** The running zoo. Only in-play panels call this. */
   sim(): Sim;
@@ -78,6 +79,7 @@ export interface App {
   show(ref: Ref, span?: number, tab?: string): void;
   go(x: number, y: number, span?: number): void;
   closeUp(id: number): void;
+  spotlight(id?:number,route?:import('./camera-routes.ts').WildlifeRoute,notes?:boolean):void;
   follow(ref: Ref | null): void; following(): Ref | null;
   /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. With `back`, shutting the page returns to the tab of the catalog it was opened from. */
   book(tab: BookTab | null, arg?: string, back?: boolean): void; bookOpen(): BookTab | null;

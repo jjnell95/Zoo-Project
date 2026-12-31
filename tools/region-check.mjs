@@ -36,7 +36,7 @@ try {
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
     await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await page.locator('.tour-choice').count(),16);
+    assert.equal(await page.locator('.tour-choice').count(),18);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');
@@ -70,6 +70,13 @@ try {
   });
   await name.fill('My pond');
   await shot('draft');await compare();await planPic();await shot('taiga-plans');
+  for(const [label,animal,count] of [['Whales','Southern right whale',4],['Predators','Sumatran tiger',5],['Islands','Quokka',12]]){
+    await button(label).click();
+    assert.ok(await page.locator('.hp-wild-list button').count()>=count);
+    await button(animal).click();await planPic();
+    assert.equal(await button(animal).getAttribute('aria-pressed'),'true');
+    await shot('plans-'+label.toLowerCase());
+  }
   await button('Rainforest').click();await button('Binturong').click();
   await button('Rotate plan left').click();await button('Golden hour preview').click();
   await planPic();await shot('rain-plans');
@@ -113,7 +120,7 @@ try {
     else assert.equal(detail[4],1);
     await shot(edit?'wildwood-edit':'wildwood-visit');
   }
-  for(const [park,count,homes] of [['Redwood Bay',68,30],['The Hidden Glen',8,4],['Millpond Gardens',70,16]]){
+  for(const [park,count,homes] of [['Whale Coast',21,9],['Emerald Isles',52,12],['Redwood Bay',68,30],['The Hidden Glen',8,4],['Millpond Gardens',70,16]]){
     await reload();await tours();
     await card(park).getByText('Edit this zoo').click();
     await page.waitForSelector('.bar',{timeout:90000});

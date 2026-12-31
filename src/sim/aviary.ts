@@ -94,7 +94,7 @@ export function birdStatus(s:Sim,e:Exhibit){
   if(other)return SPECIES[other.species].name+' is ineligible for a walk-through. Move it before admitting guests.';
   const issue=routeStatus(s,e,r).issue;
   if(issue)return issue;
-  if(!herd.length)return 'Adopt rainbow lorikeets, toco toucans or laughing kookaburras.';
+  if(!herd.length)return 'Adopt Bali mynas, Victoria crowned pigeons, rainbow lorikeets, toco toucans or laughing kookaburras.';
   if(!carersOf(s,e.id).mine.length)return 'Hire a zookeeper or include this exhibit in a zookeeper’s rounds.';
   for(const id of new Set(herd.map(a=>a.species))){
     const hold=holds(s,e.id,id);

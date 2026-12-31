@@ -1,14 +1,30 @@
 import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
 import { REEF_FISH, LAGOON_ANIMALS, TREETOP_IDS, WATERFOWL_IDS } from './ids.ts';
+import { GLIDER_GROUPS } from '../core/gliders.ts';
 import { DINING_WIDTH,DINING_DEPTH,TABLE_X } from '../core/terrace.ts';
 import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
-/** Low screened huts shield visitors, unlike open elevated decks. */
-export const screenedHut=(id:BuildingId|undefined)=>id==='viewing_blind'||id==='cedar_hide';
+/** Low screens soften the effect of a crowd on nearby animals. */
+export const screenedHut=(id:BuildingId|undefined)=>id==='viewing_blind'||id==='cedar_hide'||id==='predator_hide';
+/** Opening or closing these changes the exposure map. Predator hides take
+ * parties like other teaching venues but also screen their three rails. */
+export const affectsExposure = (id: BuildingId) => BUILDINGS[id].role === 'view' || screenedHut(id);
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
+  whale_watch: b('whale_watch','Whale watch deck','teach',1840,47,3,2,1.83,12,
+    'Face the telescopes toward a lagoon. Families watch for whales, record sightings in their journals and learn more when a whale breaches.',
+    stall(3,105,.31,.78,{learning:14,mood:9,energy:9},{research:'saltwater'})),
+  predator_hide: b('predator_hide','Predator hide','teach',1560,39,3,2,1.86,10,
+    'Point the rail at a predator habitat. Reed screens help animals stay calm as guests watch for stalking and feeding. Each sighting goes in their journal.',
+    {needsPath:true,capacity:3,serveTicks:84,relief:{learning:13,mood:8,energy:7}}),
+  manta_gliders: b('manta_gliders','Manta gliders','ride',3670,108,4,4,2.57,18,
+    'Six painted rays glide in a circle over the waves. A favorite with families, especially after a trip to the aquarium.',
+    stall(GLIDER_GROUPS,78,.51,.79,{mood:19,energy:12},{research:'amusements'})),
+  coconut_cafe: b('coconut_cafe','Coconut café','food',2450,72,3,2,1.98,10,
+    'A shaded island café serving fruit bowls and cold coconut water. Guests cool down on hot days and leave their dishes here.',
+    stall(12,39,.81,.54,{hunger:68,thirst:72,energy:28,bladder:-7,mood:8},{dining:'restaurant',research:'menus'})),
   wildlife_studio: b('wildlife_studio','Wildlife studio','shop',1120,32,2,2,1.85,7,
     'Families take home a print of an animal they saw, with first pick for a favorite. Place it after an exhibit and open the gallery to keep a print.',
     stall(6,29,.51,.76,{ mood:9, learning:6 })),
@@ -259,16 +275,18 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 
 // What the later arrivals play with, kept by toy so that the long lists above stay as they are.
 const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
-  scent_log: ['darwins_fox','kodkod','amur_leopard','raccoon','crab_raccoon','crested_porcupine','scottish_wildcat','canada_lynx','sand_cat','european_badger','sable'],
-  lure_reel: ['kodkod','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','roadrunner'],
-  termite_feeder:['tuatara','thorny_devil','jacksons_chameleon','kiwi','echidna','ground_pangolin','european_badger','roadrunner'],
-  bubble_rock:['atlantic_horseshoe_crab','south_american_sea_lion'],
-  current_jet:['south_american_sea_lion'],kelp_thicket:['south_american_sea_lion'],
+  scent_log: ['darwins_fox','kodkod','fossa','sumatran_tiger','amur_leopard','raccoon','crab_raccoon','crested_porcupine','scottish_wildcat','canada_lynx','sand_cat','european_badger','sable'],
+  lure_reel: ['kodkod','sumatran_tiger','fossa','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','roadrunner'],
+  termite_feeder:['numbat','tuatara','thorny_devil','jacksons_chameleon','kiwi','echidna','ground_pangolin','european_badger','roadrunner'],
+  bubble_rock:['south_american_sea_lion','atlantic_horseshoe_crab','spiny_lobster','bowmouth','mako','great_hammerhead','irrawaddy','pilot_whale','porcupinefish','cowfish'],
+  current_jet:['south_american_sea_lion','irrawaddy','bowmouth','mako','great_hammerhead','pilot_whale','porcupinefish','cowfish','spotted_jelly','right_whale','gray_whale','fin_whale'],
+  plankton_spring:['right_whale','gray_whale','fin_whale','spotted_jelly'],
   browse_rack:['huemul','lowland_tapir','black_howler','javan_rhino','sumatran_rhino','bairds_tapir','fallow_deer'],
-  toy_ball: ['hamadryas_baboon','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['southern_viscacha','kodkod','darwins_fox','humboldt_penguin','tuatara','thorny_devil','box_turtle','gaboon_viper','emerald_boa','mole_rat','ground_pangolin','echidna','crab_raccoon','american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
-  mud_wallow:['chilean_flamingo','lowland_tapir','javan_rhino','sumatran_rhino','gaur','elk','bairds_tapir'],float_toy:['south_american_sea_lion','humboldt_penguin',...WATERFOWL_IDS,'blue_footed_booby','saltwater_crocodile','spectacled_caiman','mata_mata','bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
-  ice_block:['south_american_sea_lion','humboldt_penguin','quetzalcoatlus','andean_condor','california_condor','walrus','sea_lion','fur_seal','elephant_seal','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata','thorny_devil','jacksons_chameleon','box_turtle','gaboon_viper','emerald_boa','spectacled_caiman','saltwater_crocodile','mata_mata'],
-  puzzle_feeder: ['darwins_fox','southern_viscacha','tufted_capuchin','quetzalcoatlus','hamadryas_baboon','blue_footed_booby','kiwi','kestrel','american_kestrel','andean_condor','california_condor','australian_pelican','brown_pelican','ground_pangolin','echidna','mole_rat','crab_raccoon','sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque','hamadryas_baboon'], climbing_frame: ['crab_raccoon','japanese_macaque'],
+  toy_ball: ['sumatran_tiger','fossa','hamadryas_baboon','amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['southern_viscacha','kodkod','darwins_fox','humboldt_penguin','tuatara','thorny_devil','box_turtle','gaboon_viper','emerald_boa','mole_rat','ground_pangolin','echidna','crab_raccoon','american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
+  mud_wallow:['chilean_flamingo','lowland_tapir','javan_rhino','sumatran_rhino','gaur','elk','bairds_tapir'],float_toy:['south_american_sea_lion','irrawaddy','pilot_whale','humboldt_penguin',...WATERFOWL_IDS,'blue_footed_booby','saltwater_crocodile','spectacled_caiman','mata_mata','bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
+  ice_block:['south_american_sea_lion','harpy_eagle','humboldt_penguin','quetzalcoatlus','andean_condor','california_condor','walrus','sea_lion','fur_seal','elephant_seal','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata','thorny_devil','jacksons_chameleon','box_turtle','gaboon_viper','emerald_boa','spectacled_caiman','saltwater_crocodile','mata_mata'],
+  puzzle_feeder: ['darwins_fox','southern_viscacha','quokka','numbat','crowned_pigeon','bali_myna','tree_kangaroo','proboscis_monkey','harpy_eagle','tufted_capuchin','quetzalcoatlus','hamadryas_baboon','blue_footed_booby','kiwi','kestrel','american_kestrel','andean_condor','california_condor','australian_pelican','brown_pelican','ground_pangolin','echidna','mole_rat','crab_raccoon','sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque','hamadryas_baboon'], climbing_frame: ['crab_raccoon','japanese_macaque'],
+  kelp_thicket:['south_american_sea_lion'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }
 for (const [toy, who] of Object.entries(TREETOP_TOYS)) (BUILDINGS[toy as BuildingId].likes as SpeciesId[]).push(...who);

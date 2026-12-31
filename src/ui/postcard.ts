@@ -1,6 +1,9 @@
 // A photograph of the current view, with an optional souvenir border. All the art
 // comes from this park and the same model portraits seen in the catalog.
 import { SPECIES } from '../content/species.ts';
+import { ISLAND_ANIMALS } from '../content/ids.ts';
+import { momentOf } from '../core/field-moments.ts';
+import { fieldStamp } from './field-stamp.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { columns, sheets, side } from './art/index.ts';
 import type { App } from './app.ts';
@@ -35,6 +38,8 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
   const date = monthYear(s.startMonth, s.startYear, Math.floor(s.tick / TICKS_PER_MONTH));
   const cap = h('input', { type: 'text', value: subject?.name ?? s.zooName, maxlength: 40, autocomplete: 'off' });
   const blank = h('input', { type: 'checkbox' });
+  const moment=subject&&app.fieldStars.has(subject.species)?momentOf(subject.species):undefined;
+  const stamp=h('input',{type:'checkbox',checked:!!moment});
   const field = h('label', { class: 'field' }, h('span', null, 'Caption'), cap);
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Your zoo postcard' });
   const note = h('p', { class: 'note', role: 'status' }, 'Taking your photo…');
@@ -48,11 +53,17 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
   let source = '';
   // Any light will do for a card. The zoo itself stays in the one it is in.
   let light = app.daylight.light;
-  const rows = new Binds(), retake = () => { save.disabled = true; void prepare().catch(oops); };
+  // Switching light twice can finish decoding the first picture last.
+  let request=0;
+  const rows=new Binds(),retake=()=>{
+    const job=++request;
+    save.disabled=true;
+    void prepare(job).catch(()=>{if(job===request)oops();});
+  };
   const lights = lightRow(rows, () => light, v => { light = v; rows.update(); app.sfx('click'); retake(); });
-  async function prepare() {
-    source = app.game.view.snapshot(true, light);
-    if (!source) throw new Error('Empty view');
+  async function prepare(job:number) {
+    const shot = app.game.view.snapshot(true, light);
+    if (!shot) throw new Error('Empty view');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
     const visit = guest?.visit?.stamps?.map(e => e.source) ?? [];
@@ -60,7 +71,7 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       ref?.type === 'building' ? sim.d.byId.building(ref.id)?.def : null;
     const residents = subject ? (subject.exhibit ? sim.d.animalsIn(subject.exhibit) : [subject]) : ref?.type === 'exhibit' ? sim.d.animalsIn(ref.id) : s.animals;
     const ids = visit.length ? visit : [...new Set([star, ...residents.map(a => a.species)].filter(Boolean))];
-    const photo = await load(source);
+    const photo = await load(shot);
     const cache = new Map<string, Promise<HTMLImageElement>>();
     const pictures: Picture[] = [];
     for (const id of ids.slice(0, 4)) {
@@ -70,6 +81,8 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       if (!cache.has(sheet.src)) cache.set(sheet.src, load(sheet.src));
       pictures.push({ image: await cache.get(sheet.src)!, index });
     }
+    if(job!==request)return;
+    source=shot;
     function paint() {
       const w = photo.naturalWidth, h = photo.naturalHeight;
       const margin = blank.checked ? 0 : Math.round(w * 0.023), strip = blank.checked ? 0 : Math.round(w * 0.135);
@@ -80,13 +93,17 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       if (margin || subject) finish(c, margin, margin, w, h, !!margin);
       if (!margin) return;
       c.translate(margin, margin);
+      const stamped=stamp.checked&&subject&&moment&&pictures.length>0;
       c.strokeStyle = '#6F4A29'; c.lineWidth = w * 0.003; c.strokeRect(0, 0, w, h);
+      if(stamped)fieldStamp(c,w,h,pictures[0],moment[1],SPECIES[subject.species].water==='aquatic',
+        app.fieldStars.count===ISLAND_ANIMALS.length);
       c.translate(0, h);
-      const d = w * 0.107, gap = w * 0.009, width = w - pictures.length * (d + gap) - 2 * gap;
+      const d = w * 0.107, gap = w * 0.009, width = stamped?w*.643:w - pictures.length * (d + gap) - 2 * gap;
       c.fillStyle = '#21573B'; c.font = '400 ' + (w * 0.059) + 'px "Lilita One", sans-serif';
       c.fillText(cap.value.trim() || s.zooName, gap, strip * 0.58, width);
       c.fillStyle = '#74502F'; c.font = '600 ' + (w * 0.027) + 'px Signika, sans-serif';
       c.fillText((subject ? SPECIES[subject.species].name + ' · ' + s.zooName + ' · ' : guest ? guest.name + ' · ' : '') + date, gap, strip * 0.91, width);
+      if(stamped)return;
       pictures.forEach(({ image, index }, i) => {
         c.save(); c.translate(w - (pictures.length - i - 0.5) * (d + gap), strip * 0.58);
         c.rotate(i % 2 ? 0.07 : -0.06);
@@ -99,12 +116,24 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       });
     }
     cap.oninput = paint;
-    blank.onchange = () => { cap.disabled = blank.checked; paint(); };
+    stamp.onchange=paint;
+    blank.onchange = () => { stamp.disabled=cap.disabled=blank.checked; paint(); };
     paint(); save.disabled = false;
-    note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' : subject ? 'Save this postcard or choose Photo only for a borderless picture.' : 'For a different photo, close this window and move the view.';
+    note.classList.add('photo-hint');
+    note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' :
+      moment ? 'You earned the “'+moment[1]+'” stamp. Choose Photo only to hide the border.' :
+      subject ? 'Save this postcard or choose Photo only for a borderless picture.' :
+      'For a different photo, close this window and move the view.';
   }
-  function oops() { note.textContent = 'The camera could not take a picture. Close this window and try again.'; }
-  void prepare().catch(oops);
-  return [h('div', { class: 'print' }, canvas), h('div', { class: 'photo-edit' }, field,
-    h('label', { class: 'tick' }, blank, h('i', null, icon('check')), h('span', null, 'Photo only'))), h('div', { class: 'field photo-light' }, h('span', null, 'Light'), lights), note, h('div', { class: 'btns end' }, btn('Close', close), save)];
+  function oops() { note.classList.remove('photo-hint');note.textContent = 'The camera could not take a picture. Close this window and try again.'; }
+  retake();
+  const option=(input:HTMLInputElement,label:string)=>
+    h('label',{class:'tick'},input,h('i',null,icon('check')),h('span',null,label));
+  return [
+    h('div',{class:'print'},canvas),
+    h('div',{class:'photo-tools'},field,
+      h('div',{class:'photo-edit'},moment&&option(stamp,'Field stamp'),option(blank,'Photo only')),
+      h('div',{class:'field photo-light'},h('span',null,'Light'),lights),
+      note,h('div',{class:'btns end'},btn('Close',close),save))
+  ];
 }

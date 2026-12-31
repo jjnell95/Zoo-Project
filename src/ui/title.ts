@@ -5,6 +5,8 @@ import { icon, type IconId } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
 import { logo } from './logo.ts';
 import { familyArt, menuEmblem } from './menu-art.ts';
+import { openTour, whalePark, islandPark, type Park } from './parks.ts';
+import { tourArt } from './tour-art.ts';
 import { fact, paws, shotOf } from './shots.ts';
 import type { App } from './app.ts';
 import type { Dialogs } from './dialogs.ts';
@@ -58,6 +60,26 @@ export class Title {
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
     const open = plank('brush', 'Custom zoo', () => this.design(), 'main creative', 'Animals, exhibits and goals');
     open.append(familyArt());
+    const tour=(park:Park)=>{
+      const button=h('button',{class:'cover-tour '+(park===whalePark?'coast':'isles'),
+        'aria-label':'Visit '+park.name,title:park.description,onclick:async()=>{
+          if(button.disabled)return;
+          const former=app.root.querySelectorAll<HTMLButtonElement>('.cover-tour');
+          const current=()=>button.isConnected&&!this.dialogs.open()&&!app.playing();
+          former.forEach(e=>e.disabled=true);
+          button.setAttribute('aria-busy','true');
+          app.sfx('open');
+          try{
+            await openTour(app,park,'visit',current,this.onLoad);
+          }catch(e){
+            if(current())app.toast(e instanceof Error?e.message:'That zoo could not be opened.','bad');
+          }finally{
+            former.forEach(e=>e.disabled=false);button.removeAttribute('aria-busy');
+          }
+        }},
+        tourArt(park===whalePark),h('b',null,icon('play'),park.name));
+      return button;
+    };
     const featured=includedParks()[0];
     const showContinue = (all: SaveMeta[]) => {
       if (!again.isConnected) return;
@@ -77,6 +99,7 @@ export class Title {
     this.page.className = 'title-page home';
     fill(this.page, h('h1', { class: 'sr' }, NAME), sign,
       h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open,
+        tour(whalePark),tour(islandPark),
         designs, plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad, showContinue)),
         plank('leaf', 'Freeform', () => this.freeform()), creative,
         plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad,d=>{this.design();this.custom!.load(d);})),

@@ -23,10 +23,10 @@ lay('stones', 'pair', ['penguin', 'peregrine', 'california_condor', 'andean_cond
 lay('stones', 'mother', ['eagle_owl']);
 lay('sticks', 'father', ['emu', 'cassowary', 'lesser_rhea']);
 lay('sticks', 'pair', ['dodo', 'crowned_crane', 'sandhill_crane', 'shoebill', 'pelican', 'brown_pelican', 'australian_pelican', 'black_swan']);
-lay('sticks', 'pair', ['scarlet_ibis', 'secretary_bird', 'bald_eagle', 'painted_stork', 'roadrunner'], { place: 'tree' });
+lay('sticks', 'pair', ['crowned_pigeon', 'harpy_eagle', 'scarlet_ibis', 'secretary_bird', 'bald_eagle', 'painted_stork', 'roadrunner'], { place: 'tree' });
 lay('sticks', 'mother', ['great_grey_owl'], { place: 'tree' });
 lay('sticks', 'mother', ['peafowl', 'guineafowl', 'wild_turkey', 'trumpeter_swan', 'black_necked_swan', 'mallard', 'shoveler', 'pintail', 'ruddy_duck', 'canada_goose', 'nene', 'bar_headed_goose']);
-lay('sticks', 'pair', ['cockatoo', 'toucan', 'kookaburra', 'kingfisher'], { place: 'hollow' });
+lay('sticks', 'pair', ['bali_myna', 'cockatoo', 'toucan', 'kookaburra', 'kingfisher'], { place: 'hollow' });
 lay('sand', 'pair', ['humboldt_penguin'], { place: 'burrow' });
 lay('sand', 'pair', ['quetzalcoatlus'], { sits:false });
 lay('sticks', 'pair', ['puffin'], { place: 'burrow' });

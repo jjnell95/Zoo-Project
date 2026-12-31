@@ -33,7 +33,7 @@ const prehistoric = marine + Math.ceil(count('marine') / 7);
 const legends = prehistoric + Math.ceil(count('prehistoric') / 6);
 const fossil = legends + Math.ceil(count('cryptid') / 6);
 const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
-const wildlife = parkMap + parks.length, office = wildlife + 1, encounters = office + 1, lodge = encounters + 1, spot = lodge + 1, staff = spot + 1, mood = staff + 1, walks = mood + 1, terrain = walks + 1;
+const wildlife = parkMap + parks.length, office = wildlife + 1, giants = office + 1, islands = giants + 1, encounters = islands + 1, lodge = encounters + 1, spot = lodge + 1, staff = spot + 1, mood = staff + 1, walks = mood + 1, terrain = walks + 1;
 const scenery = terrain + Math.ceil(TERRAIN_IDS.length / 16);
 const facilities = scenery + Math.ceil(PROP_IDS.length / 20);
 const tours = parks.map(park => {
@@ -59,7 +59,7 @@ const sheet = (theme, label, title, intro, body) => {
     <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Maps</a><a href="#p${terrain}">Terrain</a><a href="#p${scenery}">Planting</a><a href="#p${facilities}">Buildings</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[encounters,'Wild Encounters'],[lodge,'Redwood Lodge'],[spot,'Six to spot'],[staff,'Care and cleanup'],[mood,'Guest mood'],[walks,'Guest routes'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[legends,'Folklore'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[office,'Growing a zoo'],[giants,'Whale Coast'],[islands,'Emerald Isles'],[encounters,'Wild Encounters'],[lodge,'Redwood Lodge'],[spot,'Six to spot'],[staff,'Care and cleanup'],[mood,'Guest mood'],[walks,'Guest routes'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
   <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
@@ -155,6 +155,8 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Whale Coast': [[15,3.1,'Silver Passage'],[53,3.1,'Sandbar Bay'],[43.5,25,'Shark Passage'],[11,47.1,'Tiger Lagoon']],
+  'Emerald Isles': [[13,2.9,'Tree trail'],[45,2.9,'Aviaries'],[10,21.4,'Sunlit Hollow'],[44,37,'Reef Windows']],
   'Wild Encounters': [[51,43,'Orchid Walk'],[29,43,'Feeding talk'],[15,23,'Cretaceous Rise']],
   'Coast Redwood Lodge': [[16,30.5,'Dining terrace'],[38,31,'Bear hide'],[25,38,'Fern Creek']],
   'Southern Skies': [[28,24,'Three bridges'],[13,44.5,'Steppe Safari'],[33,15,'River to Ridge']],
@@ -170,6 +172,7 @@ for (const [i, park] of tours.entries()) {
   const { sim, name, residents } = park;
   const { world, exhibits, buildings, animals } = sim.state;
   const svg = [], marks = [];
+  const islandsMap = name === 'Whale Coast' || name === 'Emerald Isles';
   const swatch = n => {
     if (world.path[n]) return '#fff6d9';
     const ground = TERRAIN[TERRAIN_IDS[world.terrain[n]]];
@@ -186,6 +189,21 @@ for (const [i, park] of tours.entries()) {
       x = end;
     }
   }
+  // The two island parks have intentionally planted corridors. Draw the
+  // larger crowns at the actual tree sites and let the paths show through.
+  if (islandsMap) {
+    const tones = ['#5c984f','#619e61','#458154','#639654','#7fa444','#459667'];
+    const blossoms = {frangipani:'#ffdec8',golden_shower:'#f8cc49',orchid_tree:'#ec98ba',silk_tree:'#f6948f'};
+    for (const p of sim.state.props) {
+      const tile = Math.floor(p.x) + world.w*Math.floor(p.y);
+      if (PROPS[p.def].kind !== 'tree'||world.path[tile]||sim.d.exhibitAt[tile]) continue;
+      const r = Math.min(.87,.2+PROPS[p.def].height*p.scale*.165);
+      svg.push(`<g transform="translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) scale(${r.toFixed(2)})">
+        <circle cy=".22" r="1" fill="#366442"/>
+        <circle r="1" fill="${tones[p.id%tones.length]}"/>
+        <circle cx="-.22" cy="-.27" r=".5" fill="${blossoms[p.def]||'#a1c75b'}"/></g>`);
+    }
+  }
   const location = (x,y) => `left:${100*x/world.w}%;top:${100*y/world.h}%`;
   const tints = { mesozoic:'#ffd6a0', boreal:'#dce9da', wetland:'#bce4cf', savanna:'#ffebad', prairie:'#e0edaf', polar:'#e4f8fa', alpine:'#deedeb', desert:'#ffdfaf', rainforest:'#baebbe' };
   for (const ex of exhibits) {
@@ -194,22 +212,32 @@ for (const [i, park] of tours.entries()) {
     const species = SPECIES[animal.species];
     const xs = ex.tiles.map(t => t % world.w), ys = ex.tiles.map(t => Math.floor(t / world.w));
     const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)+1-x, h = Math.max(...ys)+1-y;
-    const color = ex.tank ? '#aff0f3' : tints[species.biome] || '#e6efb5';
-    const size = Math.round(Math.min(79, w*5.34*128/world.w, h*6.3*128/world.h));
-    svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${color}" stroke="${ex.tank?'#36838a':'#597447'}" stroke-width=".22"/>`);
+    const lagoon = {atoll:'#a5f2ea',mangrove:'#b0e6d8',twilight:'#cbd3f4',pelagic:'#a6e0f5'};
+    const color = ex.tank ? lagoon[ex.tankLight]||'#aff0f3' : tints[species.biome] || '#e6efb5';
+    const size = Math.round(islandsMap ? Math.min(82,w*546/world.w,h*548/world.h) : Math.min(79,w*5.34*128/world.w,h*6.3*128/world.h));
+    svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${islandsMap?2.2:1}" fill="${color}" stroke="${ex.tank?'#36838a':'#597447'}" stroke-width=".22"/>`);
+    const path = ex.gallery || ex.aviary;
+    if (path && islandsMap) {
+      const at = t => (t%world.w+.5)+' '+(Math.floor(t/world.w)+.5);
+      const d = `M${at(path.from)} L${at(path.to)}`;
+      svg.push(`<path d="${d}" fill="none" stroke="#fff9dc" stroke-linecap="round" stroke-width=".88"/>
+        <path d="${d}" fill="none" stroke="#5b6446" stroke-linecap="round" stroke-dasharray=".34 .85" stroke-width=".34"/>`);
+    }
     marks.push(`<a style="${location(x+w/2,y+h/2)}" href="#bio-${species.id}" aria-label="${species.name}">${sprite('species',species.id,size)}</a>`);
   }
   for (const b of buildings) {
     const d = BUILDINGS[b.def];
-    if (!['valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab','wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
+    if (!['manta_gliders','whale_watch','coconut_cafe','predator_hide','valley_market','spring_washrooms','orchid_court','cloud_glasshouse','tide_lab','wildlife_studio','ranger_club','steppe_kitchen','show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
     const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
     marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
   }
   const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} · ${parkMap+j}</a>` : '').join('');
   sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
+    name === 'Whale Coast' ? `Follow <b>Song of the Giants</b>. Dotted paths cross the shark tanks underwater. Pick a portrait for a plan. See <a href="#p${giants}"><b>Coast Patrol · ${giants}</b></a> for the sighting challenge.` :
+    name === 'Emerald Isles' ? `Dotted paths mark aviary walks and reef tunnels. Pick a portrait for a plan. See <a href="#p${islands}"><b>Quokka&nbsp;Quest&nbsp;·&nbsp;${islands}</b></a> for the challenge.` :
     name === 'Coast Redwood Lodge' ? `Select <b>Zoo tours</b> to open this editable park with ${animals.length} elk and black bears in two separate habitats. Follow the paths to the creek. See <a href="#p${lodge}"><b>Lunch at the lodge · ${lodge}</b></a> to find a view from a table.` :
     name === 'Wild Encounters' ? `In <b>Zoo tours</b>, meet ${animals.length} residents from ${residents.size} species. Select a portrait to see its habitat plan. Read <a href="#p${encounters}"><b>Walk among the birds · ${encounters}</b></a> for the aviary and the feeding talk.` :
-    park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play ${park.challenge.name.split(' · ').pop()}</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
+    park.challenge ? `Meet ${animals.length} animals from ${residents.size} species. Select a portrait to see a habitat plan. For a challenge with unlimited funds, try <b>Play ${park.challenge.title}</b>. See <a href="#p${office}"><b>Growing a zoo · ${office}</b></a> for tips.` :
     `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
     `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
         <rect width="${world.w}" height="${world.h}" fill="#98b671"/>${svg.join('')}</svg>${marks.join('')}
@@ -220,14 +248,14 @@ for (const [i, park] of tours.entries()) {
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
-  'Visit Canopy Bird Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Choose <b>Flight</b> and select a camera. The list shows birds in the air first.',
-  `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
+  'Open <b>Zoo tours → Must-see animals</b>. Pick a tiger to visit its lagoon. In <b>Field notes</b>, invite a stalk and watch for a gold star. Find all 21 across both parks.',
+  `<img class="park camera" src="${embed('docs/field-notes.webp','image/webp')}" alt="A Sumatran tiger with field notes and portraits of the other animals on Whale Coast">
   <div class="how">
-    <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
-    <div><h2>Choose a route</h2><p>Use the arrows to switch animals. Back in the zoo, select a lesser rhea tending eggs. Choose Show nest to follow the clutch.</p></div>
-    <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or use the wheel to zoom. Press R to frame the animal again. Pause with Space and press P to make a postcard.</p></div>
+    <div><h2>Pick a name</h2><p>Choose the pencil, type a name or try Suggest, then save it. Open the Park guide with Shift + M. The Named tab takes you back to that animal.</p></div>
+    <div><h2>Choose a route</h2><p>Use the arrows to change animals. Press T for an automatic tour. Press F for field notes. Pick a portrait to go straight to that animal.</p></div>
+    <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or scroll to zoom. Press R to reset. Pause with Space and press P for a postcard. Each star unlocks a Field stamp.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
-  </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
+  </div><aside>Press <b>Shift + V</b> or tap <b>Watch</b> in a park to open the camera. Stars stay in this browser across zoos. Collect all 21 for a special postcard seal.</aside>`);
 
 sheet('land', 'Park office', 'Growing a zoo',
   'In <b>Load game</b>, check <b>Start on live map</b> or press <b>Shift + U</b> in 3D. Watch staff, save and pause for emergencies. In <b>Park office</b> (<b>Shift + P</b> in 3D), set a guest target and choose <b>Grow gradually</b>.',
@@ -247,6 +275,26 @@ const tourLink = name => {
   const n = parkMap + tours.findIndex(p => p.name === name);
   return `<a href="#p${n}"><b>${name} map · ${n}</b></a>`;
 };
+sheet('ocean','Whale Coast','Where the whales surface',
+  'Choose <b>Whale Coast</b> on the title screen. At Mother’s Sound, watch the calf follow its mother. Find the telescope deck between the front gate and the glass.',
+  `${tourWindow('Whale Coast','A southern right whale in the wildlife camera')}
+  <div class="how">
+    <div><h2>Catch a breach</h2><p>Press <b>Shift + V</b> and choose <b>Whales</b>. Find a southern right whale with open water ahead. Press <b>F</b> and invite a breach. Watch at the surface to earn a field star. Pause with Space at the crest.</p></div>
+    <div><h2>Follow a hunter</h2><p>Switch to <b>Predators</b>. Watch a Sumatran tiger stalk through the clearing. Try a view from the front as the great hammerhead banks over the sand.</p></div>
+    <div><h2>Give guests a view</h2><p>Point a deck at whales or a hide at predators. Press <b>R</b> to turn it. Turn the door toward a path. A gold ring marks the clearest view. Each viewer can earn one sighting.</p></div>
+    <div><h2>Play Coast Patrol</h2><p>Record 60 whale and 70 predator sightings. Raise the guest target to 650 in Park office. Welcome 550 guests at once and hold guest happiness at 78 for a month.</p></div>
+  </div><aside>${tourLink('Whale Coast')} &nbsp; A clear sighting earns twice the learning bonus during a display.</aside>`);
+
+sheet('land','Emerald Isles','Under the island canopy',
+  'Choose <b>Emerald Isles</b> on the title screen. Follow Island Families from the dolphins to Sunlit Hollow. Look for the smallest quokka, then cross the river to Ginger Heights.',
+  `${tourWindow('Emerald Isles','A quokka among the grasses at Sunlit Hollow')}
+  <div class="how">
+    <div><h2>Plant a grove</h2><p>Press <b>J</b>. Mix figs and fruit trees with <b>Rainforest orchard</b>. Frame a path with <b>Golden walk</b>. Find planted enclosures under <b>Habitats → Nature plans → Islands</b>.</p></div>
+    <div><h2>Color the water</h2><p>Place a <b>Coral windows</b> mix along the back of a tank or try the <b>Reef shelves</b> pattern. In <b>Aquarium lighting</b>, try Atoll for a reef or Moonlight for jellyfish.</p></div>
+    <div><h2>Stop for a ride</h2><p>Place <b>Manta gliders</b> near an aquarium exit. Six rays seat two riders each. Companions watch from the corners. Add a Coconut café by the path.</p></div>
+    <div><h2>Play Quokka Quest</h2><p>Adopt a pair of quokkas to grow the family to seven. Keep their happiness at 84 for a month. Give 30 glider rides and help guests earn 40 junior ranger pins.</p></div>
+  </div><aside>${tourLink('Emerald Isles')} &nbsp; A party needs three different species for a pin at the ranger club.</aside>`);
+
 sheet('ocean','Wild Encounters','Walk among the birds',
   'Choose <b>Wild Encounters</b> in Zoo tours. Find Orchid Walk to the east. Watch for groups crossing between the two doors. Then follow the path west to the giraffes.',
   `${tourWindow('Wild Encounters','The giraffe habitat and guest paths in Wild Encounters')}
@@ -337,7 +385,7 @@ catalog(terrain, 'terrain', 'Terrain and water',
     AZ(TERRAIN[soilType(a.id)],TERRAIN[soilType(b.id)]) || AZ(a,b)),
   t => [money(t.cost), TERRAIN[soilType(t.id)].name]);
 const kinds = {tree:'Tree',shrub:'Shrub',grass:'Low plant',aquatic:'Aquatic',rock:'Rock',garden:'Garden'};
-const place = {land:'Land',water:'Water',tank:'Tank',any:'Land or water'};
+const place = {land:'Land',bank:'Bank',water:'Water',tank:'Tank',any:'Land or water',tidal:'Salt pond or tank'};
 const rank = p => Object.keys(kinds).indexOf(p.kind);
 catalog(scenery, 'prop', 'Planting index',
   'Trees come first, then shrubs, low plants, aquatic scenery, rocks and garden decorations. Check the price, placement and one suggested setting below each picture.',
@@ -384,7 +432,7 @@ aside {background:var(--tint); color:var(--main); padding:12px 16px; font-size:1
 .guide p {font-weight:600; font-size:21px}
 nav {padding:11px 19px; margin-top:17px; width:484px; background:#fff8e4f7; border:3px solid #715330; color:#24563f; border-radius:15px; font-size:19px; font-weight:600; display:grid; gap:10px 18px; grid-template-columns:1fr 1fr; text-align:left; box-shadow:0 3px 0 #402904}
 nav b {margin-right:10px; color:#93461f}
-.atlas {position:relative; width:650px; height:650px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
+.atlas {position:relative; width:618px; height:618px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
 .atlas svg {width:100%; height:100%}
 .atlas a,.atlas span,.arch {position:absolute; transform:translate(-50%,-50%); display:block}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
@@ -392,7 +440,7 @@ nav b {margin-right:10px; color:#93461f}
 .mapnote {display:flex; flex-wrap:wrap; gap:6px; justify-content:center; align-items:center; font-weight:600; font-size:14px; color:var(--main); margin:10px 14px 5px}
 .mapnote a {background:var(--tint); padding:5px 6px; font-size:13px; border-radius:5px; white-space:nowrap}
 .park {width:100%; height:404px; object-fit:cover; border:3px solid #6b4c26; border-radius:12px}
-.park.camera {height:454px}
+.park.camera {height:auto; object-fit:contain}
 .how {display:grid; grid-template-columns:1fr 1fr; gap:16px 26px; margin-top:22px}
 .how p,.stop p {font-size:17px;line-height:1.28}
 .pic {height:var(--s); width:var(--s); display:block; flex:none}
@@ -437,6 +485,7 @@ tr:nth-child(even) {background:var(--tint)}
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const page = await browser.newPage({viewport:{width:816,height:1056}});
+  page.setDefaultTimeout(180000);
   await page.setContent(`<!doctype html><html lang="en"><meta charset="utf-8"><title>${NAME} field guide</title>
     <style>${css}</style><body>${pages.join('')}</body></html>`);
   // A print engine can embed the full atlas for every cropped background.
@@ -463,6 +512,7 @@ try {
     await Promise.all(Array.from(document.images, img => img.decode()));
   }, {atlases:Object.fromEntries(['species','building','prop','terrain'].map(k=>[k,sheets[k].src])), columns});
   const issues = await page.evaluate(() => [...document.querySelectorAll('section')].flatMap(s => {
+    if (/\b(?:undefined|NaN)\b/.test(s.innerText)) return [s.id+' missing reference data'];
     const badLink = [...s.querySelectorAll('a')].find(a => !document.getElementById(a.hash.slice(1)));
     if (badLink) return [s.id + ' broken link ' + badLink.hash];
     const f = s.querySelector('footer');

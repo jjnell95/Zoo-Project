@@ -6,6 +6,8 @@ export interface Crown { low: number; high: number; wide: number; top: number }
 type Row = [low: number, high: number, wide: number, top: number];
 /** Trees: from where to where the leaves go on one of ordinary size, and how far out from the trunk they stand low down and high up. A tree that is not here has none worth eating. */
 const CROWNS: Partial<Record<PropId, Row>> = {
+  moreton_fig:[1.17,2.13,.535,.42],lychee:[.632,1.375,.423,.31],
+  rainbow_gum:[1.423,2.74,.493,.34],silk_tree:[.821,1.408,.531,.396],
   lenga:[.46,1.30,.42,.29],
   crabapple:[.48,1.13,.31,.34],persimmon:[.679,1.543,.429,.322],marula:[.975,1.697,.49,.37],
   guava:[.372,.908,.305,.271],mulberry:[.547,1.39,.449,.382],mesquite:[.425,1.24,.407,.329],
@@ -25,7 +27,7 @@ const CROWNS: Partial<Record<PropId, Row>> = {
   lycopod: [1.96, 2.48, 0.41, 0.39], water_tupelo: [0.81, 1.79, 0.43, 0.36], mountain_hemlock: [0.3, 1.75, 0.4, 0.14], orchard_tree: [0.73, 1.24, 0.49, 0.29], street_tree: [1.23, 2.01, 0.47, 0.28],
 };
 /** All spines, or it smells of old meat. */
-const NASTY = new Set<PropId>(['bracken','jack_in_pulpit','arrowhead','agave', 'barrel_cactus', 'rafflesia', 'foxglove', 'desert_rose']);
+const NASTY = new Set<PropId>(['croton','rex_begonia','blue_puya','bracken','jack_in_pulpit','arrowhead','agave', 'barrel_cactus', 'rafflesia', 'foxglove', 'desert_rose']);
 const crowns = new Map<PropId, Crown | null>();
 /** The leaves of a plant, or null when there is nothing on it to eat: rocks, garden ornaments, fossils, dead trees, what grows under the sea. Bushes and tufts are leaves nearly all the way down. */
 export function crownOf(d: PropDef): Crown | null {
@@ -39,6 +41,7 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
   huemul:[.774,.673,.732,.708,.531],
+  quokka:[.43,.184,.267,.302,.251],tree_kangaroo:[.425,.366,.391,.374,.312],proboscis_monkey:[.412,.338,.362,.373,.342],
   southern_pudu:[.46,.421,.471,.46,.363],
   black_howler:[.445,.279,.321,.343,.309],
   lowland_tapir:[.53,.699,.754,.811,.774],
@@ -64,10 +67,11 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
 };
 /** Adult female size relative to the male, used when reaching for food. */
 const COWS: Partial<Record<SpeciesId, number>> = {
+  quokka:.919,numbat:.91,tree_kangaroo:.934,proboscis_monkey:.817,harpy_eagle:1.184,fossa:.86,
   scottish_wildcat:.895,sand_cat:.922,canada_lynx:.91,
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,lowland_tapir:1.064,black_howler:.814,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
-  lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  lion:.88,tiger:.9,amur_tiger:.86,sumatran_tiger:.89,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
   huemul:.92, guanaco:.93, lesser_rhea:.92, southern_pudu:.94, culpeo:.94,
   hamadryas_baboon:.76,jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
   javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,

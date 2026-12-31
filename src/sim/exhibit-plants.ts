@@ -124,6 +124,10 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
   const primary=residents[0],home=featuredRegion(primary.id);
   const favorites=new Set(residents.flatMap(q=>{
     const region=featuredRegion(q.id);
+    if(q.id==='quokka'||q.id==='numbat')return ['rainbow_gum','eucalyptus','bottlebrush','kangaroo_paw','berry_bush','bracken','hollow_log','slate'] as PropId[];
+    if(q.id==='crowned_pigeon'||q.id==='bali_myna'||q.id==='tree_kangaroo'||q.id==='proboscis_monkey'||
+      q.id==='sumatran_tiger'||q.id==='harpy_eagle'||q.id==='fossa')
+      return ['moreton_fig','lychee','rainbow_gum','lipstick_palm','frangipani','tree_fern','tiare','torch_ginger','croton','rex_begonia','hollow_log','boulder'] as PropId[];
     // The American roadrunner lives among cacti, across the ocean
     // from the African thorns and aloes of the dune brush.
     if(q.id==='roadrunner')return ['palo_verde','saguaro','ocotillo','yucca','opuntia','sandstone_slab'] as PropId[];

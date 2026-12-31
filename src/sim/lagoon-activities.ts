@@ -1,3 +1,4 @@
+import { walksOnBed } from '../core/marine.ts';
 import type { Animal, Exhibit, Sim, SpeciesId } from '../core/types.ts';
 import { BOUND, GAMES } from '../core/breach.ts';
 import { angDiff } from '../core/grid.ts';
@@ -6,19 +7,19 @@ import { depthAt, straight } from './animal-nav.ts';
 
 const bottom:Partial<Record<SpeciesId,string>>={
   epaulette:'Walk on fins',blue_ring:'Crawl across the reef',octopus:'Crawl across the reef',
-  atlantic_horseshoe_crab:'Search the sand',spider_crab:'Walk on the bottom',axolotl:'Walk among plants',frogfish:'Walk on fins',
+  spiny_lobster:'Explore the seabed',atlantic_horseshoe_crab:'Search the sand',spider_crab:'Walk on the bottom',axolotl:'Walk among plants',frogfish:'Walk on fins',
   eurypterus:'Walk along the bottom',
 };
 
 export function lagoonActions(a:Animal,list:{key:string;label:string}[]){
   const id=a.species,walk=bottom[id];
   if(walk)list.push({key:'walkBed',label:walk});
-  if(walk&&id!=='atlantic_horseshoe_crab'&&id!=='spider_crab'){
+  if(walk&&!walksOnBed(id)){
     const label=id==='axolotl'?'Swim up':id==='blue_ring'||id==='octopus'?'Jet through water':'Swim off the reef';
     list.push({key:'fins',label});
   }
   if(GAMES[id]?.[1])list.push({key:'breach',label:id==='spinner_dolphin'?'Spinning leap':
-    id==='arowana'?'Surface jump':id==='thresher'?'Whip and leap':'Breach the surface'});
+    id==='mako'?'Make a racing leap':id==='arowana'?'Surface jump':id==='thresher'?'Whip and leap':'Breach the surface'});
 }
 
 /** Check the actual tank outline and space for a landing before the

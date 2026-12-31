@@ -67,6 +67,7 @@ import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { cleanupRun, hireStaff, WAGES } from './staff.ts';
 import { canDesign, isFacade } from '../content/architecture.ts';
+import { affectsExposure } from '../content/buildings.ts';
 import { liveLanes, courseProblem } from './lure-lane.ts';
 import { dress, same, finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
@@ -1318,7 +1319,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       return Number.isFinite(cmd.price) ? act(() => { b.price = cents(clamp(cmd.price, 0, 10)); }) : no('That is not a price.');
     }
     // Where people stand to watch, and what that does to the animals, is worked out ahead and kept until something is built. A lookout that shuts is as good as gone.
-    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if(!b.open&&b.feeding?.deck)closeDeck(c,b); if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
+    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if(!b.open&&b.feeding?.deck)closeDeck(c,b); if (affectsExposure(b.def)) c.d.versions.buildings++; }) : no('That building is already gone.'); }
     case 'planGroup': {
       const e=c.d.byId.exhibit(cmd.exhibit), {species,composition}=cmd;
       if(!e || !plannedSpecies(e).includes(species))return no('Choose a species in this plan.');
@@ -1445,7 +1446,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'standingPlan': return planStanding(c, cmd);
     case 'moveGate': return planGate(c, cmd);
     case 'district': return planDistrict(c,cmd);
-    case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'tankLight': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'adoptPlans': return planArrivals(c,cmd);
     case 'moveAnimal': return planMove(c, cmd);

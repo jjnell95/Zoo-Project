@@ -2,6 +2,12 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import { GARDEN_FESTIVAL_CHALLENGE, COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
+import type { App } from './app.ts';
+import whaleCoast from '../content/whale-coast.zoo.txt';
+import whalePhoto from './art/whale-coast.webp';
+import emeraldIsles from '../content/emerald-isles.zoo.txt';
+import emeraldPhoto from './art/emerald-isles.webp';
 import lodge from '../content/coast-redwood.zoo.txt';
 import lodgePhoto from './art/coast-redwood.webp';
 import wild from '../content/wild-encounters.zoo.txt';
@@ -10,8 +16,6 @@ import andes from '../content/andean-gardens.zoo.txt';
 import andesPhoto from './art/andean-gardens.webp';
 import skies from '../content/southern-skies.zoo.txt';
 import skiesPhoto from './art/southern-skies.webp';
-import { GARDEN_FESTIVAL_CHALLENGE, SOUTHERN_SKIES_CHALLENGE } from '../sim/tour-challenge.ts';
-import type { OpeningRules } from '../sim/opening.ts';
 import lantern from '../content/lantern-bay.zoo.txt';
 import lanternPhoto from './art/lantern-bay.webp';
 import pond from '../content/millpond.zoo.txt';
@@ -49,7 +53,7 @@ export interface Park {
   description: string;
   start: [number, number, number];
   design?: boolean;
-  challenge?: OpeningRules;
+  challenge?: TourChallenge;
 }
 
 /** Read the actual brush drawing from a new copy. No running park or
@@ -60,7 +64,37 @@ export async function parkLandscape(park:Park) {
   return state.design;
 }
 
+// The same fresh copy opens from the front cover and from Zoo tours.
+// A late decompression must never replace a different zoo the player chose.
+export async function openTour(app:App,p:Park,mode:'visit'|'edit'|'challenge',current:()=>boolean,loaded:()=>void,close?:()=>void){
+  const game=app.game;
+  const code=mode==='challenge'&&p.challenge?await tourChallenge(p.code,p.challenge):p.code;
+  if(!current())return;
+  const r=await game.importCode(code,mode==='edit'?'edit':undefined,false,current);
+  if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
+  close?.();
+  if(mode!=='edit')game.setSpeed(1);
+  loaded();
+  const [x,y,span]=p.start;
+  game.view.focus(x,y,span*Math.min(1,Math.max(.66,app.root.clientWidth/900)));
+  return true;
+}
+
+export const whalePark:Park={
+  name:'Whale Coast',code:whaleCoast,photo:whalePhoto,
+  animals:21,species:9,size:72,highlights:['right_whale','sumatran_tiger'],
+  description:'Watch four kinds of whale, walk beneath makos and great hammerheads, then look for a tiger cub at the edge of the forest.',
+  start:[35,56,20],design:true,challenge:COAST_PATROL,
+};
+export const islandPark:Park={
+  name:'Emerald Isles',code:emeraldIsles,photo:emeraldPhoto,
+  animals:52,species:12,size:64,highlights:['quokka','irrawaddy'],
+  description:'Meet a quokka family, walk through two aviaries and dive into the reef tunnels. Ride the manta gliders beside Pearl Inlet.',
+  start:[11,49,18],design:true,challenge:QUOKKA_QUEST,
+};
+
 export const parks: Park[] = [
+  whalePark,islandPark,
   {
     name:'Andean Gardens',
     code:andes,

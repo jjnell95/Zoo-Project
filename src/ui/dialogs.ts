@@ -11,12 +11,12 @@ import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
 import { rangerClub } from './ranger-club.ts';
 import { wildlifePrints } from './wildlife-prints.ts';
+import { fieldAlbum, fieldPass } from './field-album.ts';
 import './field-club.css';
 import { postcard } from './postcard.ts';
 import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
-import { tourChallenge } from '../sim/tour-challenge.ts';
-import { parkLandscape, parks, type Park } from './parks.ts';
+import { openTour, parkLandscape, parks, type Park } from './parks.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { icon } from './icons.ts';
 import { api } from './simapi.ts';
@@ -153,11 +153,18 @@ export class Dialogs {
   /** Every tour is a fresh copy. When a park carries its original
    * drawing, the same card also opens the landscape or the full plan. */
   tours(loaded: () => void, design:(d:ZooDesign)=>void) {
-    const { app } = this, game = app.game;
+    const { app } = this;
     this.show('Zoo tours', close => {
       const note = h('p', { class: 'form-note', role: 'status' }, 'Each visit starts a fresh copy with unlimited funds. Save it to keep your changes.');
       const grid = h('div',{class:'tour-choices'});
-      const busy=(value:boolean)=>grid.querySelectorAll('button').forEach(b=>b.disabled=value);
+      const album=fieldPass(app,()=>{
+        app.sfx('open');
+        this.show('Must-see animals',back=>fieldAlbum(app,()=>{back();close();},loaded),{cls:'field-album'});
+      });
+      const busy=(value:boolean)=>{
+        album.disabled=value;
+        grid.querySelectorAll('button').forEach(b=>b.disabled=value);
+      };
       const open=async(p:Park,mode:'visit'|'edit'|'land'|'challenge')=>{
         busy(true);
         note.textContent = 'Opening '+p.name+'…';
@@ -168,16 +175,8 @@ export class Dialogs {
             if(grid.isConnected){close();design(map);}
             return;
           }
-          const code=mode==='challenge'&&p.challenge?await tourChallenge(p.code,p.challenge):p.code;
-          if(!grid.isConnected)return;
-          const r=await game.importCode(code,mode==='edit'?'edit':undefined,false,()=>grid.isConnected);
-          if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
-          close();
-          if(mode==='visit'||mode==='challenge')game.setSpeed(1);
-          loaded();
-          const [x,y,span]=p.start;
-          game.view.focus(x,y,span*Math.min(1,Math.max(.66,app.root.clientWidth/900)));
-          if(mode==='challenge')this.brief();
+          const opened=await openTour(app,p,mode,()=>grid.isConnected,loaded,close);
+          if(opened&&mode==='challenge')this.brief();
         }catch(e){
           busy(false);
           note.textContent=e instanceof Error?e.message:'That zoo could not be opened.';
@@ -190,14 +189,14 @@ export class Dialogs {
           h('span',null,p.description),h('span',{class:'tour-go'},icon('play'),'Visit zoo'));
         grid.append(p.design?h('div',{class:'tour-feature'},visit,
           h('div',{class:p.challenge?'tour-build tour-modes':'tour-build'},
-            p.challenge&&btn('Play '+p.challenge.name.split(' · ').pop(),()=>open(p,'challenge'),{icon:'star',kind:'main'}),
+            p.challenge&&btn('Play '+p.challenge.title,()=>open(p,'challenge'),{icon:'star',kind:'main'}),
             p.challenge&&h('small',null,'Four stages, unlimited funds and no time limit.'),
             btn('Build on this map',()=>open(p,'land'),{icon:'brush',kind:'main'}),
             h('small',null,'Edit the landscape and paths. Choose your own animals.'),
             btn('Edit this zoo',()=>open(p,'edit'),{icon:'house'}),
             h('small',null,'Keep the exhibits and animals. Build with the clock stopped.'))):visit);
       }
-      return [grid,note];
+      return [album,grid,note];
     }, { cls: 'tours' });
   }
 
@@ -331,6 +330,7 @@ export class Dialogs {
       step('barrier', 'chain_link', 'Build an exhibit', 'Press Build and drag a fence from corner to corner. When it goes all the way around, you have an exhibit.'),
       step('species', 'zebra', 'Design a habitat', 'Choose Habitats and use Draw shape for a custom outline. Pick the fences, plant the exhibit and add a viewing path. Preview the group, place the habitat and click inside to adopt.'),
       step('species', 'giraffe', 'Adopt animals', 'Choose a male, a female or a group and place them inside the exhibit. A green face means they like it.'),
+      step('species', 'right_whale', 'Collect field stars', 'Choose Zoo tours, then Must-see animals. Pick a portrait and invite an activity in Field notes. Watch it happen to earn a star. In a zoo, select the gold binoculars to start a wildlife tour.'),
       step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
       step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Under Trees, pick a plant and choose Custom to save a mix of up to six types.'),
       step('path', 'sunburst', 'Connect a path', 'Join the gate to your shops and viewing paths. Connect can plan a route for you.'),
@@ -346,6 +346,8 @@ export class Dialogs {
       step('species', 'lemur', 'Build by a station', 'Use the paw beside a stop to design a habitat. Give it a viewing path. Choose Find sites to compare walks and prices, then build and adopt the animals.'),
       step('building', 'gift_shop', 'Save a starting park', 'In Custom and Freeform games, Options → Make a scenario copies your current layout, with your choice of animals and staff. Find the new plan under Custom zoo → My designs.'),
       step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine biologist.'),
+      step('building', 'whale_watch', 'Plan a wildlife stop', 'Set the telescopes facing whales or turn a Predator hide toward a hunter. Connect the door to a path. Watch the sightings counter to find a clear view.'),
+      step('prop', 'rainbow_gum', 'Plant an island', 'Under Terrain, choose a surface, then Mix landscape and Emerald canopy. Select Plant mix to add matching trees. Try Coral windows under Foliage and Aquarium lighting in the tank panel.'),
       step('building', 'gazebo', 'Use blueprints', 'Press Copy and drag a box around any part of your zoo to build it again. Under Blueprints there are examples to start from.'),
       step('building', 'carousel', 'Pick your colors', 'Open Colors under Buildings. Dress the whole zoo at once, or paint a single building or fence.'),
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),

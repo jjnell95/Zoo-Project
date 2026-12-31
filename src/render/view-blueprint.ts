@@ -1,3 +1,4 @@
+import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { passageModel } from './view-gallery.ts';
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
 // instanced draw, whatever the size of the blueprint, and nothing is worked out again until the pointer reaches another tile.
@@ -57,11 +58,28 @@ export function drawnGround(p: Blueprint, i: number, a: number, b: number, light
   for (const j of ys) for (const k of xs) { if (k < 0 || j < 0 || k >= p.w || j >= p.h) continue; const id = p.path[j * p.w + k] ? null : p.soil[j * p.w + k]; if (!id) continue; const s = TERRAIN_IDS.indexOf(id), c = SOIL[s], d = DARK[s]; n++; if (TERRAIN[id].water) water++; r += c[0] + (d[0] - c[0]) * light; g += c[1] + (d[1] - c[1]) * light; l += c[2] + (d[2] - c[2]) * light; }
   if (!n) { out[0] = other[0]; out[1] = other[1]; out[2] = other[2]; return out; }
   const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? tintDepth : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
-  for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (DEEP[q] - out[q]) * deep; } return out;
+  const bed=deep?lighting.get(p)?.[i]??DEEP:DEEP;
+  for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (bed[q] - out[q]) * deep; } return out;
 }
 const tanks = new WeakMap<Blueprint, Uint8Array>();
 /** The tiles that will be under water behind glass. */
-export function tanked(p: Blueprint): Uint8Array { let t = tanks.get(p); if (!t) { tanks.set(p, t = new Uint8Array(p.w * p.h)); for (const r of p.rooms) if (r.salinity) for (const i of roomTiles(p, r)) t[i] = 1; } return t; }
+const palette=new Map(TANK_LIGHTS.map(key=>[key,tint(FILTERS[key].swatch)]));
+const lighting=new WeakMap<Blueprint,(RGB|undefined)[]>();
+export function tanked(p: Blueprint): Uint8Array {
+  let t=tanks.get(p);
+  if(t)return t;
+  t=new Uint8Array(p.w*p.h); tanks.set(p,t);
+  const colors:(RGB|undefined)[]=[];
+  for(const r of p.rooms)if(r.salinity){
+    const light=r.tankLight&&palette.get(r.tankLight);
+    for(const i of roomTiles(p,r)){
+      t[i]=1;
+      if(light)colors[i]=light;
+    }
+  }
+  if(colors.length)lighting.set(p,colors);
+  return t;
+}
 class Slab {
   readonly mesh: THREE.Mesh; private n = 0; private pos = new Float32Array(0); private col = new Float32Array(0);
   constructor(root: THREE.Object3D, order = ORDER.marks - 0.5) {
@@ -168,7 +186,7 @@ export class PrintGhost {
     const net = g.ok ? printRopes(p) : null, up = (x: number, y: number, base: number) => { let top = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) top = Math.max(top, groundY(next, Math.floor(g.x + x) + i, Math.floor(g.y + y) + j)); return top - base; };
     this.tie(net ? net.ropes.map(r => ({ x0: g.x + r.x0, y0: g.y + r.y0, h0: r.h0 + up(r.x0, r.y0, r.a.base), x1: g.x + r.x1, y1: g.y + r.y1, h1: r.h1 + up(r.x1, r.y1, r.b.base) })) : [], ink);
     // A tank is shown full.
-    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: TANK_DEPTH, inset: 0, c: SEA, a: 0.3 }), next);
+    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: TANK_DEPTH, inset: 0, c: lighting.get(p)?.[pool[k]]??SEA, a: 0.3 }), next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
   dispose(): void { this.clear(); this.walk.dispose(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }

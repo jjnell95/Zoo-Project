@@ -17,9 +17,11 @@ import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
+import { sideBreach, breachWake } from '../core/breach.ts';
 import { clamp, edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { fullPatternSize, patterned, patternTexture } from './view-pattern.ts';
 import { AnimalRenderer } from './animals.ts';
+import type { AudioApi } from '../core/game.ts';
 import { PeopleRenderer } from './people.ts';
 import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
@@ -66,7 +68,7 @@ import { ParkPass } from './raster/park.ts';
 import { alsoCarved, carve, carved, carvePark, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
-const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk','cedar_terrace','cedar_hide', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['whale_watch','predator_hide','manta_gliders','balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk','cedar_terrace','cedar_hide', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   park?:ParkPass|null;
@@ -419,9 +421,10 @@ export class Stage {
           }
         }else if(watched.plan==='breach'&&rig.automaticFrame){
           const surface=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH;
-          spot.up+=(surface-spot.up)*.46;
-          length=f.length*1.36;
-          height=Math.max(1.156,f.length*1.04);
+          const whale=sideBreach(watched.species);
+          spot.up+=(surface-spot.up)*.46+(whale?f.length*.094:0);
+          length=f.length*(whale?1.18:1.36);
+          height=Math.max(1.156,f.length*(whale?.94:1.04));
           rig.activity('breach',Math.atan2(watched.ty-at.z,watched.tx-at.x),1.31,length,height);
         }else if(rafting&&other&&rig.automaticFrame){
           const group=watched.raft!;
@@ -538,7 +541,8 @@ export class Stage {
             length:Math.max(f.length,this.animals.framing(sim,partner).length),
             spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
         }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
-          sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
+          sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading,
+            wake:breachWake(watched,sim.state.tick-1+alpha,lerp(watched.pz,watched.z,alpha)-TANK_DEPTH)};
         if(puzzle&&watched.invitedTo)sight.venue=watched.invitedTo;
         if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
@@ -575,9 +579,11 @@ export class Stage {
     if(this.quick && plantPixels<92) {this.cull.far=true; this.cull.level=2;}
     this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     const clip=this.shadows||this.touring||rig.close?undefined:this.cull;
-    // Passage shells and glass throw no shadow, so under the lamp they
-    // too are wanted only where the picture or its margin can show them.
-    this.transit.commit(clip);this.galleries.commit(this.touring||rig.close?undefined:this.cull);
+    this.transit.commit(clip);
+    // Wildlife close-ups use the same orthographic rig as the park. The
+    // shells and glass cast no shadows. Only the walk inside a passage
+    // has an independent perspective camera looking down its length.
+    this.galleries.commit(this.touring?undefined:this.cull);
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.u.uWet.value = this.sky.wet! * (1 - this.ground.u.uOverOn.value);      // an information layer is read on dry ground
@@ -652,7 +658,7 @@ function defaultAA(canvas:HTMLCanvasElement){
   finally{gl?.getExtension('WEBGL_lose_context')?.loseContext();}
 }
 
-export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer, best=false): View & Bench {
+export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer, best=false,water?:AudioApi['water']): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: best||defaultAA(canvas), powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   if (!shared) rememberUnpack(gl.getContext() as WebGL2RenderingContext, canvas);
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
@@ -791,6 +797,17 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true;
+      // Follow the actual spray, including a turn in the wildlife camera.
+      // A shared title scene or a still for a postcard stays quiet.
+      if(water)next.animals.onWater=(cue,x,up,z,length)=>{
+        if(next.print||next!==stage)return;
+        const r=next.rig;
+        v.set(x,up,z).project(r.camera);
+        const edge=Math.max(Math.abs(v.x),Math.abs(v.y));
+        if(edge>=1.18)return;
+        const gain=clamp((1.18-edge)*3,0,1)/(1+.056*Math.max(0,r.span-9));
+        water(cue,length,clamp(v.x*.79,-.85,.85),gain);
+      };
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
