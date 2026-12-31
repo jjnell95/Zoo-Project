@@ -367,8 +367,10 @@ export function nearbyViews(s: Sim, exhibit: number): ViewSpot[] { return viewOf
 export const lookoutOpen = (s: Sim, p: ViewSpot): boolean => p.via !== 0 && !!s.d.byId.building(p.via)?.open;
 /** How good a place is just now: the path itself has to do while the lookout is closed. */
 export const worth = (s: Sim, p: ViewSpot): number => (lookoutOpen(s, p) ? p.quality : p.plain);
+/** Changes with anything built, dug or planted that a view can depend on. */
+export const viewStamp = (s: Sim): number => { const v = s.d.versions; return v.terrain + v.paths + v.barriers + v.props + v.buildings + v.exhibits; };
 function viewOf(s: Sim, exhibit: number): View {
-  const c = cache(s), v = s.d.versions, stamp = v.terrain + v.paths + v.barriers + v.props + v.buildings + v.exhibits;
+  const c = cache(s), stamp = viewStamp(s);
   if (c.stamp !== stamp) { c.stamp = stamp; for (const id of c.views.keys()) if (!s.d.byId.exhibit(id)) c.views.delete(id); }
   const hit = c.views.get(exhibit);
   if (hit && hit.stamp === stamp) return hit;
