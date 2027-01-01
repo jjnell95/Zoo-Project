@@ -116,7 +116,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   bobcat:['I spotted the white under its little tail.','Those whiskers reach all the way past its cheeks.'],
   ringtail:['Can you count the rings before it moves?','It looks like a tiny raccoon on a tightrope.'],
   jackrabbit:['I saw the ears before I saw the hare!','Those back feet are enormous.'],
-  gambels_quail:['Its little feather bobs when it walks.','There goes the whole covey!'],
+  gambels_quail:['That little feather bobs with every step!','There goes the whole covey!'],
   quokka:['It looks like it’s smiling at us!','Look at the little paws.'],
   numbat:['I lost count of the stripes on its back.'],
   tree_kangaroo:['A kangaroo up there? I thought they all hopped along the ground.'],

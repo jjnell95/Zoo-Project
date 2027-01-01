@@ -232,7 +232,7 @@ Choose **Plan a walk → Find new stops** to add up to three nearby exhibits you
 
 For a quick route, select an exhibit and choose **Link exhibits → Link by boardwalk**. Check the suggested stops, then choose **Build & open trail**. Turn on **Upgrade existing paths** to replace the paving along the route with timber.
 
-To bring visitors inside a land habitat, choose **Canopy walk**. Preview the view between the lifts and use **Walks** to revisit it. If a path is blocking an expansion, **Grow exhibit → Shift path** shows where you can move it. See the [boardwalk and expansion guide](docs/BOARDWALKS.md) for the full steps.
+To bring guests inside a land habitat, choose **Canopy walk**. Preview the view between the lifts and use **Walks** to revisit it. If a path is blocking an expansion, **Grow exhibit → Shift path** shows where you can move it. See the [boardwalk and expansion guide](docs/BOARDWALKS.md) for the full steps.
 
 In **Habitat designer → Paths**, choose **Front path** or **Two sides** and turn on **Follow fence** to wrap the path around curves and steps. For a habitat already in your zoo, select the exhibit and choose **Viewing path**.
 

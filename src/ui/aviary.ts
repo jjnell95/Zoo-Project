@@ -150,7 +150,7 @@ export function birdEditor(app:App,id:number,close:()=>void,canopy=false){
     h('small',{class:'pg-help'},'Choose a strip on the map or use the arrow keys. Green ends have a path to the entrance.'));
   const side=h('div',{class:'pz-right pg-options'},
     h('div',{class:'pz-tabs'},axes),doors,lanes,note,capacity,perches,
-    h('small',null,high?'Choose 5 to 40 level tiles. You can cross a pond between dry ends. Keep a separate service gate and a keeper on duty.':'Suitable residents are Bali mynas, Victoria crowned pigeons, rainbow lorikeets, toco toucans and laughing kookaburras. Leave the birds space to retreat.'),
+    h('small',null,high?'Choose 5 to 40 level tiles. You can cross a pond between dry ends. Keep a separate service gate and a zookeeper on duty.':'Suitable residents are Bali mynas, Victoria crowned pigeons, rainbow lorikeets, toco toucans and laughing kookaburras. Leave the birds space to retreat.'),
     h('div',{class:'pg-swatches'},samples),old&&census,
     h('div',{class:'pg-tools'},toggle,reset,lift));
   const footer=h('div',{class:'pz-footer'},h('div',null,cost,action),tour,btn('Cancel',close),use);
