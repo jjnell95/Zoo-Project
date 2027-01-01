@@ -1,5 +1,6 @@
+import { isTankDepth } from '../core/tank-depth.ts';
 import { plantedForm, plantForm } from '../core/plant-forms.ts';
-import { WALK_SHORT, WALK_LONG, walkCost } from '../core/aviary.ts';
+import { WALK_SHORT, walkLimit, walkCost } from '../core/aviary.ts';
 import { isTankLight } from '../core/tank-light.ts';
 import { galleryCost, galleryFits, galleryTiles, mapGallery } from '../core/gallery.ts';
 import { isSchedule, type Schedule } from '../core/events.ts';
@@ -137,6 +138,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
   for (const e of rooms) {
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
     if (species) room.species = species;
+    if(e.tank&&e.tankDepth)room.tankDepth=e.tankDepth;
     if(e.tank&&e.tankLight)room.tankLight=e.tankLight;
     if (e.viewPlan) room.viewPlan={...e.viewPlan};
     if (e.aviary) room.aviary={...mapGallery(e.aviary,t=>(Math.floor(t/w.w)-y0)*pw+t%w.w-x0),closed:e.aviary.closed};
@@ -202,9 +204,9 @@ const commonest = <T>(list: T[]): T | undefined => { const n = new Map<T, number
 /* ------------------------------------------------------------------ reading one */
 export const tileAt = (p: { w: number }, q: { x: number; y: number }) => Math.floor(q.y) * p.w + Math.floor(q.x);
 export const standTiles = (p: { w: number }, b: PrintStand): number[] => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), out: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) out.push((b.y + j) * p.w + b.x + i); return out; };
-export function clearForFood(p:Blueprint,r:PrintRoom,t:number){
+export function clearForFood(p:Blueprint,r:PrintRoom,t:number,aboveWater=false){
   const soil=p.soil[t];
-  return Number.isInteger(t)&&!!soil&&(!!r.salinity||!TERRAIN[soil].water)&&!p.path[t]&&
+  return Number.isInteger(t)&&!!soil&&(aboveWater||!!r.salinity||!TERRAIN[soil].water)&&!p.path[t]&&
     !p.stands.some(b=>standTiles(p,b).includes(t))&&!p.plants.some(a=>tileAt(p,a)===t);
 }
 
@@ -273,12 +275,14 @@ export function soundPrint(p: Blueprint): boolean {
     if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
     if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
     const floor=roomTiles(p,r);
+    if(r.tankDepth!==undefined&&(!r.salinity||!isTankDepth(r.tankDepth)))return false;
     if(r.tankLight!==undefined&&(!r.salinity||!isTankLight(r.tankLight)))return false;
     if(r.viewPlan!==undefined&&(!isViewPlan(r.viewPlan)||r.viewPlan.inside&&!r.gallery))return false;
     if(r.aviary!==undefined){
       if(r.salinity||!galleryFits(p.w,p.h,floor,r.aviary)||typeof r.aviary.closed!=='boolean')return false;
       const path=galleryTiles(p.w,r.aviary),ends=new Set([path[0],path[path.length-1]]);
-      if(path.length<WALK_SHORT||path.length>WALK_LONG||path.some(t=>t===r.feedingSpot||!clearForFood(p,r,t)))return false;
+      if(path.length<WALK_SHORT||path.length>walkLimit(r.aviary)||r.aviary.raised!==undefined&&r.aviary.raised!==true||
+        path.some(t=>t===r.feedingSpot||!clearForFood(p,r,t,r.aviary!.raised&&!ends.has(t))))return false;
       if(r.gate!==undefined){
         const across=path[1]-path[0]===1;
         if(edgeTiles(p,r.gate).some(t=>ends.has(t))&&edgeInfo(p,r.gate).horizontal!==across)return false;

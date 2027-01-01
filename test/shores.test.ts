@@ -22,20 +22,20 @@ test('living collection filters find whole groups and every Wild Shores animal',
       .map((i) => i.species!);
   assert.deepEqual(new Set(filter('Wild Shores')), new Set(SHORES_IDS));
   for (const [kind, n] of Object.entries({
-    Mammals: 156,
-    Birds: 59,
+    Mammals: 159,
+    Birds: 60,
     Reptiles: 28,
-    'New arrivals': 152,
+    'New arrivals': 157,
     'Emerald Isles': 12,
-    Whales: 10,
-    Predators: 76,
+    Whales: 11,
+    Predators: 77,
     'Andes & Pacific': 6,
     Patagonia: 5,
     Cryptids: 4,
     Amphibians: 1,
     Freshwater: 9,
     Snakes: 6,
-    'Marine mammals': 28,
+    'Marine mammals': 29,
     'Flying birds': 21,
     'Sharks and rays': 19,
     'Bony fish': 42,
@@ -43,6 +43,13 @@ test('living collection filters find whole groups and every Wild Shores animal',
     Invertebrates: 11,
   })) {
     assert.equal(filter(kind).length, n, kind);
+  }
+  const arrivals = filter('New arrivals');
+  for (const id of ['bobcat', 'jackrabbit', 'ringtail', 'gambels_quail', 'bowhead_whale'] as const) {
+    assert.ok(arrivals.includes(id), id);
+  }
+  for (const id of ['elasmotherium', 'irish_elk'] as const) {
+    assert.ok(filter('Ice Age').includes(id) && !arrivals.includes(id), id);
   }
   for (const species of SPECIES_IDS) {
     const group = animalGroups(SPECIES[species]);

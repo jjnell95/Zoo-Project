@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 416);
+  assert.equal(all.length, 423);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 415, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 416);
+  assert.equal(new Set(all.map(s => s.latin)).size, 422, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 423);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -63,6 +63,11 @@ test('research gates follow the table in DESIGN.md', () => {
   table.primates.push('tufted_capuchin','black_howler');
   table.saltwater.push('atlantic_horseshoe_crab');
   table.mesozoic.push('quetzalcoatlus');
+  table.lost_worlds.push('elasmotherium','irish_elk');
+  table.open_ocean.push('bowhead_whale');
+  table[''].push('jackrabbit','gambels_quail');
+  table.big_cats.push('bobcat');
+  table.grasslands.push('ringtail');
   table[''].push('quokka');
   table.grasslands.push('numbat');
   table.forest_floor.push('tree_kangaroo','crowned_pigeon','bali_myna','harpy_eagle','fossa');
@@ -91,7 +96,7 @@ test('research gates follow the table in DESIGN.md', () => {
   table.forest_floor.push('kodkod','darwins_fox');
   table.saltwater.push('south_american_sea_lion');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 416);
+  assert.equal(Object.values(table).flat().length, 423);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

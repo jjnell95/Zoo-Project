@@ -31,11 +31,12 @@
 .pg-open i {color:#78f3c7}
 .pg-doors small,.pg-doors b {display:block;line-height:1.2;overflow-wrap:anywhere}
 .pg-doors small {font-size:.88rem;margin-top:.14rem}
+.pg-direct {display:grid;gap:.3rem}
 .pg-direct .btn {width:100%}
 .pg-note {background:#ffeec8;border-radius:.44rem;padding:.39rem .51rem;color:#194c3d;font-size:.96rem;border-left:.23rem solid #45734b}
 .pg-note.warn,.pg-clear {color:#8a351c;border-color:#b7602a}
 .pg-clear {display:flex;align-items:center;gap:.42rem;font-size:.92rem}
-.pg-swatches {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+.pg-swatches {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
 .pg-swatches button {display:flex;align-items:center;justify-content:center;gap:.39rem;color:#244334;font-size:.98rem;font-weight:700;
   background:#fcedc7;border-radius:.52rem;min-height:2.8rem;border:1px solid #b58e54;cursor:pointer}
 .pg-swatches button:hover {background:#ffe69e}
@@ -78,10 +79,12 @@
   padding:.18rem .28rem;cursor:pointer;min-width:0;font-weight:600;font-size:.86rem
 }
 .pg-stops button[aria-current=true] {background:#296b57;border-color:#ffcb58;color:#ffebbe}
-.pg-tracker select {min-width:0;max-width:22vw;font-weight:600}
+.pg-tracker {display:flex;align-items:center;gap:.35rem}
+.pg-tracker .btn[aria-pressed=true] {background:#b9f1dd;color:#123e38}
+.pg-tracker select {min-width:0;max-width:18vw;font-weight:600}
 .pg-tour .et-top>.et-name {margin-right:auto}
 .mm .pg-tour .et-top .et-camera {display:flex}
-@media(max-width:825px) {
+@media(max-width:1120px) {
   .pg-tour .et-top {flex-wrap:wrap}
   .pg-tour .et-camera {order:6;margin-left:auto}
   .pg-tracker select {max-width:32vw}
@@ -94,3 +97,7 @@
 .deck-card .btn{white-space:normal}
 .deck-card .facts2 .kv{gap:.44rem}
 .talk-team{display:flex;flex-wrap:wrap;gap:.25rem 1rem;justify-content:space-between;padding:.2rem 0}
+
+.habitat-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.36rem}
+.habitat-actions .btn {padding-inline:.28rem;font-size:.92rem;white-space:normal;line-height:1.13;min-height:2.47rem}
+.habitat-actions .btn:last-child:nth-child(odd) {grid-column:1/-1}

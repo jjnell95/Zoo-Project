@@ -4,7 +4,7 @@ Choose either illustrated ticket on the title screen. Each visit opens a fresh, 
 
 ## Find the animals
 
-From the title screen, open **Zoo tours → Must-see animals**. Choose one of the 21 portraits to start a visit with the camera and field notes open. Gold stars show the behaviors you have already watched.
+From the title screen, open **Zoo tours → Must-see animals**. Choose one of the 28 portraits to start a visit with the camera and field notes open. Gold stars show the behaviors you have already watched.
 
 ![The album lists the nine Whale Coast animals and twelve Emerald Isles animals with their signature behaviors](must-see-animals.webp)
 
@@ -22,15 +22,15 @@ In a park, select the gold binoculars (**Watch** on phones) or press **Shift + V
 
 ![Field notes beside Uma in Tiger Lagoon](field-notes.webp)
 
-## Collect 21 field stars
+## Collect 28 field stars
 
-A star marks a behavior you have watched in the wildlife camera. There are nine to find on Whale Coast and twelve on Emerald Isles. Open **Field notes**, use the green **Invite** button and stay with the animal. If the clock is stopped, start it with **Space**. A whale needs time for a run-up and a climber has to reach a branch. If the animal needs food or rest, a clock replaces the green button and explains the wait. The invitation returns when the animal is ready. If the park is paused, choose **Play** in the book to let the animal finish.
+A star marks a behavior you have watched in the wildlife camera. There are nine to find on Whale Coast, twelve on Emerald Isles, four at [Canyon Creek](CANYON.md) and three at [Aurora Sound](AURORA.md). Open **Field notes**, use the green **Invite** button and stay with the animal. If the clock is stopped, start it with **Space**. A whale needs time for a run-up and a climber has to reach a branch. If the animal needs food or rest, a clock replaces the green button and explains the wait. The invitation returns when the animal is ready. If the park is paused, choose **Play** in the book to let the animal finish.
 
 Spontaneous performances count too. A star appears beside the book and on the animal’s portrait. Stars belong to this browser across zoos. You can play with storage blocked, in which case the stars last until the page closes. They stay separate from guest sightings and challenge scores.
 
 ### Save a souvenir
 
-After earning a star, press **P** while watching that species. Its **Field stamp** shows the animal’s portrait and the behavior you spotted. Change the caption or light and choose **Save picture** for a JPEG. Clear **Field stamp** for the classic card, or select **Photo only** for an unframed image. Collect all 21 for a special seal.
+After earning a star, press **P** while watching that species. Its **Field stamp** shows the animal’s portrait and the behavior you spotted. Change the caption or light and choose **Save picture** for a JPEG. Clear **Field stamp** for the classic card, or select **Photo only** for an unframed image. Collect all 28 for a special seal.
 
 ## Whale Coast
 

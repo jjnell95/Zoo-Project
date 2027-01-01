@@ -1,7 +1,6 @@
 // Fine suspended particles give the close-up camera a sense of motion
 // and depth. One small cloud for the current tank, none in the park view.
 import * as THREE from 'three';
-import { TANK_DEPTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import type { Tank } from './view-water.ts';
 
@@ -76,7 +75,7 @@ export class Plankton {
         position.setXYZ(
           n,
           x + 0.09 + 0.82 * hash2(tile, k, 17),
-          tank.level - 0.079 - (TANK_DEPTH - 0.158) * hash2(tile, k, 18),
+          tank.level - 0.079 - (tank.column - 0.158) * hash2(tile, k, 18),
           z + 0.09 + 0.82 * hash2(tile, k, 19),
         );
         aPhase.setX(n, hash2(tile, k, 20));

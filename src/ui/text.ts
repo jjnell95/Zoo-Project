@@ -113,7 +113,12 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='bali_myna')return 'Whistling';
     if(species==='proboscis_monkey')return 'Honking to the troop';
     if(species==='quokka'||species==='tree_kangaroo')return 'Clucking';
-    if(species==='numbat')return 'Squeaking';
+    if(species==='irish_elk')return 'Bugling';
+    if(species==='elasmotherium')return 'Snorting';
+    if(species==='bowhead_whale')return 'Singing';
+    if(species==='bobcat')return 'Yowling';
+    if(species==='gambels_quail')return 'Calling the covey';
+    if(species==='numbat'||species==='jackrabbit'||species==='ringtail')return 'Squeaking';
     if(species==='fossa')return 'Growling';
     if(species==='black_howler')return 'Howling to the troop';
     if(species==='tufted_capuchin')return 'Chattering';

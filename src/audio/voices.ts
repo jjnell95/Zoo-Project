@@ -87,9 +87,11 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
   huemul:['snort',1.23,.67], kodkod:['mew',1.38,.55], southern_viscacha:['squeak',1.45,.54],
   darwins_fox:['yip',1.42,.68],south_american_sea_lion:['seal',.77,.94],chilean_flamingo:['wildGoose',1.28,.6],
+  bobcat:['rasp',1.15,.76], jackrabbit:['squeak',1.54,.35], ringtail:['squeak',.89,.55], gambels_quail:['whistle',1.41,.6],
   quokka:['cluck',1.28,.52], numbat:['squeak',1.34,.44], tree_kangaroo:['cluck',.91,.62], proboscis_monkey:['wahoo',.82,.8],
   crowned_pigeon:['hoot',.71,.52], bali_myna:['lakeWhistle',1.56,.68], irrawaddy:['whistle',1.18,.57],
   bowmouth:['bubble',.78], cowfish:['bubble',1.62], porcupinefish:['bubble',1.26], spiny_lobster:['bubble',1.47], spotted_jelly:['bubble',1.88],
+  bowhead_whale:['song',.52,.94],elasmotherium:['snort',.53,.94],irish_elk:['bugle',.74,.87],
   right_whale:['song',.62], fin_whale:['song',.41], gray_whale:['song',.78], pilot_whale:['whistle',.63],
   mako:['bubble',.73], great_hammerhead:['bubble',.52], sumatran_tiger:['roar',1.05,.96], harpy_eagle:['peep',.59,.77], fossa:['growl',1.62,.64],
   humboldt_penguin:['bray',1.67,.62], lowland_tapir:['whistle',.86,.68], tufted_capuchin:['giggle',1.57,.55],
@@ -491,6 +493,7 @@ const FEMALE:Partial<typeof VOICE>={
   gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  bobcat:['mew',1.58,.62], jackrabbit:['squeak',1.81,.29], ringtail:['peep',1.34,.43], gambels_quail:['peep',1.78,.37],
   quokka:['squeak',1.31,.53], tree_kangaroo:['squeak',1.18,.47], proboscis_monkey:['peep',1.55,.49],
   sumatran_tiger:['mew',1.16,.6], harpy_eagle:['peep',1.27,.59], fossa:['squeak',1.19,.54],
   humboldt_penguin:['peep',1.06,.51], lowland_tapir:['whistle',1.42,.58], tufted_capuchin:['squeak',1.41,.47],
@@ -508,6 +511,7 @@ const YOUNG:Partial<typeof VOICE>={
   sable:['squeak',1.88,.51],european_badger:['squeak',1.28,.58],
   gaur:['mew',.79,.63],nilgai:['mew',1.11,.64],chital:['mew',1.59,.61],blackbuck:['bleat',1.82,.58],
   sloth_bear:['grunt',1.39,.64],fishing_cat:['mew',1.5,.64],painted_stork:['peep',.86,.57],lion_tailed_macaque:['hoot',2.17,.58],
+  irish_elk:['mew',1.48,.57],elasmotherium:['bleat',.69,.6],
   elk:['mew',1.7,.62],moose:['mew',1.24,.6],bighorn:['bleat',1.58,.55],whitetail:['mew',1.55,.6],
   sandhill_crane:['peep',.86,.64],crowned_crane:['peep',.94,.64],trumpeter_swan:['peep',.74,.6],
   wild_turkey:['peep',1.19,.64],guineafowl:['peep',1.14,.67],peafowl:['peep',1.05,.64],

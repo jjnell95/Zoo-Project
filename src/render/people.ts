@@ -1,6 +1,7 @@
+import { depthAt } from '../core/tank-depth.ts';
 import { screenedHut } from '../content/buildings.ts';
 import { DECK_RISE, RAIL_X, LEAF_Y, RAIL_Z, presenting } from '../core/browse-deck.ts';
-import { birdWalkAt } from '../core/aviary.ts';
+import { birdWalkAt, canopyHeight } from '../core/aviary.ts';
 import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { STAIRS } from '../core/marine.ts';
 import { seatApproach } from './models-shows.ts';
@@ -260,6 +261,8 @@ export class PeopleRenderer {
           }
         }
         ty = this.level(sim, tx, tz);
+        const walk=g.visit?.aviary&&sim.d.byId.exhibit(g.goal.id)?.aviary;
+        if(walk?.raised)ty+=canopyHeight(w.w,walk,tx,tz);
       } else {
         let lx = 0, ly = 0, lz = 0, lh = 0;
         if(deck&&queue>=0){
@@ -394,7 +397,7 @@ export class PeopleRenderer {
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
     c.stamp = this.stamp;
     if(s.dive&&s.dive.tiles.length){
-      const b=c.body,d=divePose(sim.state.world,s.dive,sim.state.tick-1+alpha);
+      const b=c.body,d=divePose(sim.state.world,s.dive,sim.state.tick-1+alpha,depthAt(sim,s.dive.tiles[0]));
       b.heading=b.fresh?s.heading:b.heading+angDiff(b.heading,s.heading)*near(11,dt);
       b.x=d.x;b.z=d.y;b.y=groundY(sim.state.world,b.x,b.z)+d.depth-.23;b.fresh=false;
       if(this.cull&&!this.cull.sees(b.x,b.y,b.z,1))return;

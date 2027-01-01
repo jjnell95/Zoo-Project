@@ -1,10 +1,11 @@
+import { depthAt } from '../core/tank-depth.ts';
 // A marine biologist in a hood, mask and buoyancy jacket. The hip is
 // the pivot for changing from vertical on the ladder to level in the
 // water. Both fin blades trail their ankles through each kick.
 import * as THREE from 'three';
 import { Kit, modelMaterial } from './kit.ts';
 import type { V3 } from './models-util.ts';
-import { TANK_DEPTH, type Staff, type Sim } from '../core/types.ts';
+import { type Staff, type Sim } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
 import { divePose } from '../sim/diving.ts';
 
@@ -94,7 +95,8 @@ export class Divers {
   }
   show(sim:Sim,p:Staff,heading:number,alpha:number){
     const w=sim.state.world,d=p.dive!,tick=sim.state.tick-1+alpha;
-    const {x,y:z,depth,swim,still}=divePose(w,d,tick);
+    const column=depthAt(sim,d.tiles[0]);
+    const {x,y:z,depth,swim,still}=divePose(w,d,tick,column);
     const t=(tick-d.since)*.1,phase=t*TAU*(still?.5:1.07)+p.id;
     const bottom=groundY(w,x,z),level=bottom+depth-.124*(1-swim);
     const lift=still?-.35:.031*Math.sin(phase);
@@ -113,10 +115,10 @@ export class Divers {
     if(swim<.98)return;
     for(let i=0;i<10;i++){
       const age=(t*.71+i*.041+Math.floor(i/5)*.353)%1;
-      const prev=divePose(w,d,tick-age*11);
+      const prev=divePose(w,d,tick-age*11,column);
       if(prev.swim<.98)continue;
       const height=prev.depth+age*1.83-.047;
-      if(height>TANK_DEPTH-.013)continue;
+      if(height>column-.013)continue;
       const q=.009+(i%4)*.003+age*.006, drift=.037+age*.093;
       const offset:V3=[prev.x+Math.cos(heading)*.247+drift*Math.sin(i*4.14+age*8.3),
         bottom+height,prev.y+Math.sin(heading)*.247+drift*Math.cos(i*2.13+age*4)];

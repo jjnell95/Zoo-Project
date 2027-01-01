@@ -149,7 +149,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const s = new Sieve([...own.keys()], t => {
     const i = own.get(t)!, kind = cover[i], b = building(t), ex = room(t), k = standOn.get(t), stand = k === undefined ? undefined : p.stands[k], def = stand && BUILDINGS[stand.def], tank = tankAt(t), x = t % w.w, y = Math.floor(t / w.w);
     if (!mine(c, t)) return OUTSIDE;
-    if(ex?.aviary&&onGallery(w.w,ex.aviary,t)&&(stand||growing.has(t)||wet(t)))return 'Keep the aviary boardwalk clear and dry.';
+    if(ex?.aviary&&onGallery(w.w,ex.aviary,t)&&(stand||growing.has(t)||wet(t)&&(!ex.aviary.raised||t===ex.aviary.from||t===ex.aviary.to)))return 'Keep the aviary boardwalk clear and dry.';
     if(ex?.gallery&&onGallery(w.w,ex.gallery,t)&&(stand||growing.has(t)))return 'Keep the aquarium passage clear.';
     const twin = !!b && !!stand && b.def === stand.def && b.x === x0 + stand.x && b.y === y0 + stand.y && b.rot === stand.rot;
     if (twin) stays.add(k!);
@@ -303,6 +303,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
         e.gallery=mapGallery(r.gallery,on);
         c.d.versions.paths++;
       }
+      if(r.tankDepth)e.tankDepth=r.tankDepth;
       if(r.tankLight)e.tankLight=r.tankLight;
       if (r.viewPlan)e.viewPlan={...r.viewPlan};
       if (was?.watching)e.watching=copyVisits(was.watching,undefined,cmd.rot,cmd.flip);

@@ -50,11 +50,14 @@ export interface App {
   plantExhibit(exhibit:number):void;
   editPlants(exhibit:number,kind?:PropId,saved?:()=>void):void;
   passage(exhibit:number,align?:number):void;
-  tourPassage(model:import('../sim/gallery-tour.ts').PassageTour):void;
+  canopy(exhibit:number):void;
+  openWalks():void;
+  enterGallery(id?:number):void;
+  tourPassage(model:import('../sim/gallery-tour.ts').PassageTour,direct?:boolean):void;
   furnish(exhibit:number,building?:number):void;
   editFence(exhibit:number):void;
   viewingPath(exhibit:number):void;
-  walkAsGuest(stops:import('../sim/guest-walk.ts').WalkStop[],order?:import('../sim/guest-walk.ts').WalkOrder):boolean;
+  walkAsGuest(stops:import('../sim/guest-walk.ts').WalkStop[],order?:import('../sim/guest-walk.ts').WalkOrder,onStop?:(id:number)=>boolean,startIndex?:number):boolean;
   planTrail(ids:number[]):void;
   editCourse(building:number):void;
   editShow(building:number):void;

@@ -40,7 +40,7 @@ import { animalPlay, itemPlay } from './enrichment.ts';
 import { residentSitter } from './animal-study.ts';
 import { colorIndex, coatOfAnimal } from '../core/animal-colors.ts';
 import { comments } from './comments.ts';
-import { buildingColors, dressed, fenceColor, signPanel, tankLighting } from './paint-shop.ts';
+import { buildingColors, dressed, fenceColor, signPanel, tankLighting, waterDepth } from './paint-shop.ts';
 import { trophyPanel } from './trophies.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
@@ -239,20 +239,27 @@ export class Inspector {
         const size=E().tiles.length,required=exhibitRoom(sim,E(),living(),false).now;
         return 'Area · '+size+' tiles / '+required+' needed now'+(required>size?' · Short by '+(required-size):'');
       }),()=>living().length>0),
+      h('div',{class:'habitat-actions'},
+        btn('Grow exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Preview growth or shift a path'}),
+        btn('Link exhibits',()=>app.viewingPath(id),{icon:'path',title:'Plan a boardwalk between habitats'}),
+        !e.tank&&bb.show(btn('Canopy walk',()=>app.canopy(id),{icon:'tree',title:'Build or change a raised boardwalk through this habitat'}),()=>!E().aviary||!!E().aviary?.raised),
+        !e.tank&&bb.show(btn('Walk inside',()=>app.enterGallery(id),{icon:'eye',kind:'main'}),()=>!!E().aviary)),
+      e.tank&&bb.show(btn('Walk underwater',()=>app.enterGallery(id),{icon:'wave',title:'Follow a swimmer from inside the gallery (Shift I)'}),()=>!!E().gallery),
+      e.tank&&waterDepth(app,bb,E),
       e.tank&&tankLighting(app,bb,E),
       bb.show(btn('Trace care',()=>app.manageCare(id),{icon:'map'}),()=>living().length>0),
       bb.show(btn('Manage these animals', () => app.manageAnimals('all', id), { icon: 'paw' }), () => living().length > 0),
       bb.show(bb.text(h('small',{class:'pg-note'}),()=>{
         if(!E().aviary)return '';
         const r=aviaryReport(sim,E());
-        return 'Bird walk · '+r.here+'/'+r.capacity+' inside · '+r.summary;
+        return (E().aviary?.raised?'Canopy walk · ':'Bird walk · ')+r.here+'/'+r.capacity+' inside · '+r.summary;
       }),()=>!!E().aviary),
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         btn('Furnish exhibit',()=>app.furnish(id),{icon:'house',title:'Add, move or exchange shelters and enrichment'}),
         btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
-        !e.tank&&btn('Walk-through aviary',()=>app.passage(id),{icon:'crowd',title:'Build a boardwalk through an exhibit with suitable birds'}),
+        !e.tank&&bb.show(btn('Walk-through aviary',()=>app.passage(id),{icon:'crowd',title:'Build a boardwalk through an exhibit with suitable birds'}),()=>!E().aviary?.raised),
         e.tank&&btn('Aquarium passage',()=>app.passage(id),{icon:'crowd',title:'Let guests walk under the water and through adjoining tanks'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(id),{icon:'wall'}),
         btn('Viewing path',()=>app.viewingPath(id),{icon:'path',title:'Follow the fence and link nearby exhibits'}),
@@ -457,7 +464,7 @@ export class Inspector {
       }
       if (goal.type === 'exhibit') {
         const yard = sim.d.byId.exhibit(goal.id);
-        if(yard&&party.visit?.aviary)return ({enter:'Walking into ',watch:'Birdwatching in ',exit:'Leaving ',return:'Turning back in '}[party.visit.aviary])+yard.name;
+        if(yard&&party.visit?.aviary)return ({enter:'Walking into ',watch:yard.aviary?.raised?'Watching from above in ':'Birdwatching in ',exit:'Leaving ',return:'Turning back in '}[party.visit.aviary])+yard.name;
         if (yard) return (party.state === 'view' ? 'Watching ' : 'Going to ') + yard.name;
       }
       return groupState[party.state];

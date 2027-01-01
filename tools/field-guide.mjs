@@ -248,14 +248,14 @@ for (const [i, park] of tours.entries()) {
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
-  'Open <b>Zoo tours → Must-see animals</b>. Pick a tiger to visit its lagoon. In <b>Field notes</b>, invite a stalk and watch for a gold star. Find all 21 across both parks.',
+  'Open <b>Zoo tours → Must-see animals</b>. Pick a tiger to visit its lagoon. In <b>Field notes</b>, invite a stalk and watch for a gold star. Find all 28 across four parks.',
   `<img class="park camera" src="${embed('docs/field-notes.webp','image/webp')}" alt="A Sumatran tiger with field notes and portraits of the other animals on Whale Coast">
   <div class="how">
     <div><h2>Pick a name</h2><p>Choose the pencil, type a name or try Suggest, then save it. Open the Park guide with Shift + M. The Named tab takes you back to that animal.</p></div>
     <div><h2>Choose a route</h2><p>Use the arrows to change animals. Press T for an automatic tour. Press F for field notes. Pick a portrait to go straight to that animal.</p></div>
     <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or scroll to zoom. Press R to reset. Pause with Space and press P for a postcard. Each star unlocks a Field stamp.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
-  </div><aside>Press <b>Shift + V</b> or tap <b>Watch</b> in a park to open the camera. Stars stay in this browser across zoos. Collect all 21 for a special postcard seal.</aside>`);
+  </div><aside>Press <b>Shift + V</b> or tap <b>Watch</b> in a park to open the camera. Stars stay in this browser across zoos. Collect all 28 for a special postcard seal.</aside>`);
 
 sheet('land', 'Park office', 'Growing a zoo',
   'In <b>Load game</b>, check <b>Start on live map</b> or press <b>Shift + U</b> in 3D. Watch staff, save and pause for emergencies. In <b>Park office</b> (<b>Shift + P</b> in 3D), set a guest target and choose <b>Grow gradually</b>.',

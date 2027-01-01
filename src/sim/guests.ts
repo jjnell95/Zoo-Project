@@ -831,7 +831,7 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number, max
   const d = today(s), steps = field(s, v.at), herd = s.d.animalsIn(e.id);
   // An ordinary public path brings a party only as far as a vestibule.
   // Capacity and actual residents are checked again at that door.
-  if(e.aviary&&rail===undefined&&admitBirds(s,e,g)){
+  if(e.aviary&&(rail===undefined||e.aviary.raised&&g.trail?.state==='active')&&admitBirds(s,e,g)){
     const [a,b]=birdDoors(s,e);
     const tile=steps[a]<=steps[b]?a:b;
     if(steps[tile]!==FAR&&steps[tile]<=maxCost&&(d.spot.get(tile)??0)<3&&walkTo(s,g,v,tile,'walk')){
@@ -934,7 +934,14 @@ function enterBirdWalk(s:Sim,g:GuestGroup,v:Visit){
   const door=birdDoors(s,e).indexOf(v.at);
   if(door<0||!admitBirds(s,e,g))return false;
   const line=walkSpan(s.state.world.w,e.aviary,door===1);
-  const stop=1+g.id%(line.length-2);
+  let stop=1+g.id%(line.length-2);
+  if(e.aviary.raised){
+    // Pick an interior bay close to a resident. Spread parties along the
+    // rail, and keep the two lift cabins clear of viewing stops.
+    const w=s.state.world,herd=s.d.animalsIn(e.id),a=herd[g.id%herd.length];
+    if(a)stop=clamp(line[1]-line[0]===1||line[0]-line[1]===1?
+      Math.abs(Math.floor(a.x)-tx(w,line[0])):Math.abs(Math.floor(a.y)-ty(w,line[0])),1,line.length-2);
+  }
   aim(s,g,'exhibit',e.id,line[stop]);
   enterSpan(s,e,g,door===1);
   v.aviary='enter';v.off=true;v.sx=v.sy=-1;v.via=0;v.slot=0;
@@ -1006,7 +1013,8 @@ const lineOf = (a: Animal): Cause | null => (a.act === 'eat' ? 'dinner' : a.act 
 /** One good look. New faces lift the mood, unhappy ones do the opposite. */
 function look(s: Sim, g: GuestGroup, v: Visit): void {
   v.looked = s.state.tick;
-  const list = sightings(s, g.x, g.y), e = g.goal.id, helped = nearBooth(s, g.x, g.y) ? 1.3 : 1;
+  const above=!!v.aviary&&!!s.d.byId.exhibit(g.goal.id)?.aviary?.raised;
+  const list = sightings(s, g.x, g.y,above), e = g.goal.id, helped = nearBooth(s, g.x, g.y) ? 1.3 : 1;
   // One steady animal does not make up for three with their backs to the fence, so a herd is judged by all of it that shows.
   const nerve = new Map<SpeciesId, { sum: number; n: number }>(), calm = (id: SpeciesId) => { const h = nerve.get(id)!; return h.sum / h.n; };
   let faced = false, now = 0;

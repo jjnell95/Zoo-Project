@@ -17,8 +17,8 @@ function prongs(s:Shape,young:boolean,female:boolean){
 }
 
 // Only the snowshoe hare turns white in the short days (view-coat.ts).
-function hare(horned:boolean):RigSpec{return {
-  size: horned?.231:.162,
+function hare(horned:boolean,desert=false):RigSpec{return {
+  size: horned?.231:desert?.17:.162,
   len: 1.062,
   young: 0.373,
   female: 1.068,
@@ -39,11 +39,17 @@ function hare(horned:boolean):RigSpec{return {
     pose(j, c) {
       const song=horned&&c.observing!==undefined?Math.sin(Math.PI*c.observing):0;
       if(song){j.rz[j.rig.head]+=.272*song;j.oy[j.rig.head]+=.017*Math.sin(c.t*23)*song;}
+      const listening=desert?Math.sin(Math.PI*(c.observing??0)):0;
+      j.rz[j.rig.head]+=.155*listening;
       const rest = c.p.still,
         time = c.t * 2.4 + c.seed * 9;
       for (const n of j.rig.ears) {
         const d = j.rig.parts[n].side;
         j.rx[n]+=song*d*.146;
+        if(listening){
+          j.rz[n]-=listening*(.31+.14*Math.sin(time+d));
+          j.ry[n]+=listening*d*.57*Math.sin(time*1.6+d);
+        }
         j.rz[n] += song*(-.28+.189*Math.sin(c.t*8+d)) + 0.72 * c.mv - 0.24 * c.p.rear + 0.46 * rest;
         j.ry[n] += d * (0.18 + 0.43 * Math.sin(time * 0.57 + d)) * (1 - c.mv) * (1 - rest);
       }
@@ -53,8 +59,8 @@ function hare(horned:boolean):RigSpec{return {
   build(b) {
     const young = b.v.young,
       tag = young ? 'leveret' : horned&&!b.v.male?'doe':'',
-      top = young ? '#915F49' : horned?'#724533':'#78533E',
-      fur = young ? '#D3A577' : horned?'#D99447':'#B68357';
+      top = young ? '#915F49' : horned?'#724533':desert?'#6B5647':'#78533E',
+      fur = young ? '#D3A577' : horned?'#D99447':desert?'#C7A478':'#B68357';
     const white = '#F3E2CD',
       tip = '#281D21',
       pale = '#D5B18B',
@@ -83,7 +89,7 @@ function hare(horned:boolean):RigSpec{return {
             [-0.466, 0.315, 0.081],
             [-0.514, 0.405, 0.046],
           ],
-          shade(top, white, white, 37),
+          desert?shade(tip,tip,white,35,91):shade(top, white, white, 37),
         );
       },
       { tag },
@@ -168,9 +174,9 @@ function hare(horned:boolean):RigSpec{return {
       'head',
       [0.247, 0.592, 0.063],
       (s) => {
-        const y = young ? 0.878 : 0.986;
-        s.leaf([0.258, 0.577, 0.057], [0.107, y, 0.131], 0.104, [0.801, 0.09, 0.61], top, '#D6947C', { cup: 0.027, broad: 0.553 });
-        s.leaf([0.154, y - 0.099, 0.106], [0.103, y + 0.007, 0.14], 0.069, [0.84, 0.08, 0.61], tip, tip, { cup: 0.012, broad: 0.381 });
+        const y = desert?(young?1.003:1.183):young?0.878:0.986;
+        s.leaf([0.258, 0.577, 0.057], [0.107, y, 0.131], desert?.126:.104, [0.801, 0.09, 0.61], top, '#D6947C', { cup: 0.027, broad: 0.553 });
+        s.leaf([desert?.143:.154, y - (desert?.147:.099), 0.106], [0.103, y + 0.007, 0.14], 0.069, [0.84, 0.08, 0.61], tip, tip, { cup: 0.012, broad: 0.381 });
       },
       { chiral: true, tag },
     );
@@ -247,4 +253,4 @@ function hare(horned:boolean):RigSpec{return {
   },
 };}
 export const jackalope=hare(true);
-export const HARES = { snowshoe_hare:hare(false) };
+export const HARES = { snowshoe_hare:hare(false), jackrabbit:hare(false,true) };

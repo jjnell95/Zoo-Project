@@ -6,7 +6,7 @@ import { youngWord } from './animal-names.ts';
 // Several fish also have "pups" and "calves" in the field guide.
 const otherFamilies = new Set<SpeciesId>([
   'crocodile','alligator','gharial','south_american_sea_lion','sea_lion','fur_seal','sea_otter','ribbon_seal',
-  'harbor_seal','leopard_seal','elephant_seal','mammoth','woolly_rhino','megatherium',
+  'harbor_seal','leopard_seal','elephant_seal','mammoth','elasmotherium','irish_elk','woolly_rhino','megatherium',
   'smilodon','thylacine','basilosaurus','livyatan',
 ]);
 export function canAdoptFamily(id:SpeciesId) {

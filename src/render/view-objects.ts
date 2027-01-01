@@ -1,3 +1,4 @@
+import { depthAt, tankDepth } from '../core/tank-depth.ts';
 import { browseDeck } from './models-browse.ts';
 import { eaten, heap, helping, neglected, ruinOf } from './models-worn.ts';
 import { morsel } from './models-rations.ts';
@@ -23,7 +24,7 @@ import { BARRIERS } from '../content/barriers.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLevel } from '../core/grid.ts';
-import { LEVEL_H, TANK_DEPTH } from '../core/types.ts';
+import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
 import { trays } from '../sim/meals.ts';
@@ -34,7 +35,7 @@ import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_ID } from './view-relief.ts';
 import { clearOf, flowOn } from './view-flow.ts';
-import { edgingModel, GROWS } from './models-edging.ts';
+import { edgingModel, GROWS, PIER_RAIL } from './models-edging.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
@@ -317,7 +318,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
 /** Half a tile of what runs along a path. Hedges and flowers are leafy, the rest is plain. */
 export function edgingShape(id: EdgingId, kind: number, season: Season): THREE.BufferGeometry {
   const leaves = GROWS.has(id), key = `edging:${id}:${kind}:${leaves ? season : ''}`, have = shapes.get(key); if (have) return have;
-  const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', () => 0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
+  const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', id==='rope'&&kind===PIER_RAIL?(_x,y,z)=>y>.23&&y<.26&&z>.026?1:0:()=>0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
   g.computeBoundingBox(); g.computeBoundingSphere(); shapes.set(key, g); return g;
 }
 /** `dyes` says which faces take paint. */
@@ -412,6 +413,13 @@ export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, ro
     // A sign with one post beyond the kerb stands as low as the grass there, or that post would hang in the air.
     if (def === 'exhibit_sign' && flow) for (const u of [-0.51, 0.51]) { const [x, y] = foot(u, 0); if (!flow.covers(x, y)) h = Math.min(h, groundY(w, x, y)); }
     return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5, turn };
+  }
+  if(def==='float_toy'){
+    const room=sim.d.byId.exhibit(sim.d.exhibitAt[y*w.w+x]);
+    if(room?.tank){
+      // Keep the ring astride the waterline without a pedestal.
+      hi=lo=groundY(w,x+.5,y+.5)+tankDepth(room)-.09;
+    }
   }
   return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd, turn: facing(rot) };
 }
@@ -633,7 +641,13 @@ export class Plants {
 export type PaintGhost = Extract<Ghost, { kind: 'paint' }>;
 const RATION_IDS = Object.keys(RATIONS);
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
-interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; wet:number; cond: number; ruin: 0 | 1 | 2; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
+// Shared panels follow the deeper of their two tanks, including on undo.
+function panelScale(sim:Sim,e:number,id:BarrierId){
+  if(!BARRIERS[id].tank)return 1;
+  const [a,b]=edgeTiles(sim.state.world,e);
+  return (Math.max(depthAt(sim,a),depthAt(sim,b))+.13)/barrierHeight(id);
+}
+interface Fence { scale:number; x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; wet:number; cond: number; ruin: 0 | 1 | 2; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
 /** The paint on a length of fence: that of the exhibit it is round. Between two painted ones the older has its way. */
 function stainOf(sim: Sim, e: number, id: BarrierId, trial: PaintGhost | null): PaintId | null {
   if (!stainable(id)) return null; let out: PaintId | null = null, by = Infinity;
@@ -652,14 +666,16 @@ export class Barriers {
       const type = portals?.has(e)?0:w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
       const id = BARRIER_IDS[type - 1], gate = gates.has(e), flip = type ? barrierFlip(sim, this.ground, e, id) : false;
       const wet=type?wetFaces(w,e,id,this.ground.relief.tank):0;
-      if (had && had.type === type && had.gate === gate && had.flip === flip && had.wet===wet) continue;
+      if (had && had.type === type && had.gate === gate && had.flip === flip && had.wet===wet && had.scale===panelScale(sim,e,id)) continue;
       if (had) this.drop(e, had);
       if (type) this.put(sim, e, type, gate, flip, wet);
     }
   }
   private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean, wet:number): void {
     const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], ruin = ruinOf(cond), shape = barrierShape(id, gate, e, wet, ruin), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
-    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, wet, cond, ruin, t, stain, body: { pool: null, i: -1 }, glass: null };
+    const scale=panelScale(sim,e,id);
+    m.elements[5]*=scale;
+    const stain = stainOf(sim, e, id, this.trial), f: Fence = { scale,x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, wet, cond, ruin, t, stain, body: { pool: null, i: -1 }, glass: null };
     this.pool(`${id}:${gate}:${shape.variant}:${wet}${shape.worn}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
@@ -671,7 +687,7 @@ export class Barriers {
     if (!this.photographing && !sight) return;
     this.photographing = !!sight;
     for (const f of this.all.values()) {
-      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+(sight.audience?1.75:.15)) : 1;
+      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])*f.scale+(sight.audience?1.75:.15)) : 1;
       if (f.op === op) continue;
       f.op = op;
       const state = packState(f.cond,op);
@@ -694,6 +710,7 @@ export class Barriers {
   private fit(sim: Sim, e: number, f: Fence): void {
     f.cond = sim.state.world.barrierCond[e];
     const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op);
+    m.elements[5]*=f.scale;
     f.x = m.elements[12]; f.y = m.elements[13]; f.z = m.elements[14];
     for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); }
   }
@@ -952,7 +969,7 @@ export class Houses {
     const w = sim.state.world, n = herd.length && e.food > 0.05 ? Math.min(16, Math.ceil(e.food * 2)) : 0, cx = e.foodAt % w.w + 0.5, cy = Math.floor(e.foodAt / w.w) + 0.5;
     for (let k = 0; k < n; k++) {
       const a = k * 2.4 + e.id, r = 0.95 * Math.sqrt((k + 0.4) / 16), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (sim.d.exhibitAt[Math.floor(y) * w.w + Math.floor(x)] !== e.id) continue;
-      const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + TANK_DEPTH - 0.02, left = RATION_IDS.indexOf(what); live.add(id);
+      const what = rationFor(herd[k % herd.length].species), id = `${e.id}:${k}`, had = this.piles.get(id), z = groundY(w, x, y) + tankDepth(e) - 0.02, left = RATION_IDS.indexOf(what); live.add(id);
       if (had && had.x === x && had.y === y && had.z === z && had.left === left) continue; if (had) this.turning.remove(had.i);
       const key = 'bite:' + what, i = this.turning.add(this.turning.shape(key, () => solidShape(key, () => morsel(what))!), mA.compose(v1.set(x, z, y), q.setFromAxisAngle(Y, a), v2.setScalar(1.15)));
       this.turning.look(i, 1, 1, 1, 40 + packState(100, 1)); this.piles.set(id, { i, x, y, z, scale: 1, sx: 0, sz: 0, left });

@@ -87,4 +87,5 @@ export const DIGS: DigSite[] = [
   { id: 'phosphoria', name: 'Phosphoria Formation', place: 'Idaho, USA', age: 'Permian', note: 'Spirals of teeth survived here even where the rest of the cartilaginous skeleton disappeared.', cost: 2770, months: 3, yields: { helicoprion: 38 }, research: 'apex' },
   { id: 'burgess', name: 'Burgess Shale', place: 'British Columbia, Canada', age: 'Cambrian', note: 'Delicate swimming flaps, stalked eyes and grasping limbs left impressions in the fine mud.', cost: 1930, months: 3, yields: { anomalocaris: 40 }, research: 'apex' },
   { id: 'bertie', name: 'Bertie Group', place: 'New York, USA', age: 'Silurian', note: 'Thin beds of dolostone preserve the outlines of sea scorpions, right down to the paddles.', cost: 1780, months: 2, yields: { eurypterus: 44 }, research: 'apex' },
+  { id:'eurasian_steppe', name:'Steppe expedition', place:'Eurasian grasslands', age:'Late Pleistocene', note:'Follow the tracks of two great grazers. Look for a domed skull and the broad antlers of a giant deer.', cost:1650, months:3, yields:{elasmotherium:36,irish_elk:43}, research:'lost_worlds' },
 ];

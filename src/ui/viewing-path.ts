@@ -1,9 +1,10 @@
 import { EDGING_IDS, EDGINGS, PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { idx, tx, ty } from '../core/grid.ts';
-import { MAX_TRAILS, MAX_TRAIL_STOPS } from '../core/trails.ts';
+import { MAX_TRAILS, MAX_TRAIL_STOPS, sameOrder } from '../core/trails.ts';
 import type { Exhibit, PathId, EdgingId } from '../core/types.ts';
 import { SIDES } from '../sim/viewing-band.ts';
-import { bestSide, viewingPath, type ViewingOptions } from '../sim/viewing-path.ts';
+import { bestSide, boardwalkSigns, suggestBoardwalk, viewingPath, type ViewingOptions } from '../sim/viewing-path.ts';
+import { traceTrail, trailStop } from '../sim/trail-planner.ts';
 import { areaMap } from './area-map.ts';
 import { marker } from './trail-map.ts';
 import type { App } from './app.ts';
@@ -13,10 +14,12 @@ import { money, plural } from './text.ts';
 
 export function pathPlanner(app:App,id:number,close:()=>void){
   const s=app.sim(),w=s.state.world,first=s.d.byId.exhibit(id)!;
-  const selected=[first],avoid=new Set<number>();
+  const selected=[first];
+  let avoid=new Set<number>();
   const roads=PATH_IDS.filter(k=>s.unlocked(PATHS[k]));
-  const o:ViewingOptions={sides:[],width:1,surface:roads.includes('paw_stones')?'paw_stones':roads[0],
+  let o:ViewingOptions={sides:[],width:1,surface:roads.includes('paw_stones')?'paw_stones':roads[0],
     edging:null,clear:false,gate:true,avoid};
+  let draft:{options:ViewingOptions;selected:Exhibit[];avoid:Set<number>}|undefined;
   o.sides=[bestSide(s,first,o)];
   let plan=viewingPath(s,selected,o);
   const pins=new Map(s.state.exhibits.map(e=>[e,marker(s,e)]));
@@ -53,7 +56,7 @@ export function pathPlanner(app:App,id:number,close:()=>void){
         g.fillStyle=color;g.fillRect(tx(w,t),ty(w,t),1,1);
       }
       for(const t of plan.planned){
-        square(t,w.path[t]?'#fff6cfbf':plan.band.has(t)?'#2ce4d1':'#ffbc49');
+        square(t,o.upgrade&&plan.upgrades.has(t)?'#ae90ef':w.path[t]?'#fff6cfbf':plan.band.has(t)?'#2ce4d1':'#ffbc49');
         g.strokeStyle='#12312588';g.lineWidth=1.5/k;g.strokeRect(tx(w,t),ty(w,t),1,1);
       }
       for(const t of plan.views){
@@ -94,7 +97,7 @@ export function pathPlanner(app:App,id:number,close:()=>void){
   const around=btn('All around',()=>{o.sides=[...SIDES];refresh();});
   const wide=btn('Double width',()=>{o.width=o.width===1?2:1;refresh();});
   const road=h('select',{'aria-label':'Path surface'},roads.map(k=>h('option',{value:k},PATHS[k].name)));
-  road.value=o.surface;road.onchange=()=>{o.surface=road.value as PathId;refresh(true);};
+  road.onchange=()=>{o.surface=road.value as PathId;o.upgrade=false;refresh(true);};
   const trim=h('select',{'aria-label':'Path border'},h('option',{value:''},'None'),
     EDGING_IDS.map(k=>h('option',{value:k,title:EDGINGS[k].hint},EDGINGS[k].name)));
   trim.onchange=()=>{o.edging=trim.value as EdgingId||null;refresh();};
@@ -104,6 +107,28 @@ export function pathPlanner(app:App,id:number,close:()=>void){
   loop.onchange=()=>{o.loop=loop.checked;refresh(true);};
   gate.onchange=()=>{o.gate=gate.checked;refresh(true);};
   clear.onchange=()=>{o.clear=clear.checked;refresh(true);};
+  const upgrade=h('input',{type:'checkbox'}),upgradeCount=h('small');
+  const upgradeRow=h('label',null,upgrade,'Upgrade existing paths',upgradeCount);
+  const upgradeKey=h('b',null,'Upgrade');
+  upgrade.onchange=()=>{o.upgrade=upgrade.checked;refresh();};
+  const prompt=h('small',{'aria-live':'polite'});
+  const preset=btn('Link by boardwalk',()=>{
+    if(draft){
+      o=draft.options;avoid=draft.avoid;
+      selected.splice(0,selected.length,...draft.selected);
+      draft=undefined;
+      refresh(true);
+    }else{
+      draft={options:o,selected:selected.slice(),avoid};
+      avoid=new Set(avoid);
+      const route=suggestBoardwalk(s,first,avoid);
+      o=route.options;
+      selected.splice(0,selected.length,...route.selected);
+      refresh(true,route.plan);
+    }
+  },{kind:'main',icon:'signpost'});
+  const quick=h('div',{class:'vp-quick'},preset,prompt);
+  quick.hidden=!roads.includes('boardwalk');
   const list=h('div',{class:'vp-list'}),note=h('div',{class:'pz-hint',role:'status'});
   const picker=h('select',{'aria-label':'Link another exhibit'});
   picker.onchange=()=>{
@@ -134,19 +159,46 @@ export function pathPlanner(app:App,id:number,close:()=>void){
     if(!app.walkAsGuest(plan.walk,plan.cmd))note.textContent='These stops need a continuous path for the walkthrough.';
   },{icon:'eye'});
   function finish(trail:boolean){
+    const signs=trail&&draft&&o.surface==='boardwalk'?boardwalkSigns(s,selected):undefined;
     if(plan.cmd.tiles.length){
       const result=app.run(plan.cmd,'path');
       if(!result.ok){note.textContent=result.reason??'Check your path.';return;}
     }
     close();
-    if(trail)app.planTrail(selected.map(e=>e.id));
+    if(!trail)return;
+    if(signs){
+      // Check the stops guests would actually use, including the walk
+      // back to the gate. Allow editing a long outing before posting it.
+      if(traceTrail(s,signs.stops.map(id=>trailStop(s,id))).ready){
+        const result=app.run({type:'trail',plan:signs},'click');
+        if(result.ok){
+          app.toast(signs.name+' is open. Follow the paw prints.','good',
+            ()=>app.manageGuests('trails',undefined,result.created?.[0]));
+          return;
+        }
+      }else app.toast('Check the stops and return time before opening this trail.','info');
+    }
+    app.planTrail(selected.map(e=>e.id));
   }
   const build=btn('Build path',()=>finish(false),{kind:'main',icon:'check'});
   const trail=btn('Build & plan trail',()=>finish(true),{icon:'signpost',
     title:'Open these stops in Guest management to review and save the trail.'});
-  function refresh(fit=false){
-    plan=viewingPath(s,selected,o);
+  function refresh(fit=false,proposal?:typeof plan){
+    plan=proposal??viewingPath(s,selected,o);
     if(fit)map.refocus(bounds(selected,true));else map.draw();
+    road.value=o.surface;trim.value=o.edging??'';
+    gate.checked=o.gate;clear.checked=o.clear;loop.checked=!!o.loop;
+    upgrade.checked=!!o.upgrade;upgradeRow.hidden=!plan.upgrades.size;
+    const upgraded=o.upgrade?plan.upgrades.size:0;
+    upgradeKey.hidden=!upgraded;
+    upgradeCount.textContent='· '+plural(plan.upgrades.size,'tile');
+    trim.options[0].textContent=upgraded?'Keep borders':'None';
+    const signs=draft&&o.surface==='boardwalk'&&selected.length>1?boardwalkSigns(s,selected):undefined;
+    preset.querySelector('span')!.textContent=draft?'Restore draft':'Link by boardwalk';
+    preset.title=draft?'Return to the layout before the suggestion.':'Preview a boardwalk to nearby animals. Keep your paths or replace their paving.';
+    prompt.textContent=!draft?'Preview up to 3 stops with a return loop where it fits.':
+      signs?plural(signs.stops.length,'stop')+(plan.back?' · Return loop':'')+' · '+signs.name:
+      selected.length===1?'Select another exhibit on the map to add a stop.':'Choose Boardwalk to add paw signs.';
     for(const [i,b] of sideBtns.entries()){
       b.setAttribute('aria-pressed',String(o.sides.includes(SIDES[i])));
     }
@@ -168,31 +220,42 @@ export function pathPlanner(app:App,id:number,close:()=>void){
     }));
     const n=plan.cmd.tiles.length,full=(s.state.trails?.length??0)>=MAX_TRAILS;
     stats.textContent=plural(plan.views.size,'viewing tile')+(plan.cut.length?' · '+plural(plan.cut.length,'tile')+' out of reach':plan.planned.size?' · Entrance connected':'');
+    const closed=signs&&selected.find(e=>e.viewPlan?.pace==='pause'||!s.d.animalsIn(e.id).length);
+    const same=signs&&s.state.trails?.find(t=>sameOrder(t.stops,signs.stops));
     const warning=plan.issue||(!plan.views.size?'No clear view here. Try Best side or edit the fence.':
-      plan.cut.length?'Guests need a link to the entrance.':selected.length>1&&full?'Retire a trail to make room for another.':'');
+      plan.cut.length?'Guests need a link to the entrance.':
+      same?'These stops are already on '+same.name+'.':
+      closed?'Check residents and visits at '+closed.name+' before opening.':
+      selected.length>1&&full?'Retire a trail to make room for another.':'');
     note.classList.toggle('warn',!!warning||!!plan.cleared);
-    note.textContent=[warning||(!n?'Already paved.':selected.length>1?'Review the stops and save your trail to invite guests.':'Link exhibits to create a guest trail.'),
+    note.textContent=[warning||(signs?(n?'Build and open a trail with paw signs. Undo signs and paving separately.':'Already paved. Add paw signs to invite guests.'):
+      !n?'Already paved.':selected.length>1?'Review the stops and save your trail to invite guests.':'Link exhibits to create a guest trail.'),
       plan.skipped.size?plural(plan.skipped.size,'tile')+' skipped.':'',
       plan.cleared?'Removes '+plural(plan.cleared,'plant or rock')+'.':''].filter(Boolean).join(' ');
-    cost.textContent=(s.state.freeBuild?'Unlimited funds':money(plan.cost))+' · '+plural(n,'new tile');
-    bill.textContent=plural(plan.planned.size-n,'existing tile')+' kept';
+    cost.textContent=(s.state.freeBuild?'Unlimited funds':money(plan.cost))+' · '+(upgraded?plural(upgraded,'upgrade'):plural(n,'new tile'));
+    bill.textContent=(upgraded?plural(n-upgraded,'new tile')+' · ':'')+plural(plan.planned.size-n,'existing tile')+' kept';
     build.disabled=!!plan.issue||!n;
+    build.querySelector('span')!.textContent=signs?'Pave only':'Build path';
     trail.hidden=selected.length<2;
-    trail.disabled=!!plan.issue||!!plan.cut.length||full;
-    trail.querySelector('span')!.textContent=n?'Build & plan trail':'Plan trail';
+    trail.disabled=!!plan.issue||!!plan.cut.length||full||!!closed||!!same;
+    trail.querySelector('span')!.textContent=signs?(n?'Build & open trail':'Open trail'):n?'Build & plan trail':'Plan trail';
+    trail.title=signs?'Invite guests with paw signs. Edit the trail in Guest management.':'Review and save the trail in Guest management.';
+    const opening=!!signs&&!trail.disabled;
+    build.classList.toggle('btn-main',!opening);build.classList.toggle('btn-plain',opening);
+    trail.classList.toggle('btn-main',opening);trail.classList.toggle('btn-plain',!opening);
     guest.disabled=!!plan.issue||!plan.views.size;
   }
   refresh();
   return h('div',null,h('div',{class:'pz-body ws-main vp-main'},
     h('div',{class:'pz-view'},map.buttons,map.canvas,
-      h('div',{class:'vp-key'},h('b',null,'Viewing path'),h('b',null,'Link'),h('b',null,'Existing'),h('span',null,'● Clear view'),h('span',null,'× Skipped')),
-      h('small',null,'Select an exhibit to link it. Mark ground to leave it clear. Select again to undo a mark.'),reset),
-    h('div',{class:'pz-right'},
+      h('div',{class:'vp-key'},h('b',null,'Viewing path'),h('b',null,'Link'),h('b',null,'Existing'),upgradeKey,h('span',null,'● Clear view'),h('span',null,'× Skipped')),
+      h('small',null,'Select exhibits to link them. Mark ground to keep it clear.'),reset,note),
+    h('div',{class:'pz-right'},quick,
       h('strong',null,'Viewing sides · '+first.name),
       h('div',{class:'pz-tabs'},sideBtns),h('div',{class:'pz-tabs'},best,around,wide),
       h('div',{class:'pz-choices'},h('label',null,'Surface',road),h('label',null,'Border',trim)),
-      h('label',null,gate,'Connect to the entrance'),h('label',null,clear,'Allow clearing plants and rocks'),
+      upgradeRow,h('label',null,gate,'Connect to the entrance'),h('label',null,clear,'Allow clearing plants and rocks'),
       h('strong',{class:'vp-section'},'Exhibit connections'),
-      h('div',{class:'vp-add'},picker,nearby),list,loopRow,stats,note)),
+      h('div',{class:'vp-add'},picker,nearby),list,loopRow,stats)),
     h('div',{class:'pz-footer'},h('div',null,cost,bill),guest,trail,build));
 }

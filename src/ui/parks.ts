@@ -4,6 +4,10 @@ import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
 import { GARDEN_FESTIVAL_CHALLENGE, COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
 import type { App } from './app.ts';
+import auroraSound from '../content/aurora-sound.zoo.txt';
+import auroraPhoto from './art/aurora-sound.webp';
+import canyonCreek from '../content/canyon-creek.zoo.txt';
+import canyonPhoto from './art/canyon-creek.webp';
 import whaleCoast from '../content/whale-coast.zoo.txt';
 import whalePhoto from './art/whale-coast.webp';
 import emeraldIsles from '../content/emerald-isles.zoo.txt';
@@ -93,8 +97,22 @@ export const islandPark:Park={
   start:[11,49,18],design:true,challenge:QUOKKA_QUEST,
 };
 
+export const auroraPark:Park={
+  name:'Aurora Sound',code:auroraSound,photo:auroraPhoto,
+  animals:10,species:3,size:56,highlights:['bowhead_whale','irish_elk'],
+  description:'Walk beneath a bowhead and her calf, then follow a boardwalk over the sound to Irish elk and Elasmotherium.',
+  start:[28,23,33],design:true,
+};
+
+export const canyonPark:Park={
+  name:'Canyon Creek',code:canyonCreek,photo:canyonPhoto,
+  animals:15,species:4,size:40,highlights:['bobcat','ringtail'],
+  description:'Follow the paw prints across two bridges. Spot a bobcat kitten on the bluff, meet the ringtails and catch a talk beside the jackrabbits.',
+  start:[17,24,21],design:true,
+};
+
 export const parks: Park[] = [
-  whalePark,islandPark,
+  auroraPark,whalePark,islandPark,canyonPark,
   {
     name:'Andean Gardens',
     code:andes,

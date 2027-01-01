@@ -19,6 +19,24 @@ export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3
 const GREENS: Record<Season, [string, string, string]> = { spring: ['#A5D862', '#6DB445', '#3F8534'], summer: ['#8FCB55', '#5CA43C', '#357A2E'], autumn: ['#A3BF55', '#76963F', '#4E6B2E'], winter: ['#7DA65E', '#527F48', '#34593A'] };
 const FLOWERS: [string, string, string][] = [['#F2433F', '#FFC928', '#FFFFFF'], ['#F78FB6', '#FFFFFF', '#8A4FCB'], ['#FFD43A', '#FF8A3D', '#FFF3C4']];
 
+// Two additional draw variants for an untrimmed boardwalk over water.
+// They share the rope spacing and add no paid border to the player's map.
+export const PIER_RAIL=2,PIER_END=3;
+function pier(k:Kit,end:boolean){
+  const x=(end?1:-1)*PIECE/2,teal='#17515a',gold='#e3a554';
+  k.box(.061,.58,.06,'#654535',{p:[x,.011,0],top:'#956943'});
+  k.box(.075,.07,.074,teal,{p:[x,.026,0],top:gold});
+  k.box(.072,.063,.072,teal,{p:[x,.266,0],top:gold});
+  k.box(.078,.017,.078,gold,{p:[x,.303,0]});
+  if(end)return;
+  k.box(PIECE+.003,.048,.081,'#694932',{p:[0,.003,0],top:'#C49057'});
+  k.box(PIECE+.003,.028,.053,'#895233',{p:[0,.277,0],top:'#E2AF72'});
+  for(const y of [.114,.187]){
+    k.tube([[-.25,y,0],[0,y-.021,0],[.25,y,0]],[.008,.008,.008],'#E6CF96',{seg:4});
+  }
+  k.box(.195,.035,.027,teal,{p:[0,.247,.012]});
+  k.box(.153,.021,.013,'#ffdf8f',{p:[0,.246,.03]});
+}
 /** A dressed block with its top edges taken off. */
 function block(k: Kit, x: number, l: number, h: number, d: number, side: string, top: string): void {
   const a = l / 2, b = d / 2, c = 0.014, y = h - c, low = (i: number, j: number, q: number, v: number): V3 => [x + i * (a - q), v, j * (b - q)], round: [number, number][] = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
@@ -29,7 +47,9 @@ function block(k: Kit, x: number, l: number, h: number, d: number, side: string,
 /** One piece, standing on y = 0. */
 export function edgingModel(id: EdgingId, kind: number, season: Season): BufferGeometry {
   const k = new Plant(), r = seeded(kind * 31 + id.length * 7 + 3), T = GREENS[season];
-  if (id === 'stone') {
+  if(id==='rope'&&kind>=PIER_RAIL){
+    pier(k,kind===PIER_END);
+  } else if (id === 'stone') {
     const at = kind ? [0.15, 0.19, 0.16] : [0.18, 0.15, 0.17], sides = ['#B7AF9F', '#A79F90', '#C2BAAA'], tops = ['#DDD6C6', '#CFC7B6', '#E6E0D2']; let x = -PIECE / 2;
     at.forEach((l, i) => { const q = (i + kind) % 3; block(k, x + l / 2, l - 0.012, 0.088 + (i % 2) * 0.008, 0.1, sides[q], tops[q]); x += l; });
   } else if (id === 'timber') {

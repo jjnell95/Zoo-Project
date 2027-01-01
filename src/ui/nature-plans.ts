@@ -65,6 +65,10 @@ const hints:Partial<Record<PlanSpecies,string>>={
   cape_porcupine:'Try quiver trees against the rocks and low dune grass near the viewing path.',
   addax:'Let the herd graze in the open. Place the tallest planting beyond the dunes.',
   sand_cat:'Leave a route between the den and the rocks for the kitten to follow its mother.',
+  bobcat:'Keep the lookout clear. Try Track a sound to see the cat turn its head and ears.',
+  ringtail:'Put a slab near the glass. Try Raise the tail to watch the dark and pale rings move together.',
+  jackrabbit:'Leave a sandy lane between shrubs. Try Listen for footsteps to watch the ears turn independently.',
+  gambels_quail:'Group bushes around a clearing. Try Keep watch to see one quail raise its head above the covey.',
   roadrunner:'Keep a long clearing between the clumps of desert grass for running.',
 };
 
@@ -77,7 +81,7 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
   const hunters=new Set<PlanSpecies>(WILD_HUNTERS);
   for(const {choices} of regions)for(const id of choices)if(HUNTERS.has(id))hunters.add(id);
   const groups:{id:string; label:string; picture:HTMLElement; choices:PlanSpecies[]}[]=[
-    {id:'whales',label:'Whales',picture:app.portrait('species','right_whale'),choices:[...OCEAN_WHALES]},
+    {id:'whales',label:'Whales',picture:app.portrait('species','right_whale'),choices:[...OCEAN_WHALES,'bowhead_whale']},
     {id:'hunters',label:'Predators',picture:app.portrait('species','sumatran_tiger'),choices:[...hunters]},
     {id:'isles',label:'Islands',picture:app.portrait('species','quokka'),choices:[...ISLAND_LAND,...ISLAND_SEA]},
     ...regions,

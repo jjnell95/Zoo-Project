@@ -1,8 +1,8 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { walksOnBed } from '../core/marine.ts';
 import { glassRoof, clearGallery } from './gallery-height.ts';
 import { bodyFor } from './animal-mind.ts';
 import type { Animal, Sim } from '../core/types.ts';
-import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { bedRadius, tankBed } from './tank-bed.ts';
@@ -40,7 +40,7 @@ export function reefLevel(s:Sim,exhibit:number,x:number,y:number){
       top=Math.max(top,def.height*p.scale*u*u*(3-2*u));
     }
   }
-  return Math.min(TANK_DEPTH-.45,top);
+  return Math.min(depthOf(s,exhibit)-.45,top);
 }
 
 export function placeOnReef(s:Sim,a:Animal){
@@ -50,7 +50,7 @@ export function placeOnReef(s:Sim,a:Animal){
     // In a new or paused aquarium the crawler should already be resting
     // on the sand, or on top of a gallery, before its first walking tick.
     const floor=tankBed(s,a,bodyFor(s,a),0).ahead;
-    a.pz=a.tz=a.z=Math.min(TANK_DEPTH-.45,floor)+(a.species==='spider_crab'?.02:.002);
+    a.pz=a.tz=a.z=Math.min(depthOf(s,a.exhibit)-.45,floor)+(a.species==='spider_crab'?.02:.002);
     return;
   }
   if(!octopod(a.species)){

@@ -19,7 +19,7 @@ export const DAYS_PER_MONTH = 30;     // every month has 30 days. A year at 1x i
 export const TICKS_PER_MONTH = TICKS_PER_DAY * DAYS_PER_MONTH; // 600
 export const START_YEAR = 1;           // the calendar reads "March, Year 1"
 export const DOLLARS = 10;            // the sim counts in tens of dollars. Show money only through src/core/money.ts
-export const TANK_DEPTH = 2.2;        // water column height in a glass tank, world units
+export const TANK_DEPTH = 2.2;        // default water column height in a glass tank, world units
 
 /** Rotation in quarter turns clockwise seen from above. 0 = front faces south (+y), 1 = west, 2 = north, 3 = east. */
 export type Rot = 0 | 1 | 2 | 3;
@@ -240,6 +240,7 @@ export interface Exhibit {
   id: number; name: string; tiles: number[];       // tile indices
   gate: number;                                    // edge id of the service gate, -1 if none
   gateManual: boolean;
+  tankDepth?:import('./tank-depth.ts').TankDepth;
   tankLight?:import('./tank-light.ts').TankLight;
   tank: boolean; salinity: 'fresh' | 'salt'; waterQuality: number; // 0..100, tanks and ponds
   food: number;                                    // meals on hand, 0..
@@ -431,7 +432,7 @@ export type Command =
   | { type:'divideExhibit'; exhibit:number; spare:number[]; barrier:BarrierId; species?:SpeciesId; adults?:number }
   /** Move a boundary in one edit. A tile in the neighbouring exhibit
    * identifies the other side even if redo has assigned a new ID. */
-  | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
+  | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[]; slide?:boolean; match?:boolean }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
   | { type:'stylePlants'; exhibit:number; items:{def:PropId;x:number;y:number;form?:PlantForm;rot?:number;scale?:number}[] }
   | { type: 'prop'; garden?:true; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
@@ -493,6 +494,7 @@ export type Command =
   | { type:'browseDeck'; building:number; mode:'open'|'talk'|'cancel' }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
+  | { type: 'tankDepth'; exhibit:number; depth:import('./tank-depth.ts').TankDepth }
   | { type: 'tankLight'; exhibit:number; light:import('./tank-light.ts').TankLight|null }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
   | { type: 'setMarketing'; level: 0 | 1 | 2 | 3 }

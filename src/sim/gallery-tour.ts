@@ -6,13 +6,23 @@ import { buildingTrial } from './sim.ts';
 import { moveAnimals } from './animals.ts';
 import { tickStaff } from './staff.ts';
 
-type Choice=Extract<Command,{type:'gallery'}>;
+type Choice=Extract<Command,{type:'gallery'|'aviary'}>;
 export interface Crossing {e:Exhibit;start:number;end:number}
 
 /** Follow matching doors in both directions. A perpendicular span is
  * a different walk even where the two tanks share a wall. */
 export function routeThrough(s:Sim,id:number){
   const home=s.d.byId.exhibit(id),w=s.state.world;
+  if(home?.aviary){
+    const r=home.aviary,across=galleryStride(w.w,r)===1;
+    const length=galleryTiles(w.w,r).length,stops=[{e:home,start:0,end:length}];
+    const point=(d:number)=>{
+      const at=clamp(d,.174,length-.174);
+      const x=tx(w,r.from)+(across?at:.5),y=ty(w,r.from)+(across?.5:at);
+      return {x,y,base:groundY(w,x,y),room:stops[0]};
+    };
+    return {stops,across,length,point,first:1.07,reverse:false};
+  }
   if(!home?.gallery)return;
   const rooms=[home],across=galleryStride(w.w,home.gallery)===1;
   const ends=[];
@@ -50,7 +60,7 @@ export function routeThrough(s:Sim,id:number){
 export function tourPassage(park:Sim,id:number,order?:Choice){
   const sim=buildingTrial(park);
   if(order){
-    if(order.exhibit!==id||!order.gallery)return;
+    if(order.exhibit!==id||!(order.type==='gallery'?order.gallery:order.route))return;
     const result=sim.apply(order);
     if(!result.ok)return;
   }

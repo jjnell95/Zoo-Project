@@ -1,3 +1,4 @@
+import { tankDepth, depthOf, depthAt } from '../core/tank-depth.ts';
 import { activeToy } from '../core/enrichment.ts';
 import { penguin } from '../core/dive.ts';
 import { Galleries } from './view-gallery.ts';
@@ -43,7 +44,6 @@ import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
 import { arena } from '../sim/shows.ts';
 import { shellAt } from '../core/otter.ts';
-import { TANK_DEPTH } from '../core/types.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
@@ -253,7 +253,7 @@ export class Stage {
     if (ref.type === 'building') { const h = b.building(ref.id); if (!h) return null; const s = buildingSpot(sim, h.def, h.x, h.y, h.rot); return { x: s.x, y: s.y, z: s.z }; }
     const p = ref.type === 'animal' ? b.animal(ref.id) : ref.type === 'guest' ? b.group(ref.id) : b.staff(ref.id); if (!p) return null;
     if('dive' in p&&p.dive?.tiles.length){
-      const d=divePose(w,p.dive,sim.state.tick-1+alpha);
+      const d=divePose(w,p.dive,sim.state.tick-1+alpha,depthAt(sim,p.dive.tiles[0]));
       return {x:d.x,y:groundY(w,d.x,d.y)+d.depth-.21,z:d.y};
     }
     if ('journey' in p && p.journey && p.journey.car >= 0) {
@@ -282,7 +282,7 @@ export class Stage {
       const tank=w?.bill?.stage==='tank' && sim.d.byId.exhibit(w.tank);
       const ring=tank && arena(sim,venue,tank);
       const turn=venue.rot*Math.PI/2+Math.PI/2;
-      const spot=ring ? {x:ring.x, up:groundY(sim.state.world,ring.x,ring.y)+TANK_DEPTH-.21, y:ring.y} :
+      const spot=ring ? {x:ring.x, up:groundY(sim.state.world,ring.x,ring.y)+tankDepth(tank||undefined)-.21, y:ring.y} :
         {x:at.x+.28*Math.cos(turn), up:at.y+.78, y:at.z+.28*Math.sin(turn)};
       const frame='show/'+venue.id+'/'+(tank?tank.id:0)+'/'+rig.width+'/'+rig.height;
       if(frame!==this.framed){
@@ -398,7 +398,7 @@ export class Stage {
           rig.activity('barrel',Math.atan2(dy,dx),1.65,length,height);
         }else if(watched.plan==='forage'&&watched.species==='archerfish'&&watched.act==='enrich'&&rig.automaticFrame){
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
-          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.035;
+          spot.up=groundY(sim.state.world,at.x,at.z)+depthOf(sim,watched.exhibit)+.035;
           spot.x+=dx*.365;spot.y+=dy*.365;
           length=1.385;height=.913;
           rig.activity('hunt',Math.atan2(dy,dx),1.46,length,height);
@@ -422,7 +422,7 @@ export class Stage {
             rig.activity('forage',Math.atan2(dy,dx),1.285,length,height);
           }
         }else if(watched.plan==='breach'&&rig.automaticFrame){
-          const surface=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH;
+          const surface=groundY(sim.state.world,at.x,at.z)+depthOf(sim,watched.exhibit);
           const whale=sideBreach(watched.species);
           spot.up+=(surface-spot.up)*.46+(whale?f.length*.094:0);
           length=f.length*(whale?1.18:1.36);
@@ -431,7 +431,7 @@ export class Stage {
         }else if(rafting&&other&&rig.automaticFrame){
           const group=watched.raft!;
           spot.x=(at.x+other.x)*.5;spot.y=(at.z+other.z)*.5;
-          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.052;
+          spot.up=groundY(sim.state.world,at.x,at.z)+depthOf(sim,watched.exhibit)+.052;
           length=Math.max(f.length,this.animals.framing(sim,partner).length)*1.15;
           height=length*.54;
           rig.activity('otter-'+Math.min(watched.id,partner.id),group.heading+(group.role==='companion'?0:1.24),
@@ -539,12 +539,12 @@ export class Stage {
         }
         if(rafting&&other){
           sight.swimmer={x:(at.x+other.x)*.5,z:(at.z+other.z)*.5,
-            up:groundY(sim.state.world,at.x,at.z)+TANK_DEPTH,heading:watched.raft!.heading,
+            up:groundY(sim.state.world,at.x,at.z)+depthOf(sim,watched.exhibit),heading:watched.raft!.heading,
             length:Math.max(f.length,this.animals.framing(sim,partner).length),
             spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
-        }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
+        }else if(watched.act!=='show'&&watched.z>depthOf(sim,watched.exhibit)-.38*f.length-.15)
           sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading,
-            wake:breachWake(watched,sim.state.tick-1+alpha,lerp(watched.pz,watched.z,alpha)-TANK_DEPTH)};
+            wake:breachWake(watched,sim.state.tick-1+alpha,lerp(watched.pz,watched.z,alpha)-depthOf(sim,watched.exhibit))};
         if(puzzle&&watched.invitedTo)sight.venue=watched.invitedTo;
         if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;

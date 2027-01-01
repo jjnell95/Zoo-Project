@@ -1,16 +1,18 @@
+import { CANOPY_RISE } from '../core/aviary.ts';
 import type { GalleryStyle } from '../core/gallery.ts';
 import { Kit } from './kit.ts';
 
 const timber={
   brass:['#a0673e','#b9794d','#694129','#254a40','#ddac62','#43474a'],
   lagoon:['#ab9068','#cbb082','#674735','#135365','#ed9c41','#6f766b'],
+  aurora:['#916348','#d09665','#3c393c','#13536b','#6ff5d4','#646475'],
   pearl:['#73827e','#85938f','#495351','#f3ebce','#d49c45','#637882']
 };
 const wire='#445047',edge='#f6d598';
 
 // Bays run east. Keep the deck level with the path. A low cable balustrade
 // leaves the sightline open for a child, even at a stop on the boardwalk.
-export function birdBay(style:GalleryStyle){
+export function birdBay(style:GalleryStyle,raised=false){
   const k=new Kit(),[wood,light,dark,paint,cap]=timber[style];
   k.box(1,.049,.916,dark,{p:[0,.013,0]});
   for(let i=0;i<7;i++)
@@ -20,7 +22,27 @@ export function birdBay(style:GalleryStyle){
     k.box(.063,.317,.058,paint,{p:[0,.171,z]});
     k.box(.075,.02,.067,cap,{p:[0,.326,z]});
     k.box(1,.033,.063,dark,{p:[0,.291,z],top:light});
+    // Inset foot lights and brass post sleeves, below a child's eye line.
+    k.box(.09,.07,.079,dark,{p:[0,.076,z],top:cap});
+    k.box(.64,.016,.024,style==='aurora'?cap:edge,{p:[0,.073,z-side*.035]});
+    k.box(.079,.028,.072,edge,{p:[0,.263,z]});
+    if(style==='aurora')k.box(.081,.039,.071,cap,{p:[0,.348,z],top:edge});
     for(const y of [.145,.205])k.box(1,.009,.01,wire,{p:[0,y,z]});
+  }
+  if(raised){
+    // Tall paired piles and knee braces leave an open aisle below the deck.
+    for(const sign of [-1,1]){
+      const z=.407*sign;
+      k.box(1,.095,.087,dark,{p:[0,-.049,z]});
+      k.box(.1,CANOPY_RISE+.19,.092,wood,{p:[0,-CANOPY_RISE*.5-.1,z]});
+      k.box(.13,.22,.13,paint,{p:[0,.065-CANOPY_RISE,z],top:cap});
+      for(const d of [-1,1]){
+        k.box(.057,.55,.059,dark,{p:[d*.18,-.255,z],r:[0,0,-d*.79]});
+      }
+      k.box(.129,.069,.117,paint,{p:[0,-.462,z],top:cap});
+      k.box(1,.016,.012,cap,{p:[0,-.024,z+sign*.046]});
+    }
+    return k.build().translate(0,CANOPY_RISE,0);
   }
   return k.build();
 }
@@ -68,5 +90,36 @@ export function birdCurtain(){
   for(const sign of [-1,1])k.box(.785,.531,.006,'#fff',{p:[.453,.489,sign*.447]});
   for(const x of [.066,.829])for(let i=-3;i<=3;i++)
     k.box(.004,.628,.089,'#fff',{p:[x+i%2*.007,.384,i*.093]});
+  return k.build();
+}
+
+// A timber lift house on each fence line. Its copper gable and paired
+// lanterns mark the way up when viewed from outside the exhibit.
+export function canopyLift(style:GalleryStyle){
+  const k=new Kit(),[wood,light,dark,paint,cap,rock]=timber[style],h=CANOPY_RISE;
+  for(const s of [-1,1]){
+    const z=s*.438;
+    k.box(.96,.21,.109,rock,{p:[.475,.095,z],top:light});
+    k.box(.84,h-.16,.033,paint,{p:[.475,h*.5+.07,z]});
+    for(const x of [.066,.89]){
+      k.box(.088,h+.81,.093,dark,{p:[x,(h+.81)/2,z]});
+      for(const y of [.27,h-.1,h+.73])k.box(.113,.074,.118,cap,{p:[x,y,z]});
+      k.box(.066,.18,.068,'#ffe2a1',{p:[x,h+.59,z*.82]});
+    }
+    for(const x of [.3,.48,.66])k.box(.047,h-.4,.067,wood,{p:[x,h*.5+.08,z]});
+    k.box(.98,.089,.11,wood,{p:[.477,h+.811,z],top:cap});
+    k.box(1.19,.064,.631,paint,{p:[.47,h+.949,s*.267],r:[s*.41,0,0]});
+    k.box(1.21,.042,.055,dark,{p:[.47,h+.84,s*.55],top:cap});
+    for(const x of [.02,.32,.62,.92])k.box(.025,.024,.628,cap,{p:[x,h+.989,s*.267],r:[s*.41,0,0]});
+    k.box(.11,.23,.097,'#ffdd82',{p:[-.043,.627,z]});
+    k.box(.152,.038,.135,paint,{p:[-.043,.76,z],top:cap});
+    k.box(.086,.61,.29,light,{p:[.105,.315,s*.154]});
+    k.box(.04,.43,.21,paint,{p:[.05,.336,s*.149]});
+    k.box(.042,.032,.17,edge,{p:[.032,.327,s*.149],r:[-s*.48,0,0]});
+  }
+  k.box(1.23,.054,.088,cap,{p:[.47,h+1.087,0]});
+  k.box(.08,h-.64,.84,dark,{p:[.053,h*.5+.331,0]});
+  k.box(.09,.112,.93,paint,{p:[.034,.71,0],top:cap});
+  k.box(.08,.296,.82,paint,{p:[.044,h+.16,0],top:light});
   return k.build();
 }

@@ -12,7 +12,7 @@ type Order=Extract<Command,{type:'gallery'}>;
 
 /** Keep the original planting in drifts. A clump moves together, at the
  * same offsets, with the same IDs and rotations. Use each vacancy once. */
-export function makeRoom(s:Sim,e:Exhibit,g:Gallery){
+export function makeRoom(s:Sim,e:Exhibit,g:Gallery,canMove?:(from:number,to:number)=>boolean){
   const w=s.state.world,span=galleryTiles(w.w,g),clear=new Set(span);
   const out:Prop[]=[],moved:Prop[]=[],lost:Prop[]=[];
   let obstacle=e.gateManual&&atPortal(s,e.gate,g)?'Service gate':'';
@@ -28,6 +28,7 @@ export function makeRoom(s:Sim,e:Exhibit,g:Gallery){
     const x=tx(w,t),y=ty(w,t);
     for(let i=0;i<available.length;i++){
       const target=available[i],dx=tx(w,target)-x,dy=ty(w,target)-y;
+      if(canMove&&!canMove(t,target))continue;
       const dist=dx*dx+dy*dy;
       if(dist<low){choice=i;low=dist;}
     }
@@ -54,7 +55,7 @@ export function doorways(s:Sim,g:Gallery,reach=true){
     const join=t>=0&&(!link||galleryStride(w.w,link)===step)&&
       Math.abs(tileLevel(s,tx(w,t),ty(w,t))-tileLevel(s,tx(w,end),ty(w,end)))<=(link?0:2);
     const open=join&&walkable(s,t);
-    return {tile:t,open,linked:reach&&open&&connected(s,t),tank:!!link&&open,
+    return {tile:t,join,open,linked:reach&&open&&connected(s,t),tank:!!link&&open,
       next:t>=0?s.d.exhibitAt[t]:0};
   });
 }

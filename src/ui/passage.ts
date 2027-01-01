@@ -1,3 +1,4 @@
+import { link } from '../sim/path-link.ts';
 import { tourPassage } from '../sim/gallery-tour.ts';
 import { GALLERY_STYLES, sameGallery } from '../core/gallery.ts';
 import { tx, ty } from '../core/grid.ts';
@@ -173,6 +174,23 @@ export function passageEditor(app:App,id:number,close:()=>void,align?:number){
       b.disabled=fresh&&!ok;
       fill(controls,b);
     }else fill(controls);
+    // Only attach to a built door. Keep the gallery draft and the path
+    // as separate undo steps, and never clear scenery to make the link.
+    if(!fresh&&!remove)line.doors.forEach((d,i)=>{
+      if(!d.join||d.next||d.linked)return;
+      const path=link(s,[d.tile],'boardwalk',false);
+      if(!path?.tiles.length)return;
+      const cmd:Command={type:'path',tiles:path.tiles,path:'boardwalk'};
+      const q=s.preview(cmd);
+      if(!q.ok)return;
+      const side=(horizontal?['west','east']:['north','south'])[i];
+      const cost=s.state.freeBuild?'': ' · '+money(q.cost);
+      controls.append(btn('Add '+side+' boardwalk · '+plural(path.tiles.length,'tile')+cost,()=>{
+        const result=app.run(cmd,'place');
+        if(!result.ok){note.textContent=result.reason??'Check the route.';return;}
+        close();app.passage(id);
+      },{icon:'path',title:'Connect this door to the nearest reachable guest path'}));
+    });
     controls.hidden=!controls.childElementCount;
     const path=line.linked?line.open===2?'Through route':'One entrance · Guests turn back inside':
       line.open?'Connect a path to the zoo entrance.':'Add a path at either end to admit guests.';

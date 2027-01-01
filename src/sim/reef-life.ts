@@ -1,9 +1,10 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { followClams, seekClams } from './clam-beds.ts';
 import { preyFor } from '../core/bottom-hunt.ts';
 import { followPrey, huntOnBed } from './bottom-hunt.ts';
 import { shellAt, shellfish } from '../core/otter.ts';
 import { PROPS, SPECIES } from '../content/index.ts';
-import { TANK_DEPTH, type Animal, type Prop, type Sim } from '../core/types.ts';
+import { type Animal, type Prop, type Sim } from '../core/types.ts';
 import { dietFor, foragesOn, reefMotion, hunt, sightLine } from '../core/reef-life.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -59,14 +60,14 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
   const body=bodyFor(s,a),huntFlying=a.species==='archerfish';
   let goal:Prop|undefined,best=-Infinity,heading=0;
   for(const p of garden(s,a.exhibit)){
-    if(!foragesOn(v,p.def)||!huntFlying&&clearance(body,p,v.angle)>TANK_DEPTH-.234)continue;
+    if(!foragesOn(v,p.def)||!huntFlying&&clearance(body,p,v.angle)>depthOf(s,a.exhibit)-.234)continue;
     if(peers.some(b=>b!==a&&b.plan==='forage'&&b.tx===p.x&&b.ty===p.y))continue;
     const dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy);
     const bearing=Math.atan2(dy,dx),r=huntFlying?sightLine:reach(body,p,v.angle,v.forward);
     const score=1.39*hash2(p.id,a.id,Math.floor(s.state.tick/113))-.184*d-.23*Math.abs(angDiff(a.heading,bearing));
     if(score<best)continue;
     if(!straight(s,a.x,a.y,p.x,p.y,0,0))continue;
-    const z=huntFlying?TANK_DEPTH-.18:clearance(body,p,v.angle)+.038;
+    const z=huntFlying?depthOf(s,a.exhibit)-.18:clearance(body,p,v.angle)+.038;
     // A tall sponge next to this patch might block the direct
     // approach. Test the entire body from alternating directions.
     for(let i=0;i<16;i++){
@@ -91,7 +92,7 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
   if(!goal)return;
   const p=goal;
   return ()=>{
-    a.tx=p.x;a.ty=p.y;a.tz=huntFlying?TANK_DEPTH:high(p);a.biteHeading=heading;
+    a.tx=p.x;a.ty=p.y;a.tz=huntFlying?depthOf(s,a.exhibit):high(p);a.biteHeading=heading;
     a.plan='forage';a.act='swim';
     a.actUntil=s.state.tick+91+Math.ceil(Math.hypot(a.x-p.x,a.y-p.y)*27/SPECIES[a.species].speed);
   };
@@ -115,10 +116,10 @@ export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const pose=reefMotion(a,s.state.tick),shell=shellAt(a,s.state.tick);
   const near=d<.293;
   const bed=tankBed(s,a,body,near?0:speed,p);
-  const target=insect?TANK_DEPTH-.181+(jump?.catching??0)*.097:clearance(body,p,v.angle)+.038;
+  const target=insect?depthOf(s,a.exhibit)-.181+(jump?.catching??0)*.097:clearance(body,p,v.angle)+.038;
   const move=pose?(1-pose.reach)*recoil(body)*pose.engage:0;
-  const depth=target+move+(TANK_DEPTH-.1-target)*(shell?.climb??0);
-  const z=clamp(Math.max(depth,bed.ahead+.116),.062,TANK_DEPTH-(insect?.059:shell?.1:.23));
+  const depth=target+move+(depthOf(s,a.exhibit)-.1-target)*(shell?.climb??0);
+  const z=clamp(Math.max(depth,bed.ahead+.116),.062,depthOf(s,a.exhibit)-(insect?.059:shell?.1:.23));
   a.pz=a.z;
   a.z+=clamp((z-a.z)*(jump?.69:shell?.56:.25),-.049,.061);
   if(!near){

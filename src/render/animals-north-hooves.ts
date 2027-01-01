@@ -106,20 +106,48 @@ function rack(s:Shape,elk:boolean) {
   }
 }
 
-function deer(elk:boolean):RigSpec{
+/** Broad, flattened palms sweep out to either side of the head. */
+function giantRack(s:Shape){
+  for(const z of [-1,1]){
+    const p=(x:number,y:number,w:number):V3=>[x,y,z*w];
+    s.tube([p(.957,1.938,.068),p(.988,2.084,.148),p(.946,2.198,.364),p(.807,2.275,.653)],
+      [.059,.055,.049,.063],'#91623F',6);
+    s.tube([p(.975,2.116,.215),p(1.162,2.215,.302),p(1.25,2.374,.321)],[.038,.026,.003],'#E4C195',5);
+    s.foil([[p(1.013,2.206,.391),p(.848,2.174,.399),.044],
+      [p(1.029,2.296,.628),p(.553,2.346,.605),.05],
+      [p(1.012,2.414,.885),p(.329,2.539,.843),.042],
+      [p(.921,2.577,1.096),p(.305,2.72,1.076),.029],
+      [p(.701,2.735,1.27),p(.47,2.767,1.244),.014]],[0,1,-z*.41],
+      ['#9C7147','#BD925F','#D7B37E','#EACD98']);
+    const tine=(a:V3,b:V3,c:V3,r=.039)=>s.jointed([a,b,c],[r,r*.58,.003],'#F3DBAA',5);
+    tine(p(.969,2.316,.746),p(1.145,2.467,.828),p(1.185,2.656,.815));
+    tine(p(.917,2.505,1.031),p(1.108,2.692,1.123),p(1.12,2.863,1.119));
+    tine(p(.735,2.644,1.185),p(.873,2.831,1.319),p(.846,3.012,1.375));
+    tine(p(.531,2.718,1.219),p(.471,2.932,1.383),p(.437,3.101,1.395));
+    tine(p(.357,2.652,1.034),p(.147,2.845,1.14),p(.097,3.002,1.172));
+    tine(p(.387,2.516,.864),p(.153,2.623,.884),p(.045,2.776,.855));
+    tine(p(.612,2.33,.657),p(.392,2.35,.633),p(.241,2.441,.579));
+  }
+}
+function deer(elk:boolean,giant=false):RigSpec{
   return {
-    size:elk?.633:.408,len:2.46,young:elk?.385:.36,female:elk?.785:.854,
+    size:giant?.764:elk?.633:.408,len:2.46,young:elk?.385:.36,female:elk?.785:.854,
     plan:{sleep:['sternal'],eat:elk?'graze':'browse',browse:.33,chin:.34,walkNeck:-.061,runNeck:-.244,headDown:-.42,
       stride:elk?1.152:1.06,shy:elk?.32:.45,run:elk?'gallop':'bound',tail:'sway',tailRun:elk?.29:1.968,
       pose(j,c){
+        if(giant&&c.observing!==undefined){
+          const t=c.observing, rise=Math.sin(Math.PI*t);
+          j.rz[j.rig.head]+=.127*rise;
+          j.ry[j.rig.head]+=.43*rise*Math.sin(2*Math.PI*t);
+        }
         if(!elk)j.rz[j.at('tail')]-=.386*Math.max(0,c.p.ears-.32);
         if(elk&&c.act==='roar')j.rz[j.at('jaw')]-=.14*c.p.jaw;
       }
     },
     build(b){
       const calf=b.v.young,stag=b.v.male&&!calf,tag=calf?'spotted':stag?'stag':'doe';
-      const sienna=calf?'#C57A3E':elk?'#B68C5F':'#B67542', umber=calf?'#995330':elk?'#614331':'#85452C',
-        ruff=elk&&!calf?'#4B3229':umber,face=elk&&!calf?'#724E39':sienna,
+      const sienna=calf?'#C57A3E':giant?'#C68042':elk?'#B68C5F':'#B67542', umber=calf?'#995330':giant?'#58372A':elk?'#614331':'#85452C',
+        ruff=giant&&!calf?'#362622':elk&&!calf?'#4B3229':umber,face=elk&&!calf?'#724E39':sienna,
         rump=elk?'#F3D7A0':chalk, leg=elk&&!calf?'#805438':sienna;
       b.part('torso',null,[-.05,1.122,0],s=>{
         s.hull([[-.92,1.239,1.034,.065],[-.799,1.402,.886,.208],[-.544,1.498,.81,.293],[-.219,1.478,.765,.317],
@@ -145,7 +173,7 @@ function deer(elk:boolean):RigSpec{
         s.limb([[.383,1.125,strong?.362:.293,.224],[.563,1.322,strong?.345:.249,elk?.251:.203],
           [.758,1.58,strong?.254:.172,strong?.183:.131],[.949,1.821,.141,.109]],
           (a,i)=>a<37?ruff:elk?i===2?face:ruff:a>138&&i>0?chalk:sienna,{seg:8,soft:6});
-        if(elk&&!calf)pelt(s,{n:strong?72:44,close:strong?252:141,both:true,seed:39,tint:.33,
+        if(elk&&!calf)pelt(s,{n:giant?36:strong?72:44,close:giant?90:strong?252:141,both:true,seed:39,tint:.33,
           keep:(x,y)=>x>.536&&y>1.118,long:strong?.168:.105,wide:.112,
           flow:()=>[-.15,-1,.03],hang:.13,lift:.267});
       },{tag});
@@ -160,7 +188,7 @@ function deer(elk:boolean):RigSpec{
         s.stamp(stripe([[1.065,1.821],[1.132,1.789],[1.237,1.71]],[.028,.052,.002]),elk?'#493027':'#583824');
         s.stamp(blot(1.444,1.513,.024,7,.09,1.38,.75),'#171419');
         s.gaze(1.116,1.803,.037,undefined,{...DOE,tilt:-.298});
-        if(stag)rack(s,elk);
+        if(stag){if(giant)giantRack(s);else rack(s,elk);}
       },{tag});
       b.part('jaw','head',[1.127,1.668,0],s=>{
         s.limb([[1.077,1.708,.072,.096],[1.235,1.555,.069,.074],[1.393,1.437,.039,.056]],
@@ -188,4 +216,4 @@ function deer(elk:boolean):RigSpec{
     }
   };
 }
-export const elk=deer(true),whitetail=deer(false);
+export const irish_elk=deer(true,true),elk=deer(true),whitetail=deer(false);

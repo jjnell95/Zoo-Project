@@ -207,7 +207,7 @@ test('a bloom has a place for every fleck in the frames before the first tick',(
   const scene=new THREE.Scene(),bloom=new Currents(scene),s=land();
   const at={id:3,def:'plankton_spring',x:9,y:9,rot:0,open:true,condition:100} as Building;
   for(const tick of [-1,-.4,0,.6]){
-    bloom.flush(s.state.world,[at],tick,160,null);
+    bloom.flush(s,[at],tick,160,null);
     const points=scene.children[0] as THREE.Points,p=points.geometry.getAttribute('position');
     assert.ok(points.geometry.drawRange.count>30);
     for(let i=0;i<points.geometry.drawRange.count;i++)assert.ok(Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i)),`${tick} ${i}`);

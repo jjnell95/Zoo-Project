@@ -1,4 +1,4 @@
-/* A single way into the two wildlife routes, separate from park planning. */
+/* A single way into the wildlife routes, separate from park planning. */
 .field-pass,.field-stop {
   border:1px solid #947140;box-shadow:inset 0 0 0 1px #fff9dc,0 2px 1px #77542b35;
   border-radius:.52rem;cursor:pointer;display:flex;align-items:center;gap:.63rem;
@@ -29,8 +29,10 @@
 .field-intro {font-weight:600;color:#274a36;}
 .field-pages>small {font-size:.92rem;color:var(--caption);}
 .field-pages h3 {display:flex;align-items:center;gap:.4rem;margin:0 0 .43rem;color:#17475c;}
-.field-pages section {--wash:#a4d7e3;--ink:#275961;}
-.field-pages section+section {--wash:#bfdb91;--ink:#256045;}
+.field-aurora {--wash:#94e0da;--ink:#15566c;}
+.field-canyon {--wash:#f3b174;--ink:#884729;}
+.field-coast {--wash:#a4d7e3;--ink:#275961;}
+.field-isles {--wash:#bfdb91;--ink:#256045;}
 .field-pages h3::after {content:'';height:1px;flex:1;background:#bf9e65;order:1;}
 .field-pages h3,.field-stop {color:var(--ink);}
 .field-pages h3 span {order:2;background:var(--ink);font-size:.88rem;min-width:5.1rem;justify-content:center;}
@@ -50,6 +52,12 @@
 .field-stop:is(:hover,:focus-visible,[aria-busy=true]) {background:var(--ink);color:#fffbce;border-color:#264b35;}
 .field-stop:is(:hover,:focus-visible,[aria-busy=true]) small {color:#fff2c1;}
 .field-pages[aria-busy=true] .field-stop {cursor:wait;}
+@container mm (min-width:57rem) {
+  .field-aurora .field-cards {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .field-canyon .field-cards {grid-template-columns:repeat(4,minmax(0,1fr));}
+  .field-canyon .field-print {width:3.65rem;}
+  .field-canyon .field-stop {gap:.38rem;padding-right:.47rem;}
+}
 @container mm (max-width:57rem) {
   .field-cards {grid-template-columns:repeat(2,minmax(0,1fr));}
   .field-print {width:4rem;}

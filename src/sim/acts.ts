@@ -16,11 +16,11 @@ export interface DisplayPose {
   place:number;
   flight?:{phase:number;ticks:number}; // signed time, 0 at launch, 1 on re-entry
 }
-export function displayPose(p: MarineProgram, id: SpeciesId, time:number, i:number, n:number): DisplayPose {
+export function displayPose(p: MarineProgram, id: SpeciesId, time:number, i:number, n:number, water:number=TANK_DEPTH): DisplayPose {
   const cue=segment(p,time), u=cue.progress, h=Math.sin(Math.PI*u)**2;
   const seal=id==='south_american_sea_lion'||id==='sea_lion'||id==='harbor_seal'||id==='fur_seal';
   const leap=seal?.72:id==='beluga'?.91:id==='orca'?1.53:1.21;
-  const base=TANK_DEPTH-.105;
+  const base=water-.105;
   let z=base, travel=time, roll=0, rise=0, pitch:number|undefined;
   let flight:DisplayPose['flight'];
   // A submerged stroke builds speed, the body clears the water on a

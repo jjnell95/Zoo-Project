@@ -1,4 +1,4 @@
-// The adult side elevations are in metres. All three use the feline
+// The adult side elevations are in metres. These cats use the feline
 // stride and shoulder joints, with very different distal proportions.
 import { CAT, cat, type Cat } from './animals-hunters.ts';
 import type { RigSpec } from './animals-motion.ts';
@@ -6,7 +6,7 @@ import { bands, blot, shade, stripe, type Shape, type V2, type V3 } from './anim
 import { pelt } from './animals-pelt.ts';
 
 const ink='#302724', soot='#211B1C', milk='#F5ECDA';
-type Kind='wildcat'|'sand'|'lynx';
+type Kind='wildcat'|'sand'|'lynx'|'bobcat';
 type HeadPart = (s:Shape, x:number, y:number, k:number)=>void;
 
 /** Cupped ears. Sand cats have a low, unusually wide set. The lynx
@@ -17,9 +17,12 @@ function pinna(kind:Kind):HeadPart {
     const p=(u:number,v:number,d:number):V3=>[x+u*k,y+v*k,d*k];
     const base=p(-.125,sand?.149:.219,sand?.258:.195);
     const end=p(lynx?-.185:-.167,lynx?.59:sand?.446:.515,sand?.484:.301);
-    const edge=lynx?soot:sand?'#B88251':'#5F503F';
+    const edge=lynx||kind==='bobcat'?soot:sand?'#B88251':'#5F503F';
     s.leaf(base,end,(sand?.365:lynx?.289:.306)*k,[.92,.08,sand?.15:.32],
       edge,sand?'#E0BA97':lynx?'#AEA28F':'#C19B7E',{cup:.084*k,broad:sand?.54:.32,foot:.8});
+    if(kind==='bobcat'){
+      s.tube([p(-.16,.449,.28),p(-.172,.517,.303),p(-.202,.596,.303)],[.032*k,.024*k,.001*k],soot,4);
+    }
     if(lynx){
       s.tube([p(-.167,.498,.282),p(-.183,.576,.304),p(-.224,.683,.321),p(-.28,.747,.321)],
         [.04*k,.033*k,.012*k,.001*k],soot,4);
@@ -41,7 +44,7 @@ function pinna(kind:Kind):HeadPart {
 }
 
 function face(kind:Kind,cub:boolean):Pick<Cat,'eyes'|'ear'|'face'>{
-  const lynx=kind==='lynx',sand=kind==='sand';
+  const lynx=kind==='lynx'||kind==='bobcat',sand=kind==='sand';
   return {
     ear:pinna(kind),
     eyes(s,x,y,k){
@@ -141,6 +144,38 @@ export const canada_lynx:RigSpec={
           flow:(x,_,z)=>[x>.17?-.35:-.9,-1,z*.2],hang:.24,lift:.28,color:fur});
       },
       ...face('lynx',cub),
+    });
+  }
+};
+
+// The last band has a white underside that shows when the bobcat turns.
+export const bobcat:RigSpec={
+  size:.254,len:.913,young:.348,female:.895,
+  plan:{...CAT,headDown:-.41,walkNeck:-.198,tail:'still',tailRun:.183,look:1.24,
+    pose(j,c){
+      const t=c.observing??0,alert=Math.sin(Math.PI*t);
+      j.ry[j.rig.head]+=alert*.83*Math.sin(t*7.6);
+      j.rz[j.at('neck')]+=alert*.21;
+      for(const n of j.rig.ears)j.ry[n]+=alert*.55*Math.sin(t*17+j.rig.parts[n].side);
+    }},
+  build(b){
+    const cub=b.v.young,fur=cub?'#DBA775':'#C78854',spot=cub?'#653A2B':'#4C3027';
+    cat(b,{
+      L:.636,H:.482,D:.254,W:.126,rump:1.09,tuck:.039,neck:[.356,.493],nr:.117,S:.296,nose:.68,
+      leg:.037,paw:.054,coat:shade('#875136',fur,milk,34,116),main:fur,pale:milk,dark:ink,inner:'#F6CC99',
+      leather:'#8C4941',pawColor:'#E3B882',tag:cub?'kitten':'adult',
+      tail:[[-.257,.441,.037],[-.328,.43,.043],[-.383,.398,.041],[-.415,.353,.038],[-.431,.317,.021]],
+      tailPaint:bands(fur,spot),tail2Paint:(a,i)=>a>99?milk:i===0?fur:soot,
+      body(s){
+        for(let row=0;row<3;row++)for(let i=0;i<8;i++){
+          const x=-.238+.064*i+.021*(row%2),y=.284+.063*row+.016*Math.sin(i*5.3+row);
+          s.stamp(blot(x,y,.013+.004*Math.cos(i*2),6,.18,1.18,.81),spot);
+        }
+      },
+      arm(s){
+        for(let i=0;i<3;i++)s.stamp(stripe([[.154,.28-.033*i],[.21,.271-.033*i],[.267,.29-.033*i]],[.003,.016,.005]),spot);
+      },
+      ...face('bobcat',cub),
     });
   }
 };

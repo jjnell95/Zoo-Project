@@ -15,6 +15,10 @@
 .vp-key b::before {content:'';display:inline-block;width:.77em;height:.77em;border:1px solid #495337;border-radius:.2em;background:#2ce4d1;margin-right:.22rem}
 .vp-key b:nth-child(2)::before {background:#ffbc49}
 .vp-key b:nth-child(3)::before {background:#fff6cf}
+.vp-key b:nth-child(4)::before {background:#ae90ef}
+.vp-quick {display:flex;align-items:center;gap:.58rem;border-bottom:1px solid #bd9555;padding-bottom:.51rem}
+.vp-quick .btn {flex:none}
+.vp-quick small {color:#284e3f;font-weight:650;line-height:1.15;overflow-wrap:anywhere}
 .vp-section {padding-top:.45rem;border-top:1px solid #bd9555}
 .vp-list {max-height:9rem;overflow:auto;scrollbar-width:thin;border:1px solid #c7a96b;background:#fff1cb;border-radius:.52rem}
 .vp-list>div {padding:.25rem .44rem}
@@ -32,7 +36,8 @@
 @container mm (max-width:52rem) {
   .mm .vp-main {grid-template-columns:minmax(0,.96fr) minmax(0,1fr)}
   .mm .vp-main .btn {font-size:.84rem;padding-inline:.19rem}
-  .vp-main .pz-tabs .ic,.vp-add .ic {display:none}
+  .vp-main .pz-tabs .ic,.vp-add .ic,.vp-quick .ic {display:none}
+  .vp-quick {flex-wrap:wrap;gap:.28rem}
   .viewing-path .pz-footer {flex-wrap:wrap;gap:.35rem}
   .viewing-path .pz-footer>div {flex-basis:100%;flex-direction:row;justify-content:space-between}
   .viewing-path .pz-footer .btn {flex:1;padding-inline:.24rem}

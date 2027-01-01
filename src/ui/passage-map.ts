@@ -1,3 +1,4 @@
+import { wetAt } from '../sim/animal-nav.ts';
 import { galleryAt, galleryStride, type GalleryStyle } from '../core/gallery.ts';
 import { idx, inside, tx, ty } from '../core/grid.ts';
 import type { Exhibit, Sim } from '../core/types.ts';
@@ -7,6 +8,7 @@ import { h } from './dom.ts';
 export const finishes={
   lagoon:{name:'Lagoon',rib:'#1d5662',wood:'#f4ce92',pin:'#5ddbd4'},
   brass:{name:'Brass',rib:'#743920',wood:'#d88745',pin:'#ffe697'},
+  aurora:{name:'Aurora',rib:'#13536b',wood:'#204056',pin:'#5fffd9'},
   pearl:{name:'Pearl',rib:'#fff4e5',wood:'#4c7880',pin:'#ffb65c'}
 };
 
@@ -20,7 +22,7 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
   u=Math.max(u-2,0);v=Math.max(v-2,0);r=Math.min(w.w,r+2);d=Math.min(w.h,d+2);
   const scale=Math.max(6,Math.min(96,Math.floor(1920/Math.max(r-u,d-v))));
   const canvas=h('canvas',{width:(r-u)*scale,height:(d-v)*scale,tabindex:0,
-    role:'application','aria-label':'Choose a row or column in the '+(e.tank?'tank':'aviary'),
+    role:'application','aria-label':'Choose a row or column in the '+(e.tank?'tank':'exhibit'),
     'aria-description':'Select with arrow keys, or click and drag across the exhibit.'});
   const g=canvas.getContext('2d')!;
   const herd=s.d.animalsIn(e.id);
@@ -58,7 +60,7 @@ export function passageMap(s:Sim,e:Exhibit,select:(tile:number)=>void,cycle:(ste
         rect(x+.034,y+.034,.932,.932,'#dcc79d');
         rect(x+.088,y+.074,.82,.04,'#f5dfbb');
       }else if(tile){
-        rect(x+.013,y+.013,.974,.974,e.tank?(x+y)%2?'#52b8b0':'#55bcb4':(x+y)%2?'#83a569':'#89ac67');
+        rect(x+.013,y+.013,.974,.974,e.tank||wetAt(s,t)?(x+y)%2?'#52b8b0':'#55bcb4':(x+y)%2?'#83a569':'#89ac67');
         rect(x+.013,y+.013,.974,.04,e.tank?'#78d1c2':'#a2bc7b');
       }
       if(!tile){

@@ -1,9 +1,9 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { galleryFloor } from './gallery-height.ts';
 // Probe the floor along a swimmer's body. Only rigid specimens count.
 // Keep the thin part of a sponge or stem from raising a whole tile.
 // A flexible meadow is swimmable, an overhang has a wider footprint.
 import type { Animal, Prop, PropDef, Sim } from '../core/types.ts';
-import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import type { Body } from '../core/bodies.ts';
@@ -59,7 +59,7 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
     if(side>radius+.12||u< -aft-radius-.12||u>fore+lead+radius+.12)return;
     const off=u-clamp(u,-aft,fore);
     const under=clamp(1-(Math.sqrt(v*v+off*off)-radius*.69)/(radius*.36+.067),0,1);
-    const top=Math.min(z,TANK_DEPTH-.356);
+    const top=Math.min(z,depthOf(s,a.exhibit)-.356);
     if(under>0)floor=Math.max(floor,top*ease(under));
     if(!lead||u<=0)return;
     const cross=clamp((radius+.12-side)/(.118+.467*radius),0,1);

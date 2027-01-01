@@ -52,3 +52,27 @@
 .mm .dv-main .dv-group select:last-child {width:6.4rem;}
 .dv-main .sz-pick {gap:.12rem;font-size:.88rem;}
 .dv-main .pz-right {gap:.36rem;}
+
+.sz-growth {display:grid;gap:.38rem;padding:.5rem .58rem .58rem;border:1px solid #256c50;
+  background:linear-gradient(120deg,#1c574c,#133d36);color:#fff0bd;border-radius:.63rem;box-shadow:0 .15rem #6d562638;}
+.sz-growth>div,.sz-growth label {display:flex;align-items:center;gap:.4rem;justify-content:space-between;}
+.sz-growth b {font-size:1.09rem;}
+.sz-growth label {font-size:.9rem;color:#fff5d7;cursor:pointer;}
+.sz-growth input {accent-color:#ffc555;margin:0;}
+.mm .sz-growth .btn {font-size:.94rem;white-space:nowrap;min-height:2rem;padding:.28rem .5rem;}
+.mm .sz-growth .btn[aria-pressed=true] {background:#ffd677;color:#463308;box-shadow:var(--pressed);}
+.mm .sz-growth select {flex:1;padding:.28rem .35rem;font-size:.91rem;}
+.edit-size .sz-sheet .pz-right {gap:.42rem;}
+.edit-size .sz-pick {gap:.19rem;font-size:.9rem;}
+.edit-size .sz-hint {padding:.32rem .5rem;font-size:.87rem;}
+.edit-size .sz-sheet .ws-main .pz-view {align-self:start;}
+@container mm (max-width:49rem) {
+  .mm .sz-growth .btn,.mm .sz-growth select,.sz-growth label {font-size:.83rem;}
+  .sz-growth>div,.sz-growth label {gap:.24rem;flex-wrap:wrap;}
+  .sz-growth b {font-size:.95rem;}
+}
+.mm .sz-growth .sz-grow-side select {flex:1.7 1 0;width:0;min-width:5.5rem;}
+.mm .sz-growth .sz-grow-side .btn {padding-inline:.25rem;flex:1 1 0;}
+@container mm (max-width:49rem) {
+  .mm .sz-growth .sz-grow-side select {flex-basis:100%;}
+}

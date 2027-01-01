@@ -15,6 +15,8 @@ const programme:SpeciesId[]=[
   'right_whale','sumatran_tiger','great_hammerhead','fin_whale','harpy_eagle','pilot_whale','mako','fossa','gray_whale',
   'irrawaddy','quokka','tree_kangaroo','bowmouth','crowned_pigeon','cowfish','proboscis_monkey','spotted_jelly',
   'bali_myna','porcupinefish','numbat','spiny_lobster',
+  'bowhead_whale','irish_elk','elasmotherium',
+  'jackrabbit','bobcat','ringtail','gambels_quail',
 ];
 const order=new Map(programme.map((id,i)=>[id,i]));
 function rank(id:SpeciesId) {

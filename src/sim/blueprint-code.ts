@@ -1,3 +1,4 @@
+import { TANK_DEPTHS } from '../core/tank-depth.ts';
 import { FORMS } from '../core/plant-forms.ts';
 import { TANK_LIGHTS } from '../core/tank-light.ts';
 import { GALLERY_STYLES } from '../core/gallery.ts';
@@ -30,7 +31,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629, POSES = 31 * FULL;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13, SIZES = 14, WALKS = 15, TANK_LIGHT = 16;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13, SIZES = 14, WALKS = 15, TANK_LIGHT = 16, DEPTHS = 17;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -77,7 +78,8 @@ export function printCode(p: Blueprint): string {
   const sizes=p.rooms.flatMap((r,i)=>r.sizes?[{i,keep:r.sizes}]:[]);
   const walks=p.rooms.flatMap((r,i)=>r.aviary?[{i,g:r.aviary}]:[]);
   const lights=p.rooms.flatMap((r,i)=>r.tankLight?[{i,light:r.tankLight}]:[]);
-  const tails=walks.length||lights.length;
+  const depths=p.rooms.flatMap((r,i)=>r.tankDepth?[{i,depth:r.tankDepth}]:[]);
+  const tails=walks.length||lights.length||depths.length;
   const further=courses.length||programs.length||visits.length||dates.length||galleries.length||sizes.length||tails;
   const living=families.length||meals.length||groups.length||further;
   // Every optional section requires its predecessors, including an
@@ -162,12 +164,16 @@ export function printCode(p: Blueprint): string {
   if(tails){
     o.num(WALKS);o.num(walks.length);
     for(const {i,g} of walks){
-      o.num(i);o.num(g.from);o.num(g.to);o.num(GALLERY_STYLES.indexOf(g.style));o.num(+g.closed);
+      o.num(i);o.num(g.from);o.num(g.to);o.num(GALLERY_STYLES.indexOf(g.style));o.num(+g.closed+(g.raised?2:0));
     }
   }
-  if(lights.length){
+  if(lights.length||depths.length){
     o.num(TANK_LIGHT);o.num(lights.length);
     for(const {i,light} of lights){o.num(i);o.num(TANK_LIGHTS.indexOf(light));}
+  }
+  if(depths.length){
+    o.num(DEPTHS);o.num(depths.length);
+    for(const {i,depth} of depths){o.num(i);o.num(TANK_DEPTHS.indexOf(depth));}
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -344,7 +350,8 @@ export function readPrintCode(text: unknown): Blueprint | string {
       for(let k=i.num(rooms.length);k>0;k--){
         const r:PrintRoom=pick(rooms,i.num());
         if(r.aviary)return damaged;
-        r.aviary={from:i.num(),to:i.num(),style:pick(GALLERY_STYLES,i.num()),closed:!!i.num(1)};
+        const from=i.num(),to=i.num(),style=pick(GALLERY_STYLES,i.num()),flags=i.num(3);
+        r.aviary={from,to,style,closed:!!(flags&1),...(flags&2?{raised:true}:{})};
       }
     }
     if(i.at<n){
@@ -353,6 +360,14 @@ export function readPrintCode(text: unknown): Blueprint | string {
         const r:PrintRoom=pick(rooms,i.num());
         if(r.tankLight||!r.salinity)return damaged;
         r.tankLight=pick(TANK_LIGHTS,i.num());
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==DEPTHS)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.tankDepth||!r.salinity)return damaged;
+        r.tankDepth=pick(TANK_DEPTHS,i.num());
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

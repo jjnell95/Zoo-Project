@@ -1,3 +1,4 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { walksOnBed } from '../core/marine.ts';
 import { preyFor } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase, jetPower } from '../core/octopus.ts';
@@ -40,6 +41,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
   porcupinefish: { low:.16, high:.62, breath:0, rest:'floor', school:.12, sway:.65 },
   spiny_lobster: { low:0, high:.045, breath:0, rest:'floor', school:0, sway:.056 },
   spotted_jelly: { low:.41, high:.79, breath:0, rest:'cruise', school:.43, sway:.59 },
+  bowhead_whale: { low:.17, high:.79, breath:426, rest:'surface', school:.43, sway:.16 },
   right_whale: { low:.19, high:.76, breath:410, rest:'surface', school:.39, sway:.17 },
   fin_whale: { low:.23, high:.66, breath:518, rest:'surface', school:.28, sway:.13 },
   gray_whale: { low:.14, high:.52, breath:391, rest:'surface', school:.41, sway:.18 },
@@ -164,13 +166,14 @@ const SURFACING = 70;                   // ticks set aside for each breath, enou
 
 /** Is it this animal's time to breathe? Fixed by the clock and its id, so there is nothing to remember. */
 export const breathing = (s: Sim, a: Animal, st = styleOf(SPECIES[a.species])) => st.breath > 0 && (s.state.tick + a.id * 97) % st.breath < SURFACING;
-export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath ? 0.1 : 0.22 + sp.size * 0.08);
+export const ceiling = (sp: SpeciesDef, breath: boolean, water:number=TANK_DEPTH) => water - (breath ? 0.1 : 0.22 + sp.size * 0.08);
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number, schools?:Schools): void {
+  const water=depthOf(s,a.exhibit);
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
   // A free leap can carry the swimmer past its target or the end of
   // a play bout. Finish the arc before a new aim or a shelter visit.
-  const airborne=a.act==='play'&&a.z>TANK_DEPTH-.1&&!!GAMES[sp.id]?.[1];
+  const airborne=a.act==='play'&&a.z>water-.1&&!!GAMES[sp.id]?.[1];
   if(a.haven){
     if(shelterSwim(s,a,peers,was))return;
     a.haven = undefined;
@@ -266,29 +269,31 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
 }
 /** In play the leapers come right out of the water, where there is room to land again. True while one is on its way up or over. */
 function leap(s: Sim, a: Animal, sp: SpeciesDef, body: Body): boolean {
+  const water=depthOf(s,a.exhibit);
   const high = GAMES[sp.id]?.[1]; if (!high || a.sick) return false; const k = boundAt(a,s.state.tick), up = 1 - ALOFT; if (k < up - 0.22) return false;
-  const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.z <= TANK_DEPTH-.1 && a.plan!=='breach') return false;
+  const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.z <= water-.1 && a.plan!=='breach') return false;
   const t=(k-up)/ALOFT, whale=sideBreach(sp.id);
   // The big whales load their flukes below the surface. After the
   // thrust the centre of mass follows a parabola until re-entry.
   const arc=whale?4*t*(1-t):Math.sin(Math.PI*t);
   const start=whale?.72+.14*clamp(1+t*2.5,0,1):.72;
-  const want=t<0?TANK_DEPTH*start:TANK_DEPTH*.86+high*(.6+.4*growth(s,a))*arc;
+  const want=t<0?water*start:water*.86+high*(.6+.4*growth(s,a))*arc;
   a.pz=a.z;
-  a.z=clamp(a.z+clamp(want-a.z,-.24,.24),.05,TANK_DEPTH+2);
+  a.z=clamp(a.z+clamp(want-a.z,-.24,.24),.05,water+2);
   return true;
 }
 
 /** Move up or down with the same easing as a turn. */
 function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed: number, bed:BedProfile=tankBed(s,a,bodyFor(s,a),speed)): void {
+  const water=depthOf(s,a.exhibit);
   // A show ending, sickness or an interrupted invitation may put a
   // swimmer above its usual ceiling. Re-enter at a bounded speed.
-  if(a.z>TANK_DEPTH-.1){
+  if(a.z>water-.1){
     a.pz=a.z;
-    a.z=Math.max(TANK_DEPTH-.1,a.z-.21);
+    a.z=Math.max(water-.1,a.z-.21);
     return;
   }
-  const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface');
+  const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface', water);
   const floor=bed.ahead;
   const clearance = sp.id==='motoro'?.067:sp.id==='spotted_jelly'?.58:sp.id==='sea_nettle'?.81:sp.id==='ribbon_eel'?.04:sp.id==='anglerfish'?.31:sp.id === 'seahorse' ? .31 : sp.id === 'leafy_seadragon' ? .3 : sp.id === 'wobbegong' ? .089 : .1 + size * .12;
   const low = Math.min(top, floor + clearance), want = clamp(breath ? top : a.tz, low, top);
@@ -300,14 +305,15 @@ function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed:
   const braking=vz<0&&floor>0&&a.z+vz*5<low?.022:0;
   const limit = 0.02 + climbing*.049 + Math.min(0.045, speed * 0.45) + (breath ? 0.012 : 0), aimed = clamp((want - a.z) * (0.07+climbing*.139), -limit, limit);
   a.pz = a.z;
-  a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008 + .011*climbing + braking), 0.02, TANK_DEPTH - 0.1);
+  a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008 + .011*climbing + braking), 0.02, water - 0.1);
 }
 
 const mid = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
 const withinBite = (a: Animal, c: {x:number;y:number}, body: Body) => Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, body.fore + 0.55);
 /** Pick the next point to swim to, and why. */
 function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: readonly Animal[], scared: boolean): true|undefined {
-  const g = s.state, ex = s.d.byId.exhibit(a.exhibit)!, tiles = ex.tiles, tick = g.tick, band = () => TANK_DEPTH * (st.low + rand(g) * (st.high - st.low));
+  const water=depthOf(s,a.exhibit);
+  const g = s.state, ex = s.d.byId.exhibit(a.exhibit)!, tiles = ex.tiles, tick = g.tick, band = () => water * (st.low + rand(g) * (st.high - st.low));
   const to = (act: AnimalAct, x: number, y: number, z: number, ticks: number) => { a.act = act; a.tx = x; a.ty = y; a.tz = z; a.actUntil = tick + ticks; a.plan = 'swim'; };
   if (scared) {
     const flight = flightOf(a);
@@ -319,7 +325,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     }
     if (a.composure < PACE_BELOW && s.d.cover[best] < REFUGE && pace(s, a, sp, r, true)) { a.tz = band(); return; }
     const c = mid(s, best);
-    to('hide', c.x, c.y, TANK_DEPTH * st.low + 0.1, 90 + Math.round(rand(g) * 60));
+    to('hide', c.x, c.y, water * st.low + 0.1, 90 + Math.round(rand(g) * 60));
     return;
   }
   if (hungry(s, a) && served(s, a)) {
@@ -330,7 +336,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   if (a.energy < 34 || (a.sick && chance(g, 0.4))) {
     const c = mid(s, open(s, a, sp, r, tiles, null));
-    to('sleep', c.x, c.y, st.rest === 'surface' ? TANK_DEPTH : st.rest === 'floor' ? 0 : TANK_DEPTH * st.low, 240 + Math.round(rand(g) * 160));
+    to('sleep', c.x, c.y, st.rest === 'surface' ? water : st.rest === 'floor' ? 0 : water * st.low, 240 + Math.round(rand(g) * 160));
     return;
   }
   const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def));
@@ -345,7 +351,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   if (toys.length && chance(g, Math.max(0, 80 - a.stimulation) / 260)) {
     const b = pick(g, toys);
     if(!current(b.def)){
-      to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
+      to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? water - 0.2 : 0.8, 110);
       return;
     }
   }
@@ -397,13 +403,13 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   if ((sp.id === 'wobbegong' || sp.id === 'moray' || sp.id==='ribbon_eel' || sp.id==='motoro') && chance(g, .56)) {
     to('sit', a.x, a.y, 0, 125 + Math.round(rand(g) * 119)); return;
   }
-  if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, TANK_DEPTH, 60 + Math.round(rand(g) * 120)); return; }
+  if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, water, 60 + Math.round(rand(g) * 120)); return; }
   // Schools follow whoever has been here longest, a little off to one side.
   const lead = dam ?? (kin.length && chance(g, st.school) ? kin.reduce((p, q) => (p.id < q.id ? p : q)) : undefined);
   if (lead && !lead.current && (dam || lead.id < a.id)) {
     const side = (a.id % 2 ? 1 : -1) * (0.5 + 0.35 * (a.id % 3)) * (0.35 + bodyFor(s, a).half * 2.6), tx = lead.tx - Math.sin(lead.heading) * side, ty = lead.ty + Math.cos(lead.heading) * side;
     const fair = s.d.exhibitAt[tileAt(s, tx, ty)] === a.exhibit;
-    to(chance(g, lively) ? 'play' : 'swim', fair ? tx : lead.tx, fair ? ty : lead.ty, clamp(lead.tz + (hash2(a.id, 4) - 0.5) * 0.7, 0, TANK_DEPTH), 90);
+    to(chance(g, lively) ? 'play' : 'swim', fair ? tx : lead.tx, fair ? ty : lead.ty, clamp(lead.tz + (hash2(a.id, 4) - 0.5) * 0.7, 0, water), 90);
     return;
   }
   const c = mid(s, open(s, a, sp, r, tiles, a.heading));
@@ -425,6 +431,7 @@ function open(s: Sim, a: Animal, sp: SpeciesDef, r: Region, tiles: readonly numb
 
 /** Bottom dwellers walk between rests. A few swim in short bursts. */
 function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
+  const water=depthOf(s,a.exhibit);
   const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = starved(s, a) && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed') a.actUntil = tick;
   live(s, a, a.act === 'sleep' && s.d.cover[tileAt(s, a.x, a.y)] > 0.3);
@@ -493,8 +500,8 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   }
   const bed=tankBed(s,a,bodyFor(s,a),going?sp.speed*.087:0);
   const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'||sp.id==='atlantic_horseshoe_crab'||sp.id==='spiny_lobster'?.002:.02;
-  const base=Math.min(TANK_DEPTH-.45,bed.ahead);
+  const base=Math.min(water-.45,bed.ahead);
   const want=base+clearance+(a.act==='swim'?(sp.id==='axolotl'?.63:.33):0);
   a.pz = a.z;
-  a.z = clamp(a.z + clamp((want - a.z) * .193, -.041, .071), 0, TANK_DEPTH - 0.4);
+  a.z = clamp(a.z + clamp((want - a.z) * .193, -.041, .071), 0, water - 0.4);
 }

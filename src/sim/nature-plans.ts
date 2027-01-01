@@ -1,7 +1,7 @@
 // Starting points for the habitat designer. Keep the drawings editable
 // and use the same settings for the portable plans and the Wildwood tour.
 import type { AnimalGroup, EdgingId, PathId, Sim, SpeciesId } from '../core/types.ts';
-import { ISLAND_ANIMALS, ISLAND_SEA, OCEAN_WHALES, TERRAIN_IDS, type IslandAnimal } from '../content/ids.ts';
+import { type AuroraAnimal, CANYON_ANIMALS, ISLAND_ANIMALS, ISLAND_SEA, OCEAN_WHALES, TERRAIN_IDS, type IslandAnimal } from '../content/ids.ts';
 import { SPECIES } from '../content/species.ts';
 import { PATHS } from '../content/paths.ts';
 import { featuredRegion, REGIONS, REGION_IDS, type NatureSpecies, type RegionId } from '../content/regions.ts';
@@ -9,11 +9,13 @@ import { newEnclosure, type Enclosure } from './habitat-print.ts';
 
 // Extra drawings belong to the library. Keep the featured species used
 // for regional landscapes and the Wildwood tour unchanged.
-export type PlanSpecies=NatureSpecies|IslandAnimal|'river_otter'|'beaver'|'red_panda';
+export type PlanSpecies=NatureSpecies|AuroraAnimal|typeof CANYON_ANIMALS[number]|IslandAnimal|'river_otter'|'beaver'|'red_panda';
 const extra:Partial<Record<RegionId,PlanSpecies[]>>={
+  desert:[...CANYON_ANIMALS],
+  taiga:['irish_elk','elasmotherium'],
   floodplain:['river_otter','beaver'],deciduous:['red_panda','quokka','numbat'],
   rainforest:['sumatran_tiger','harpy_eagle','fossa','tree_kangaroo','proboscis_monkey','crowned_pigeon','bali_myna'],
-  headland:[...OCEAN_WHALES,'mako','great_hammerhead',...ISLAND_SEA],
+  headland:[...OCEAN_WHALES,'bowhead_whale','mako','great_hammerhead',...ISLAND_SEA],
 };
 export function plansForRegion(id:RegionId):PlanSpecies[] {
   // Show the new plans after the region's usual opening selection.
@@ -52,6 +54,9 @@ const plans:Record<PlanSpecies,Plan>={
   porcupinefish:['Pincushion Point',9,7,7,group(1,1)],
   spiny_lobster:['Painted Caves',9,7,8,group(3,2)],
   spotted_jelly:['Moonlit Garden',9,7,5,group(6,5)],
+  bowhead_whale:['Beneath the Ice',23,15,6,group(1,0,1)],
+  elasmotherium:['Amber Steppe',15,11,3,group(1,1,0,1)],
+  irish_elk:['Crown Meadow',15,11,4,group(3,1,1)],
   right_whale:['Mother’s Sound',22,15,7,group(1,0,1)],
   fin_whale:['Silver Passage',24,14,2,group(1,1)],
   gray_whale:['Sandbar Bay',21,14,5,group(1,0,0,1)],
@@ -98,6 +103,10 @@ const plans:Record<PlanSpecies,Plan>={
   crested_porcupine:['Acacia Kopje',10,8,2,group(1,1,1,1)],
   cape_porcupine:['Quiver Tree Kloof',10,8,7,group(2,1,1)],
   addax:['Saharan Dunes',13,10,1,group(3,1,1,1)],
+  bobcat:['Red Rock Bluff',12,9,4,group(1,0,1)],
+  jackrabbit:['Mesquite Run',12,8,7,group(2,1,1)],
+  ringtail:['Moonlight Ledge',10,8,6,group(1,1)],
+  gambels_quail:['Quail Crossing',10,8,8,group(3,2,1,1)],
   roadrunner:['Arroyo Trail',10,8,8,group(1,1)],
   sand_cat:['Sandstone Arch',12,9,4,group(1,0,1)],
   binturong:['Fig Tree Canopy',12,9,7,group(1,1)],
@@ -125,6 +134,12 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
   if(species==='darwins_fox')return {...p,garden:'backdrop',canopy:'lenga',clearing:.24,pool:'right'};
   if(species==='south_american_sea_lion')return {...p,shore:true,filter:false,window:'reinforced_glass',
     garden:'islands',surface:'boardwalk',edging:'timber',walk:'corner',pool:'left',shape:'soft'};
+  if(species==='bowhead_whale')return {...p,walk:'ring',shape:'soft',garden:'backdrop',
+    foliage:.96,clearing:.61,hills:false,tankDepth:4,tankLight:'atoll',toys:['plankton_spring']};
+  if(species==='elasmotherium'||species==='irish_elk')return {...p,garden:'backdrop',
+    canopy:species==='irish_elk'?'larch':undefined,shape:'soft',clearing:.49,stone:species==='irish_elk'?'granite_boulder':undefined};
+  if(species==='bobcat'||species==='ringtail')return {...p,garden:'backdrop',stone:'sandstone_slab',clearing:.31,shape:'soft'};
+  if(species==='jackrabbit'||species==='gambels_quail')return {...p,garden:'islands',clearing:.45};
   if(ISLAND_ANIMALS.some(id=>id===species))return islandPlan(p);
   // Short grass and low shrubs keep the steppe visible from the front.
   // A steep back wall and a deeper planted edge shelter the woodland pair.

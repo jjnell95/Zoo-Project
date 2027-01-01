@@ -1,13 +1,16 @@
 import type { EdgingId, Exhibit, PathId, Sim } from '../core/types.ts';
 import { tx, ty } from '../core/grid.ts';
-import { cutOff, judge, makesOut, nearbyViews, NOTICE } from './paths.ts';
+import { PATH_IDS } from '../content/ids.ts';
+import { cleanText } from '../core/text.ts';
+import { INKS, TRAIL_TITLE, type TrailPlan } from '../core/trails.ts';
+import { cutOff, entranceTile, judge, makesOut, nearbyViews, NOTICE } from './paths.ts';
 import { sightings } from './exposure.ts';
 import { link, pavingWeight } from './path-link.ts';
 import { SIDES, viewingBand, type Side } from './viewing-band.ts';
 
 export interface ViewingOptions {
   sides:Side[]; width:1|2; surface:PathId; edging:EdgingId|null;
-  clear:boolean; gate:boolean; loop?:boolean; avoid:ReadonlySet<number>;
+  clear:boolean; gate:boolean; loop?:boolean; upgrade?:boolean; avoid:ReadonlySet<number>;
 }
 export interface Rail {id:number; tile:number; views:number[]}
 
@@ -38,7 +41,7 @@ export function bestSide(s:Sim,e:Exhibit,o:ViewingOptions){
 
 /** The first stop gets a custom promenade. Each extra stop gets a short
  * link to a visible rail, reusing paths where they make a reasonable walk.
- * A single order for new tiles keeps existing paving and its borders intact. */
+ * Keep existing paving unless the player opts in to replacing it. */
 export function viewingPath(s:Sim,exhibits:Exhibit[],o:ViewingOptions){
   const {surface,clear,avoid}=o,w=s.state.world;
   const available=(t:number)=>!avoid.has(t)&&pavingWeight(s,t,surface,clear)>0;
@@ -90,8 +93,12 @@ export function viewingPath(s:Sim,exhibits:Exhibit[],o:ViewingOptions){
     blocked.delete(from);blocked.delete(to);
     if(from===to)issue='These stops already share a viewing spot. Turn off the return loop.';
     else{
-      const way=link(s,[to],surface,clear,{ends:[from],planned,avoid:blocked,direct:true});
-      if(!way||way.route.length===2&&legs.some(leg=>leg.length===2&&leg.includes(from)&&leg.includes(to)))
+      // A one-step outward leg has no interior tile to block. Exclude
+      // its edge during the search so we can still find a way around.
+      const adjacent=legs.some(leg=>leg.length===2&&leg.includes(from)&&leg.includes(to));
+      const way=link(s,[to],surface,clear,{ends:[from],planned,avoid:blocked,direct:true,
+        skipEdge:adjacent?[from,to]:undefined});
+      if(!way)
         issue='No separate return path fits here. Turn off the return loop or change stops.';
       else{
         back=way.route;
@@ -113,11 +120,80 @@ export function viewingPath(s:Sim,exhibits:Exhibit[],o:ViewingOptions){
     cut=left;
   }
   const tiles=[...planned].filter(t=>!w.path[t]);
-  const cmd={type:'path' as const,tiles,path:surface,edging:o.edging};
+  const upgrades=new Set<number>(),board=PATH_IDS.indexOf('boardwalk')+1;
+  if(surface==='boardwalk')for(const t of planned){
+    if(!w.path[t]||w.path[t]===board||t===entranceTile(s)||!w.owned[t]||s.d.exhibitAt[t])continue;
+    if(!clear&&s.d.propsAt.get(t)?.length)continue;
+    upgrades.add(t);
+  }
+  if(o.upgrade)tiles.push(...upgrades);
+  // Omit edging on a mixed order to leave hand-painted borders intact.
+  const cmd={type:'path' as const,tiles,path:surface,edging:o.upgrade?o.edging??undefined:o.edging};
   const bill=tiles.length?s.preview(cmd):{ok:true,cost:0};
   if(!issue&&(!bill.ok||bill.bad?.length))issue=bill.reason??'Part of this path cannot be built.';
   const views=new Set(rails.flatMap(r=>r.views));
   const walk=rails.map(({id,tile},i)=>({id,tile,via:legs[i-1]}));
   if(back)walk.push({id:first.id,tile:rails[0].tile,via:back});
-  return {cmd,issue,cost:bill.cost,cleared:bill.parts?.cleared??0,band,skipped,planned,views,rails,legs,back,walk,cut};
+  return {cmd,issue,cost:bill.cost,cleared:bill.parts?.cleared??0,band,skipped,planned,views,rails,legs,back,walk,cut,upgrades};
+}
+
+/** One short outing, starting at the selected enclosure. Prefer a
+ * short walk between actual viewing spots over a close pair of centers.
+ * Existing paving is shared, and neither trees nor borders need moving. */
+export function suggestBoardwalk(s:Sim,first:Exhibit,avoid:ReadonlySet<number>=new Set()){
+  const w=s.state.world,selected=[first];
+  const options:ViewingOptions={sides:[],width:1,surface:'boardwalk',edging:null,
+    clear:false,gate:true,avoid,loop:false,upgrade:false};
+  options.sides=[bestSide(s,first,options)];
+  let plan=viewingPath(s,selected,options);
+  if(plan.issue||!plan.views.size){
+    for(const side of SIDES){
+      if(side===options.sides[0])continue;
+      const other=viewingPath(s,selected,{...options,sides:[side]});
+      if(other.issue||!other.views.size)continue;
+      options.sides=[side];plan=other;break;
+    }
+  }
+  while(!plan.issue&&plan.views.size&&selected.length<3){
+    // Sort by distance to the last rail before doing any path searches.
+    const origin=plan.rails.at(-1)!.tile,x=tx(w,origin),y=ty(w,origin);
+    const candidates=s.state.exhibits.filter(e=>!selected.includes(e)&&e.viewPlan?.pace!=='pause'&&s.d.animalsIn(e.id).length)
+      .map(e=>({e,d:e.tiles.reduce((d,t)=>Math.min(d,Math.abs(tx(w,t)-x)+Math.abs(ty(w,t)-y)),Infinity)}))
+      .sort((a,b)=>a.d-b.d);
+    let best:{e:Exhibit;score:number;route:typeof plan}|undefined;
+    const walked=new Set(plan.legs.flat());
+    let valid=0;
+    for(const {e} of candidates.slice(0,12)){
+      const route=viewingPath(s,[...selected,e],options);
+      if(route.issue||route.cut.length)continue;
+      const leg=route.legs.at(-1)!;
+      const overlap=leg.slice(1).filter(t=>walked.has(t)).length;
+      const score=leg.length+overlap*2+route.cmd.tiles.length*.4+(leg.length===1?6:0);
+      if(!best||score<best.score)best={e,score,route};
+      if(++valid>=3)break;
+    }
+    if(!best)break;
+    selected.push(best.e);plan=best.route;
+  }
+  if(selected.length>1){
+    const loop=viewingPath(s,selected,{...options,loop:true});
+    const outward=plan.legs.reduce((n,leg)=>n+leg.length-1,0);
+    // Include an easy way back, never a long detour around another habitat.
+    if(!loop.issue&&loop.back&&loop.back.length-1<=outward+6&&loop.cmd.tiles.length<=plan.cmd.tiles.length+12){
+      options.loop=true;plan=loop;
+    }
+  }
+  return {selected,options,plan};
+}
+
+export function boardwalkSigns(s:Sim,selected:Exhibit[]):TrailPlan{
+  const trails=s.state.trails??[];
+  const place=selected[0].name.replace(/ (Gardens|Exhibit|Boardwalk)$/i,'');
+  let name='',n=1;
+  do{
+    const suffix=' Boardwalk'+(n===1?'':' '+n);
+    name=(cleanText(place,TRAIL_TITLE-suffix.length)||'Discovery')+suffix;
+    n++;
+  }while(trails.some(t=>t.name.toLowerCase()===name.toLowerCase()));
+  return {name,stops:selected.map(e=>e.id),offer:'regular',markers:'paw',color:INKS[trails.length%INKS.length]};
 }

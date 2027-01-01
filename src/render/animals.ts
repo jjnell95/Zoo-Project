@@ -1,3 +1,5 @@
+import { tankDepth } from '../core/tank-depth.ts';
+import { CANOPY_RISE } from '../core/aviary.ts';
 import { LEAF_Y, presenting } from '../core/browse-deck.ts';
 import { stations } from '../sim/feedings.ts';
 import { riverAt } from '../core/hippos.ts';
@@ -56,7 +58,7 @@ import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
 import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
 import type { WaterCue } from '../core/game.ts';
-import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
+import { TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat, reefSurface, SURFACE } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
@@ -145,7 +147,7 @@ const AHEAD = 8;                     // frames from one animal shaped ahead of t
 /** What the herd's shader makes of a skin (view-herd.ts). */
 const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
 function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
-  if (s === 'gray_whale'||s==='right_whale'||s==='fin_whale'||s==='pilot_whale'||s==='irrawaddy') return SURFACE.whale;
+  if (s === 'bowhead_whale'||s === 'gray_whale'||s==='right_whale'||s==='fin_whale'||s==='pilot_whale'||s==='irrawaddy') return SURFACE.whale;
   if (s === 'snowshoe_hare') return 246;
   if (BONY_FISH.has(s)) return s === 'moray' || s === 'seahorse' || s === 'leafy_seadragon' ? 84 : 64;
   if (SHARKS_RAYS.has(s)) return 94;
@@ -217,6 +219,7 @@ class Batch {
 
 /** Everything remembered about one animal between frames. */
 class Actor {
+  depth:number=tankDepth();
   beach?:boolean;
   support = new Bank();
   cue: Cue; seen = 0;
@@ -457,8 +460,9 @@ export class AnimalRenderer {
       if (cull && !k && !drawnYet(a.species, a.sex === 'm', young)) { if (spent > PATIENCE) continue; const t = performance.now(); rigOf(a.species, a.sex === 'm', young); spent += performance.now() - t; }
       if (!k || k.a.species !== a.species) { k?.skin?.dispose(); this.actors.set(a.id, k = this.join(a, grown, young)); }
       else if (k.rig.variant.young !== young) { k.cue.footing = undefined; k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
+      if(k.rig.plan.swimmer)k.depth=tankDepth(sim.d?.byId.exhibit(a.exhibit));
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
-      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.skin?.dispose(); k.skin=undefined; k.away = true; continue; }
+      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z)+(k.rig.plan.swimmer?k.y:0), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.skin?.dispose(); k.skin=undefined; k.away = true; continue; }
       k.away = false;
       const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*STANCE_SAMPLE;
       // As a bear rises, balance over its back feet instead of leaning
@@ -480,7 +484,7 @@ export class AnimalRenderer {
       const pitch=slope*tilt+(shore?.pitch??0)*.84;
       const roll=bank*tilt+(shore?.roll??0)*.59;
       c.incline = pitch;
-      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * (c.display&&k.y>TANK_DEPTH ? .66 : .85) - Math.max(0, k.sink) * 0.5;
+      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - k.depth) * (c.display&&k.y>k.depth ? .66 : .85) - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       if(c.raft?.role==='pup'&&a.raft){
         const mother=this.actors.get(a.raft.peer);
@@ -589,7 +593,7 @@ export class AnimalRenderer {
         if(!held&&c.dt<1){
           const t=c.clams.t,was=t-c.dt*TICKS_PER_SEC;
           if(t>=24&&t<=51&&Math.floor((t-24)/11)!==Math.floor((was-24)/11)){
-            const level=groundY(w,a.tx,a.ty)+(k.beach?-POND_SURFACE:TANK_DEPTH);
+            const level=groundY(w,a.tx,a.ty)+(k.beach?-POND_SURFACE:k.depth);
             this.splashes.air(point.x,point.y,point.z,level,r.spec.len*k.scale);
           }
         }
@@ -630,14 +634,14 @@ export class AnimalRenderer {
       }
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
-      const lit = L.swimmer && !k.beach ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
+      const lit = L.swimmer && !k.beach ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / k.depth);
       // A soaked coat is darker, and stays so for a while on the bank.
       const soaked = 1 - .21*k.damp, hue = k.hue ?? PLAIN_HUE;
       const tr = hue[0] * k.tone[0] * (1 + (.98 - .67*depth) * lit) * k.apart * soaked;
       const tg = hue[1] * k.tone[1] * (1 + (.42 - .21*depth) * lit) * k.apart * soaked;
       const tb = hue[2] * k.tone[2] * (1 + .23 * lit) * k.apart * (soaked + .05*k.damp);
       // Heights 0..6.2 fit a byte in units of 1/40 tile. Zero means dry.
-      const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + (k.beach?-POND_SURFACE:TANK_DEPTH))) : 0;
+      const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + (k.beach?-POND_SURFACE:k.depth))) : 0;
       const drawing = art.animal(a.species,k.rig.box.max.y*k.scale*dots,!!k.skin);
       if (drawing) {
         if (!k.skin) {
@@ -714,7 +718,7 @@ export class AnimalRenderer {
           writeMatrix(this.sole.elements,0,J,0);
           const side=Math.sin(Math.floor(t/4)*5.21);
           const p=this.catchAt.set(.132-.008*(t-30),.123,.105*side).applyMatrix4(this.sole);
-          this.splashes.air(p.x,p.y,p.z,groundY(w,k.x,k.z)+TANK_DEPTH,k.rig.spec.len*k.scale);
+          this.splashes.air(p.x,p.y,p.z,groundY(w,k.x,k.z)+k.depth,k.rig.spec.len*k.scale);
         }
       }
       if(c.pondMeal&&dots>29&&k.rig.head>=0){
@@ -747,7 +751,7 @@ export class AnimalRenderer {
         writeMatrix(M,0,J,0);
         const [mx,my]=k.rig.muzzle;
         this.splashes.archer(c.hunt,M[12]+M[0]*mx+M[4]*my,M[13]+M[1]*mx+M[5]*my,M[14]+M[2]*mx+M[6]*my,
-          a.tx,groundY(w,a.tx,a.ty)+TANK_DEPTH,a.ty);
+          a.tx,groundY(w,a.tx,a.ty)+k.depth,a.ty);
       }
       if(c.bite&&dots>46&&k.rig.head>=0){
         // Follow the actual head joint as the neck bends. Keep the leaves
@@ -820,7 +824,7 @@ export class AnimalRenderer {
       }
     }
     for (const [id,k] of this.actors) if (k.seen !== this.frame) { k.skin?.dispose(); this.actors.delete(id); }
-    this.currents?.flush(w,this.waterFeatures?.sim===sim?this.waterFeatures.jets:[],st.tick-1+alpha,dots,cull);
+    this.currents?.flush(sim,this.waterFeatures?.sim===sim?this.waterFeatures.jets:[],st.tick-1+alpha,dots,cull);
     for (const b of this.batches.values()) b.flush(); this.bites?.flush();this.minnows?.flush();this.lures?.flush(); this.splashes.step(held ? 0 : dt);
     this.tracks?.step(w,this.relief,held?0:dt,dots);
   }
@@ -892,7 +896,7 @@ export class AnimalRenderer {
           else if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.43:.62)*contact*body.feet, k.slope, k.bank);
         }
       }
-      out.add(k.x, k.ground, k.z, k.heading, long * body.size + 0.03 + 0.05 * alike, wide * body.size + 0.03 + 0.06 * alike, body.dark * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);
+      out.add(k.x, k.ground, k.z, k.heading, long * body.size + 0.03 + 0.05 * alike, wide * body.size + 0.03 + 0.06 * alike, body.dark * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : k.depth))), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
@@ -1051,7 +1055,7 @@ export class AnimalRenderer {
       if (!waterAt(w,x,z)) return;
     }
     if (!tank && this.relief && waterness(this.relief,x,z)<.64) return;
-    const level = star ? star.water : groundY(w,x,z)+(tank ? TANK_DEPTH : -POND_SURFACE);
+    const level = star ? star.water : groundY(w,x,z)+(tank ? k.depth : -POND_SURFACE);
     let span = wading ? .132+.158*long : .173+.246*long;
     // A tank is raised above the walk, so trim crests near its glass.
     if (tank && !star && this.relief) {
@@ -1088,6 +1092,7 @@ export class AnimalRenderer {
     const door = giraffe && !home && lots && (a.act === 'walk' || a.act === 'run') &&
       (k.room?.id || (a.plan === 'shelter' && lots[Math.floor(a.ty) * w.w + Math.floor(a.tx)]));
     const house = home ?? (door ? sim.d.byId.building(door) : undefined), H = house && BUILDINGS[house.def];
+    const lastRoom=k.room;
     let snug = 1;
     c.lowRoof = 0;
     if (house && H && (H.shelter === 'great' || H.shelter === 'heated')) {
@@ -1116,7 +1121,23 @@ export class AnimalRenderer {
         room.ceiling = H.shelter === 'heated' ? .8 : 1.72;
       } else k.room = undefined;
     } else k.room = undefined;
-    const top = star ? star.water : groundY(w, x, z) + TANK_DEPTH;
+    // A giraffe leads with its head. Dip before the first beam reaches
+    // its shoulders and lift the neck gradually once the body is clear.
+    const span = giraffe && !star && !k.room && sim.d?.byId.exhibit(a.exhibit)?.aviary;
+    if (span && span.raised) {
+      const east = span.to - span.from < w.w;
+      const side = east ? z - Math.floor(span.from / w.w) - .5 : x - span.from % w.w - .5;
+      const lead = .78 * (east ? Math.sin(head) : Math.cos(head));
+      const gap = Math.max(0, Math.min(side, side + lead), -Math.max(side, side + lead));
+      const duck = clamp((1.47 - gap) / .7, 0, 1);
+      if (duck > 0) {
+        const room = k.room = lastRoom ?? { id: 0, amount: 0, ceiling: 0, box: new THREE.Box3() };
+        room.id = 0;
+        room.amount = c.lowRoof = duck;
+        room.ceiling = CANOPY_RISE - .18;
+      }
+    }
+    const top = star ? star.water : groundY(w, x, z) + k.depth;
     // A pool may be painted under a resting animal or come from an
     // older save with an idle swimmer. Long-legged waders keep walking.
     const afloat=a.act==='swim'||(a.act==='idle'&&SPECIES[a.species]?.water==='swim'&&!a.aloft&&waterAt(w,x,z));
@@ -1299,18 +1320,18 @@ export class AnimalRenderer {
       k.sink=k.support.inWater ? k.support.sink : Math.min(0,r.belly)*k.scale;
       this.soak(k,k.support.wet,held,snap);
     } else if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
-      const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
+      const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - k.depth + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
       c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
-      const long = r.spec.len * k.scale, high = Math.max(0, (y - TANK_DEPTH) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);
+      const long = r.spec.len * k.scale, high = Math.max(0, (y - k.depth) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);
       if (!snap && !held && lastAir < .89 && c.air >= .89 && c.dry < .05 && out === 0 &&
-          (a.species==='right_whale'||a.species==='gray_whale'||a.species==='fin_whale'||a.species==='pilot_whale'||
+          (a.species==='bowhead_whale'||a.species==='right_whale'||a.species==='gray_whale'||a.species==='fin_whale'||a.species==='pilot_whale'||
            a.species === 'blue_whale' || a.species === 'humpback' || a.species === 'sperm_whale' || a.species === 'livyatan' || a.species === 'basilosaurus')) {
         const blowhole = long * (a.species === 'sperm_whale' || a.species === 'livyatan' ? .425 : a.species === 'basilosaurus' ? .405 : a.species==='pilot_whale' ? .389 : .296);
         const bx=x+Math.cos(k.heading)*blowhole,bz=z+Math.sin(k.heading)*blowhole;
-        this.splashes.blow(bx,top,bz,long,a.species==='right_whale'?k.heading:undefined);
+        this.splashes.blow(bx,top,bz,long,a.species==='right_whale'||a.species==='bowhead_whale'?k.heading:undefined);
         this.onWater?.('spout',bx,top,bz,long);
       }
-      c.breach=act==='play'&&c.dry<.05?breachPose(a,sim.state.tick-1+alpha,y-TANK_DEPTH):undefined;
+      c.breach=act==='play'&&c.dry<.05?breachPose(a,sim.state.tick-1+alpha,y-k.depth):undefined;
       // Entering a close-up is not a fresh impact. Preserve existing
       // spray at pause, and only launch new water on a real crossing.
       if (!snap&&!held) {
@@ -1330,7 +1351,7 @@ export class AnimalRenderer {
       if (c.display||c.breach) c.spin=0;
       else if (a.species==='spinner_dolphin') c.spin=act==='play'&&out>0?spinnerRoll(a,sim.state.tick-1+alpha):0;
       else if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
-      k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
+      k.sink = lerp(-c.air * (1 - c.over) * (k.depth + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
     } else if(c.porpoise){
       const {t,under,air}=c.porpoise,len=r.spec.len*k.scale;
       const depth=this.water(w,k,len*.436)-POND_SURFACE;

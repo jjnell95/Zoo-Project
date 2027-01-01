@@ -1,10 +1,11 @@
+import { depthOf, tankDepth } from '../core/tank-depth.ts';
 import { EVENT_LEAD } from '../core/events.ts';
 import { maxCast, runTime, type MarineProgram, type ShowRun } from '../core/marine.ts';
 import { displayPose, swimCircuit } from './acts.ts';
 // The show stadium. Every few days the dolphins, orcas, sea lions or belugas of a tank nearby put on a show: the doors open, guests buy a ticket and
 // sit down, and the performers leap in time. Tired, hungry, sick or unhappy animals stay out of it, and with none of them fit there is no show.
 import type { Animal, Building, Exhibit, Sim, SpeciesDef } from '../core/types.ts';
-import { TANK_DEPTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { APPETITE, yearsOld } from './animal-memory.ts';
@@ -233,14 +234,14 @@ const LEAP = 30, UNDER = 0.45, WARM_UP = 16;        // ticks from one leap to th
 export function performancePose(s: Sim, a: Animal, alpha:number) {
   const w=stadiums(s).find(b=>b.show?.performers.includes(a.id))?.show;
   if (!w?.bill || !w.until) return;
-  return displayPose(w.bill,a.species,s.state.tick-w.next-1+alpha,w.performers.indexOf(a.id),w.performers.length);
+  return displayPose(w.bill,a.species,s.state.tick-w.next-1+alpha,w.performers.indexOf(a.id),w.performers.length,depthOf(s,a.exhibit));
 }
 /** One tick of a performer. They go round in a ring at the deepest part of the tank, near the seats, and come out of the water by turns, and all at once at the end. */
 export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   const b = stadiums(s).find(q => q.show?.performers.includes(a.id)), w = b?.show, ex = s.d.byId.exhibit(a.exhibit);
   if (!b || !w || !w.until || !ex?.tank) return false;
   const n = w.performers.length, i = w.performers.indexOf(a.id), t = duration(w) - (w.until - s.state.tick), c = arena(s, b, ex), size = sp.size;
-  const pose=w.bill?displayPose(w.bill,a.species,t,i,n):null;
+  const pose=w.bill?displayPose(w.bill,a.species,t,i,n,tankDepth(ex)):null;
   const turn = pose ? Math.min(.086,.161/c.r) : Math.min(.35,(.15+size*.04)/c.r);
   const lap=swimCircuit((pose?.travel??t)*turn + i*2*Math.PI/n,turn,pose?.flight);
   const px=c.x+lap.x*c.r,py=c.y+lap.z*c.r;
@@ -252,9 +253,9 @@ export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   const along = placed ? Math.atan2(lap.dz,lap.dx) : Math.atan2(dy, dx);
   a.heading += clamp(angDiff(a.heading, along), -0.35, 0.35);
   // Odd and even take turns until the last leap, which is everybody's.
-  const last = t >= LENGTH - LEAP, k = t - WARM_UP - (!last && i % 2 ? LEAP / 2 : 0), phase = k < 0 ? 0 : last ? (t - (LENGTH - LEAP)) / LEAP : (k % LEAP) / LEAP, top = TANK_DEPTH * 0.9;
-  const deep = top - TANK_DEPTH * 0.5 * Math.sin(Math.PI * Math.min(1, phase / UNDER)), high = top + (0.8 + size * 0.7) * Math.sin(Math.PI * Math.max(0, (phase - UNDER) / (1 - UNDER)));
-  const z = pose ? (placed ? pose.z : TANK_DEPTH*.63) : !placed || k < 0 && !last ? TANK_DEPTH * 0.6 : phase < UNDER ? deep : high;
+  const last = t >= LENGTH - LEAP, k = t - WARM_UP - (!last && i % 2 ? LEAP / 2 : 0), phase = k < 0 ? 0 : last ? (t - (LENGTH - LEAP)) / LEAP : (k % LEAP) / LEAP, top = tankDepth(ex) * 0.9;
+  const deep = top - tankDepth(ex) * 0.5 * Math.sin(Math.PI * Math.min(1, phase / UNDER)), high = top + (0.8 + size * 0.7) * Math.sin(Math.PI * Math.max(0, (phase - UNDER) / (1 - UNDER)));
+  const z = pose ? (placed ? pose.z : tankDepth(ex)*.63) : !placed || k < 0 && !last ? tankDepth(ex) * 0.6 : phase < UNDER ? deep : high;
   a.pz = a.z; a.z += clamp(z - a.z, -0.35, 0.35); a.tz = a.z; a.tx = px; a.ty = py;
   a.energy = clamp(a.energy - (pose?12/duration(w):0.1), 0, 100); a.stimulation = clamp(a.stimulation + 0.2, 0, 100);
   return true;

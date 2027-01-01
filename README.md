@@ -19,6 +19,8 @@ npm run build
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
 | **Whale Coast** | Meet a southern right whale and her calf at the pier, visit the tiger cub and walk below two shark lagoons. Choose **Zoo tours → Play Coast Patrol** for a challenge. |
 | **Emerald Isles** | Start at the dolphin lagoon, then find the quokkas, cross two walk-through aviaries and ride the manta gliders. Try **Zoo tours → Play Quokka Quest**. |
+| **Zoo tours → Aurora Sound** | Press **Shift + I** to walk under a bowhead and her calf. Follow the boardwalk to Irish elk and Elasmotherium. |
+| **Zoo tours → Canyon Creek** | Follow the paw prints across two bridges to meet bobcats, black-tailed jackrabbits, ringtails and Gambel’s quail. Join a talk or collect four field stars. |
 | **Zoo tours → Coast Redwood Lodge** | Follow the creek from the bear glade to Elk Meadow. Watch guests dine on the terrace or reuse the planting, palette and blueprint. |
 | **Zoo tours → Wild Encounters** | Meet six new species. Walk among resident birds and join supervised giraffe feeding. |
 | **Zoo tours → Andean Gardens** | Walk the lagoon and mountain trails, visit a tide lab or host a Garden Festival for 850 guests. |
@@ -39,9 +41,13 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The 18 tours cover all 416 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The 20 tours cover all 423 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Wildlife and gardens
+
+[Aurora Sound](docs/AURORA.md) adds four aquarium depth settings, an underwater tracking camera, lit boardwalk rails and three new field stars.
+
+[Canyon Creek](docs/CANYON.md) adds four desert habitat plans. You can keep the quail and jackrabbits together. The two predators each need a separate home.
 
 For a specific animal, open **Zoo tours → Must-see animals**. Choose a portrait to start a fresh visit with the camera on that animal and its field notes open. Stars beside the portraits show which behaviors you have watched.
 
@@ -216,9 +222,17 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 243 land animals, 104 aquatic animals, 65 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 345 scenery pieces include 88 trees and perches, 66 shrubs, 62 grasses and flowering plants, 92 aquatic pieces, 25 rocks and 12 garden decorations.
+Choose from 247 land animals, 105 aquatic animals, 67 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 345 scenery pieces include 88 trees and perches, 66 shrubs, 62 grasses and flowering plants, 92 aquatic pieces, 25 rocks and 12 garden decorations.
 
 ## Link exhibits and try the walk
+
+Open **Walks** to see all your signed trails on a map. Pick a numbered stop, or select **Start walk → Highlights** for a guided visit. Collect a stamp for each exhibit and use **Save passport** for a picture of your route. The browser remembers your stamps separately from the zoo save.
+
+Choose **Plan a walk → Find new stops** to add up to three nearby exhibits you haven’t visited yet. You can also find an animal by name and select **+** beside its exhibit. Once you have two to ten stops, **Plan trail** takes the route into guest management.
+
+For a quick route, select an exhibit and choose **Link exhibits → Link by boardwalk**. Check the suggested stops, then choose **Build & open trail**. Turn on **Upgrade existing paths** to replace the paving along the route with timber.
+
+To bring guests inside a land habitat, choose **Canopy walk**. Preview the view between the lifts and use **Walks** to revisit it. If a path is blocking an expansion, **Grow exhibit → Shift path** shows where you can move it. See the [boardwalk and expansion guide](docs/BOARDWALKS.md) for the full steps.
 
 In **Habitat designer → Paths**, choose **Front path** or **Two sides** and turn on **Follow fence** to wrap the path around curves and steps. For a habitat already in your zoo, select the exhibit and choose **Viewing path**.
 
@@ -430,7 +444,7 @@ Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps
 - **Exhibits** compares sightings, crowds and the view from each side. Select a quieter approach, highlight a habitat or pause new visits. **Facilities** shows lines, prices and turnaways.
 - **Cleanliness** shows litter, full cans, walking routes and how many workers are handling cleanup and repairs. Workers pick up small scraps along their route and split routine calls between paths and fences. A broken fence can divert someone from an automatic call. Direct orders stay in place. Maintenance workers automatically sweep even a single wrapper, empty cans when more than half full and clear loose trash beside a can on the same visit. Click **Send to clean both** to prioritize a dirty path with a partly filled can. Choose **Patrols** to cover a specific area. Leave a worker unassigned without a patrol to cover the rest of the zoo.
 - **Events** shows conflicts between feeding talks and marine shows. **Gate & tickets** controls admission and how many guests can enter. Groups stay together.
-- **Trails** lets you create up to twelve named walks. Click two to ten exhibits in order or ask for suggestions. You can also start at a favorite exhibit with **Exhibits → Start trail**. Select **Shorten route** to find a shorter order through the same viewing spots. Estimates include the return to the gate.
+- **Trails** lets you create up to 24 named walks. Click two to ten exhibits in order or ask for suggestions. You can also start at a favorite exhibit with **Exhibits → Start trail**. Select **Shorten route** to find a shorter order through the same viewing spots. Estimates include the return to the gate.
 
 Choose an ink color and **Path markers**. Numbered stops can stand alone or go with a line of fish, paw prints or leaves. Select **No markers** for a plain path. Pick a service below the map to check the route. **Plan facilities** targets uncovered stretches and considers doors on nearby side paths too.
 
@@ -461,6 +475,7 @@ After **Save trail**, the gate offers the walk to arriving groups. A party picks
 | Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Find an animal or plaza in the Park guide, or enter a trail’s name to see its stops in order |
+| Shift + I | Enter the nearest aquarium gallery or boardwalk |
 | Shift + V | Open the wildlife camera on the must-see route |
 | Left / Right, T, F in the wildlife camera | Change animals, start or stop a tour, open or close field notes |
 | Shift + P | Park office and gradual growth |

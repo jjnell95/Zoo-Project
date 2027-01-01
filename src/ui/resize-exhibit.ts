@@ -1,9 +1,11 @@
 import { dividePanel } from './divider.ts';
-import { SPECIES } from '../content/index.ts';
+import { SPECIES, PATHS } from '../content/index.ts';
 import type { Exhibit } from '../core/types.ts';
 import { idx, tx, ty } from '../core/grid.ts';
 import { adjacentRooms, afterTrade, boundaryPlan, roomReview, type RoomReview, type Trade } from '../sim/boundary-plan.ts';
-import { redraw } from '../sim/resize-exhibit.ts';
+import { fitGrowth, growToward } from '../sim/exhibit-growth.ts';
+import { MAX_TILES } from '../sim/exhibits.ts';
+import { redraw, shiftChoices } from '../sim/resize-exhibit.ts';
 import { exhibitRoom } from '../sim/suitability.ts';
 import type { App } from './app.ts';
 import { areaMap } from './area-map.ts';
@@ -38,11 +40,12 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
   const automatic=btn('Fill gaps',()=>replace(plan.paint(draft,unused,id)),{icon:'expand',
     title:'Claim open strips up to three tiles wide between fences or paths'});
   const enough=btn('Fit adult group',()=>{
-    const q=plan.fit('enough');
-    if(q.size)replace(q);
-    else message(exhibitRoom(s,plan.home).grown<=plan.home.tiles.length?
-      'The group already has room to grow.':'No spare land is available on this side.');
-  },{icon:'paw',title:'Take only the extra space this group needs as adults'});
+    const need=exhibitRoom(s,plan.home).grown-plan.home.tiles.length;
+    const q=plan.other?plan.fit('enough'):fitGrowth(s,land,routes,need,match.checked);
+    if(q.size){
+      if(plan.other)replace(q);else offer(q);
+    }else message(need<=0?'The group already has room to grow.':'No spare land is available on this side.');
+  },{icon:'paw',title:'Fit the adult group. On open land, preview a path shift if the fence cannot grow enough.'});
   const balance=btn('Balance room',()=>{
     const q=plan.fit();
     if(q.size)replace(q);
@@ -56,7 +59,47 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
   divide.disabled=land.home.tiles.length<8;
   const actions=h('div',{class:'sz-auto'},automatic,balance,enough,divide);
   const before=new Map([home,...options.map(v=>v.room)].map(e=>[e.id,roomReview(s,e)]));
-  let keyboard=false,views:number[]=[];
+  const directions=['North','East','South','West'];
+  const freeSide=directions.map((_,d)=>land.strip(new Map(),d,true).size>0);
+  const canGrow=home.tiles.length<MAX_TILES&&freeSide.some(Boolean);
+  const routes=shiftChoices(s,home,land.locks);
+  const match=h('input',{type:'checkbox',onchange:()=>update()});
+  match.checked=true;
+  const presets=new WeakMap<Trade,{side:number;percent:number}>();
+  const direction=h('select',{'aria-label':'Growth direction',title:'Pick an edge to preview growth in that direction',
+    onchange:()=>previewGrowth(presets.get(draft)?.percent??25)},
+    h('option',{value:-1},'Any side'),
+    directions.map((name,i)=>h('option',{value:i,disabled:!freeSide[i]},name)));
+  function previewGrowth(percent:number){
+    const side=Number(direction.value);
+    const q=side<0?land.grow(percent):growToward(s,land,side,percent);
+    if(!q.size){
+      direction.value=String(presets.get(draft)?.side??-1);
+      message('No clear strip fits there. Try another direction or shift a path.');
+      return;
+    }
+    presets.set(q,{side,percent});
+    offer(q);
+  }
+  const amounts=[10,25,50];
+  const grow=amounts.map(n=>btn('+'+n+'%',()=>previewGrowth(n),{
+    title:'Preview up to '+plural(Math.ceil(home.tiles.length*n/100),'new tile')+' on open ground'}));
+  const choice=h('select',{'aria-label':'Path to shift',onchange:()=>slide()},
+    routes.map((r,i)=>h('option',{value:i},directions[r.side]+' · +'+plural(r.take.length,'tile')+' · '+(i+1)+'/'+routes.length)));
+  function slide(){
+    const q=routes[Number(choice.value)];
+    offer(new Map(q.take.map(t=>[t,id])));
+  }
+  const shift=btn('Shift path',slide,{icon:'path',title:'Move the fence one tile into the path and keep guests connected'});
+  const growth=h('section',{class:'sz-growth','aria-label':'Grow exhibit'},
+    h('div',null,h('b',null,'Grow exhibit'),(canGrow||routes.length>0)&&before.get(id)?.care.size?
+      h('label',{title:'Adjust the new dry ground to suit the group. Existing soil and water stay in place.'},match,'Match soil'):null),
+    canGrow?h('div',{class:'pz-tabs sz-grow-side'},direction,grow):null,
+    routes.length?h('div',null,shift,choice):null,
+    !canGrow&&!routes.length&&h('small',null,home.tiles.length>=MAX_TILES?'Maximum exhibit size reached.':
+      options.length?'No open edge. Choose a neighbour below to trade space.':
+      'No clear edge. Move a fixture or reroute a path one tile out, then try again.'));
+  let keyboard=false,views:number[]=[],lane:number[]=[];
   const map=areaMap(s,frameRooms(w,[home]),{
     label:'Exhibit boundary. Drag to mark a rectangle. Move with arrows, resize with Shift and arrows. Press Space to paint.',cell:true,
     choose(box){
@@ -77,6 +120,25 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     },
     paint(g,box,k,dragging){
       showBoundary(s,g,k,plan,draft,views,dragging||keyboard?box:undefined,brush,dragging?undefined:hover);
+      if(lane.length){
+        g.save();
+        const path=new Path2D();
+        for(const t of lane)path.lineTo(tx(w,t)+.5,ty(w,t)+.5);
+        g.lineCap='round';g.lineWidth=.6;g.strokeStyle='#583809';g.stroke(path);
+        g.lineWidth=.37;g.strokeStyle='#ffc64e';g.stroke(path);g.restore();
+      }
+      const side=presets.get(draft)?.side;
+      if(side!==undefined&&side>=0){
+        // Keep the selected face legible even when the player zooms out.
+        g.save();g.resetTransform();
+        const width=g.canvas.width,height=g.canvas.height;
+        const x=[width/2,width-131,width/2,131][side],y=side===2?height-54:54;
+        g.fillStyle='#113b33';g.strokeStyle='#74ffe0';g.lineWidth=4;
+        g.beginPath();g.roundRect(x-112,y-34,224,68,30);g.fill();g.stroke();
+        g.fillStyle='#fff2c9';g.textAlign='center';g.textBaseline='middle';
+        g.font='bold 33px sans-serif';g.fillText(directions[side]+' +'+draft.size,x,y);
+        g.restore();
+      }
     },
   });
   map.canvas.addEventListener('keydown',()=>{keyboard=true;map.draw();});
@@ -84,7 +146,7 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
   map.canvas.onpointerleave=()=>{hover=undefined;tip.textContent='Drag to mark tiles. Scroll to zoom. Shift and drag to pan.';map.draw();};
   map.buttons.append(moveBack,redo);
   const shifts=h('div',{class:'sz-lines','aria-label':'Move a side one tile'});
-  const buttons=['North','East','South','West'].map((name,i)=>{
+  const buttons=directions.map((name,i)=>{
     const change=(out:boolean)=>replace(plan.strip(draft,i,out));
     const plus=iconBtn('plus','Extend '+name.toLowerCase()+' side',()=>change(true));
     const minus=iconBtn('minus','Inset '+name.toLowerCase()+' side',()=>change(false));
@@ -92,7 +154,7 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     return {plus,minus};
   });
   const apply=btn('Move fence',()=>{
-    const q=plan.order(draft),result=app.run(q,'fence');
+    const q=plan.order(draft,match.checked),result=app.run(q,'fence');
     if(!result.ok){message(result.reason??'Check the boundary.');return;}
     close();
     app.toast('Updated '+plan.home.name+' to '+plural(plan.home.tiles.length,'tile')+'.','good');
@@ -104,10 +166,22 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
           h('span',null,'Occupied'),h('span',null,'Removed'),h('span',null,'Guest view')),
         h('div',{class:'rw-note'},tip)),
       h('div',{class:'pz-right'},
+        growth,summary,status,
         h('label',{class:'sz-pick'},'Other side of the fence',select),
-        summary,tools,actions,shifts,status)),
+        tools,actions,shifts)),
     h('div',{class:'pz-footer'},h('div',null,area,price),reset,btn('Cancel',close),apply));
 
+  function offer(q:Trade){
+    if(plan.other)switchTo(0);
+    if(!replace(q)){
+      // A tight edge can have the same final size for two requests.
+      draft=q;update();
+    }
+    frameDraft();
+  }
+  function frameDraft(){
+    map.refocus(frameRooms(w,[{...plan.home,tiles:[...plan.home.tiles,...draft.keys()]}]));
+  }
   function switchTo(target:number){
     bySide.set(plan.side,draft);
     const other=options.find(q=>q.room.id===target)?.room;
@@ -127,6 +201,7 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     const change=from.pop();
     if(!change)return;
     to.push(draft);draft=change;update();
+    if(!plan.other)frameDraft();
   }
   function tool(to:number|null){
     brush=to;
@@ -170,9 +245,23 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     status.textContent=text;
   }
   function update(){
-    const cmd=plan.order(draft);
+    const cmd=plan.order(draft,match.checked);
     const preview=draft.size?redraw(s,cmd):'';
     const next=typeof preview==='string'?undefined:afterTrade(s,cmd,preview);
+    const route=typeof preview==='string'?undefined:preview.shift;
+    lane=[];
+    if(route){
+      // Draw both turns back onto the original path as well as the
+      // parallel boardwalk, so it is clear how guests stay connected.
+      const stride=route.side%2?w.w:1;
+      lane=[route.take[0]-stride,...route.lane,route.take[route.take.length-1]+stride];
+    }
+    const active=routes.findIndex(r=>r.take.length===draft.size&&r.take.every(t=>draft.has(t)));
+    if(active>=0)choice.value=String(active);
+    shift.setAttribute('aria-pressed',String(active>=0));
+    const preset=presets.get(draft);
+    direction.value=String(preset?.side??-1);
+    for(const [i,b] of grow.entries())b.setAttribute('aria-pressed',String(preset?.percent===amounts[i]));
     views=[];
     fill(summary,meter(plan.home,next?.get(id)),plan.other?meter(plan.other,next?.get(plan.side)):null);
     moveBack.disabled=!back.length;redo.disabled=!forward.length;reset.disabled=!draft.size;
@@ -185,7 +274,9 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     area.textContent=plan.home.name;
     if(!draft.size){
       message(plan.other?'Move a side with + or −, or paint the tiles to trade. Each exhibit keeps its own residents.':
-        'Paint adjacent open ground or extend one side. Existing plants and rocks stay where they are.');
+        canGrow?'Choose a direction and growth amount, or paint your own outline. Green tiles are added land.':
+        routes.length?'Shift a path to free space along the fence. Preview the new route in gold.':
+        'Drag on the map to edit the fence by hand.');
       return;
     }
     area.textContent='Added '+cmd.take.length+' · Returned '+cmd.give.length;
@@ -196,11 +287,20 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     if(!quote.ok){message(quote.reason??'Choose a new outline.',true);return;}
     apply.disabled=false;
     const stats=[plural(preview.moved.size,'panel')+' moved'];
+    if(preset){
+      const goal=Math.ceil(plan.home.tiles.length*preset.percent/100);
+      if(draft.size<goal)stats.unshift('Room for '+draft.size+' of '+goal+' requested tiles');
+    }
+    if(preview.shift){
+      const {pave,surface}=preview.shift;
+      stats.unshift(pave.length?'Gold route adds '+pave.length+' tiles of '+PATHS[surface].name.toLowerCase():'Gold route uses the existing outer lane');
+    }
     const added=preview.build.size-preview.moved.size;
     if(added)stats.push(added+' new');
     const removed=preview.remove.length-preview.moved.size;
     if(removed)stats.push(removed+' removed');
     if(preview.shared)stats.push(preview.shared+' shared');
+    if(preview.soil?.size)stats.push('Soil matched on '+plural(preview.soil.size,'tile'));
     if(preview.gates.length)stats.push(plural(preview.gates.length,'gate')+' relocated');
     const short=preview.rooms.some(e=>exhibitRoom(s,e).grown>e.tiles.length);
     const lost=preview.rooms.find(e=>before.get(e.id)!.views.length&&!next!.get(e.id)!.views.length);

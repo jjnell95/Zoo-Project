@@ -1,5 +1,6 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { SPECIES } from '../content/index.ts';
-import { type Animal, type Sim, TANK_DEPTH } from '../core/types.ts';
+import { type Animal, type Sim } from '../core/types.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { stationMotion, stationTicks, type StationMotion } from '../core/reef-life.ts';
 import { advance, keepIn, nudge, straight, type Body, type Gait } from './animal-nav.ts';
@@ -27,7 +28,7 @@ function possible(s:Sim,a:Animal,b:Animal,side:number){
   const body=bodyFor(s,a),host=bodyFor(s,b);
   const p=position(b,host,body,side);
   const c=Math.cos(p.angle),h=Math.sin(p.angle);
-  const z=clamp(b.z,.713,TANK_DEPTH-.459);
+  const z=clamp(b.z,.713,depthOf(s,a.exhibit)-.459);
   if(!straight(s,a.x,a.y,p.x,p.y,0,0))return;
   // Check the space for both ends of the sweep and the turning tail.
   for(const f of [0,-host.fore*.45,-host.fore*.81]){
@@ -87,7 +88,7 @@ export function attend(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   if(!straight(s,a.x,a.y,x,y,0,0)||!straight(s,x,y,b.x,b.y,0,0))return false;
   const g:Gait={mask:0,body,speed:.077,stop:.107,turn:.173,glide:.117,direct:true,clear:.08,girth:body.half};
   const bed=tankBed(s,a,body,d>.26?g.speed:0);
-  rise(a,Math.min(TANK_DEPTH-.19,Math.max(pose?dest.z:a.tz,bed.ahead+.092)));
+  rise(a,Math.min(depthOf(s,a.exhibit)-.19,Math.max(pose?dest.z:a.tz,bed.ahead+.092)));
   if(d>.271){
     if(pose)return false;
     return advance(s,a,x,y,g,was,peers,q=>bodyFor(s,q))!=='lost';

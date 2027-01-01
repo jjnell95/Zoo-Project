@@ -27,7 +27,7 @@ export function shapedExhibit(e: Exhibit): Exhibit {
     food: e.food, foodAt: e.foodAt, dirt: e.dirt, donations: e.donations, donationsLast: e.donationsLast, viewers: e.viewers, viewersLast: e.viewersLast, quality: e.quality,
     fedAt: e.fedAt, feedingSpot: e.feedingSpot, gallery: e.gallery, aviary:e.aviary, viewPlan: e.viewPlan, watching: e.watching, watchingLast: e.watchingLast, stars: e.stars, built: e.built,
     spent: e.spent, spentLast: e.spentLast, standing: e.standing, groups: e.groups, family: e.family, community: e.community, intended: e.intended, stain: e.stain, look: e.look,
-    toldLook: e.toldLook, foul: e.foul, fieldNote: e.fieldNote, comments: e.comments, tankLight: e.tank ? e.tankLight : undefined,
+    toldLook: e.toldLook, foul: e.foul, fieldNote: e.fieldNote, comments: e.comments, tankDepth:e.tank?e.tankDepth:undefined, tankLight: e.tank ? e.tankLight : undefined,
   };
   return all;
 }

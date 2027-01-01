@@ -1,10 +1,11 @@
+import { tankDepth } from '../core/tank-depth.ts';
 import { weather } from '../sim/weather.ts';
 // Small effects: dust when something is built, hearts, confetti, sleep marks, feed flying from a bucket, what the season
 // sheds from the trees and the sky, and the odd escaped balloon.
 // One instanced mesh per shape, a fixed number of pieces each, no allocation while running.
 import * as THREE from 'three';
 import type { Diet, PropId, Sim } from '../core/types.ts';
-import { TANK_DEPTH, TICKS_PER_DAY } from '../core/types.ts';
+import { TICKS_PER_DAY } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { hash2 } from '../core/rng.ts';
 import { monthFloat, snowCover } from './view-shade.ts';
@@ -80,7 +81,7 @@ export class Effects {
       if (p.state !== 'work' || p.task.type !== 'feed' || !near(p.x, p.y)) continue; const e = sim.d.byId.exhibit(p.task.id), herd = e ? sim.d.animalsIn(e.id) : [], who = herd.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a), herd[0]); if (!e || !who) continue;
       // It flies from the hand toward the trough, or toward whoever is waiting if the keeper stands at it, and never over the fence.
       let dx = (e.foodAt % w.w) + 0.5 - p.x, dz = ((e.foodAt / w.w) | 0) + 0.5 - p.y; if (Math.hypot(dx, dz) < 0.35) { dx = who.x - p.x; dz = who.y - p.y; } const d = Math.max(0.01, Math.hypot(dx, dz)), reach = Math.min(1, 0.95 / d); dx *= reach; dz *= reach; const from = groundY(w, p.x, p.y) + 0.3, dye = FEED[SPECIES[who.species]?.diet ?? 'grazer'], T = 0.52;
-      for (let i = 0; i < 6; i++) { const x = p.x + dx * rnd(0.75, 1.15) + rnd(-0.16, 0.16), z = p.y + dz * rnd(0.75, 1.15) + rnd(-0.16, 0.16), t = Math.floor(z) * w.w + Math.floor(x), floor = groundY(w, x, z) + (e.tank ? TANK_DEPTH : 0) + 0.015; if (sim.d.exhibitAt[t] !== e.id) continue; this.emit('feed', p.x, from, p.y, { vx: (x - p.x) / T, vz: (z - p.y) / T, vy: (floor - from) / T + FALL * T / 2, floor, life: e.tank ? T : rnd(2, 3.4), size: rnd(0.045, 0.085), spin: rnd(-8, 8), turn: rnd(0, 6), delay: rnd(0, 0.22), color: dye[Math.floor(Math.random() * dye.length)] }); }
+      for (let i = 0; i < 6; i++) { const x = p.x + dx * rnd(0.75, 1.15) + rnd(-0.16, 0.16), z = p.y + dz * rnd(0.75, 1.15) + rnd(-0.16, 0.16), t = Math.floor(z) * w.w + Math.floor(x), floor = groundY(w, x, z) + (e.tank ? tankDepth(e) : 0) + 0.015; if (sim.d.exhibitAt[t] !== e.id) continue; this.emit('feed', p.x, from, p.y, { vx: (x - p.x) / T, vz: (z - p.y) / T, vy: (floor - from) / T + FALL * T / 2, floor, life: e.tank ? T : rnd(2, 3.4), size: rnd(0.045, 0.085), spin: rnd(-8, 8), turn: rnd(0, 6), delay: rnd(0, 0.22), color: dye[Math.floor(Math.random() * dye.length)] }); }
     }
     if (!this.calm && rig.span < 34) this.toil(sim, near);
     if (!this.calm && !far) {
