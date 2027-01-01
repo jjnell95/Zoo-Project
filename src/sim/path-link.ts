@@ -45,10 +45,31 @@ function destinations(s:Sim,t:number){
 
 /** Click once to join the entrance network, or drag to choose both ends. */
 export function connectPath(s:Sim,to:number,surface:PathId,from?:number){
-  return link(s,destinations(s,to),surface,false,from===undefined||from===to?undefined:destinations(s,from));
+  return link(s,destinations(s,to),surface,false,{ends:from===undefined||from===to?undefined:destinations(s,from)});
 }
 
-function link(s:Sim,targets:number[],surface:PathId,clear:boolean,ends?:number[]):StationPath|null {
+/** Shared by Connect and the viewing path planner. A negative weight
+ * means this tile cannot be used without changing the player's choices. */
+export function pavingWeight(s:Sim,t:number,surface:PathId,clear:boolean) {
+  const w=s.state.world;
+  if(w.path[t])return walkable(s,t)?1:-1;
+  if(!w.owned[t] || s.d.buildingAt[t] || s.d.exhibitAt[t])return -1;
+  const plants=!!s.d.propsAt.get(t)?.length;
+  if(plants && !clear)return -1;
+  const water=waterAt(w,t);
+  if(water && surface!=='boardwalk')return -1;
+  const levels=corners(w,t).map(v=>w.heights[v]);
+  if(Math.max(...levels)-Math.min(...levels)>MAX_STEP)return -1;
+  return 5+(water?2:0)+(plants?14:0);
+}
+
+/** Without explicit ends, join the gate network or a connected part of
+ * the proposed path. Tiles set aside by the player stay unpaved. */
+interface LinkOptions {
+  ends?:number[]; joined?:ReadonlySet<number>; avoid?:ReadonlySet<number>;
+  planned?:ReadonlySet<number>; direct?:boolean;
+}
+export function link(s:Sim,targets:number[],surface:PathId,clear:boolean,{ends,joined,avoid,planned,direct}:LinkOptions={}):StationPath|null {
   const w=s.state.world, gate=entranceTile(s), n=w.path.length;
   const home=ends?null:field(s,gate);
   const goal=new Set(ends);
@@ -56,16 +77,11 @@ function link(s:Sim,targets:number[],surface:PathId,clear:boolean,ends?:number[]
   // Small integer edge weights. Prefer existing paths and straight runs,
   // and take a detour to save trees even when clearing is allowed.
   const weight=new Int8Array(n);
-  function step(t:number) {
-    if(w.path[t])return walkable(s,t)?1:-1;
-    if(!w.owned[t] || s.d.buildingAt[t] || s.d.exhibitAt[t])return -1;
-    const plants=!!s.d.propsAt.get(t)?.length;
-    if(plants && !clear)return -1;
-    const water=waterAt(w,t);
-    if(water && surface!=='boardwalk')return -1;
-    const levels=corners(w,t).map(v=>w.heights[v]);
-    if(Math.max(...levels)-Math.min(...levels)>MAX_STEP)return -1;
-    return 5+(water?2:0)+(plants?14:0);
+  function step(t:number){
+    if(avoid?.has(t))return -1;
+    const cost=planned?.has(t)?1:pavingWeight(s,t,surface,clear);
+    // Between stops, save a long walk even when there is a paved detour.
+    return direct&&cost>0?(cost===1?2:cost-2):cost;
   }
   const starts=targets.filter(t=>step(t)>0);
   if(!starts.length || (ends && !goal.size))return null;
@@ -74,7 +90,7 @@ function link(s:Sim,targets:number[],surface:PathId,clear:boolean,ends?:number[]
   for(let cost=0;cost<rows.length;cost++){
     for(const t of rows[cost]??[]){
       if(distance[t]!==cost)continue;
-      if(home?(t===gate || home[t]!==FAR):goal.has(t)) {
+      if(home?(t===gate || home[t]!==FAR || joined?.has(t)):goal.has(t)) {
         const route:number[]=[], tiles:number[]=[];
         let clearing=0;
         for(let a=t;a>=0;a=previous[a]){

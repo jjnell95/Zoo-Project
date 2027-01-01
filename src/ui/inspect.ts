@@ -255,6 +255,7 @@ export class Inspector {
         !e.tank&&btn('Walk-through aviary',()=>app.passage(id),{icon:'crowd',title:'Build a boardwalk through an exhibit with suitable birds'}),
         e.tank&&btn('Aquarium passage',()=>app.passage(id),{icon:'crowd',title:'Let guests walk under the water and through adjoining tanks'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(id),{icon:'wall'}),
+        btn('Viewing path',()=>app.viewingPath(id),{icon:'path',title:'Follow the fence and link nearby exhibits'}),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
         btn('Resize exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Claim unused ground or move a shared wall'}),
         btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),
@@ -297,7 +298,8 @@ export class Inspector {
     const views = (bb: Binds) => { const x = h('button', { class: 'btn btn-plain', title: 'Color the paths by how well guests can see (O)', onclick: () => { app.setOverlay(showing() ? 'none' : 'views'); app.sfx('click'); b.update(); } }, icon('eye'), bb.text(h('span'), () => showing() ? 'Hide views' : 'Show views')); bb.attr(x, 'aria-pressed', () => String(showing())); return h('div', { class: 'btns' }, x); };
     const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
       bb.show(bb.text(h('p', { class: 'note' }), best), () => seen()?.done !== false && !!best()), views(bb),
-      btn('Manage visits',()=>app.manageGuests('exhibits',undefined,id),{icon:'crowd'}),
+      h('div',{class:'btns'},btn('Viewing path',()=>app.viewingPath(id),{icon:'path'}),
+        btn('Manage visits',()=>app.manageGuests('exhibits',undefined,id),{icon:'crowd'})),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check staff to assign them here. Staff with no assignments help throughout the zoo.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),

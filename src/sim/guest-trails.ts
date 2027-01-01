@@ -4,6 +4,8 @@ import { hash2 } from '../core/rng.ts';
 import { people } from './admissions.ts';
 import { feel, type Visit } from './guest-memory.ts';
 import { closingTime } from './park-reach.ts';
+import { field, FAR } from './paths.ts';
+import { guestViews } from './visiting.ts';
 import { WALK, trailStop, trailTime, tripLength, type TrailStop } from './trail-planner.ts';
 
 export const OFFER={quiet:.12,regular:.38,featured:.78,pause:0};
@@ -66,12 +68,34 @@ export function endTrail(s:Sim,g:GuestGroup,why:TrailExit){
   }
 }
 
+/** At a junction consider the next exhibit too. Only move the party's
+ * preferred spot if the view is comparable and it saves a real detour.
+ * A keeper's explicit viewing side takes priority. The regular reservation
+ * code still checks crowding and the position of the animals. */
+export function onwardRail(s:Sim,e:Exhibit,marked:number,from:number,next?:number){
+  if(!next||e.viewPlan?.side!==undefined||e.viewPlan?.inside)return marked;
+  const destination=trailStop(s,next);
+  if(destination.issue)return marked;
+  const views=guestViews(s,e);
+  const original=views.find(p=>p.tile===marked);
+  if(!original)return marked;
+  const approach=field(s,from),onward=field(s,destination.tile);
+  if(approach[marked]===FAR||onward[marked]===FAR)return marked;
+  let best=marked,score=approach[marked]+onward[marked]-3;
+  for(const p of views){
+    if(p.quality<original.quality*.85||approach[p.tile]===FAR||onward[p.tile]===FAR)continue;
+    const cost=approach[p.tile]+onward[p.tile]+Math.max(0,original.quality-p.quality)*24;
+    if(cost<score){best=p.tile;score=cost;}
+  }
+  return best;
+}
+
 export function followTrail(s:Sim,g:GuestGroup,bound:ReadonlyMap<number,number>,aim:(e:Exhibit,rail:number)=>boolean){
   const c=g.trail;
   if(c?.state!=='active')return false;
   const q=trailStop(s,c.stops[c.next]);
   if(!q.e||q.issue)endTrail(s,g,q.issue==='No viewing path'?'cut':'closed');
-  else if(!crowded(q,bound.get(q.id)??0)&&aim(q.e,q.tile))return true;
+  else if(!crowded(q,bound.get(q.id)??0)&&aim(q.e,onwardRail(s,q.e,q.tile,g.visit?.at??q.tile,c.stops[c.next+1])))return true;
   else endTrail(s,g,'busy');
   return false;
 }

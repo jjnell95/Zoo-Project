@@ -14,6 +14,7 @@ import { canAdoptFamily, validGroups } from './adoption.ts';
 import { clearForFood, turnPoint } from './blueprint.ts';
 import { isCommunity, starterArea } from './community.ts';
 import { dimensions, habitatFor, sharedFences, suitableFences, type Furnishings } from './habitats.ts';
+import { SIDES, viewingBand } from './viewing-band.ts';
 
 export const SHAPES = {soft:'Rounded',box:'Rectangle',oval:'Oval',bend:'L-shaped'};
 export const WALKS = {front:'Front path',corner:'Two sides',ring:'All around',none:'No path'};
@@ -28,7 +29,7 @@ export interface Enclosure extends Furnishings {
   elevations?:Drawing;
   foliage:number; rocks:number; hills:boolean; pool:'left'|'right'|'center'; filter:boolean;
   fence?:BarrierId; window?:BarrierId; sections?:SectionPattern;
-  walk:keyof typeof WALKS; surface:PathId; edging:EdgingId|null; wide:boolean;
+  walk:keyof typeof WALKS; surface:PathId; edging:EdgingId|null; wide:boolean; followFence?:boolean;
   name:string; sign:boolean; benches:boolean; lamps:boolean;
 }
 
@@ -126,6 +127,11 @@ export function habitatPrint(s:Sim,p:Enclosure) {
     print.path[at(x,y)]=p.surface;
     print.edging![at(x,y)]=p.edging;
   };
+  const contour=walk&&!loop&&p.followFence;
+  if(loop||contour) {
+    const route=viewingBand(print,home,loop?SIDES:right?['South','East']:['South'],band);
+    for(const t of route)pave(t%w,Math.floor(t/w));
+  }
   for(const {x,y,soil} of plan.ground) {
     print.soil[at(x,y)]=soil;
     const edges=tileEdges(print,x,y);
@@ -134,16 +140,15 @@ export function habitatPrint(s:Sim,p:Enclosure) {
       // The two far corner arcs belong to the back fence. A slanted
       // corner otherwise alternates a tall glass panel and a short post.
       const rounded=!drawing&&(p.shape==='soft'||p.shape==='oval');
-      const visible=dir===1?(!rounded||x===left+width-1||y-top>=depth/2):
+      const visible=contour?inside(print,x+dx,y+dy)&&!!print.path[at(x+dx,y+dy)]:
+        dir===1?(!rounded||x===left+width-1||y-top>=depth/2):
         dir===2&&(!rounded||y===top+depth-1||x-left>=width/2);
       print.fence.push([edges[dir],visible?window:fence]);
     }
-    // Eight neighbours make a walk round a diagonal corner continuous.
-    if(loop)for(let i=-band;i<=band;i++)for(let j=-band;j<=band;j++)pave(x+i,y+j);
   }
   if(walk) {
     const front=top+depth,mid=left+(width>>1);
-    if(!loop){
+    if(!loop&&!contour){
       for(let i=0;i<band;i++){
         for(let x=left;x<w;x++)pave(x,front+i);
         if(right)for(let y=top;y<front;y++)pave(left+width+i,y);
@@ -152,7 +157,7 @@ export function habitatPrint(s:Sim,p:Enclosure) {
     const put=(def:'lamp'|'exhibit_sign'|'bench'|'bin',x:number,y:number,rot:0|2=0)=>{
       const free=(x:number,y:number)=>inside(print,x,y) && print.path[at(x,y)] && !print.stands.some(b=>b.x===x && b.y===y);
       if(!free(x,y)) {
-        if(!drawing&&p.walk!=='front')return;
+        if(!drawing&&!contour&&p.walk!=='front')return;
         // A narrow front walk can put the lamps on the bench and bin.
         // Follow a hand-drawn edge when the middle has a deep notch.
         let best=Infinity,bx=x,by=y;
