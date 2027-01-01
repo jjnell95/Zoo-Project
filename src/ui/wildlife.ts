@@ -1,7 +1,8 @@
+import { depthOf } from '../core/tank-depth.ts';
+import { FIELD_TOTAL } from '../core/field-moments.ts';
 import type { App } from './app.ts';
 import { turnLight } from './daylight.ts';
 import type { Animal, Ref } from '../core/types.ts';
-import { ISLAND_ANIMALS } from '../content/ids.ts';
 import { FieldNotes } from './field-notes.ts';
 import { SPECIES } from '../content/species.ts';
 import { cameraRoutes, SHOWCASE, type WildlifeRoute } from './camera-routes.ts';
@@ -209,9 +210,9 @@ export class Wildlife {
     const sim=this.app.sim(),a=sim.d.byId.animal(this.id);
     if(!a)return;
     if(!sim.state.planning){
-      const name=this.journal.stars.watch(a,sim.state.tick);
+      const name=this.journal.stars.watch(a,sim.state.tick,depthOf(sim,a.exhibit));
       if(name){
-        const count=this.journal.stars.count,all=ISLAND_ANIMALS.length;
+        const count=this.journal.stars.count,all=FIELD_TOTAL;
         this.app.sfx(count===all?'award':'good');
         this.tip(count===all?'All '+all+' field stars collected!':name+' · '+count+' / '+all,true);
         this.update();

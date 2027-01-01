@@ -1,3 +1,4 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { hippoKind } from '../core/hippos.ts';
 import { seekRiver } from './hippos.ts';
 import { current, swimName } from '../core/currents.ts';
@@ -15,7 +16,6 @@ import { cleaning, stationOffer } from './cleaning-station.ts';
 import { reefMenu, reefVisit } from './reef-life.ts';
 import { schools, inviteSchool } from './school.ts';
 import { lagoonActions, lagoonRoute } from './lagoon-activities.ts';
-import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 import { fishTogether, fledged, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
@@ -53,9 +53,11 @@ const voices:Partial<Record<SpeciesId,string>>={
   sable:'Squeak',european_badger:'Growl',
   gaur:'Grunt',nilgai:'Snort',sloth_bear:'Growl',blackbuck:'Bleat',painted_stork:'Clatter bill',lion_tailed_macaque:'Hoot',
   hippo:'Wheeze-honk',elk:'Bugle',wild_turkey:'Gobble',bighorn:'Bleat',coyote:'Howl',gray_wolf:'Howl',elephant:'Trumpet',
+  elasmotherium:'Snort',irish_elk:'Bugle',bowhead_whale:'Sing',
   mammoth:'Trumpet',trumpeter_swan:'Trumpet',black_swan:'Call',black_necked_swan:'Call',canada_goose:'Honk',bar_headed_goose:'Honk',
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
+  bobcat:'Yowl', jackrabbit:'Squeak', ringtail:'Squeak', gambels_quail:'Whistle',
   quokka:'Cluck', numbat:'Squeak', tree_kangaroo:'Cluck', proboscis_monkey:'Honk', crowned_pigeon:'Coo', bali_myna:'Whistle',
   sumatran_tiger:'Roar', harpy_eagle:'Call', fossa:'Growl',
   black_howler:'Howl', tufted_capuchin:'Chatter', humboldt_penguin:'Bray', lowland_tapir:'Whistle', quetzalcoatlus:'Rasp',
@@ -204,7 +206,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
     if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
     if(key==='surface')return ()=>{
-      a.tx=a.x;a.ty=a.y;a.tz=TANK_DEPTH-.1;
+      a.tx=a.x;a.ty=a.y;a.tz=depthOf(s,a.exhibit)-.1;
       a.plan='swim';a.act='sit';a.actUntil=s.state.tick+169;
     };
     if(key==='lure')return ()=>{

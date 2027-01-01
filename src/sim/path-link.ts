@@ -68,8 +68,9 @@ export function pavingWeight(s:Sim,t:number,surface:PathId,clear:boolean) {
 interface LinkOptions {
   ends?:number[]; joined?:ReadonlySet<number>; avoid?:ReadonlySet<number>;
   planned?:ReadonlySet<number>; direct?:boolean;
+  skipEdge?:readonly [number,number];
 }
-export function link(s:Sim,targets:number[],surface:PathId,clear:boolean,{ends,joined,avoid,planned,direct}:LinkOptions={}):StationPath|null {
+export function link(s:Sim,targets:number[],surface:PathId,clear:boolean,{ends,joined,avoid,planned,direct,skipEdge}:LinkOptions={}):StationPath|null {
   const w=s.state.world, gate=entranceTile(s), n=w.path.length;
   const home=ends?null:field(s,gate);
   const goal=new Set(ends);
@@ -83,10 +84,16 @@ export function link(s:Sim,targets:number[],surface:PathId,clear:boolean,{ends,j
     // Between stops, save a long walk even when there is a paved detour.
     return direct&&cost>0?(cost===1?2:cost-2):cost;
   }
-  const starts=targets.filter(t=>step(t)>0);
-  if(!starts.length || (ends && !goal.size))return null;
-  const rows:number[][]=[starts];
-  for(const t of starts)distance[t]=0;
+  // The destination also needs paving. Starting every candidate at zero
+  // can sacrifice a tree when a bare viewpoint is just as close.
+  const rows:number[][]=[];
+  for(const t of targets){
+    const cost=step(t);
+    if(cost<=0||distance[t]<=cost)continue;
+    distance[t]=cost;
+    (rows[cost]??=[]).push(t);
+  }
+  if(!rows.length || (ends && !goal.size))return null;
   for(let cost=0;cost<rows.length;cost++){
     for(const t of rows[cost]??[]){
       if(distance[t]!==cost)continue;
@@ -102,6 +109,7 @@ export function link(s:Sim,targets:number[],surface:PathId,clear:boolean,{ends,j
       for(let d=0;d<4;d++){
         const j=nextDoor(s,t%w.w,Math.floor(t/w.w),d);
         if(j<0 || distance[j]<=cost+1)continue;
+        if(skipEdge&&((t===skipEdge[0]&&j===skipEdge[1])||(t===skipEdge[1]&&j===skipEdge[0])))continue;
         const move=weight[j] ||= step(j);
         if(move<0)continue;
         const turn=previous[t]>=0 && j-t!==t-previous[t];

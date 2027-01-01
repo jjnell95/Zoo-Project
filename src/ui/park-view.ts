@@ -23,6 +23,8 @@ const IDLE='.playing:not(.has-tool,.has-card,.has-inspect,.has-book,.touring,.fo
  * and view switches leave the screen together. */
 export class ParkView {
   private names=h('div',{class:'place-names',role:'group','aria-label':'Places in the zoo'});
+  private tours=iconBtn('tree','Walks through exhibits',()=>this.app.openWalks(),'view-trails');
+  private gallery=iconBtn('wave','Enter the nearest boardwalk or gallery (Shift I)',()=>this.app.enterGallery(),'view-gallery');
   private spotlight=iconBtn('binoculars','Watch must-see animals (Shift V)',()=>this.app.spotlight(),'view-wildlife');
   private toggle=iconBtn('signpost','Place names (Z)',()=>this.toggleNames());
   private full=iconBtn('expand','Hide controls (F2)',()=>this.clear(true));
@@ -37,13 +39,17 @@ export class ParkView {
   private showing=false;
   readonly tools:HTMLElement;
   constructor(private app:App,find:()=>void){
+    this.gallery.setAttribute('aria-keyshortcuts','Shift+I');
+    this.gallery.hidden=true;
+    this.tours.append(h('span',null,'Walks'));
+    this.tours.hidden=true;
     this.spotlight.setAttribute('aria-keyshortcuts','Shift+V');
     this.spotlight.append(h('span',null,'Must-see animals'),h('b',null,'Watch'));
     this.toggle.setAttribute('aria-keyshortcuts','Z');
     this.full.setAttribute('aria-keyshortcuts','F2');
     this.back.setAttribute('aria-keyshortcuts','F2 Escape');
     this.tools=h('div',{class:'view-actions wood',role:'group','aria-label':'Park view'},
-      this.spotlight,iconBtn('search','Find in catalog (/)',find),this.toggle,this.full);
+      this.spotlight,this.tours,this.gallery,iconBtn('search','Find in catalog (/)',find),this.toggle,this.full);
     app.root.append(this.names,this.tools,this.back);
   }
   get clearView(){return this.app.root.classList.contains('scenic');}
@@ -123,6 +129,10 @@ export class ParkView {
   frame(dt:number){
     const app=this.app,s=app.sim(),on=this.enabled();
     this.age+=dt;
+    const walks=s.state.exhibits.length>0;
+    if(this.tours.hidden===walks)this.tours.hidden=!walks;
+    const hasGallery=s.state.exhibits.some(e=>e.aviary||e.gallery);
+    if(this.gallery.hidden===hasGallery)this.gallery.hidden=!hasGallery;
     if(this.spotlight.hidden===!!s.state.animals.length)this.spotlight.hidden=!s.state.animals.length;
     if(this.toggle.getAttribute('aria-pressed')!==String(on))this.toggle.setAttribute('aria-pressed',String(on));
     const show=on&&this.idle()&&app.overlay()==='none';

@@ -1,5 +1,6 @@
+import { depthAt } from '../core/tank-depth.ts';
 import * as THREE from 'three';
-import { TANK_DEPTH, type Building, type World } from '../core/types.ts';
+import { type Building, type Sim } from '../core/types.ts';
 import { clamp, groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import type { Culler } from './view-batch.ts';
@@ -51,12 +52,14 @@ export class Currents{
   take(id:number,point:THREE.Vector3,strength:number){
     this.draws.set(id,{x:point.x,y:point.y,z:point.z,strength});
   }
-  flush(w:World,sites:readonly Building[],tick:number,dots:number,cull:Pick<Culler,'sees'>|null){
+  flush(sim:Sim,sites:readonly Building[],tick:number,dots:number,cull:Pick<Culler,'sees'>|null){
+    const w=sim.state.world;
     let n=0;
     // The first frames of a zoo are drawn from a moment before tick zero.
     tick=Math.max(0,tick);
     if(dots>29)for(const b of sites){
       if(!b.open||b.condition<=0||n>=CAP)continue;
+      const column=depthAt(sim,b.y*w.w+b.x);
       const x=b.x+.5,z=b.y+.5,y=groundY(w,x,z);
       if(cull&&!cull.sees(x,y+1,z,1.42))continue;
       const take=this.draws.get(b.id),bloom=b.def==='plankton_spring';
@@ -70,7 +73,7 @@ export class Currents{
         const width=(.035+Math.sqrt(u)*(.072+(air?.129:.685)*a))*(.91+.117*Math.sin(seed*13+u*8));
         let px=x+width*Math.cos(angle)+.123*u*Math.sin(.026*tick+b.id);
         let pz=z+width*Math.sin(angle)-.063*u;
-        let py=y+.116+u*(TANK_DEPTH-.167),size=1;
+        let py=y+.116+u*(column-.167),size=1;
         if(take&&!air){
           const dx=take.x-px,dy=take.y-py,dz=take.z-pz;
           const distance=Math.sqrt(dx*dx+dy*dy+dz*dz);

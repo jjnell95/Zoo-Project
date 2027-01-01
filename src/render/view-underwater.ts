@@ -49,7 +49,7 @@ if(uBelow.w>=0.) {
     vec3 light=mix(water,vec3(.91,1.,.982),clamp(.47+f.y*.37+.24*glint+sun*.67,0.,1.));
     gl_FragColor=vec4(mix(rim,light,sky)*day+vec3(.26,.23,.146)*sun, .947-.11*sky);
   }else{
-    float h=clamp(height*.45455,0.,1.);
+    float h=1.-clamp(vFace.y,0.,1.);
     vec3 deep=water*(.51+h*.49+.12*f.y+.118*chop.x);
     deep+=vec3(.03,.09,.083)*glint;
     float transmission=.78+.16*smoothstep(2.,9.,length(ray));

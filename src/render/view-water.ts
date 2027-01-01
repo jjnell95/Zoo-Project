@@ -1,3 +1,4 @@
+import { tankDepth } from '../core/tank-depth.ts';
 import { PoolSheet, POOLS } from './view-pools.ts';
 import { UNDER_GLASS } from './view-underwater.ts';
 // Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
@@ -7,7 +8,7 @@ import { TERRAIN_IDS } from '../content/ids.ts';
 import type { Sim } from '../core/types.ts';
 import { MAX_LEVEL } from '../sim/world.ts';
 import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
-import { LEVEL_H, TANK_DEPTH } from '../core/types.ts';
+import { LEVEL_H } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
 import type { PortraitSight } from './view-camera.ts';
 import { Plankton } from './view-plankton.ts';
@@ -205,6 +206,7 @@ varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; u
 ${GLSL_MOOD_PARS}
 ${IN_FRONT}
 uniform vec4 uRaft;
+uniform float uColumn;
 uniform float uSpread;
 uniform float uSurface;
 uniform vec2 uBreach;
@@ -279,7 +281,7 @@ void main(){
       float wave = nz0(q*1.36+drift).b*.75 + nz0(q*3.7-drift).r*.25;
       beam += smoothstep(.46,.77,wave)*.25;
     }
-    float depth = smoothstep(.0,2.2,uLevel-vWorld.y+eye.y*path);
+    float depth = smoothstep(.0,uColumn,uLevel-vWorld.y+eye.y*path);
     through *= mix(vec3(1.07,1.04,1.026),vec3(.94,.981,1.034),depth);
     glow += (.077*beam-.028)*min(1.,path)*(1.-uDirt);
     white = .128*beam*min(1.,path)*(1.-uDirt);
@@ -337,7 +339,7 @@ const TWILIGHT=raw(.295,.493,.694);
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
 type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
-export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
+export interface Tank { column:number; key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
 
 export class Water {
   readonly reflections = new Reflections();
@@ -398,12 +400,13 @@ export class Water {
         const x = i % w.w, y = Math.floor(i / w.w);
         return [lines.at(x, y), lines.at(x + 1, y), lines.at(x, y + 1), lines.at(x + 1, y + 1)];
       }).join() : '';
-      const key = `${e.id}:${rim}:${e.tiles.map(i => { const v = i + ((i / w.w) | 0); return `${i}.${w.heights[v]}${w.heights[v + 1]}${w.heights[v + w.w + 1]}${w.heights[v + w.w + 2]}`; }).join()}`, same = kept.get(key);
+      const column=tankDepth(e);
+      const key = `${e.id}:${column}:${rim}:${e.tiles.map(i => { const v = i + ((i / w.w) | 0); return `${i}.${w.heights[v]}${w.heights[v + 1]}${w.heights[v + w.w + 1]}${w.heights[v + w.w + 2]}`; }).join()}`, same = kept.get(key);
       if (same) { this.tanks.push(same); kept.delete(key); continue; }
       const tiles = new Set(e.tiles), pos: number[] = [], nor: number[] = [], face: number[] = [];
       let low = Infinity, minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
       for (const i of tiles) { const x = i % w.w, y = (i / w.w) | 0; minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + 1); maxY = Math.max(maxY, y + 1); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) low = Math.min(low, groundY(w, x + a, y + b)); }
-      const level = low + TANK_DEPTH, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && tiles.has(y * w.w + x), G = 0.035;
+      const level = low + column, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && tiles.has(y * w.w + x), G = 0.035;
       const put = (x: number, y: number, z: number, n: number[], f0: number, f1: number) => { if (lines) [x, z] = lines.at(x, z); pos.push(x - cx, y - level, z - cy); nor.push(...n); face.push(f0, f1); };
       for (const i of tiles) {
         const x = i % w.w, y = (i / w.w) | 0, W = has(x - 1, y), E = has(x + 1, y), N = has(x, y - 1), S = has(x, y + 1);
@@ -416,7 +419,7 @@ export class Water {
             nx = (y0 - y1) / l; ny = (x1 - x0) / l;
           }
           for (let q = 0; q < 2; q++) {
-            const x0 = ax + (bx - ax) * q / 2, y0 = ay + (by - ay) * q / 2, x1 = ax + (bx - ax) * (q + 1) / 2, y1 = ay + (by - ay) * (q + 1) / 2, h0 = groundY(w, x0, y0), h1 = groundY(w, x1, y1), n = [nx, 0, ny], d0 = (level - h0) / TANK_DEPTH, d1 = (level - h1) / TANK_DEPTH;
+            const x0 = ax + (bx - ax) * q / 2, y0 = ay + (by - ay) * q / 2, x1 = ax + (bx - ax) * (q + 1) / 2, y1 = ay + (by - ay) * (q + 1) / 2, h0 = groundY(w, x0, y0), h1 = groundY(w, x1, y1), n = [nx, 0, ny], d0 = (level - h0) / column, d1 = (level - h1) / column;
             put(x0, level, y0, n, 1, 0); put(x0, h0, y0, n, 1, d0); put(x1, h1, y1, n, 1, d1); put(x0, level, y0, n, 1, 0); put(x1, h1, y1, n, 1, d1); put(x1, level, y1, n, 1, 0);
           }
         };
@@ -425,7 +428,7 @@ export class Water {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(face, 2)); g.computeBoundingSphere();
       const [front, back] = this.shelf.pop() ?? this.coat(), mesh = new THREE.Mesh(g, front), far = new THREE.Mesh(g, back);
       mesh.position.set(cx, level, cy); far.position.copy(mesh.position); mesh.renderOrder = ORDER.tank; far.renderOrder = ORDER.tank - 0.5; this.scene.add(far, mesh);
-      this.tanks.push({ key, id: e.id, level, tiles, minX, minY, maxX, maxY, mesh, far });
+      this.tanks.push({ column, key, id: e.id, level, tiles, minX, minY, maxX, maxY, mesh, far });
     }
     for (const t of kept.values()) this.drain(t);
     this.tint(sim);
@@ -447,6 +450,7 @@ export class Water {
       const deep=residents.length?residents.some(a=>a.species==='anglerfish'):e.intended==='anglerfish';
       u.uClear.value = e.tankLight?aquariumLights.get(e.tankLight):deep?TWILIGHT:CLEAR[e.salinity];
       u.uPortrait.value = t.id === portraitTank;
+      u.uColumn.value=t.column;
       u.uLevel.value = t.level;
       if(t.id === portraitTank) {
         featured = t;
@@ -461,7 +465,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uBreach: { value: new THREE.Vector2() }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uBreach: { value: new THREE.Vector2() }, uLevel: { value: 0 }, uColumn:{value:0}, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

@@ -3,7 +3,7 @@ import { clamp } from './grid.ts';
 
 /** How often it plays, and how high it leaps out of the water when it does, in tiles. */
 export const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = {
-  mako:[.23,1.35], right_whale:[.12,1.44], gray_whale:[.11,1.22], pilot_whale:[.14,.96],
+  bowhead_whale:[.115,1.51], mako:[.23,1.35], right_whale:[.12,1.44], gray_whale:[.11,1.22], pilot_whale:[.14,.96],
   spinner_dolphin:[.46,1.27], risso:[.175,.69], fur_seal:[.26,.8], elephant_seal:[.06,0], arowana:[.13,.373], commerson: [.18, .51], mahi: [.06, .27], thresher: [0.13, 0.53], leopard_seal: [0.13, 0.47], vaquita: [0.14, 0.33], sperm_whale: [0.08, 1.21], pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 1.48], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], south_american_sea_lion:[.25,.64], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
 export const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 
@@ -37,7 +37,7 @@ export function spinnerRoll(a:Pick<Animal,'id'|'plan'|'actUntil'>,tick:number){
 
 /** A big whale comes out head first and falls onto one flank. The
  * smaller dolphins and sharks keep their own spins and diving arcs. */
-export const sideBreach=(id:SpeciesId)=>id==='right_whale'||id==='gray_whale'||id==='pilot_whale'||id==='humpback'||id==='sperm_whale';
+export const sideBreach=(id:SpeciesId)=>id==='bowhead_whale'||id==='right_whale'||id==='gray_whale'||id==='pilot_whale'||id==='humpback'||id==='sperm_whale';
 export interface BreachPose { pitch:number; roll:number; weight:number }
 function ease(t:number){const u=clamp(t,0,1);return u*u*(3-2*u);}
 export function breachPose(a:Pick<Animal,'species'|'id'|'plan'|'actUntil'>,tick:number,above:number):BreachPose|undefined{

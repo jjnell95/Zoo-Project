@@ -54,13 +54,24 @@ const mammoth: RigSpec = {
 
 /* ---- woolly rhinoceros: a hump, a long coat and a horn like a sword ---- */
 const UMB = '#8A5A3A', UMB_D = '#5B3925', UMB_L = '#AD7B50';
-const woolly_rhino: RigSpec = {
-  size: 0.92, len: 3.6, young: 0.36, female: 0.95,
-  plan: { sleep: ['sternal', 'side'], walkNeck: -0.02, runNeck: 0.1, headDown: -0.05, stride: 1.15, shy: 0.15, run: 'gallop', tail: 'still', tailRun: 1.1, heave: 0.03 },
+function steppeRhino(giant:boolean):RigSpec {
+  const colors=giant?['#BB885C','#775038','#412C26']:[UMB_L,UMB,UMB_D];
+  return {
+  size: giant?1.12:0.92, len: 3.6, young: 0.36, female: 0.95,
+  plan: { sleep: ['sternal', 'side'], walkNeck: -0.02, runNeck: 0.1, headDown: -0.05, stride: 1.15, shy: 0.15, run: 'gallop', tail: 'still', tailRun: 1.1, heave: 0.03,
+    pose(j,c){
+      if(!giant||c.observing===undefined)return;
+      const t=c.observing, arc=Math.sin(Math.PI*t);
+      j.ry[j.rig.head]+=.59*arc*Math.sin(Math.PI*2*t);
+      j.rz[j.rig.head]+=.31*arc;
+    },
+  },
   build(b) {
+    const [UMB_L,UMB,UMB_D]=colors;
     const calf = b.v.young, k = calf ? 0.15 : b.v.male ? 1 : 0.86, coat = shade(UMB_L, UMB, UMB_D, 34, 130), tag = calf ? 'calf' : '';
     b.part('torso', null, [-0.15, 1.1, 0], s => {
       const trunk: Slice[] = [[-1.5, 1.2, 0.86, 0.12], [-1.36, 1.48, 0.62, 0.4], [-0.95, 1.63, 0.48, 0.55], [-0.35, 1.6, 0.4, 0.62], [0.22, 1.74, 0.4, 0.61], [0.62, 1.98, 0.44, 0.55], [0.96, 1.86, 0.54, 0.43], [1.18, 1.5, 0.74, 0.22]];
+      if(giant){trunk[4]=[.22,1.87,.38,.67];trunk[5]=[.62,2.122,.44,.61];}
       s.hull(trunk, coat, { seg: 9 });
       for (const [y, l, c, d, x1] of [[0.62, 0.36, UMB_D, '#4A2E1F', 1], [0.95, 0.4, UMB, UMB_D, 0.96], [1.28, 0.36, UMB_L, UMB, 0.86]] as [number, number, string, string, number][]) for (let i = 0; i < 9; i++) { const x = -1.3 + (i / 8) * (x1 + 1.3); for (const z of [1, -1]) s.lock([x, y, (girth(trunk, x, y) - 0.03) * z], [x - 0.12, y - l * (0.85 + 0.25 * (i % 2)), (girth(trunk, x, y) + 0.03) * z], 0.34, [0, 0.25, z], i % 3 ? c : d, d); }
       if (!calf) for (let i = 0; i < 5; i++) for (const z of [0.08, -0.08]) s.lock([0.92 - i * 0.2, 1.9 - Math.abs(i - 1.4) * 0.05, z], [0.62 - i * 0.2, 1.8 - Math.abs(i - 0.6) * 0.07, z * 3], 0.28, [0, 1, z * 4], i % 2 ? UMB_L : '#C08E60', UMB);
@@ -68,9 +79,18 @@ const woolly_rhino: RigSpec = {
     b.part('neck', 'torso', [0.84, 1.24, 0], s => { s.limb([[0.8, 1.26, 0.48, 0.38], [1.12, 1.32, 0.44, 0.32], [1.36, 1.2, 0.33, 0.25]], coat, { seg: 8 }); for (const z of [1, -1]) for (const [x, y] of [[1.0, 1.35], [1.2, 1.2], [0.95, 1.05], [1.15, 0.98]]) s.lock([x, y, 0.3 * z], [x - 0.12, y - 0.34, 0.34 * z], 0.28, [0, 0.2, z], UMB, UMB_D); }, { tag });
     b.part('head', 'neck', [1.28, 1.24, 0], s => {
       s.limb([[1.16, 1.36, 0.21, 0.2], [1.4, 1.18, 0.28, 0.225], [1.72, 0.92, 0.19, 0.165], [1.98, 0.71, 0.165, 0.15], [2.1, 0.6, 0.12, 0.13]], (a, i) => (i > 2 ? '#6B4A38' : a < 40 ? UMB_L : a > 126 ? UMB_D : UMB), { seg: 8 });
+      if(giant){
+        // A broad forehead dome carries the single reconstructed horn.
+        s.limb([[1.44,1.319,.178,.191],[1.648,1.263,.236,.223],[1.796,1.16,.118,.126]],coat,{seg:9});
+        s.limb([[1.622,1.277,.233,.202],[1.622+.269*k,1.277+.276*k,.186,.153],
+          [1.622+.524*k,1.277+.692*k,.129,.102],[1.622+.743*k,1.277+1.133*k,.066,.054],
+          [1.622+.812*k,1.277+1.527*k,.006,.006]],
+          (a,i)=>i===0?'#604A36':i===1?'#967750':a>119?'#FFE1A0':'#D4B882',{seg:9});
+      }else{
       // Sideways flat, like a blade, and worn pale along the front where it met the snow.
       s.limb([[1.95, 0.84, 0.15, 0.075], [2.12 + 0.06 * k, 0.84 + 0.3 * k, 0.1, 0.045], [2.2 + 0.1 * k, 0.84 + 0.66 * k, 0.062, 0.03], [2.12 + 0.1 * k, 0.84 + 1.02 * k, 0.005, 0.005]], a => (a > 120 ? '#A08D74' : '#5A4C42'), { seg: 6, caps: 'none' });
       s.limb([[1.66, 1.06, 0.1, 0.07], [1.74, 1.06 + 0.2 * k, 0.05, 0.036], [1.75, 1.06 + 0.36 * k, 0.004, 0.004]], '#5A4C42', { seg: 6, caps: 'none' });
+      }
       for (const z of [1, -1]) for (const [x, y] of [[1.42, 0.98], [1.58, 0.86]]) s.lock([x, y, 0.13 * z], [x - 0.04, y - 0.22, 0.12 * z], 0.17, [0, -0.1, z], UMB_D);
       s.gaze(1.66, 1.04, 0.031);
     }, { tag: calf ? 'calf' : b.v.male ? 'bull' : '' });
@@ -81,6 +101,9 @@ const woolly_rhino: RigSpec = {
     b.muzzle = [2.12, 0.48];
   },
 };
+
+}
+const woolly_rhino=steppeRhino(false),elasmotherium=steppeRhino(true);
 
 /* ---- Smilodon: a wrestler's shoulders, a bear's haunches, no tail to speak of ---- */
 const FAWN = '#C08C54', FAWN_L = '#F1E1C2', COFFEE = '#6A4129';
@@ -185,4 +208,4 @@ const dodo: RigSpec = {
   },
 };
 
-export const ICE_AGE: Partial<Record<SpeciesId, RigSpec>> = { mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo };
+export const ICE_AGE: Partial<Record<SpeciesId, RigSpec>> = { mammoth, woolly_rhino, elasmotherium, smilodon, megatherium, thylacine, dodo };

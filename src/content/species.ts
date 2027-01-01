@@ -1,4 +1,6 @@
 import { ANDEAN_LIFE } from './species-andes.ts';
+import { AURORA_LIFE } from './species-aurora.ts';
+import { CANYON_LIFE } from './species-canyon.ts';
 import { ISLAND_LIFE } from './species-islands.ts';
 import { RESERVE_LIFE } from './species-reserve.ts';
 import { PATAGONIA_LIFE } from './species-patagonia.ts';
@@ -32,6 +34,7 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'platypus', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'];
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
+SMALL.push('jackrabbit','ringtail','gambels_quail'); MEDIUM.push('bobcat');
 SMALL.push('quokka','numbat','tree_kangaroo','crowned_pigeon','bali_myna'); MEDIUM.push('proboscis_monkey');
 SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
 SMALL.push('patagonian_mara', 'southern_pudu'); MEDIUM.push('lesser_rhea', 'guanaco', 'culpeo');
@@ -1824,10 +1827,12 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...RESERVE_LIFE,
   ...ANDEAN_LIFE,
   ...ISLAND_LIFE,
+  ...CANYON_LIFE,
+  ...AURORA_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE),...Object.values(OUTCROP_LIFE),...Object.values(PATAGONIA_LIFE),...Object.values(RESERVE_LIFE),...Object.values(ANDEAN_LIFE),...Object.values(ISLAND_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL),...Object.values(REEF_LIFE),...Object.values(OUTCROP_LIFE),...Object.values(PATAGONIA_LIFE),...Object.values(RESERVE_LIFE),...Object.values(ANDEAN_LIFE),...Object.values(ISLAND_LIFE),...Object.values(CANYON_LIFE),...Object.values(AURORA_LIFE)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

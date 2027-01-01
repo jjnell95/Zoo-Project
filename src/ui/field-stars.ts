@@ -1,5 +1,4 @@
-import { hasMoment, MOMENTS, observed } from '../core/field-moments.ts';
-import type { IslandAnimal } from '../content/ids.ts';
+import { hasMoment, MOMENTS, observed, type FieldAnimal } from '../core/field-moments.ts';
 import type { Animal } from '../core/types.ts';
 
 const KEY='mm-field-stars';
@@ -8,7 +7,7 @@ type Shelf=Pick<Storage,'getItem'|'setItem'>;
 /** Like catalog favorites, discoveries belong to this player. Record only
  * species IDs. A replayed zoo can never fill the book simply by loading. */
 export class FieldStars {
-  private stars=new Set<IslandAnimal>();
+  private stars=new Set<FieldAnimal>();
   constructor(private shelf?:Shelf){
     try {this.shelf??=localStorage;}catch{ /* Storage can be blocked. */ }
     this.read();
@@ -21,9 +20,9 @@ export class FieldStars {
   }
   get count(){return this.stars.size;}
   has(id:string){return hasMoment(id)&&this.stars.has(id);}
-  watch(a:Animal,tick:number){
+  watch(a:Animal,tick:number,water?:number){
     const id=a.species;
-    if(!hasMoment(id)||this.stars.has(id)||!observed(a,tick))return;
+    if(!hasMoment(id)||this.stars.has(id)||!observed(a,tick,water))return;
     this.read(); // Include stars earned in another tab before writing.
     if(this.stars.has(id))return;
     this.stars.add(id);

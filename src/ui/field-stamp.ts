@@ -1,3 +1,4 @@
+import { FIELD_TOTAL } from '../core/field-moments.ts';
 import { columns, side } from './art/index.ts';
 
 type Portrait={image:HTMLImageElement;index:number};
@@ -64,7 +65,7 @@ export function fieldStamp(c:CanvasRenderingContext2D,w:number,h:number,portrait
   star(40,39,17);
   if(complete){star(234,91,10);star(251,99,8);star(270,102,7);}
   c.fillStyle='#ffe9a3';c.font='700 24px Signika, sans-serif';
-  c.fillText(complete?'ALL 21 STARS':'FIELD STAR',64,47,146);
+  c.fillText(complete?'ALL '+FIELD_TOTAL+' STARS':'FIELD STAR',64,47,146);
   c.fillStyle='#fff9e7';c.font='400 27px "Lilita One", sans-serif';
   c.fillText(moment,25,89,190);
   c.restore();

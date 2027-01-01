@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { idx } from '../src/core/grid.ts';
 import { saveSim } from '../src/sim/sim.ts';
 import { viewingBand } from '../src/sim/viewing-band.ts';
+import { link } from '../src/sim/path-link.ts';
 import { viewingPath, bestSide, type ViewingOptions } from '../src/sim/viewing-path.ts';
 import { guestWalk } from '../src/sim/guest-walk.ts';
 import { onwardRail } from '../src/sim/guest-trails.ts';
@@ -177,4 +178,28 @@ test('a party on a trail can avoid backtracking while respecting the advertised 
   assert.equal(onwardRail(s,a,marked,from),marked);
   a.viewPlan={pace:'regular',side:2};
   assert.equal(onwardRail(s,a,marked,from,b.id),marked);
+});
+
+test('a return walk can go around the shared edge of adjacent viewing spots',()=>{
+  const s=field(),w=s.state.world;
+  const a=yard(s,20,14,7,6,'glass_wall'),b=yard(s,20,22,7,6,'glass_wall');
+  const p=viewingPath(s,[a,b],{...options,loop:true});
+  assert.equal(p.legs[0]?.length,2);
+  assert.equal(p.issue,'');
+  assert.equal(p.back?.length,4);
+  assert.equal(new Set(p.back).size,4);
+  assert.equal(p.back![0],p.rails[1].tile);
+  assert.equal(p.back!.at(-1),p.rails[0].tile);
+  ok(s,p.cmd);
+  for(const t of p.back!)assert.ok(w.path[t]);
+});
+
+test('equally close viewpoints favor open ground even if clearing trees is allowed',()=>{
+  const s=field(),w=s.state.world;
+  ok(s,{type:'prop',items:[{def:'oak',x:24.5,y:28.5}]});
+  const tree=idx(w,24,28),bare=idx(w,26,28),start=idx(w,25,28);
+  const way=link(s,[tree,bare],'brick',true,{ends:[start],direct:true});
+  assert.deepEqual(way?.route,[start,bare]);
+  assert.equal(way?.clearing,0);
+  assert.equal(link(s,[tree],'brick',true,{ends:[start]})?.clearing,1);
 });

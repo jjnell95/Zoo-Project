@@ -140,7 +140,7 @@ function heldBy(c: SimCore, v: number, but?: Building): string | null {
     if (!mine(c, t)) return 'the edge of your land';
     const b = wallsOn(c, t);
     if (b && b !== but) return the(b);
-    if(birdWalkAt(c,t))return 'the aviary boardwalk';
+    if(birdWalkAt(c,t))return 'the guest boardwalk';
     if (waterAt(c.state.world, t)) return 'the water';
   }
   return null;
@@ -165,7 +165,7 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
     const soil = surface(t);
     if (w.terrain[t] === terrainIndex(soil)) return undefined;
     if (!TERRAIN[soil].water) return null;
-    if(birdWalkAt(c,t))return 'Keep the aviary route on dry ground.';
+    if(birdWalkAt(c,t))return 'Keep the boardwalk footprint unchanged.';
     const b = wallsOn(c, t);
     if (b && BUILDINGS[b.def].role !== 'enrich') return `${The(b)} stands there.`;
     if (w.path[t] && PATH_IDS[w.path[t] - 1] !== 'boardwalk') return 'A path runs across there.';
@@ -368,7 +368,7 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
     if (a < 0 || b < 0 || !(mine(c, a) || mine(c, b))) return 'That line is outside your land.';
     const left=c.d.exhibitAt[a],right=c.d.exhibitAt[b];
     if(left===right&&left&&def&&!w.barrier[e]&&c.d.byId.exhibit(left)?.aviary)
-      return 'Remove the aviary boardwalk before dividing the habitat.';
+      return 'Remove the guest boardwalk before dividing the habitat.';
     if(left===right&&left&&def&&!w.barrier[e]&&c.d.byId.exhibit(left)?.gallery)
       return 'Use Divide exhibit or move the aquarium passage first.';
     if(left!==right&&!def?.tank&&[left,right].some(id=>id&&c.d.byId.exhibit(id)?.gallery))
@@ -426,9 +426,20 @@ function planResize(c:SimCore,cmd:ResizeOrder):Plan{
     if(from!==undefined)cost+=BARRIERS[id].cost*(1-w.barrierCond[from]/100);
     else if(!shed.take(id))cost+=BARRIERS[id].cost;
   }
+  const lift=plan.shift&&planBulldoze(c,{type:'bulldoze',what:'paths',tiles:plan.shift.take});
+  const lay=plan.shift?.pave.length?planPath(c,{type:'path',tiles:plan.shift.pave,path:plan.shift.surface}):undefined;
+  for(const work of [lift,lay])if(work){
+    if(!work.ok||work.bad?.length)return no(work.reason??'Keep the replacement route clear.');
+    cost+=work.cost;
+  }
+  if(plan.soil)for(const id of plan.soil.values())cost+=TERRAIN[id].cost;
   const edges=[...plan.remove,...plan.build.keys()];
   return {ok:true,cost:cents(cost)||0,at:edgeMid(w,edges[0]),build:ed=>{
     shed.clear(ed);
+    lift?.build!(ed);lay?.build!(ed);
+    if(plan.soil)for(const [t,id] of plan.soil){
+      setByte(ed,w.terrain,t,terrainIndex(id));ed.touched.ground.add(t);
+    }
     for(const edge of edges){
       const material=plan.build.get(edge);
       setByte(ed,w.barrier,edge,material?BARRIER_IDS.indexOf(material)+1:0);
@@ -489,7 +500,7 @@ function rooted(c: SimCore, def: typeof PROPS[keyof typeof PROPS], t: number): s
   const w = c.state.world, b = wallsOn(c, t), e = exhibitOn(c, t);
   if (!mine(c, t)) return OUTSIDE;
   if (b) return `${The(b)} is in the way.`;
-  if (birdWalkAt(c,t)) return 'Keep the walk-through aviary clear.';
+  if (birdWalkAt(c,t)) return 'Keep the guest boardwalk clear.';
   if (galleryAt(c,t)) return 'Keep the aquarium passage clear.';
   if (w.path[t]) return 'Nothing grows on a path.';
   return plantingError(def, e?.tank ? e.salinity : waterAt(w, t), !!e?.tank) || null;
@@ -568,7 +579,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
   const s = new Sieve(tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
     const b = buildingOn(c, t), ex = exhibitOn(c, t);
-    if (birdWalkAt(c,t)) return 'Keep the walk-through aviary clear.';
+    if (birdWalkAt(c,t)) return 'Keep the guest boardwalk clear.';
     if (galleryAt(c,t)) return 'Keep the aquarium passage clear.';
     if (def.onPath && platformAt(c.state,t)) return 'Keep the station platform clear.';
     if (def.onPath) return !w.path[t] ? 'That goes on a path. Build one first.' : b && b !== old ? `${The(b)} is there already.` : t === gateTile(c) ? 'Keep the way in clear.' : null;
@@ -785,7 +796,7 @@ function planFeedingSpot(c:SimCore,cmd:Extract<Command,{type:'feedingSpot'}>):Pl
   const e=c.d.byId.exhibit(cmd.exhibit),tile=cmd.tile;
   if(!e)return no('This exhibit no longer exists.');
   if(tile!==null){
-    if(birdWalkAt(c,tile))return no('Choose a feeding spot off the aviary boardwalk.');
+    if(birdWalkAt(c,tile))return no('Choose a feeding spot off the guest boardwalk.');
     const {reason}=feedingSite(c,e,tile);
     if(reason)return no(reason);
   }
@@ -969,7 +980,7 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
 function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit; x: number; y: number } | string {
   const w = c.state.world, t = real(x, y) ? tileOf(w, { x, y }) : -1, ex = t < 0 ? undefined : exhibitOn(c, t);
   if (!ex) return 'Put the animal inside an exhibit. A fence all the way around makes one.';
-  if(ex.aviary&&!WALK_BIRDS.includes(def.id)&&c.state.guests.some(g=>g.visit?.aviary&&g.goal.id===ex.id))
+  if(ex.aviary&&!ex.aviary.raised&&!WALK_BIRDS.includes(def.id)&&c.state.guests.some(g=>g.visit?.aviary&&g.goal.id===ex.id))
     return def.name+' is ineligible for a bird walk. Close admissions and let all guests leave first.';
   if (!ex.tank && pinniped(def.id)) {
     const issue=beachIssue(beachAccess(c,ex));
@@ -986,7 +997,7 @@ function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit;
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** Trouble worth mentioning before the animal is let out. */
 function caution(c: SimCore, def: SpeciesDef, ex: Exhibit, self = 0): string | undefined {
-  if(ex.aviary&&!WALK_BIRDS.includes(def.id))return def.name+' is ineligible for a bird walk. This will suspend admissions.';
+  if(ex.aviary&&!ex.aviary.raised&&!WALK_BIRDS.includes(def.id))return def.name+' is ineligible for a bird walk. This will suspend admissions.';
   for (const a of c.d.animalsIn(ex.id)) {
     const other = SPECIES[a.species];
     if (a.id === self || !other || other.id === def.id) continue;
@@ -1451,7 +1462,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'standingPlan': return planStanding(c, cmd);
     case 'moveGate': return planGate(c, cmd);
     case 'district': return planDistrict(c,cmd);
-    case 'paint': case 'zooColors': case 'stain': case 'tankLight': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'tankDepth': case 'tankLight': case 'signWords': case 'showAward': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'adoptPlans': return planArrivals(c,cmd);
     case 'moveAnimal': return planMove(c, cmd);

@@ -1,3 +1,4 @@
+import { depthAt } from '../core/tank-depth.ts';
 import { GALLERY_HEIGHT, galleryAt } from '../core/gallery.ts';
 // Divers use the dry service gate, cross the coping and descend on the
 // inside. A route is a return trip. Only the submerged leg is saved as
@@ -61,7 +62,7 @@ function headroom(s:Sim,t:number){
     const d=PROPS[p.def];
     if(!d.flexible)level=Math.max(level,d.height*p.scale);
   }
-  return level>TANK_DEPTH-.81?-1:Math.max(.68,level+.43);
+  return level>depthAt(s,t)-.81?-1:Math.max(.68,level+.43);
 }
 
 /** Four-connected lanes stay inside irregular footprints. Aim at the
@@ -99,7 +100,7 @@ export const diveTime=(d:Dive)=>2*leg(d)+d.hold;
 export const workAt=(d:Dive)=>d.since+leg(d)+Math.floor(d.hold*.5);
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 
-export function divePose(w:{w:number;h:number},d:Dive,tick:number){
+export function divePose(w:{w:number;h:number},d:Dive,tick:number,water:number=TANK_DEPTH){
   const elapsed=clamp(tick-d.since,0,diveTime(d)),returning=elapsed>leg(d)+d.hold;
   const time=returning?diveTime(d)-elapsed:elapsed;
   const {tiles,level}=d;
@@ -109,7 +110,7 @@ export function divePose(w:{w:number;h:number},d:Dive,tick:number){
   if(time<ENTRY){
     const cross=clamp((time-10)/9,0,1),rise=clamp(time/12,0,1);
     const outX=tx(w,d.outside)+.5,outY=ty(w,d.outside)+.5;
-    const depth=mix(.42,TANK_DEPTH+.38,rise)-clamp((time-15)/8,0,1)*(TANK_DEPTH+.38-level[0]);
+    const depth=mix(.42,water+.38,rise)-clamp((time-15)/8,0,1)*(water+.38-level[0]);
     return {x:mix(outX,x,cross),y:mix(outY,y,cross),depth,swim:clamp((time-13)/8,0,1),still:false,returning};
   }
   return {x:mix(x,tx(w,b)+.5,t),y:mix(y,ty(w,b)+.5,t),

@@ -112,7 +112,7 @@ try {
     await btn('Zoo tours').click();
     await btn('Must-see animals').click();
     await page.locator('.field-album').waitFor();
-    assert.equal(await page.locator('.field-stop').count(),21);
+    assert.equal(await page.locator('.field-stop').count(),28);
   };
   await openBook();
   await shot('album');

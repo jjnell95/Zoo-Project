@@ -1,3 +1,4 @@
+import { tankDepth } from '../core/tank-depth.ts';
 import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { passageModel } from './view-gallery.ts';
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
@@ -65,15 +66,26 @@ const tanks = new WeakMap<Blueprint, Uint8Array>();
 /** The tiles that will be under water behind glass. */
 const palette=new Map(TANK_LIGHTS.map(key=>[key,tint(FILTERS[key].swatch)]));
 const lighting=new WeakMap<Blueprint,(RGB|undefined)[]>();
+const columns=new WeakMap<Blueprint,number[]>();
+export function printDepth(p:Blueprint,i:number){
+  tanked(p);
+  return columns.get(p)?.[i]??TANK_DEPTH;
+}
+export function stretchPanel(m:THREE.Matrix4,p:Blueprint,e:number,id:BarrierId){
+  if(!BARRIERS[id].tank)return;
+  const [a,b]=edgeTiles(p,e);
+  m.elements[5]*=(Math.max(printDepth(p,a),printDepth(p,b))+.13)/(TANK_DEPTH+.13);
+}
 export function tanked(p: Blueprint): Uint8Array {
   let t=tanks.get(p);
   if(t)return t;
   t=new Uint8Array(p.w*p.h); tanks.set(p,t);
+  const depths:number[]=[];columns.set(p,depths);
   const colors:(RGB|undefined)[]=[];
   for(const r of p.rooms)if(r.salinity){
     const light=r.tankLight&&palette.get(r.tankLight);
     for(const i of roomTiles(p,r)){
-      t[i]=1;
+      t[i]=1;depths[i]=tankDepth(r);
       if(light)colors[i]=light;
     }
   }
@@ -152,7 +164,7 @@ export class PrintGhost {
     }
     for (const list of gather(p.stands, b => `${b.def}/${!!b.schedule?.browse}/${facadeKey(b.facade)}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId, list[0].facade,undefined,list[0].schedule?.browse); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
     const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
-    const portals=p.rooms.some(r=>r.gallery)?passageModel(printZoo(p),(g,poses)=>{
+    const portals=p.rooms.some(r=>r.gallery||r.aviary)?passageModel(printZoo(p),(g,poses)=>{
       this.row(g,false,poses.length,(m,i,at)=>{
         const local=poses[i],w=at.sim.state.world,x=at.x+local.elements[12],z=at.y+local.elements[14];
         if(x<0||z<0||x>w.w||z>w.h)return false;
@@ -162,7 +174,7 @@ export class PrintGhost {
     }):undefined;
     for (const [k, list] of gather(portals?p.fence.filter(f=>!portals.has(f[0])):p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}/${wetFaces(p,f[0],f[1],tanked(p))}`)) {
       const [id, gate, stain, wet] = k.split('/') as [BarrierId, string, PaintId | '', string], s = barrierShape(id, gate === 'true',0,+wet);
-      for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; }, 0.05, stain && g === s.body ? [stain, null] : undefined);
+      for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); stretchPanel(m,p,e,id);return true; }, 0.05, stain && g === s.body ? [stain, null] : undefined);
     }
   }
   show(sim: Sim, g: Stamp, relief: Relief, season: Season, span = 20): void {
@@ -186,7 +198,7 @@ export class PrintGhost {
     const net = g.ok ? printRopes(p) : null, up = (x: number, y: number, base: number) => { let top = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) top = Math.max(top, groundY(next, Math.floor(g.x + x) + i, Math.floor(g.y + y) + j)); return top - base; };
     this.tie(net ? net.ropes.map(r => ({ x0: g.x + r.x0, y0: g.y + r.y0, h0: r.h0 + up(r.x0, r.y0, r.a.base), x1: g.x + r.x1, y1: g.y + r.y1, h1: r.h1 + up(r.x1, r.y1, r.b.base) })) : [], ink);
     // A tank is shown full.
-    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: TANK_DEPTH, inset: 0, c: lighting.get(p)?.[pool[k]]??SEA, a: 0.3 }), next);
+    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: printDepth(p,pool[k]), inset: 0, c: lighting.get(p)?.[pool[k]]??SEA, a: 0.3 }), next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
   dispose(): void { this.clear(); this.walk.dispose(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }

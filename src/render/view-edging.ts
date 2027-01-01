@@ -2,10 +2,11 @@
 // kerb is drawn on and filled with pieces half a tile long, stretched a little so that they fit, and turned to follow it.
 import * as THREE from 'three';
 import type { EdgingId, Sim, World } from '../core/types.ts';
+import { PATH_IDS } from '../content/ids.ts';
 import { EDGING_IDS } from '../content/edgings.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { ASIDE, GROWS, KINDS, LAP, PIECE } from './models-edging.ts';
+import { PIER_RAIL, ASIDE, GROWS, KINDS, LAP, PIECE } from './models-edging.ts';
 import { Pool, type Culler, type Slot } from './view-batch.ts';
 import type { Flow } from './view-flow.ts';
 import type { Ground } from './view-ground.ts';
@@ -45,10 +46,14 @@ export function eachPiece(w: World, flow: Flow, t: number, id: EdgingId, put: (k
   }
 }
 
+const boardwalk=PATH_IDS.indexOf('boardwalk')+1;
+export function pierRail(w:World,t:number){
+  return w.path[t]===boardwalk&&!!WATER_ID[w.terrain[t]]&&!w.edging?.[t];
+}
 export class Edgings {
   readonly lights: {x:number; y:number; z:number}[] = [];
   private readonly pools = new Map<string, Pool>();
-  private drawn: { flow: Flow | undefined; laid: Uint8Array; edit: number; season: Season } | null = null;
+  private drawn: { flow: Flow | undefined; laid: Uint8Array|undefined; terrain:number; edit: number; season: Season } | null = null;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
   private pool(id: EdgingId, kind: number, season: Season): Pool {
     const grows = GROWS.has(id), key = `${id}:${kind}:${grows ? season : ''}`; let p = this.pools.get(key);
@@ -57,20 +62,25 @@ export class Edgings {
   }
   /** Lay everything afresh when a line, a border or the season is not what it was. */
   sync(sim: Sim): void {
-    const w = sim.state.world, flow = this.ground.relief.flow, had = this.drawn, now = w.edging, edit = sim.d.versions.paths; if (!now && !had) return;
-    const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0); if (had && had.flow === flow && had.season === season && had.laid === now && had.edit === edit) return;
+    const w = sim.state.world, flow = this.ground.relief.flow, had = this.drawn, now = w.edging, edit = sim.d.versions.paths,terrain=sim.d.versions.terrain;
+    const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0); if (had && had.flow === flow && had.terrain===terrain && had.season === season && had.laid === now && had.edit === edit) return;
     for (const p of this.pools.values()) while (p.slots.length) p.remove(p.slots[p.slots.length - 1]);
     this.lights.length = 0;
-    this.drawn = now ? { flow, laid: now, edit, season } : null; if (!now || !flow) return;
-    for (let t = 0; t < now.length; t++) if (now[t] && w.path[t]) {
-      const id = EDGING_IDS[now[t] - 1]; eachPiece(w, flow, t, id, (kind, m, v) => {
-        if (id === 'lanterns' && !kind) {
+    this.drawn={flow,laid:now,edit,season,terrain};
+    if(!flow)return;
+    const border=(i:number)=>pierRail(w,i)?'rope':EDGING_IDS[(now?.[i]??0)-1];
+    for(let t=0;t<w.path.length;t++)if(w.path[t]){
+      const id=border(t);
+      if(!id)continue;
+      const pier=pierRail(w,t);
+      eachPiece(w,flow,t,id,(kind,m,v)=>{
+        if((id==='lanterns'||pier&&t%3===0)&&!kind){
           const e=m.elements;
-          this.lights.push({x:e[12],y:e[13]+.206,z:e[14]});
+          this.lights.push({x:e[12],y:e[13]+(pier?.246:.206),z:e[14]});
         }
         const slot: Slot = { pool: null, i: -1 };
-        this.pool(id, kind, season).add(slot, m, v, v, v, packState(100, 1));
-      });
+        this.pool(id,pier?kind+PIER_RAIL:kind,season).add(slot, m, v, v, v, packState(100, 1));
+      },border);
     }
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }

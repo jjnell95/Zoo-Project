@@ -59,6 +59,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   corythosaurus: [0.77, 1.04, 1.08, 1.05, 0.98], edmontonia: [0.41, 0.81, 0.87, 0.89, 0.88], centrosaurus: [0.45, 0.92, 1, 1.04, 1.04], plateosaurus: [1.12, 1.03, 1.1, 1.04, 0.8], argentinosaurus: [1.49, 1.71, 1.75, 1.64, 1.41],
   hyacinth: [0.31, 0.24, 0.28, 0.27, 0.28], cockatoo: [0.36, 0.26, 0.3, 0.3, 0.28], lorikeet: [0.29, 0.18, 0.23, 0.23, 0.2], dromedary: [1.22, 1.12, 1.15, 1.03, 0.73], mountain_goat: [0.78, 0.57, 0.65, 0.62, 0.48],
   jackalope:[.39,.368,.393,.373,.326],
+  jackrabbit:[.36,.34,.35,.33,.29],
   snowshoe_hare: [0.32, 0.3, 0.32, 0.31, 0.27], green_iguana: [0.17, 0.3, 0.3, 0.3, 0.28], apatosaurus: [0.99, 1.45, 1.47, 1.44, 1.33], shunosaurus: [0.85, 1.12, 1.16, 1.14, 1.06], lambeosaurus: [0.8, 1.07, 1.11, 1.11, 1.04],
   psittacosaurus: [0.36, 0.45, 0.51, 0.53, 0.52],
   // These sit down to it and pull the leaves to them by hand.
@@ -67,6 +68,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
 };
 /** Adult female size relative to the male, used when reaching for food. */
 const COWS: Partial<Record<SpeciesId, number>> = {
+  bobcat:.91,jackrabbit:1.064,ringtail:.89,gambels_quail:.97,
   quokka:.919,numbat:.91,tree_kangaroo:.934,proboscis_monkey:.817,harpy_eagle:1.184,fossa:.86,
   scottish_wildcat:.895,sand_cat:.922,canada_lynx:.91,
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,lowland_tapir:1.064,black_howler:.814,binturong:1.055,sable:.875,

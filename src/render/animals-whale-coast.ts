@@ -1,4 +1,4 @@
-// Flukes, dorsal profiles, blowholes and natural markings of five cetaceans.
+// Flukes, dorsal profiles, blowholes and natural markings of coastal and oceanic cetaceans.
 // Split rings along the peduncle follow the vertical swimming wave.
 import { SPECIES, type OCEAN_WHALES } from '../content/index.ts';
 import { afloat, level, wing } from './animals-marine.ts';
@@ -6,7 +6,7 @@ import { profile, side } from './animals-paleo.ts';
 import { blot, shade, stripe, type Shape, type Slice, type Blade } from './animals-rig.ts';
 import type { RigSpec } from './animals-motion.ts';
 
-type Kind=typeof OCEAN_WHALES[number] | 'irrawaddy';
+type Kind=typeof OCEAN_WHALES[number] | 'irrawaddy' | 'bowhead_whale';
 const milk='#F5F2E5', ink='#141523';
 type BodyPlan={
   colors:[string,string,string], eye:[number,number], vent:number,
@@ -14,6 +14,20 @@ type BodyPlan={
   sections:Slice[], jaw:Slice[], fin:Blade[], fluke:number,
 };
 const plans:Record<Kind,BodyPlan>={
+  bowhead_whale:{
+    colors:['#101A2C','#22344A','#37475A'],eye:[1.027,-.046],vent:1.275,fluke:.82,
+    sections:[
+      [-1.91,.017,-.029,.048],[-1.71,.073,-.078,.09],[-1.51,.115,-.127,.117],
+      [-1.2,.186,-.21,.207],[-.89,.268,-.29,.262],[-.59,.331,-.373,.32],
+      [-.16,.385,-.445,.386],[.23,.405,-.46,.41],[.58,.399,-.429,.402],[.85,.39,-.37,.374],
+      [1.075,.429,-.212,.347],[1.275,.492,-.034,.277],[1.52,.48,.116,.196],
+      [1.746,.388,.153,.136],[1.936,.275,.104,.103],[2.02,.166,.075,.057],
+    ],
+    jaw:[[.796,-.079,-.334,.274],[1.009,-.103,-.356,.362],[1.222,.071,-.327,.341],
+      [1.493,.224,-.255,.283],[1.732,.209,-.203,.235],[1.946,.128,-.147,.141],[2.036,.083,-.026,.058]],
+    fin:[[[.814,-.154,.209],[.444,-.191,.275],.079],[[.808,-.221,.491],[.264,-.239,.536],.069],
+      [[.609,-.318,.686],[.145,-.296,.692],.051],[[.337,-.361,.801],[.251,-.347,.779],.016]],
+  },
   right_whale:{
     colors:['#191F2F','#313746','#4E525A'],eye:[1.041,-.038],vent:1.25,fluke:.746,
     sections:[
@@ -107,12 +121,12 @@ function mottles(s:Shape,start:number,end:number,radius:number){
   }
 }
 function cetacean(id:Kind):RigSpec{
-  const right=id==='right_whale',fin=id==='fin_whale',gray=id==='gray_whale',pilot=id==='pilot_whale',dolphin=id==='irrawaddy';
+  const bow=id==='bowhead_whale',right=id==='right_whale',fin=id==='fin_whale',gray=id==='gray_whale',pilot=id==='pilot_whale',dolphin=id==='irrawaddy';
   const {sections,jaw,colors,eye,vent,fluke,fin:flipper}=plans[id];
   return {
     continuous:true, len:4.12, size:SPECIES[id].size, young:dolphin?.454:.404, female:pilot?.84:right?1.064:1.026,
-    plan:afloat({axis:'up',amp:dolphin?.326:pilot?.26:.206,stride:fin?1.14:right?.82:.98,idle:dolphin?.27:.126,
-      limber:dolphin?.79:.59,ride:right?-.239:fin?-.132:gray?-.163:-.207,leap:.032},{
+    plan:afloat({axis:'up',amp:dolphin?.326:pilot?.26:.206,stride:fin?1.14:bow?.77:right?.82:.98,idle:dolphin?.27:.126,
+      limber:dolphin?.79:.59,ride:bow?-.296:right?-.239:fin?-.132:gray?-.163:-.207,leap:.032},{
       pose(j,c){
         const beat=c.phase*2*Math.PI,bank=c.turn*.186, k=j.at('jaw');
         const heave=-.087+(.087+c.over*.236)*Math.sin(beat+.44)*c.mv;
@@ -126,7 +140,7 @@ function cetacean(id:Kind):RigSpec{
     sitter:c=>{c.mv=.94;c.p.roll=right?.232:.28;c.climb=dolphin?.187:.097;c.phase=.481;},
     build(b){
       const calf=b.v.young,tag=calf?'calf':'adult';
-      const [back,flank,belly]=calf&&right?['#626975','#939697','#D3CFC2']:colors;
+      const [back,flank,belly]=calf&&(right||bow)?['#626975','#939697','#D3CFC2']:colors;
       const body=profile(sections,shade(back,flank,belly,fin?68:49,pilot?143:121),{seg:14,soft:11});
       b.part('torso',null,[0,0,0],s=>{
         body(s,5,9);
@@ -172,6 +186,14 @@ function cetacean(id:Kind):RigSpec{
       b.part('jaw','head',[jaw[0][0],jaw[0][1],0],s=>{
         s.hull(jaw,shade('#443843',right?flank:fin?'#556371':belly,belly,44,132),{seg:11,soft:5});
         if(fin)s.stamp([[.987,-.063],[1.391,.058],[2.1,.058],[2.1,-.184],[1.159,-.39]],milk,{side:1,eps:.004});
+        if(bow){
+          // An irregular white bib wrapped under the jaw, peppered with dark islands.
+          s.stamp([[1.28,-.34],[1.38,-.183],[1.52,-.138],[1.585,-.052],[1.713,-.018],
+            [1.76,.065],[1.884,.057],[1.94,.139],[2.07,.111],[2.07,-.242],[1.7,-.341]],milk,{eps:.005});
+          s.stamp([[1.29,0],[1.48,.166],[1.72,.23],[1.97,.139],[2.05,0],[1.97,-.139],[1.72,-.23],[1.48,-.166]],milk,{from:'bottom',eps:.004});
+          for(const [x,y,r] of [[1.61,-.115,.028],[1.707,-.086,.016],[1.805,-.04,.025],[1.87,.013,.012],[1.92,-.074,.021]])
+            s.stamp(blot(x,y,r,7,.24,1.26,.9),flank,{eps:.009});
+        }
         if(right||gray){
           if(gray)mottles(s,1.086,1.823,.161);
           for(let i=0;i<(s.fine?13:5);i++){
@@ -207,6 +229,7 @@ function cetacean(id:Kind):RigSpec{
 }
 
 export const CETACEANS = {
+  bowhead_whale:cetacean('bowhead_whale'),
   right_whale:cetacean('right_whale'), fin_whale:cetacean('fin_whale'), gray_whale:cetacean('gray_whale'),
   pilot_whale:cetacean('pilot_whale'), irrawaddy:cetacean('irrawaddy'),
 };

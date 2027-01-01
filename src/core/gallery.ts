@@ -3,7 +3,7 @@
 import { edgeTiles } from './grid.ts';
 import type { Exhibit, Sim } from './types.ts';
 
-export const GALLERY_STYLES=['lagoon','brass','pearl'] as const;
+export const GALLERY_STYLES=['lagoon','brass','pearl','aurora'] as const;
 export type GalleryStyle=typeof GALLERY_STYLES[number];
 export interface Gallery {from:number;to:number;style:GalleryStyle}
 export const galleryCost=(width:number,g:Gallery)=>720+218*galleryTiles(width,g).length;
@@ -56,7 +56,7 @@ export function sameGallery(a?:Gallery,b?:Gallery){
 
 export function mapGallery(g:Gallery,at:(t:number)=>number):Gallery{
   const a=at(g.from),b=at(g.to);
-  return {from:Math.min(a,b),to:Math.max(a,b),style:g.style};
+  return {from:Math.min(a,b),to:Math.max(a,b),style:g.style,...('raised' in g&&g.raised===true?{raised:true as const}:{})};
 }
 
 /** One continuous row or column, reaching two walls of this tank.

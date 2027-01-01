@@ -103,6 +103,11 @@ export const WILD_HUNTERS = ['mako','great_hammerhead','sumatran_tiger','harpy_e
 export const ISLAND_ANIMALS = [...ISLAND_LAND, ...ISLAND_SEA, ...OCEAN_WHALES, ...WILD_HUNTERS] as const;
 export type IslandAnimal = typeof ISLAND_ANIMALS[number];
 
+export const CANYON_ANIMALS = ['bobcat','jackrabbit','ringtail','gambels_quail'] as const;
+
+export const AURORA_ANIMALS=['bowhead_whale','elasmotherium','irish_elk'] as const;
+export type AuroraAnimal=typeof AURORA_ANIMALS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -158,6 +163,8 @@ export const SPECIES_IDS = [
   ...RESERVE_ANIMALS,
   ...ANDEAN_ANIMALS,
   ...ISLAND_ANIMALS,
+  ...CANYON_ANIMALS,
+  ...AURORA_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

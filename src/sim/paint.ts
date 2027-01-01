@@ -1,3 +1,4 @@
+import { isTankDepth, resizeSwim, tankDepth, type TankDepth } from '../core/tank-depth.ts';
 import { isProgram, tourProgram, type MarineProgram } from '../core/marine.ts';
 import { isTankLight } from '../core/tank-light.ts';
 // Paint, zoo colors, fence stain, aquarium light, the words on a sign and the award on a trophy. All of it is free, for show, and one step of undo.
@@ -12,7 +13,7 @@ import { cleanText, type Edit, type SimCore } from './sim-core.ts';
 import { isSign, MOST_WORDS } from './signs.ts';
 import { awardIssue, isTrophy } from './trophies.ts';
 
-export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'tankLight' | 'signWords' | 'showAward' | 'renovate' }>;
+export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stain' | 'tankDepth' | 'tankLight' | 'signWords' | 'showAward' | 'renovate' }>;
 type LookPlan = Outcome & { build?: (ed: Edit) => void };
 const no = (reason: string): LookPlan => ({ ok: false, cost: 0, reason });
 /** Set a field that may be absent, and remember how it was. `find` looks the thing up again: undo may come long after. */
@@ -29,6 +30,28 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
     const colors = cmd.colors ?? undefined;
     if (colors !== undefined && !isColors(colors)) return no('There are no such colors.');
     return same(c.state.colors, colors) ? no('Those are the zoo’s colors already.') : dress<GameState, 'colors'>(() => c.state, 'colors', Array.isArray(colors) ? [...colors] : colors);
+  }
+  if(cmd.type==='tankDepth'){
+    const find=()=>c.d.byId.exhibit(cmd.exhibit),e=find();
+    if(!e?.tank)return no('Choose an aquarium tank.');
+    if(!isTankDepth(cmd.depth))return no('Choose a water depth.');
+    if(tankDepth(e)===cmd.depth)return no('This tank already has that depth.');
+    const set=(depth?:TankDepth)=>{
+      const room=find();
+      if(!room?.tank)return;
+      const before=tankDepth(room);
+      if(depth===undefined)delete room.tankDepth;
+      else room.tankDepth=depth;
+      for(const a of c.d.animalsIn(room.id)){
+        for(const k of ['z','pz','tz'] as const)a[k]=resizeSwim(a[k],before,tankDepth(room));
+      }
+      c.d.versions.exhibits++;
+    };
+    return {ok:true,cost:0,build:ed=>{
+      const was=e.tankDepth;
+      ed.log.push(()=>set(was));
+      set(cmd.depth===tankDepth()?undefined:cmd.depth);
+    }};
   }
   if (cmd.type === 'tankLight') {
     const find = () => c.d.byId.exhibit(cmd.exhibit), e = find();

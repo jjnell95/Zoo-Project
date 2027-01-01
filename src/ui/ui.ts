@@ -1,9 +1,12 @@
+import { tourPassage } from '../sim/gallery-tour.ts';
 import { catalogKeys, listKeys, editCommand, shifted, type DeskAction } from './shortcuts.ts';
 import { gardenEditor } from './garden-style.ts';
 import { walkPassage } from './passage-tour.ts';
 import './passage.css';
 import './problems.css';
 import './sheet-memory.css';
+import { passportFor } from './trail-passport.ts';
+import { walksMenu } from './walks-menu.ts';
 import { birdEditor } from './aviary.ts';
 import { passageEditor } from './passage.ts';
 import { furnishingEditor } from './furnish.ts';
@@ -251,22 +254,45 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       memory.guests.spot.trail={plan:{...newTrail(app.sim().state.trails??[]),stops:ids,markers:'paw'},mode:'edit',previous:false};
       openGuests('trails');
     },
-    walkAsGuest(stops,order){
+    walkAsGuest(stops,order,onStop,startIndex){
       const model=guestWalk(app.sim(),stops,order);
       if(!model)return false;
       let leave:undefined|(()=>void);
       dialogs.show('Walk as guest',close=>{
-        const visitor=walkTrail(app,model,close);
+        const visitor=walkTrail(app,model,close,onStop,startIndex);
         leave=visitor.leave;
         root.classList.add('trial');
         return visitor.el;
       },{cls:'exhibit-trial',onClose:()=>{root.classList.remove('trial');leave?.();}});
       return true;
     },
-    tourPassage(model){
+    openWalks(){
+      app.sfx('open');
+      dialogs.show('Trail passport',close=>walksMenu(app,close),{cls:'guest-walks'});
+    },
+    canopy(id){
+      app.sfx('open');
+      dialogs.show('Canopy walk',close=>birdEditor(app,id,close,true),{cls:'plaza habitat-designer glass-editor'});
+    },
+    enterGallery(id){
+      const s=app.sim(),w=s.state.world,{x,y}=game.view.center();
+      let near=Infinity;
+      if(id===undefined)for(const e of s.state.exhibits){
+        const walk=e.gallery??e.aviary;
+        if(!walk)continue;
+        const {from,to}=walk;
+        const cx=(from%w.w+to%w.w+1)/2,cy=(Math.floor(from/w.w)+Math.floor(to/w.w)+1)/2;
+        const d=Math.hypot(x-cx,y-cy);
+        if(d<near){near=d;id=e.id;}
+      }
+      const tour=id!==undefined&&tourPassage(s,id);
+      if(tour&&id!==undefined){keys.clear();hud.closePop();app.tourPassage(tour,true);passportFor(s).stamp(id);}
+      else app.toast('Build a canopy walk or aquarium passage to step inside an exhibit.');
+    },
+    tourPassage(model,direct){
       let leave:undefined|(()=>void);
-      dialogs.show('Aquarium walkthrough',close=>{
-        const visitor=walkPassage(app,model,close);
+      dialogs.show(model.route.stops[0].e.aviary?'Boardwalk tour':'Aquarium walkthrough',close=>{
+        const visitor=walkPassage(app,model,close,direct);
         leave=visitor.leave;
         root.classList.add('trial');
         return visitor.el;
@@ -274,6 +300,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     },
     passage(id,align){
       app.sfx('open');
+      if(app.sim().d.byId.exhibit(id)?.aviary?.raised){app.canopy(id);return;}
       const glass=app.sim().d.byId.exhibit(id)?.tank;
       dialogs.show(glass?'Aquarium passage':'Walk-through aviary',
         close=>glass?passageEditor(app,id,close,align):birdEditor(app,id,close),{cls:'plaza habitat-designer glass-editor'});
@@ -518,7 +545,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     habitat: () => app.habitat(), walk: () => app.habitat(undefined, undefined, 'walk'),
     gap: () => app.habitat(undefined, undefined, true), office: () => app.manageGuests('office'),
     live: () => { if (!app.sim().state.planning) app.livePark(); },
-    next: () => { app.watch.next(); refresh(); }, guide: () => openGuide(), spotlight: () => app.spotlight(),
+    next: () => { app.watch.next(); refresh(); }, guide: () => openGuide(), spotlight: () => app.spotlight(), underwater: () => app.enterGallery(),
     colors: () => { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); },
     zoo: () => { app.book(books.current() === 'zoo' ? null : 'zoo'); app.sfx('click'); },
   };

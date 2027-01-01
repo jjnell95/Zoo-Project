@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { build, field, yard } from './fixture-people.ts';
 import { DIRS, groundY } from '../src/core/grid.ts';
+import { CANOPY_RISE } from '../src/core/aviary.ts';
 import { hash2 } from '../src/core/rng.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
@@ -215,6 +216,33 @@ test('a giraffe folds its neck below the heated house roof at both detail levels
     a.plan = null; a.act = 'idle';
     for (let i = 0; i < 20; i++) step(220);
     assert.ok(step(220) > 1.7, 'back to full height outside');
+    view.dispose();
+  }
+});
+
+test('a giraffe ducks under a canopy walk and straightens beyond the beams', async () => {
+  await registeredGiraffe();
+  for (const east of [true, false]) {
+    const sim = field(), w = sim.state.world;
+    const e = yard(sim, 10, 10, 12, 12, 'steel_mesh', 'savanna');
+    const a = spawnAnimal(sim, 'giraffe', 'm', 13, 13, { ageYears: 8 });
+    const from = east ? 15*w.w+10 : 10*w.w+15;
+    e.aviary = { from, to: from+11*(east?1:w.w), raised: true, closed: false, style: 'brass' };
+    const view = new AnimalRenderer(new THREE.Scene());
+    a.act = 'walk';
+    a.heading = east ? Math.PI / 2 : 0;
+    for (const offset of [-3,-1.18,0,.6,3]) {
+      a.x = a.px = 15.5 + (east ? 0 : offset);
+      a.y = a.py = 15.5 + (east ? offset : 0);
+      for (const dots of [22,240]) {
+        for (let i=0;i<12;i++) {
+          sim.state.tick++;
+          view.sync(sim, 1, sim.state.tick / 10, .1, dots);
+        }
+        const top = view.topOf(a.id)!.y - groundY(w,a.x,a.y);
+        assert.ok(Math.abs(offset)===3 ? top > 1.7 : top < CANOPY_RISE-.08, `height ${top} at ${offset}, ${dots}px`);
+      }
+    }
     view.dispose();
   }
 });

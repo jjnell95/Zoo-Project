@@ -1,9 +1,10 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
 // Enter through a real opening below the roof. Ordinary swimmers route
 // over the shelter, and a reserved lane keeps two occupants apart.
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, edgeBetween, footprint, inside } from '../core/grid.ts';
-import { TANK_DEPTH, type Animal, type Building, type Sim, type SpeciesDef } from '../core/types.ts';
+import { type Animal, type Building, type Sim, type SpeciesDef } from '../core/types.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { advance, keepIn, nudge, straight, tileAt, type Gait, type Region } from './animal-nav.ts';
 import { bodyFor, live, served, starved } from './animal-mind.ts';
@@ -97,7 +98,7 @@ export function shelterSwim(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const depth=level(b,a);
   if(job.stage==='approach'){
     const bed=tankBed(s,a,body,speed);
-    const z=clamp(Math.max(depth+.12,bed.ahead+.148),.069,TANK_DEPTH-.145);
+    const z=clamp(Math.max(depth+.12,bed.ahead+.148),.069,depthOf(s,a.exhibit)-.145);
     a.pz=a.z;a.z+=clamp((z-a.z)*.264,-.066,.067);
     if(near>.224){
       if(advance(s,a,p.front.x,p.front.y,g,was,peers,b=>bodyFor(s,b))==='lost')return false;

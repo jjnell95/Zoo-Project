@@ -1,4 +1,5 @@
-import { galleryTiles, galleryFits } from '../core/gallery.ts';
+import { galleryTiles, galleryFits, galleryEnds } from '../core/gallery.ts';
+import { matchGrowth, pathShifts, type PathShift } from './exhibit-growth.ts';
 import { growsOn } from '../core/roots.ts';
 import { BARRIERS, BARRIER_IDS, PROPS } from '../content/index.ts';
 import { edgeTiles, tileEdges } from '../core/grid.ts';
@@ -19,6 +20,8 @@ export interface Redraw{
   moved:Map<number,number>;
   shared:number;
   gates:Exhibit[];
+  shift?:PathShift;
+  soil?:ReturnType<typeof matchGrowth>;
 }
 
 const sides=(w:World,t:number)=>tileEdges(w,t%w.w,Math.floor(t/w.w));
@@ -59,12 +62,21 @@ export function boundaryLocks(s:Sim){
   const locks=new Map<number,string>();
   for(const [t,name] of animalTiles(s))locks.set(t,'Wait for '+name+' to move away from this tile.');
   for(const e of s.state.exhibits){
-    if(e.gallery)for(const t of galleryTiles(s.state.world.w,e.gallery))locks.set(t,'Move the aquarium passage in '+e.name+' first.');
+    for(const span of [e.gallery,e.aviary])if(span){
+      const w=s.state.world;
+      for(const t of galleryTiles(w.w,span))locks.set(t,'Move the passage in '+e.name+' first.');
+      for(const t of galleryEnds(w.w,w.h,span))if(t>=0&&!s.d.exhibitAt[t])
+        locks.set(t,'Keep the guest entrance to '+e.name+' clear.');
+    }
     if(e.feedingSpot!==undefined)locks.set(e.feedingSpot,'Move the feeding spot in '+e.name+' first.');
     if(e.gateManual&&e.gate>=0)for(const t of edgeTiles(s.state.world,e.gate))
       locks.set(t,'Move the service gate on '+e.name+' first.');
   }
   return locks;
+}
+
+export function shiftChoices(s:Sim,e:Exhibit,locks=boundaryLocks(s)){
+  return pathShifts(s,e,t=>locks.has(t)||!!s.d.buildingAt[t]);
 }
 
 /** A plan can take land from open ground or trade it with one neighbour.
@@ -84,6 +96,10 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
   if(other&&!perimeters[0].some(edge=>edgeTiles(w,edge).some(t=>at[t]===neighbour)))
     return 'These two exhibits no longer share a wall.';
   const changed=new Map<number,number>(),edges=new Set<number>(),locks=boundaryLocks(s);
+  const shift=cmd.slide===true&&!other&&!give.length?shiftChoices(s,ex,locks)
+    .find(q=>q.take.length===take.length&&q.take.every((t,i)=>t===take[i])):undefined;
+  if(cmd.slide!==undefined&&cmd.slide!==false&&!shift)return 'Preview the path move again. Keep the whole strip together.';
+  if(cmd.match&&other)return 'Match soil only when expanding onto open land.';
   for(const list of [take,give]){
     const from=list===take?neighbour:ex.id,to=list===take?ex.id:neighbour;
     const destination=to===ex.id?ex:other;
@@ -91,7 +107,7 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
     for(const t of list){
       if(!Number.isInteger(t)||!w.owned[t])return 'Stay on your zoo land.';
       if(changed.has(t)||at[t]!==from)return 'Keep the change between the two selected sides.';
-      if(w.path[t])return 'Leave the guest path outside the fence.';
+      if(w.path[t]&&!shift)return 'Leave the guest path outside the fence.';
       if(s.d.buildingAt[t])return 'Move the building or furnishing off this tile first.';
       const lock=locks.get(t)??plantingLock(s,t,destination);
       if(lock)return lock;
@@ -157,7 +173,13 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
   const barrier=w.barrier.slice();
   for(const edge of result.remove)barrier[edge]=0;
   for(const [edge,id] of result.build)barrier[edge]=BARRIER_IDS.indexOf(id)+1;
-  const {regions,label}=scanRegions({...w,barrier});
+  const path=shift?w.path.slice():w.path;
+  if(shift){
+    for(const t of shift.take)path[t]=0;
+    for(const t of shift.pave)path[t]=1;
+    result.shift=shift;
+  }
+  const {regions,label}=scanRegions({...w,barrier,path});
   for(const e of rooms){
     const tiles=e.tiles.filter(t=>owner(t)===e.id);
     for(const [t,id] of changed)if(id===e.id)tiles.push(t);
@@ -167,7 +189,8 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
     if(!room||room.tiles.length!==tiles.length||tiles.some(t=>label[t]!==k))
       return 'Keep '+e.name+' in one connected piece, closed on every side.';
     if(e.tank!==room.tank)return 'Keep the original kind of enclosure on each side.';
-    if(e.gallery&&!galleryFits(w.w,w.h,room.tiles,e.gallery))return 'Keep both ends of the passage on the outer wall of '+e.name+'.';
+    const span=e.gallery??e.aviary;
+    if(span&&!galleryFits(w.w,w.h,room.tiles,span))return 'Keep both ends of the passage on the outer wall of '+e.name+'.';
     result.rooms.push({...e,tiles:room.tiles});
   }
   if(regions.length!==s.state.exhibits.length||(!other&&give.some(t=>label[t]>=0)))
@@ -194,5 +217,6 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
       result.gates.push(e);
     }
   }
+  if(cmd.match&&take.length)result.soil=matchGrowth(s,result.rooms[0],take);
   return result;
 }

@@ -1,3 +1,4 @@
+import { tankDepth, depthAt } from '../core/tank-depth.ts';
 import { jobDone,workTick } from '../core/work-log.ts';
 import { nextPost, roaming } from './relief-posts.ts';
 import { placeOnReef } from './reef-contact.ts';
@@ -6,7 +7,7 @@ import { fieldSubject, study } from './paleontology.ts';
 import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
-import { TANK_DEPTH, TICKS_PER_MONTH } from '../core/types.ts';
+import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
@@ -500,9 +501,9 @@ function work(s: Sim, p: Staff): void {
       }
       drop(s,p);return;
     }
-    const here=divePose(st.world,d,st.tick);
+    const here=divePose(st.world,d,st.tick,depthAt(s,d.tiles[0]));
     p.x=here.x;p.y=here.y;
-    const next=divePose(st.world,d,st.tick+3);
+    const next=divePose(st.world,d,st.tick+3,depthAt(s,d.tiles[0]));
     if(Math.hypot(next.x-p.x,next.y-p.y)>.001)face(p,next.x,next.y,.42);
     else if(here.still)face(p,mid(s,d.tiles[d.tiles.length-2]??d.outside).x,mid(s,d.tiles[d.tiles.length-2]??d.outside).y,.083);
     if(!d.served&&st.tick>=workAt(d)){
@@ -746,7 +747,7 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   const now = s.state.tick, spot = standable(s, tile >= 0 ? tile : e.tiles[0]), c = mid(s, spot >= 0 && s.d.exhibitAt[spot] === e.id ? spot : e.tiles[0]);
   joins(s, a, e.id); a.exhibit = a.home = e.id; a.escaped = false; a.sedated = now + 30; a.groomWith = undefined;
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
-  a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
+  a.z = a.pz = a.tz = e.tank ? tankDepth(e) / 2 : 0;
   if(e.tank)placeOnReef(s,a);
   a.act = 'idle'; a.actUntil = now + 30;
   s.say('good', `${p.name} has brought ${a.name} safely back to ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });

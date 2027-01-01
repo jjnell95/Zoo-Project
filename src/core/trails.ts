@@ -1,7 +1,7 @@
 import { cleanText } from './text.ts';
 import { VISITING, type Visits } from './visiting.ts';
 
-export const MAX_TRAILS=12, MAX_TRAIL_STOPS=10, TRAIL_TITLE=32;
+export const MAX_TRAILS=24, MAX_TRAIL_STOPS=10, TRAIL_TITLE=32;
 export const TRAIL_INK={fern:'#347455',lagoon:'#147b93',plum:'#805397',ochre:'#ae6815',rose:'#b34857',indigo:'#455fac'};
 export type Ink=keyof typeof TRAIL_INK;
 export const INKS=Object.keys(TRAIL_INK) as Ink[];

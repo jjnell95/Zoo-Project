@@ -1,6 +1,6 @@
 import { WATERFOWL_IDS, AQUARIA_ANIMALS, LAGOON_ANIMALS, AQUARIUM_FISH, REEF_FISH } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
-import { ANDEAN_ANIMALS, ISLAND_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS, RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
+import { AURORA_ANIMALS, CANYON_ANIMALS, ANDEAN_ANIMALS, ISLAND_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS, RESERVE_ANIMALS, PATAGONIA_ANIMALS, OUTCROP_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
 import { LEGENDS_ANIMALS } from '../content/ids.ts';
@@ -19,6 +19,12 @@ export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
   southern_viscacha:['Listen on the rocks','Listening for danger'],
   kodkod:['Look into the canopy','Watching the canopy'],
   darwins_fox:['Sniff for food','Sniffing for food'],
+  elasmotherium:['Sweep the grass','Sweeping its horn through the grass'],
+  irish_elk:['Survey the meadow','Raising its head to survey the meadow'],
+  bobcat:['Track a sound','Turning toward a sound'],
+  jackrabbit:['Listen for footsteps','Swiveling its ears'],
+  ringtail:['Raise the tail','Balancing with its tail'],
+  gambels_quail:['Keep watch','Standing guard over the covey'],
   quokka:['Sniff the air','Sniffing the air'],
   numbat:['Taste for termites','Probing the soil for termites'],
   crowned_pigeon:['Bow and coo','Bowing beneath its crest'],
@@ -76,7 +82,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   ...WATERFOWL_IDS,
   'roadrunner','great_grey_owl','kiwi','australian_pelican','brown_pelican','blue_footed_booby',
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
-  'guineafowl',
+  'gambels_quail','guineafowl',
   ...CANOPY_BIRDS,
   'lesser_rhea',
   'ostrich',
@@ -135,12 +141,12 @@ const ISLES = new Set<SpeciesId>([...ISLAND_LAND,...ISLAND_SEA]);
 // Shared by camera routes and guest observation buildings. Extinct
 // animals use the dedicated fossil filters in the adoption catalog.
 export const WHALES = new Set<SpeciesId>([
-  ...OCEAN_WHALES,'humpback','blue_whale','sperm_whale','beluga','narwhal','orca','livyatan','basilosaurus',
+  'bowhead_whale',...OCEAN_WHALES,'humpback','blue_whale','sperm_whale','beluga','narwhal','orca','livyatan','basilosaurus',
 ]);
 export const HUNTERS = new Set<SpeciesId>([
   ...WILD_HUNTERS,'kodkod','darwins_fox',
   'lion','leopard','black_panther','tiger','amur_tiger','amur_leopard','snow_leopard','jaguar','cheetah','clouded_leopard','cougar',
-  'caracal','serval','lynx','canada_lynx','ocelot','fishing_cat','pallas_cat','sand_cat','scottish_wildcat',
+  'caracal','serval','lynx','bobcat','canada_lynx','ocelot','fishing_cat','pallas_cat','sand_cat','scottish_wildcat',
   'gray_wolf','painted_dog','dhole','coyote','hyena','brown_bear','polar_bear','wolverine','honey_badger','tasmanian_devil',
   'crocodile','saltwater_crocodile','alligator','gharial','spectacled_caiman','komodo_dragon',
   'king_cobra','gaboon_viper','anaconda','emerald_boa','reticulated_python','rattlesnake',
@@ -150,7 +156,7 @@ export const HUNTERS = new Set<SpeciesId>([
   'tyrannosaurus','giganotosaurus','spinosaurus','velociraptor','smilodon','thylacine','allosaurus','carnotaurus','utahraptor','yutyrannus',
   'megalodon','livyatan','basilosaurus','mosasaurus','tylosaurus','liopleurodon','dunkleosteus',
 ]);
-const RECENT = new Set<SpeciesId>([...ISLAND_ANIMALS,...ANDEAN_ANIMALS,...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...AURORA_ANIMALS,...CANYON_ANIMALS,...ISLAND_ANIMALS,...ANDEAN_ANIMALS,...RESERVE_ANIMALS,...PATAGONIA_ANIMALS,...OUTCROP_ANIMALS,...REEF_FISH,...WATERFOWL_IDS,...LAGOON_ANIMALS,...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -159,7 +165,14 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='quokka'?'marsupial rottnest wallaby':
+  const names=id==='elasmotherium'?'siberian unicorn giant rhinoceros rhino ice age steppe':
+    id==='irish_elk'?'giant deer giant elk megaceros ice age':
+    id==='bowhead_whale'?'greenland right whale bow head arctic baleen':
+    id==='bobcat'?'bob cat red lynx desert southwest canyon':
+    id==='jackrabbit'?'jack rabbit hare black tail desert southwest canyon':
+    id==='ringtail'?'ring tail ring-tailed cat cacomistle raccoon desert southwest canyon':
+    id==='gambels_quail'?'gambels gambel desert quail covey southwest canyon':
+    id==='quokka'?'marsupial rottnest wallaby':
     id==='tree_kangaroo'?'tree kangaroo goodfellow tree roo marsupial':
     id==='numbat'?'banded anteater marsupial':
     id==='bali_myna'?'mynah bali starling':

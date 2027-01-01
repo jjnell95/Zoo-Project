@@ -1,3 +1,4 @@
+import { TANK_DEPTHS, DEPTH_NAME, tankDepth } from '../core/tank-depth.ts';
 import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { habitatPool } from './shore-editor.ts';
 import { WATER_SHAPES } from '../sim/pools.ts';
@@ -390,6 +391,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       h('small',null,p.paint?'Painted tiles stay put when you adjust the automatic landscape.':sp.designNote),
       grid(slider('Foliage','foliage'),slider('Rocks','rocks')),
       !tank&&waterLevel(),
+      tank&&choose('Water depth',TANK_DEPTHS,tankDepth(p),
+        depth=>DEPTH_NAME[depth]+' · '+depth+' tiles',depth=>{p.tankDepth=depth===tankDepth()?undefined:depth;}),
       tank&&choose('Aquarium lighting',[undefined,...TANK_LIGHTS],p.tankLight,
         key=>key?FILTERS[key].name:'Natural',key=>{p.tankLight=key;}),
       !tank&&h('div',{class:'hp-sizes hp-plant-top'},

@@ -1,6 +1,5 @@
-import { ISLAND_ANIMALS } from '../content/ids.ts';
 import { SPECIES } from '../content/species.ts';
-import { momentOf } from '../core/field-moments.ts';
+import { FIELD_TOTAL, momentOf } from '../core/field-moments.ts';
 import type { Animal } from '../core/types.ts';
 import type { App } from './app.ts';
 import { h, fill } from './dom.ts';
@@ -104,7 +103,7 @@ export class FieldNotes {
       this.close();
       activities.querySelector('button')?.click();
     };
-    const count=this.stars.count+' / '+ISLAND_ANIMALS.length;
+    const count=this.stars.count+' / '+FIELD_TOTAL;
     const goal=moment&&h('section',{class:'wild-goal'+(earned?' earned':'')},
       h('header',null,icon('star'),h('strong',null,moment[1]),
         h('small',{title:'Field stars collected in this browser'},count)),

@@ -1,3 +1,4 @@
+import { TANK_DEPTHS, DEPTH_NAME, tankDepth } from '../core/tank-depth.ts';
 // Paint and colors: the swatches, the scheme cards of the Colors tab, the brush, and the same swatches in the panels of a building, a sign and an exhibit.
 import { FILTERS, TANK_LIGHTS } from '../core/tank-light.ts';
 import { h, Binds, editable, isPhone, type Child } from './dom.ts';
@@ -77,6 +78,23 @@ export function fenceColor(app: App, b: Binds, E: () => Exhibit): HTMLElement {
   const sim = app.sim(), id = E().id; let at = -1, takes = false;
   const can = () => { if (at !== sim.d.versions.barriers) { at = sim.d.versions.barriers; const w = sim.state.world; takes = outline(w, E().tiles).some(e => w.barrier[e] && stainable(BARRIER_IDS[w.barrier[e] - 1])); } return takes; };
   return b.show(section('Fence color', swatches(b, 'Paint', () => E().stain ?? null, v => app.run({ type: 'stain', exhibit: id, stain: v === 'own' ? null : v }, 'click'), { none: null, plain: 'As built' })), can);
+}
+
+export function waterDepth(app:App,b:Binds,get:()=>Exhibit){
+  const label='Water depth';
+  return h('div',{class:'paint-row',role:'group','aria-label':label},
+    h('p',{class:'paint-head'},h('b',null,label),
+      b.text(h('span',{class:'paint-name'}),()=>tankDepth(get())+' tiles')),
+    h('div',{class:'water-depth'},TANK_DEPTHS.map(depth=>{
+      const name=DEPTH_NAME[depth],title=name+' · '+depth+' tiles deep';
+      const button=h('button',{title,'aria-label':title,style:'--fill:'+depth*18+'%',
+        onclick:()=>{
+          if(tankDepth(get())!==depth)app.run({type:'tankDepth',exhibit:get().id,depth},'click');
+          b.update();
+        }},h('span',{'aria-hidden':'true'}),name);
+      return b.attr(button,'aria-pressed',()=>String(tankDepth(get())===depth));
+    })),
+    h('p',{class:'paint-tip'},'Raise the glass and waterline for longer dives above a viewing gallery.'));
 }
 
 /** Cosmetic light filters. Water quality remains visible through all five. */

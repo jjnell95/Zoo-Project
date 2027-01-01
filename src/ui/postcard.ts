@@ -1,8 +1,7 @@
 // A photograph of the current view, with an optional souvenir border. All the art
 // comes from this park and the same model portraits seen in the catalog.
 import { SPECIES } from '../content/species.ts';
-import { ISLAND_ANIMALS } from '../content/ids.ts';
-import { momentOf } from '../core/field-moments.ts';
+import { FIELD_TOTAL, momentOf } from '../core/field-moments.ts';
 import { fieldStamp } from './field-stamp.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { columns, sheets, side } from './art/index.ts';
@@ -96,7 +95,7 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       const stamped=stamp.checked&&subject&&moment&&pictures.length>0;
       c.strokeStyle = '#6F4A29'; c.lineWidth = w * 0.003; c.strokeRect(0, 0, w, h);
       if(stamped)fieldStamp(c,w,h,pictures[0],moment[1],SPECIES[subject.species].water==='aquatic',
-        app.fieldStars.count===ISLAND_ANIMALS.length);
+        app.fieldStars.count===FIELD_TOTAL);
       c.translate(0, h);
       const d = w * 0.107, gap = w * 0.009, width = stamped?w*.643:w - pictures.length * (d + gap) - 2 * gap;
       c.fillStyle = '#21573B'; c.font = '400 ' + (w * 0.059) + 'px "Lilita One", sans-serif';

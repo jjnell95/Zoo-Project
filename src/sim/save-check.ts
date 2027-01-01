@@ -1,3 +1,4 @@
+import { isTankDepth } from '../core/tank-depth.ts';
 import { GLIDER_GROUPS, GLIDER_SEATS } from '../core/gliders.ts';
 import {isTankLight} from '../core/tank-light.ts';
 import { BROWSE_GROUPS, BROWSE_PHASES, BROWSE_REASONS } from '../core/browse-deck.ts';
@@ -61,7 +62,7 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { tankLight:isTankLight, fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), standing: v => validPlans(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), aviary:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES),closed:flag}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
+  }, spare: { tankDepth:isTankDepth, tankLight:isTankLight, fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), standing: v => validPlans(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), aviary:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES),closed:flag,raised:maybe(of(true))}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
 };
 const facilityLines=shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)});
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {

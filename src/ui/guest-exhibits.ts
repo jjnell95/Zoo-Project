@@ -162,7 +162,7 @@ export function guestExhibits(app:App,depart:LeaveSheet,status:HTMLElement,activ
       nearby(s,paper,row,preference),h('small',{class:'gx-key'},h('span',null,'Free'),h('span',null,'In use'),h('span',null,'Busy'),h('span',null,'Animal'),
         plural(seats.length,'reachable spot')),sides,h('small',null,advice(s,row)),
       h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
-        e.aviary&&btn('Bird walk',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
+        e.aviary&&btn(e.aviary.raised?'Canopy walk':'Bird walk',()=>{depart();if(e.aviary?.raised)app.canopy(e.id);else app.passage(e.id);},{icon:'crowd'}),
         e.tank&&btn('Aquarium passage',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         btn('Start trail',()=>{depart('report');app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),

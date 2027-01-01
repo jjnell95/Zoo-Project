@@ -22,7 +22,7 @@ export interface Enclosure extends Furnishings {
   species:SpeciesId; neighbors?:SpeciesId[]; family?:boolean; shape:keyof typeof SHAPES; width:number; depth:number; variation:number;
   drawing?:Drawing;
   feedingSpot?:{x:number;y:number};
-  tankLight?:import('../core/tank-light.ts').TankLight;
+  tankDepth?:import('../core/tank-depth.ts').TankDepth; tankLight?:import('../core/tank-light.ts').TankLight;
   /** Painted tiles carry TERRAIN_IDS index + 1. Zero follows the automatic layout. */
   paint?:Drawing;
   /** Elevation at each corner inside the fence, excluding path bands. */
@@ -111,7 +111,7 @@ export function habitatPrint(s:Sim,p:Enclosure) {
   const print:Blueprint={w,h,name,soil:Array(w*h).fill(null),path:Array(w*h).fill(null),
     edging:Array(w*h).fill(null),fence:[],plants:plan.plants,stands:plan.structures,
     rooms:[{at:at(plan.ground[0].x,plan.ground[0].y),name,species,...(community?{community}:{}),...(p.groups?{groups:structuredClone(p.groups)}:{}),
-      ...(p.family&&(community??[species]).some(canAdoptFamily)?{family:true}:{}),...(tank?{salinity:sp.salinity??'salt',...(p.tankLight?{tankLight:p.tankLight}:{})}:{})}]};
+      ...(p.family&&(community??[species]).some(canAdoptFamily)?{family:true}:{}),...(tank?{salinity:sp.salinity??'salt',...(p.tankDepth?{tankDepth:p.tankDepth}:{}),...(p.tankLight?{tankLight:p.tankLight}:{})}:{})}]};
   if(plan.hill.length){
     const rise=print.rise=Array((w+1)*(h+1)).fill(0);
     for(const t of plan.hill)rise[t.y*(w+1)+t.x]=Math.min(MAX_LEVEL,t.level);

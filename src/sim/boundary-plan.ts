@@ -1,11 +1,11 @@
-import { BARRIER_IDS } from '../content/index.ts';
+import { BARRIER_IDS, PATH_IDS } from '../content/index.ts';
 import { guestViews } from './visiting.ts';
-import { edgeTiles, idx, inside, tx, ty, DIRS } from '../core/grid.ts';
+import { edgeTiles, tileEdges, idx, inside, tx, ty, DIRS } from '../core/grid.ts';
 import type { Exhibit, Sim } from '../core/types.ts';
 import { MAX_TILES, MIN_TILES, rimEdges } from './exhibits.ts';
 import { boundaryLocks, plantingLock, redraw, type Redraw, type ResizeOrder } from './resize-exhibit.ts';
 import { exhibitRoom, groupForecast } from './suitability.ts';
-import { corners } from './world.ts';
+import { terrainIndex, corners } from './world.ts';
 
 export type Trade=Map<number,number>;
 
@@ -46,10 +46,11 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
     }
     return draft;
   }
-  function order(trade:Trade):ResizeOrder{
+  function order(trade:Trade,match=false):ResizeOrder{
     const take:number[]=[],give:number[]=[];
     for(const [t,to] of trade)(to===home.id?take:give).push(t);
-    return {type:'resizeExhibit',exhibit:home.id,next:other?.tiles[0],take,give};
+    return {type:'resizeExhibit',exhibit:home.id,next:other?.tiles[0],take,give,
+      ...(take.some(t=>w.path[t])?{slide:true}:{}),...(match&&!other?{match:true}:{})};
   }
   function area(e:Exhibit,q:Trade){
     let n=e.tiles.length;
@@ -101,10 +102,10 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
   /** Find a compact extension for the actual planned groups. For a pair,
    * share spare room equally once adults fit on both sides. Only move tiles
    * from a connected donor and never take its last required space. */
-  function fit(mode:'enough'|'balance'='balance'){
+  function fit(mode:'enough'|'balance'='balance',extra?:number){
     let receiver=home,donor=other;
     const want=(e:Exhibit)=>Math.max(MIN_TILES,exhibitRoom(s,e).grown);
-    let goal=want(home);
+    let goal=other||extra===undefined?want(home):home.tiles.length+extra;
     if(other){
       const need=want(other),all=home.tiles.length+other.tiles.length;
       if(mode==='enough'){
@@ -160,8 +161,16 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
       }
       return false;
     };
+    // Don't catch an independent fence or cut through a fallen panel.
+    const fallen=new Set(s.state.fallen?.map(q=>q.edge));
+    const allowed=(v:number)=>{
+      if(block(v))return false;
+      if(donor)return true;
+      const edges=tileEdges(w,tx(w,v),ty(w,v));
+      return edges.every(edge=>!fallen.has(edge)&&(!w.barrier[edge]||edgeTiles(w,edge).some(i=>at[i])));
+    };
     const add=(t:number)=>{
-      for(const v of around(t))if(at[v]===(donor?.id??0)&&!plan.has(v)&&!block(v))front.add(v);
+      for(const v of around(t))if(at[v]===(donor?.id??0)&&!plan.has(v)&&!front.has(v)&&allowed(v))front.add(v);
     };
     for(const t of receiver.tiles)add(t);
     let last=-1;
@@ -171,7 +180,7 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
         const edges=around(t);
         const rim=edges.filter(v=>(plan.get(v)??at[v])===receiver.id).length;
         const score=rim*7+Number(limits.has(t))*5+Number(edges.includes(last))*3+
-          Number(serves(t))*(donor?-4:3)-Number(donor&&t===donor.foodAt)*8;
+          Number(serves(t))*(donor?-4:3)-Number(!!donor&&t===donor.foodAt)*8;
         if(score>quality&&tilesLeft(t)){quality=score;best=t;}
       }
       if(best<0)break;
@@ -181,7 +190,23 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
     return plan;
   }
 
-  return {home,other,side,locks,block,paint,order,area,tiles,strip,gaps,fit};
+  function grow(percent:number){
+    if(other||!Number.isFinite(percent)||percent<=0)return new Map<number,number>();
+    const growth=fit('enough',Math.ceil(home.tiles.length*percent/100));
+    // A new perimeter can accidentally enclose an empty pocket. Back
+    // off in connected prefixes until the same live order would work.
+    if(growth.size&&typeof redraw(s,order(growth))==='string'){
+      const tiles=[...growth];
+      let lo=0,hi=tiles.length;
+      while(hi-lo>1){
+        const mid=(lo+hi)>>1;
+        if(typeof redraw(s,order(new Map(tiles.slice(0,mid))))==='string')hi=mid;else lo=mid;
+      }
+      return new Map(tiles.slice(0,lo));
+    }
+    return growth;
+  }
+  return {home,other,side,locks,block,paint,order,area,tiles,strip,gaps,fit,grow};
 }
 export type BoundaryPlan=ReturnType<typeof boundaryPlan>;
 
@@ -202,6 +227,15 @@ export function afterTrade(s:Sim,cmd:ResizeOrder,plan:Redraw){
   for(const [edge,id] of plan.build){
     world.barrier[edge]=BARRIER_IDS.indexOf(id)+1;
     world.barrierCond[edge]=100;
+  }
+  if(plan.soil?.size){
+    world.terrain=w.terrain.slice();
+    for(const [t,id] of plan.soil)world.terrain[t]=terrainIndex(id);
+  }
+  if(plan.shift){
+    world.path=w.path.slice();
+    for(const t of plan.shift.take)world.path[t]=0;
+    for(const t of plan.shift.pave)world.path[t]=PATH_IDS.indexOf(plan.shift.surface)+1;
   }
   const exhibitAt=s.d.exhibitAt.slice();
   for(const t of cmd.give)exhibitAt[t]=plan.rooms[1]?.id??0;

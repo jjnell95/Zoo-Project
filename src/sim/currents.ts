@@ -1,8 +1,9 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { walksOnBed } from '../core/marine.ts';
 import { current, swimStyle, throughCurrent, type Current, type Run } from '../core/currents.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { SPECIES } from '../content/index.ts';
-import { TANK_DEPTH, type Animal, type Building, type Sim } from '../core/types.ts';
+import { type Animal, type Building, type Sim } from '../core/types.ts';
 import { bodyFor, STARVED } from './animal-mind.ts';
 import { advance, nudge, straight, tileAt, type Body, type Gait, type Region } from './animal-nav.ts';
 import { tankBed } from './tank-bed.ts';
@@ -133,7 +134,7 @@ export function rideCurrent(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   if(u<0||(!playing&&a.act!=='swim'))return false;
   const p=swimPoint(a.tx,a.ty,run,u),x=p.x,y=p.y;
   const dx=x-a.x,dy=y-a.y,d=Math.hypot(dx,dy),z=a.tz+p.rise;
-  if(!straight(s,a.x,a.y,x,y,0,0)||z<.235||z>TANK_DEPTH-.178)return false;
+  if(!straight(s,a.x,a.y,x,y,0,0)||z<.235||z>depthOf(s,a.exhibit)-.178)return false;
   const turn=angDiff(a.heading,p.heading);
   a.pz=a.z;
   if(playing){
@@ -195,7 +196,7 @@ export function passCurrent(s:Sim,a:Animal,g:Gait,peers:readonly Animal[],surfac
     const guard=run.method==='loop'?.813:run.method==='weave'?.478:.37;
     const room=wide+guard;
     if(run.method==='filter'&&b.act!=='enrich'&&Math.hypot(a.x-b.x,a.y-b.y)<g.body.fore+bodyFor(s,b).fore+.52){
-      a.tz=surface&&b.z<1.3?TANK_DEPTH:.18;
+      a.tz=surface&&b.z<1.3?depthOf(s,a.exhibit):.18;
     }
     if(Math.abs(side)>room+1.13||Math.abs(fore)>run.span+g.body.fore+1.214)continue;
     const heading=dx*c+dy*h,across=dy*c-dx*h;
@@ -205,7 +206,7 @@ export function passCurrent(s:Sim,a:Animal,g:Gait,peers:readonly Animal[],surfac
     if(big&&Math.abs(side)<room+margin&&Math.abs(fore)<run.span+g.body.fore+1.18){
       // Slightly stagger the depths while the pair pass. Air breathers
       // can surface over a feeding whale, fish dip under the line.
-      a.tz=surface?TANK_DEPTH:.18;
+      a.tz=surface?depthOf(s,a.exhibit):.18;
     }
     if(Math.abs(side+t*across)>room+margin+.112||
        Math.abs(fore+t*heading)>run.span+g.body.fore+.977||side*across>0&&Math.abs(side)>.832*room+margin)continue;

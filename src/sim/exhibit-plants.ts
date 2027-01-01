@@ -1,12 +1,13 @@
 import { REGIONS, featuredRegion } from '../content/regions.ts';
 import type { Biome, PropDef, PropId, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
-import { PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
+import { CANYON_ANIMALS, PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
 import { leafOf, suits } from './suitability.ts';
 import { LEAPERS } from '../core/ledge.ts';
 import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 
+const canyon=(id:SpeciesDef['id'])=>id==='roadrunner'||CANYON_ANIMALS.some(a=>a===id);
 export type Layer = 'canopy' | 'undergrowth' | 'stone';
 export type PlantChoice = Partial<Record<Layer,PropId|null>>;
 export const layerOf=(p:PropDef):Layer=>p.kind==='tree'?'canopy':p.kind==='rock'?'stone':'undergrowth';
@@ -128,9 +129,9 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
     if(q.id==='crowned_pigeon'||q.id==='bali_myna'||q.id==='tree_kangaroo'||q.id==='proboscis_monkey'||
       q.id==='sumatran_tiger'||q.id==='harpy_eagle'||q.id==='fossa')
       return ['moreton_fig','lychee','rainbow_gum','lipstick_palm','frangipani','tree_fern','tiare','torch_ginger','croton','rex_begonia','hollow_log','boulder'] as PropId[];
-    // The American roadrunner lives among cacti, across the ocean
+    // These American species live among cacti, across the ocean
     // from the African thorns and aloes of the dune brush.
-    if(q.id==='roadrunner')return ['palo_verde','saguaro','ocotillo','yucca','opuntia','sandstone_slab'] as PropId[];
+    if(canyon(q.id))return ['palo_verde','saguaro','ocotillo','yucca','opuntia','sandstone_slab'] as PropId[];
     if(region==='andes'){
       if(q.biome==='wetland')return ['sedge','glasswort','pampas','cordgrass','boulder'];
       if(q.biome==='coast')return ['dune_grass','sea_oats','glasswort','basalt_columns','boulder'];
@@ -151,7 +152,7 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
     if(choice[layer]&&pool.some(p=>p.id===choice[layer]))return PROPS[choice[layer]!];
     if(index===0&&tree&&!rocks) {
       const preferred:PropId|undefined=primary.id==='giant_panda'||primary.id==='red_panda'?'bamboo':
-        primary.id==='roadrunner'?'palo_verde':primary.id==='scottish_wildcat'?'birch':
+        canyon(primary.id)?'palo_verde':primary.id==='scottish_wildcat'?'birch':
         home?REGIONS[home].canopy[1]:primary.biome==='savanna'?'acacia':primary.biome==='boreal'?'spruce':undefined;
       if(preferred&&pool.some(p=>p.id===preferred))return PROPS[preferred];
     }

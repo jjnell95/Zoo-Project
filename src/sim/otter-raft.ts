@@ -1,16 +1,17 @@
+import { depthOf } from '../core/tank-depth.ts';
 import { SPECIES } from '../content/index.ts';
 import { drawnSize } from '../core/bodies.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { OTTER_SIZE, PAW_REACH, raftAt, RAFT_TICKS, type RaftRole } from '../core/otter.ts';
 import { hash2 } from '../core/rng.ts';
-import { TANK_DEPTH, type Animal, type Sim } from '../core/types.ts';
+import { type Animal, type Sim } from '../core/types.ts';
 import { grown, yearsOld } from './animal-memory.ts';
 import { bodyFor, HIDE_BELOW, hungry, served } from './animal-mind.ts';
 import { advance, keepIn, nudge, straight, type Gait } from './animal-nav.ts';
 import { leaveAlone } from './enrichment.ts';
 import { tankBed } from './tank-bed.ts';
 
-const surface=TANK_DEPTH-.1;
+
 const otter=(a:Animal)=>a.species==='sea_otter';
 const small=(s:Sim,a:Animal)=>yearsOld(s,a)<SPECIES.sea_otter.maturity*.32;
 const measure=(a:Animal)=>drawnSize(SPECIES.sea_otter.size)/OTTER_SIZE.len*
@@ -40,6 +41,7 @@ const opposite=(role:RaftRole)=>role==='pup'?'mother':role==='mother'?'pup':'com
 interface Spot {x:number;y:number;heading:number}
 
 function clear(s:Sim,a:Animal,p:Spot){
+  const surface=depthOf(s,a.exhibit)-.1;
   const body=bodyFor(s,a),c=Math.cos(p.heading),h=Math.sin(p.heading);
   if(!straight(s,a.x,a.y,p.x,p.y,0,0))return false;
   // All four corners have to fit through the turn, including on the
@@ -104,7 +106,7 @@ export function raft(s:Sim,subject:Animal,invited=false){
     return ()=>{
       const invite=(q:Animal,peer:number,p:Spot,role:RaftRole,side:-1|1)=>{
         q.raft={peer,role,side,heading:p.heading};
-        q.plan='raft';q.act='swim';q.actUntil=until;q.tx=p.x;q.ty=p.y;q.tz=surface;
+        q.plan='raft';q.act='swim';q.actUntil=until;q.tx=p.x;q.ty=p.y;q.tz=depthOf(s,q.exhibit)-.1;
       };
       invite(a,b.id,one,group,-1);
       invite(b,a.id,two,opposite(group),1);
@@ -126,10 +128,11 @@ export function releaseRaft(s:Sim,a:Animal){
 const able=(s:Sim,a:Animal)=>a.plan==='raft'&&a.actUntil>s.state.tick&&
   !a.escaped&&!a.sick&&a.health>=45&&a.sedated<=s.state.tick&&a.energy>=24&&a.composure>=HIDE_BELOW&&
   !(hungry(s,a)&&served(s,a));
-const settled=(a:Animal)=>Math.hypot(a.x-a.tx,a.y-a.ty,surface-a.z)<.013&&
+const settled=(a:Animal,surface:number)=>Math.hypot(a.x-a.tx,a.y-a.ty,surface-a.z)<.013&&
   Math.abs(angDiff(a.heading,a.raft!.heading))<.05;
 
 export function floatTogether(s:Sim,a:Animal,peers:readonly Animal[],was:number){
+  const surface=depthOf(s,a.exhibit)-.1;
   const link=a.raft,b=link&&s.d.byId.animal(link.peer);
   if(!link||!b||b.raft?.peer!==a.id||!otter(a)||!able(s,a)||!able(s,b)||
     roleOf(s,a,b)!==link.role||b.raft.role!==opposite(link.role))return false;
@@ -160,7 +163,7 @@ export function floatTogether(s:Sim,a:Animal,peers:readonly Animal[],was:number)
   const pace=pose?.034:clamp(d*.51,.009,.017+.029*facing);
   nudge(s,a,clamp(x-a.x,-pace,pace),clamp(y-a.y,-pace,pace),g,0);
   keepIn(s,a,g,0,0);
-  if(!pose&&settled(a)&&settled(b)){
+  if(!pose&&settled(a,surface)&&settled(b,surface)){
     a.act=b.act='social';
     a.actUntil=b.actUntil=s.state.tick+RAFT_TICKS;
   }
