@@ -601,6 +601,7 @@ export type Ghost =
   | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
 /** Guest eye in a sealed tank passage. Angles are in radians. */
 export interface PassageEye {
+  outdoors?:boolean;
   x:number; y:number; across:boolean; height:number; yaw:number; pitch:number; fov:number;
 }
 export interface View {

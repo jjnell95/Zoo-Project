@@ -58,6 +58,11 @@ import { groupCounts } from './group-counts.ts';
 import { suggestedGroup, dependents } from '../sim/adoption.ts';
 import { SPECIES } from '../content/index.ts';
 import './animal-study.css';
+import './viewing-path.css';
+import { pathPlanner } from './viewing-path.ts';
+import { guestWalk } from '../sim/guest-walk.ts';
+import { walkTrail } from './guest-walk.ts';
+import { newTrail } from './guest-trails.ts';
 import { grown } from '../sim/animal-memory.ts';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
@@ -237,6 +242,27 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     feedingSpot(id,back){app.sfx('open');dialogs.show('Feeding spot',close=>feedingSpot(app,id,close),{cls:'plaza habitat-designer meal-place',onClose:andBack(back)});},
     editCourse(id){app.sfx('open');dialogs.show('Set chase course',close=>editCourse(app,id,close),{cls:'plaza habitat-designer edit-course'});},
     editFence(id){app.sfx('open');dialogs.show(app.sim().d.byId.exhibit(id)?.tank?'Tank walls':'Edit exhibit fence',close=>editFence(app,id,close),{cls:'plaza habitat-designer edit-fence'});},
+    viewingPath(id){
+      app.sfx('open');
+      dialogs.show('Viewing path',close=>pathPlanner(app,id,close),{cls:'plaza viewing-path'});
+    },
+    planTrail(ids){
+      memory.guests=blank();
+      memory.guests.spot.trail={plan:{...newTrail(app.sim().state.trails??[]),stops:ids,markers:'paw'},mode:'edit',previous:false};
+      openGuests('trails');
+    },
+    walkAsGuest(stops,order){
+      const model=guestWalk(app.sim(),stops,order);
+      if(!model)return false;
+      let leave:undefined|(()=>void);
+      dialogs.show('Walk as guest',close=>{
+        const visitor=walkTrail(app,model,close);
+        leave=visitor.leave;
+        root.classList.add('trial');
+        return visitor.el;
+      },{cls:'exhibit-trial',onClose:()=>{root.classList.remove('trial');leave?.();}});
+      return true;
+    },
     tourPassage(model){
       let leave:undefined|(()=>void);
       dialogs.show('Aquarium walkthrough',close=>{

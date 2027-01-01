@@ -108,7 +108,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     const before=p;
     activeGroup=undefined;
     p=newEnclosure(sim,id);
-    for(const k of ['walk','surface','edging','wide','lamps','sign','benches','shape'] as const) Object.assign(p,{[k]:before[k]});
+    for(const k of ['walk','surface','edging','wide','followFence','lamps','sign','benches','shape'] as const) Object.assign(p,{[k]:before[k]});
     if(before.drawing) Object.assign(p,{drawing:before.drawing,width:before.width,depth:before.depth});
     else Object.assign(p,habitatSize(id,p.shape));
     drafts.set(key,p);
@@ -148,7 +148,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   function update(redraw=true) {
     notice.textContent='';
     gap.querySelector('span')!.textContent=sites.has(p)?'Review site':'Fit a gap';
-    if(editing)Object.assign(p,{walk:'front',wide:false,surface:editing.draft.surface,edging:editing.draft.edging});
+    if(editing)Object.assign(p,{walk:'front',wide:false,followFence:false,surface:editing.draft.surface,edging:editing.draft.edging});
     const layout=habitatPrint(sim,p);
     draft=layout?turnPrint(layout.print,turn,flip):undefined;
     const valid=draft && soundPrint(draft);
@@ -217,8 +217,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     menu.onchange=()=>{set(items[menu.selectedIndex]);update();};
     return picture?sampleField(label,menu,items,picture):field(label,menu);
   }
-  function check(label:string,k:'hills'|'wide'|'filter'|'sign'|'lamps'|'benches') {
-    const el=h('input',{type:'checkbox'});el.checked=p[k];
+  function check(label:string,k:'hills'|'wide'|'filter'|'sign'|'lamps'|'benches'|'followFence') {
+    const el=h('input',{type:'checkbox'});el.checked=!!p[k];
     el.onchange=()=>{p[k]=el.checked;update();};
     return h('label',null,el,label);
   }
@@ -403,13 +403,14 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         tank&&sim.unlocked(BUILDINGS.filtration_plant)&&check('Water filter','filter')),
       h('div',{class:'hp-sizes hp-plant-top'},arrangeButton(),btn('Shuffle landscape',()=>{p.variation++;update();})));
     else if(tab==='Paths')fill(controls,
-      !editing&&btn('Compact layout',()=>{p.walk='front';p.wide=false;render();},{icon:'wall',title:'One path across the front. Keep both sides free to meet another exhibit.'}),
+      !editing&&btn('Compact layout',()=>{p.walk='front';p.wide=false;p.followFence=false;render();},{icon:'wall',title:'One path across the front. Keep both sides free to meet another exhibit.'}),
       editing?h('b',null,'Paving and width apply to the entire walk.'):choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
       p.walk!=='none'&&[
         !editing&&choose('Paving',PATH_IDS.filter(k=>sim.unlocked(PATHS[k])),p.surface,id=>PATHS[id].name,id=>p.surface=id,id=>app.portrait('path',id)),
         !editing&&choose('Path border',[null,...EDGING_IDS],p.edging,id=>id?EDGINGS[id].name:'None',id=>p.edging=id,id=>edgeArt(id??'none')),
-        h('div',{class:'pz-furniture'},!editing&&check('Double width','wide'),check('Name sign','sign'),check('Bench and bin','benches'),check('Lamp posts','lamps')),
-        h('small',null,'Connect this walk to the entrance path. The name above the model appears on the exhibit sign.'),
+        h('div',{class:'pz-furniture'},!editing&&p.walk!=='ring'&&check('Follow fence','followFence'),
+          !editing&&check('Double width','wide'),check('Name sign','sign'),check('Bench and bin','benches'),check('Lamp posts','lamps')),
+        h('small',null,'After building, select the exhibit and choose Viewing path to connect it to the entrance.'),
       ]);
     update();
     if(tab==='Suitability')fill(controls,careBreakdown(app,results,tank));

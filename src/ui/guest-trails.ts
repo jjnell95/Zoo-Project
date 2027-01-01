@@ -34,6 +34,11 @@ function blocked(b:HTMLButtonElement,condition:boolean){
   b.disabled=condition;return b;
 }
 
+export function newTrail(trails:Trail[],anchor?:number):TrailPlan{
+  let n=1;
+  while(trails.some(t=>t.name.toLowerCase()==='discovery trail '+n))n++;
+  return {name:'Discovery trail '+n,color:INKS[trails.length%INKS.length],stops:anchor?[anchor]:[],offer:'regular'};
+}
 export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport,active:number|undefined,
    choices:(key:GuestNeed)=>BuildingId[],refresh:()=>VisitorReport,m?:GuestMemory){
   const s=app.sim(),st=s.state,all=st.exhibits.map(e=>trailStop(s,e.id));
@@ -53,16 +58,11 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     checks=h('div',{class:'gt-coverage'}),root=h('div',{class:'gt-trails'});
   let map=guestMap(s,r,()=>{});
   const shelf=()=>st.trails??[];
-  const newPlan=(anchor?:number):TrailPlan=>{
-    let n=1;
-    while(shelf().some(t=>t.name.toLowerCase()==='discovery trail '+n))n++;
-    return {name:'Discovery trail '+n,color:INKS[shelf().length%INKS.length],stops:anchor?[anchor]:[],offer:'regular'};
-  };
   let stop:number|undefined;
   let saved:Trail|undefined,plan:TrailPlan,mode:'report'|'edit'='edit',previous=false,need:GuestNeed|undefined;
   let theme='near',size=4,filter='',confirm=false;
   function open(t?:Trail,anchor?:number){
-    saved=t;plan=t?{name:t.name,offer:t.offer,color:t.color,stops:t.stops.slice(),markers:t.markers??'stops'}:newPlan(anchor);
+    saved=t;plan=t?{name:t.name,offer:t.offer,color:t.color,stops:t.stops.slice(),markers:t.markers??'stops'}:newTrail(shelf(),anchor);
     mode=t?'report':'edit';previous=confirm=false;stop=undefined;need=undefined;filter='';
     draw();
   }
@@ -134,6 +134,9 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     fill(line,h('b',{class:n>=2&&!trip.ready?'gt-warn':''},icon(trip.ready?'check':'signpost'),issue),
       steps&&n>0?h('small',{title:'Estimated time at normal speed, including the return to the gate. Guests may take longer to stop for food or a show.'},
         plural(n,'stop'),' · ',plural(trip.walk,'step'),trip.rides?' + '+plural(trip.rides,'ride'):'',' · ~',Math.floor(time/60)?Math.floor(time/60)+'m ':'',time%60+'s'):h('small',null,hint));
+    if(n&&rows.every(q=>q.tile>=0))line.append(btn('Walk as guest',()=>{
+      if(!app.walkAsGuest(rows))status.textContent='The walkthrough needs a continuous footpath between exhibits.';
+    },{icon:'eye'}));
     const tiles=new Set(trip.legs.flatMap(leg=>leg.points));
     if(!n||!tiles.size){need=undefined;fill(checks,h('small',null,'Choose up to ten exhibits. Guests can still break for food, rest and shows.'));return;}
     const service=need,ids=service?choices(service).filter(id=>{

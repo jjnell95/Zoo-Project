@@ -2,6 +2,7 @@ import { activeToy } from '../core/enrichment.ts';
 import { penguin } from '../core/dive.ts';
 import { Galleries } from './view-gallery.ts';
 import { Inlays } from './view-trails.ts';
+import { walkSky } from './view-walk-sky.ts';
 import { clamAt } from '../core/clams.ts';
 import { pinniped } from '../sim/coastal.ts';
 import { branchTree } from '../sim/lodge.ts';
@@ -88,6 +89,7 @@ export class Stage {
   zooming=false;
   zoomMargin=1;
   touring=false;
+  outdoorSky?:ReturnType<typeof walkSky>;
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
   readonly galleries:Galleries;
@@ -631,7 +633,7 @@ export class Stage {
     const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle, this.houses.restyled); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {
-    this.park?.dispose(); this.backdrop?.dispose();
+    this.park?.dispose(); this.backdrop?.dispose(); this.outdoorSky?.dispose();
     for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.nests, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.birds, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
@@ -723,6 +725,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     gl.info.render.frame++;
     if(glass){
       s.park?.hide();
+      s.outdoorSky?.update(s.mood.now);
       s.water.overview(false);
       glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
       ground.show(gl,glass,w,h,dt,true);
@@ -833,11 +836,12 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       ray.direction.set((cx-r.left)*2/r.width-1,1-(cy-r.top)*2/r.height,.5).unproject(glass).sub(ray.origin).normalize();
       return stage.animals.pick(ray)?.id;
     },
-    passageEye({x,y,across,height,yaw,pitch,fov}:PassageEye){
+    passageEye({x,y,across,height,yaw,pitch,fov,outdoors}:PassageEye){
       if(!stage)return;
       const w=stage.sim.state.world,base=groundY(w,x,y),tank=stage.sim.d.exhibitAt[Math.floor(y)*w.w+Math.floor(x)];
       const q=stage.sim.d.byId.exhibit(tank);
       stage.touring=true;
+      if(outdoors)stage.outdoorSky??=walkSky(stage.scene);
       const eye=glass??=new THREE.PerspectiveCamera(71,1,.021,58);
       // A paused tour still delivers input frames. Let a still view sleep.
       const target=-Math.PI*.5-yaw;
@@ -846,7 +850,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       eye.position.set(x,base+height,y);
       eye.fov=fov;
       eye.rotation.set(pitch,target,0,'YXZ');
-      stage.shade.u.uBelow.value.set(+!across,+across,base,1-(q?.waterQuality??100)/100);
+      stage.shade.u.uBelow.value.set(+!across,+across,base,outdoors?-1:1-(q?.waterQuality??100)/100);
       if(Math.hypot(stage.rig.x-x,stage.rig.y-y)>.48)stage.rig.place(x,y,20);
       demand.wake();
     },

@@ -218,6 +218,15 @@ Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A 
 
 Choose from 243 land animals, 104 aquatic animals, 65 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 345 scenery pieces include 88 trees and perches, 66 shrubs, 62 grasses and flowering plants, 92 aquatic pieces, 25 rocks and 12 garden decorations.
 
+## Link exhibits and try the walk
+
+In **Habitat designer → Paths**, choose **Front path** or **Two sides** and turn on **Follow fence** to wrap the path around curves and steps. For a habitat already in your zoo, select the exhibit and choose **Viewing path**.
+
+1. Choose the sides guests can visit, or try **Best side**. Pick a surface, border and width. The map marks clear views with dots and skipped tiles with crosses. Mark land to keep it clear. Existing paths and their borders stay in place.
+2. Select another exhibit on the map or choose **Add nearby**. Connect up to ten exhibits. Try **Return loop** for a separate way back to the first stop. Check the entrance connection, new paving and price. Only a boardwalk can cross water.
+3. Choose **Walk as guest** to try the route before you spend anything. Drag to look around, use **W / S** or the slider to move along the path, and switch to **Child height** to check the view through a fence. The walk pauses at each stop. Use **Back** to return to the same plan.
+4. **Build path** lays the new paving in one undoable step. **Build & plan trail** also opens **Guest management → Trails** with the exhibits in order. If everything is paved, choose **Plan trail**. Check access to food, drinks, restrooms and rest, then choose **Save trail** to invite guests. Guests can choose a nearby viewing spot to save a detour to the next stop.
+
 ## Fit more exhibits along a path
 
 Open **Paths → Exhibit walk** or press **Shift + Y**. Add up to ten exhibits. Each can have its own species, family, plants, pool and furnishings. Use the pencil on a card to open its full habitat designer. A line of habitats can share a wall, even when the animals need different fences.

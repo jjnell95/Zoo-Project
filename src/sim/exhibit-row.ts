@@ -49,7 +49,7 @@ export const positioned=(p:Enclosure)=>!!(p.drawing||p.sections||p.paint||p.arra
 /** Never redraw a player's custom outline to gain a shared panel. */
 export function facing(row:ExhibitRow,p:Enclosure):Enclosure{
   const square=row.straight&&!positioned(p);
-  return {...p,...(square?{shape:'box' as const}:{}),walk:'front',wide:false,surface:row.surface,edging:row.edging};
+  return {...p,...(square?{shape:'box' as const}:{}),walk:'front',wide:false,followFence:false,surface:row.surface,edging:row.edging};
 }
 
 type Size={w:number;h:number;tank:boolean};

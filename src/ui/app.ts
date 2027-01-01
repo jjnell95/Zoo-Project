@@ -53,6 +53,9 @@ export interface App {
   tourPassage(model:import('../sim/gallery-tour.ts').PassageTour):void;
   furnish(exhibit:number,building?:number):void;
   editFence(exhibit:number):void;
+  viewingPath(exhibit:number):void;
+  walkAsGuest(stops:import('../sim/guest-walk.ts').WalkStop[],order?:import('../sim/guest-walk.ts').WalkOrder):boolean;
+  planTrail(ids:number[]):void;
   editCourse(building:number):void;
   editShow(building:number):void;
   /** The big sheets. Opened for something in particular they start there, and otherwise with the filters they were last used with. */
