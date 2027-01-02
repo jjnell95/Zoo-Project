@@ -27,7 +27,7 @@ export interface CatalogQuery {
   sort: string;
   facets: Facets;
 }
-export const collections = { land: 'Land animals', marine: 'Ocean animals', prehistoric: 'Prehistoric animals', cryptid:'Cryptids' };
+export const collections = { land: 'Land animals', marine: 'Ocean animals', prehistoric: 'Prehistoric animals', cryptid:'Myths and cryptids' };
 export const affordable = (sim: Sim, i: Item) => !!sim.state.freeBuild || !i.price || sim.state.money >= i.price;
 
 export function facetNames(f: Facets, sim: Sim) {

@@ -25,6 +25,7 @@ export const SCHEMES: Record<SchemeId, { name: string; blurb: string; pairs: Tri
   autumn: { name: 'Fall leaves', blurb: 'Tangerine, gold and cocoa.', pairs: [['tangerine', 'cocoa'], ['sunflower', 'brick'], ['brick', 'sunflower']] },
   royal: { name: 'Royal garden', blurb: 'Grape and navy, trimmed in gold.', pairs: [['grape', 'sunflower'], ['navy', 'cream'], ['lilac', 'grape']] },
   frost: { name: 'Winter lodge', blurb: 'Ice blue and navy, with the northern lights over them.', pairs: [['sky', 'snow'], ['navy', 'snow'], ['lilac', 'navy']] },
+  blossom: { name: 'Blossom Valley', blurb: 'Red lacquer, pale paper and fir green with touches of honey.', pairs: [['poppy','cream'],['fir','honey'],['rose','fir']] },
 };
 export const SCHEME_IDS = Object.keys(SCHEMES) as SchemeId[];
 

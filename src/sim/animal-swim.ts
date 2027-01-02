@@ -1,6 +1,7 @@
+import { FIELD_ACTIONS, watchUnderwater } from '../core/wildlife.ts';
 import { depthOf } from '../core/tank-depth.ts';
 import { walksOnBed } from '../core/marine.ts';
-import { preyFor } from '../core/bottom-hunt.ts';
+import { isSalamander, preyFor } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase, jetPower } from '../core/octopus.ts';
 import { reefLevel } from './reef-contact.ts';
 import { current } from '../core/currents.ts';
@@ -101,6 +102,13 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
   wobbegong: { low: .04, high: .21, breath: 0, rest: 'floor', school: 0, sway: .22 },
   moray: { low: .10, high: .42, breath: 0, rest: 'floor', school: 0, sway: .45 },
   anglerfish: {low:.21,high:.51,breath:0,rest:'cruise',school:0,sway:.36},
+  basking_shark:{low:.34,high:.86,breath:0,rest:'cruise',school:.22,sway:.138},
+  wels_catfish:{low:.065,high:.31,breath:0,rest:'floor',school:.05,sway:.32},
+  giant_oarfish:{low:.28,high:.65,breath:0,rest:'cruise',school:.12,sway:.15},
+  kraken:{low:.18,high:.57,breath:0,rest:'floor',school:0,sway:.37},
+  hippocampus:{low:.24,high:.76,breath:0,rest:'cruise',school:.89,sway:.48},
+  koi: { low:.46, high:.93, breath:0, rest:'cruise', school:.93, sway:.46 },
+  giant_salamander: { low:0, high:.18, breath:0, rest:'floor', school:0, sway:.17 },
   axolotl: {low:0,high:.25,breath:0,rest:'floor',school:0,sway:.2},
   frogfish: {low:0,high:.15,breath:0,rest:'floor',school:0,sway:.2},
   seahorse: { low: .23, high: .49, breath: 0, rest: 'floor', school: .16, sway: .27 },
@@ -184,11 +192,12 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     const visit=refuge(s,a,r);
     if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
   }
-  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| walksOnBed(sp.id) || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
+  if (octopod(sp.id)||sp.id==='epaulette'||isSalamander(sp.id)||sp.id==='frogfish'|| walksOnBed(sp.id) || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if(a.plan==='observe'&&(scared||a.sick||a.energy<24||hungry(s,a)&&served(s,a)))a.actUntil=tick;
   if(a.plan==='current'){
     if(!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&rideCurrent(s,a,peers,was))return;
     a.current = undefined;
@@ -219,6 +228,11 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     // Paired swims, currents and feeding have their own steering. A
     // second aim here can overwrite an invitation before either animal moves.
     if(aim(s,a,sp,st,r,peers,scared)){a.pz=a.z;return;}
+  }
+  if(a.plan==='observe'&&a.act==='enrich'){
+    a.px=a.x;a.py=a.y;
+    rise(s,a,sp,st,size,0);
+    return;
   }
   // Seahorses hang onto stems, seadragons hover beside them, carpet sharks lie in ambush, eels wait at crevices.
   if (a.act === 'sit' && (sp.id==='nessie'||sp.id === 'clownfish'||sp.id==='anglerfish' || sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray' || sp.id==='ribbon_eel' || sp.id==='motoro')) {
@@ -367,6 +381,10 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     const trip=reefVisit(s,a,peers);
     if(trip){trip();return true;}
   }
+  if(FIELD_ACTIONS[sp.id]&&a.plan!=='observe'&&!a.sick&&a.energy>=40&&chance(g,.245)){
+    watchUnderwater(a,tick,water);
+    return;
+  }
   if(sp.id==='anglerfish'&&a.sex==='f'&&a.act!=='sit'&&chance(g,.58)){
     to('sit',a.x,a.y,band(),94+Math.floor(rand(g)*107));return;
   }
@@ -462,7 +480,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
     // A frogfish ambushes from a standstill, then uses its gill jet
     // to dart back to cover after a meal. It walks on its fins to hunt.
-    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id==='epaulette'?chance(g,scared?.78:.26):sp.id==='axolotl'?chance(g,scared?.81:.34):sp.id==='frogfish'?(a.act==='eat'||chance(g,scared?.52:.08)):sp.id === 'eurypterus'
+    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id==='epaulette'?chance(g,scared?.78:.26):isSalamander(sp.id)?chance(g,scared?.81:.34):sp.id==='frogfish'?(a.act==='eat'||chance(g,scared?.52:.08)):sp.id === 'eurypterus'
       ? chance(g, scared ? .76 : .36)
       : octopod(sp.id) && chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
@@ -499,9 +517,9 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     return;
   }
   const bed=tankBed(s,a,bodyFor(s,a),going?sp.speed*.087:0);
-  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'||sp.id==='atlantic_horseshoe_crab'||sp.id==='spiny_lobster'?.002:.02;
+  const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):isSalamander(sp.id)||sp.id==='atlantic_horseshoe_crab'||sp.id==='spiny_lobster'?.002:.02;
   const base=Math.min(water-.45,bed.ahead);
-  const want=base+clearance+(a.act==='swim'?(sp.id==='axolotl'?.63:.33):0);
+  const want=base+clearance+(a.act==='swim'?(isSalamander(sp.id)?.63:.33):0);
   a.pz = a.z;
   a.z = clamp(a.z + clamp((want - a.z) * .193, -.041, .071), 0, water - 0.4);
 }

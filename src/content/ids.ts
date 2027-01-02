@@ -41,7 +41,7 @@ export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
 export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
-export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler','tree_kangaroo','proboscis_monkey'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong','tufted_capuchin','black_howler','tree_kangaroo','proboscis_monkey','golden_snub_nosed_monkey'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
 
 export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
@@ -108,6 +108,24 @@ export const CANYON_ANIMALS = ['bobcat','jackrabbit','ringtail','gambels_quail']
 export const AURORA_ANIMALS=['bowhead_whale','elasmotherium','irish_elk'] as const;
 export type AuroraAnimal=typeof AURORA_ANIMALS[number];
 
+export const BLOSSOM_LAND=['red_crowned_crane','sika_deer','golden_pheasant','tanuki','golden_takin','golden_snub_nosed_monkey'] as const;
+export const BLOSSOM_WATER=['koi','giant_salamander'] as const;
+export const BLOSSOM_ANIMALS=[...BLOSSOM_LAND,...BLOSSOM_WATER] as const;
+export type BlossomAnimal=typeof BLOSSOM_ANIMALS[number];
+
+export const GIANT_LAND=['forest_elephant','wild_water_buffalo','giant_forest_hog'] as const;
+export const GIANT_WATER=['basking_shark','wels_catfish','giant_oarfish'] as const;
+export const LIVING_GIANTS=[...GIANT_LAND,...GIANT_WATER] as const;
+export type LivingGiant=typeof LIVING_GIANTS[number];
+
+export const THUNDER_ANIMALS=['dreadnoughtus','carcharodontosaurus','ouranosaurus','regaliceratops','gigantoraptor','sauropelta'] as const;
+export type ThunderAnimal=typeof THUNDER_ANIMALS[number];
+
+export const MYTH_LAND=['dragon','griffin','unicorn','phoenix','nine_tailed_fox','hydra'] as const;
+export const MYTH_SEA=['kraken','hippocampus'] as const;
+export const MYTH_ANIMALS=[...MYTH_LAND,...MYTH_SEA] as const;
+export type MythAnimal=typeof MYTH_ANIMALS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -165,6 +183,10 @@ export const SPECIES_IDS = [
   ...ISLAND_ANIMALS,
   ...CANYON_ANIMALS,
   ...AURORA_ANIMALS,
+  ...BLOSSOM_ANIMALS,
+  ...LIVING_GIANTS,
+  ...THUNDER_ANIMALS,
+  ...MYTH_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -186,6 +208,7 @@ export const WATERSIDE_TERRAIN=[
   'coastal_turf','oyster_sand','basalt_shore','eelgrass_bay',
 ] as const;
 export const PATAGONIA_TERRAIN=['steppe','lenga_floor'] as const;
+export const BLOSSOM_TERRAIN=['petal_lawn','ginkgo_leaves','maple_drift','blue_flower_field','fern_bank','raked_gravel','mossy_stone','jade_stream'] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
@@ -196,6 +219,7 @@ export const TERRAIN_IDS = [
   ...HABITAT_TERRAIN,
   ...WATERSIDE_TERRAIN,
   ...PATAGONIA_TERRAIN,
+  ...BLOSSOM_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -256,6 +280,13 @@ export const WILD_GARDEN = [
   'fountain_grass','red_oat','bracken','resurrection_fern','glasswort','sea_lavender',
   'cordgrass','scouring_rush','arrowhead','water_hawthorn','frogbit','golden_club',
 ] as const;
+export const BLOSSOM_TREES=['weeping_cherry','flowering_plum','cloud_pine','fringe_tree','katsura'] as const;
+export const BLOSSOM_BEDS=['camellia','kerria','moss_phlox','baby_blue_eyes','forest_grass','anemone_bed','toad_lily','hosta','red_spider_lily'] as const;
+export const BLOSSOM_AQUATICS=['floating_heart','water_wisteria'] as const;
+export const LANDMARKS=['starfall_keep','moon_crystals','titan_fossil','elephant_fountain'] as const;
+export const BLOSSOM_ORNAMENTS=['stone_lantern','garden_pagoda'] as const;
+export const BLOSSOM_PROPS=[...BLOSSOM_TREES,...BLOSSOM_BEDS,...BLOSSOM_AQUATICS,...BLOSSOM_ORNAMENTS] as const;
+export type BlossomProp=typeof BLOSSOM_PROPS[number];
 export const ISLAND_TREES = [
   'rainbow_gum','moreton_fig','golden_shower','silk_tree','norfolk_pine','frangipani','bottlebrush','lipstick_palm','lychee',
 ] as const;
@@ -321,6 +352,7 @@ export const PROP_IDS = [
   'peony','wisteria','tulips','planted_urn',
   'copihue','firebush','mountain_puya','inca_lily',
   ...ISLAND_TREES, ...ISLAND_BEDS, ...ISLAND_CORALS,
+  ...BLOSSOM_PROPS,...LANDMARKS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

@@ -25,6 +25,9 @@ vec3 bank(int id, float wet, float value) {
   if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_channel')}) {
     dry = id == ${TERRAIN_IDS.indexOf('swamp')} ? vec3(.23,.237,.09) : vec3(.46,.4,.14);
     mud = vec3(.09,.062,.032);
+  } else if (id == ${TERRAIN_IDS.indexOf('jade_stream')}) {
+    dry=vec3(.485,.469,.328);
+    mud=vec3(.119,.238,.174);
   } else if (id == ${TERRAIN_IDS.indexOf('oxbow')}) {
     dry=vec3(.37,.323,.127);
     mud=vec3(.102,.074,.035);
@@ -148,6 +151,37 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     float cut = smoothstep(.53,.74,.67*runnel+.33*patchiness);
     g = mix(g,vec3(.174,.057,.024)*(.45+s.r),.72*cut);
     g *= .88+.28*smoothstep(.33,.68,lo.w);
+  } else if (id == ${TERRAIN_IDS.indexOf('petal_lawn')} || id == ${TERRAIN_IDS.indexOf('blue_flower_field')}) {
+    bool pink = id == ${TERRAIN_IDS.indexOf('petal_lawn')};
+    float spread=smoothstep(.402,.69,.31*lo.b+.404*mid.y+.286*s.w);
+    vec3 turf=mix(vec3(.085,.201,.081),vec3(.412,.547,.136),.29*lo.x+.45*mid.r+.26*s.y);
+    vec3 petal=pink?vec3(.948,.492,.594):vec3(.178,.449,.907);
+    g=mix(turf,g,.21)*(.715+.513*s.x);
+    g=mix(g,petal*(.66+.51*s.g),spread*(pink?.251+.19*season.y:.59+.17*season.y));
+  } else if (id == ${TERRAIN_IDS.indexOf('maple_drift')} || id == ${TERRAIN_IDS.indexOf('ginkgo_leaves')}) {
+    bool red=id == ${TERRAIN_IDS.indexOf('maple_drift')};
+    vec3 litter=red?mix(vec3(.18,.019,.03),vec3(.894,.151,.029),s.g):mix(vec3(.26,.098,.016),vec3(.983,.632,.059),s.g);
+    float gaps=smoothstep(.507,.695,.22*lo.x+.36*mid.b+.42*s.r);
+    g=mix(mix(g,litter,.576),vec3(.08,.132,.045)*(.5+s.g),gaps*.79)*(.65+.62*patchiness);
+  } else if (id == ${TERRAIN_IDS.indexOf('raked_gravel')}) {
+    // Rake lines flow uninterrupted across plot boundaries. Filter out
+    // ridges narrower than a pixel before they can produce moire.
+    vec2 q=mat2(.932,.362,-.362,.932)*p;
+    vec2 arc=sin(q*1.193+.32*mid.ww);
+    float rake=50.*length(arc)+.384*(s.b-.5);
+    float ridges=(.179*cos(rake)+.067*sin(2.*rake))*(1.-smoothstep(.015,.096,footprint));
+    g=mix(vec3(.801,.724,.571),g,.286)*(.829+.297*s.g+ridges);
+  } else if (id == ${TERRAIN_IDS.indexOf('mossy_stone')}) {
+    vec3 stone=plates(p*vec2(1.316,1.673)+.115*mid.rg+.036*s.ba);
+    float moss=1.-smoothstep(.01,.188+.28*patchiness,stone.y+.34*(s.y-.5));
+    float rim=smoothstep(.027,.078+footprint*.67,stone.y);
+    g=mix(g,mix(vec3(.134,.176,.169),vec3(.383,.428,.389),stone.b),.66);
+    g=mix(g,mix(vec3(.039,.112,.049),vec3(.235,.426,.072),s.b),moss*.91);
+    g*=(.679+rim*.348)*(.771+.446*s.g);
+  } else if (id == ${TERRAIN_IDS.indexOf('fern_bank')}) {
+    float fronds=smoothstep(.365,.645,.22*lo.x+.43*mid.b+.35*s.g);
+    vec3 shade=mix(vec3(.053,.134,.064),vec3(.187,.411,.081),fronds);
+    g=mix(g,shade,.63)*(.521+.816*s.x);
   } else if (id == ${TERRAIN_IDS.indexOf('oak_litter')}) {
     vec3 leaf = mix(vec3(.229,.093,.022),vec3(.59,.279,.059),s.a);
     g = mix(g,leaf*(.54+s.r),.42+.12*season.w);

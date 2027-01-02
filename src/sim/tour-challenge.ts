@@ -5,6 +5,46 @@ import { editOpening, playOpening, setOpeningRules, type OpeningRules } from './
 import { loadSim, saveSim } from './sim.ts';
 
 export type TourChallenge=OpeningRules & {title:string};
+export const STARFALL_FESTIVAL:TourChallenge={
+  title:'Starfall Festival',name:'Mythic Isles · Starfall Festival',budget:0,research:true,months:0,staged:true,
+  brief:'Adopt two more unicorns in Starlight Glade. Encourage guests to walk the full length of a glass gallery and collect every stamp on a trail. Keep the festival crowd happy for a month.',
+  tasks:[
+    {kind:'have_species',target:6,species:'unicorn'},
+    {kind:'glass_crossings',target:80},
+    {kind:'trail_passports',target:90},
+    {kind:'guest_happiness',target:80},
+  ],
+};
+export const TITAN_WALK:TourChallenge={
+  title:'Titan Walk',name:'Thunder Basin · Titan Walk',budget:0,research:true,months:0,staged:true,
+  brief:'Welcome a third Dreadnoughtus to Titan Grove. Guests count when they leave a raised boardwalk at the far end. Raise the guest target above 400 in Park office and keep every habitat in good shape for a month.',
+  tasks:[
+    {kind:'have_species',target:3,species:'dreadnoughtus'},
+    {kind:'raised_crossings',target:200},
+    {kind:'attendance',target:400},
+    {kind:'exhibit_quality',target:92},
+  ],
+};
+export const RIVER_TO_SEA:TourChallenge={
+  title:'River to Sea',name:'Giant River · River to Sea',budget:0,research:true,months:0,staged:true,
+  brief:'Plant the river walk with Path gardens. Try Orchid river, Lush and All paths. Lead guests through the glass galleries and above the forest on raised boardwalks. Help them see every animal on a trail.',
+  tasks:[
+    {kind:'planted_paths',target:325},
+    {kind:'glass_crossings',target:100},
+    {kind:'raised_crossings',target:120},
+    {kind:'trail_passports',target:180},
+  ],
+};
+export const SPRING_WALK:TourChallenge={
+  title:'Spring Walk',name:'Blossom Valley · Spring Walk',budget:0,research:true,months:0,staged:true,
+  brief:'Open Paths and choose Path gardens. Try Lush on All paths. Guests fill a passport by spotting animals at every stop on a trail. In Park office, raise the guest target above 360 and keep guests happy for a month.',
+  tasks:[
+    {kind:'planted_paths',target:400},
+    {kind:'trail_passports',target:80},
+    {kind:'attendance',target:360},
+    {kind:'guest_happiness',target:80},
+  ],
+};
 export const COAST_PATROL: TourChallenge={
   title:'Coast Patrol',name:'Whale Coast · Coast Patrol',budget:0,research:true,months:0,staged:true,
   brief:'Give guests a clear view from the telescopes and hides. Each guest who sees an animal there adds one sighting. Use Park office to raise the guest target from 430 to 650. Keep the crowd happy for a month.',

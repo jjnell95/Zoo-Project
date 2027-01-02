@@ -25,17 +25,17 @@ export interface NestLook {
 /** Eggs in a usual clutch, where that is not what the kind of nest suggests. */
 const CLUTCH: Partial<Record<SpeciesId, number>> = {
   ostrich: 9, chilean_flamingo:1, flamingo: 1, blue_footed_booby: 2, snowy_owl: 6, penguin: 2, peregrine: 4, california_condor: 1, andean_condor: 1, eagle_owl: 3, emu: 8, cassowary: 4,
-  dodo: 1, crowned_crane: 3, sandhill_crane: 2, shoebill: 2, pelican: 2, brown_pelican: 3, australian_pelican: 2, black_swan: 5, scarlet_ibis: 2, secretary_bird: 2, bald_eagle: 2,
+  dodo: 1, crowned_crane: 3, red_crowned_crane: 2, golden_pheasant: 5, sandhill_crane: 2, shoebill: 2, pelican: 2, brown_pelican: 3, australian_pelican: 2, black_swan: 5, scarlet_ibis: 2, secretary_bird: 2, bald_eagle: 2,
   painted_stork: 3, roadrunner: 4, great_grey_owl: 4, peafowl: 5, guineafowl: 9, wild_turkey: 10, trumpeter_swan: 5, black_necked_swan: 5, canada_goose: 5, nene: 4, bar_headed_goose: 5,
   cockatoo: 2, toucan: 3, kookaburra: 3, kingfisher: 6, puffin: 1, macaw: 3, hyacinth: 2, lorikeet: 2, hornbill: 2, barn_owl: 5, american_kestrel: 5, kestrel: 5,
   leopard_gecko: 2, marine_iguana: 3, box_turtle: 4, radiated_tortoise: 4, thorny_devil: 6, gila_monster: 5, citipati: 12, tyrannosaurus: 6, giganotosaurus: 6, acrocanthosaurus: 6,
 };
 const SHELLS: Partial<Record<SpeciesId, string>> = {
   ostrich: '#F3E6C4', emu: '#2F5B52', cassowary: '#8FBF6A', citipati: '#6FA79B', blue_footed_booby: '#D6E6E4', chilean_flamingo:'#F3EBDD', flamingo: '#F4F1E8', peregrine: '#C27B52', kestrel: '#CF9668', american_kestrel: '#E7CDB0',
-  guineafowl: '#DDBB8C', peafowl: '#EAD9B6', wild_turkey: '#E9D8B8', mallard: '#CBD6BE', pintail: '#CDD3B4', shoveler: '#D5D9C0', black_swan: '#D3DFCB', crowned_crane: '#CFE2E6', sandhill_crane: '#CDBB93', roadrunner: '#F3EEE2',
+  red_crowned_crane: '#BD9D70', golden_pheasant: '#D7B780', guineafowl: '#DDBB8C', peafowl: '#EAD9B6', wild_turkey: '#E9D8B8', mallard: '#CBD6BE', pintail: '#CDD3B4', shoveler: '#D5D9C0', black_swan: '#D3DFCB', crowned_crane: '#CFE2E6', sandhill_crane: '#CDBB93', roadrunner: '#F3EEE2',
   secretary_bird: '#EDF1EE', scarlet_ibis: '#C9CDAF', dodo: '#EFE9DA', velociraptor: '#7FA5A0', utahraptor: '#86A59B', triceratops: '#E7D3A8', tyrannosaurus: '#D9C29A', parasaurolophus: '#DCC8A8',
 };
-const SPOTTED = new Set<SpeciesId>(['peregrine', 'kestrel', 'american_kestrel', 'wild_turkey', 'guineafowl', 'sandhill_crane', 'scarlet_ibis', 'shoebill',
+const SPOTTED = new Set<SpeciesId>(['peregrine', 'kestrel', 'american_kestrel', 'wild_turkey', 'guineafowl', 'red_crowned_crane', 'sandhill_crane', 'scarlet_ibis', 'shoebill',
   'triceratops', 'tyrannosaurus', 'allosaurus', 'spinosaurus', 'parasaurolophus', 'corythosaurus', 'lambeosaurus', 'styracosaurus', 'velociraptor', 'utahraptor']);
 const HADROSAURS = new Set<SpeciesId>(['parasaurolophus', 'corythosaurus', 'lambeosaurus']);
 

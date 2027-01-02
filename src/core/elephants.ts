@@ -1,7 +1,7 @@
 import type { Animal, SpeciesId } from './types.ts';
 import { clamp } from './grid.ts';
 
-export const isElephant=(id:SpeciesId)=>id==='elephant'||id==='asian_elephant';
+export const isElephant=(id:SpeciesId)=>id==='elephant'||id==='asian_elephant'||id==='forest_elephant';
 
 /** The last part of a drink, in simulation ticks. The final scoop is
  * sometimes for cooling off. Derive the timing from the activity clock so

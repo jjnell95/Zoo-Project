@@ -3,7 +3,7 @@ import { galleryAt, galleryEnds, galleryStride, galleryTiles } from '../core/gal
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
 import { links, travelField, type Links } from './transport.ts';
 import type { Sim, BarrierDef, Building, Exhibit, TransitLine } from '../core/types.ts';
-import { BARRIERS, BUILDINGS, BARRIER_IDS, SPECIES } from '../content/index.ts';
+import { BARRIERS, BUILDINGS, BARRIER_IDS, SPECIES, PROPS } from '../content/index.ts';
 import { DIRS, dist, edgeTiles, footprint, frontTile, idx, inside, tileEdges, tx, ty, vertexLevel } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { plannedSpecies } from './adoption.ts';
@@ -541,6 +541,31 @@ export function borderedPaths(s:Sim) {
   const {from}=reach(s);
   let count=0;
   for(let i=0;i<from.length;i++)if(from[i] && edging[i])count++;
+  return count;
+}
+
+/** A tile counts once even if there are flower beds on both sides.
+ * Only living plants in public spaces count, including pond plants. */
+export function plantedPaths(s:Sim,planned?:ReadonlySet<number>){
+  const w=s.state.world,{from}=reach(s);
+  let count=0;
+  for(let t=0;t<from.length;t++){
+    if(!from[t]||!w.path[t]||s.d.exhibitAt[t])continue;
+    const x=tx(w,t),y=ty(w,t),edges=tileEdges(w,x,y);
+    for(let side=0;side<4;side++){
+      const [dx,dy]=DIRS[side];
+      if(!inside(w,x+dx,y+dy)||w.barrier[edges[side]])continue;
+      const i=idx(w,x+dx,y+dy);
+      if(w.owned[i]!==1||s.d.exhibitAt[i])continue;
+      if(planned?.has(i)||s.d.propsAt.get(i)?.some(p=>{
+        const prop=PROPS[p.def];
+        return prop.kind!=='rock'&&prop.kind!=='garden'&&!prop.relic;
+      })){
+        count++;
+        break;
+      }
+    }
+  }
   return count;
 }
 

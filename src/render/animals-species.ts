@@ -1,3 +1,13 @@
+import * as MythSea from './animals-myth-sea.ts';
+import * as MythGlades from './animals-myth-glades.ts';
+import * as MythBeasts from './animals-myth-beasts.ts';
+import * as Thunder from './animals-thunder.ts';
+import * as BigFish from './animals-big-fish.ts';
+import * as RiverHerds from './animals-river-herds.ts';
+import * as BlossomRiver from './animals-blossom-river.ts';
+import * as BlossomForest from './animals-blossom-forest.ts';
+import * as BlossomHerds from './animals-blossom-herds.ts';
+import * as BlossomBirds from './animals-blossom-birds.ts';
 import { gambels_quail, ringtail } from './animals-canyon.ts';
 import { harpy_eagle, bali_myna, crowned_pigeon } from './animals-island-birds.ts';
 import { fossa, numbat, quokka } from './animals-island-mammals.ts';
@@ -76,7 +86,7 @@ import { ANDES_RIGS } from './animals-andes.ts';
 import { PATAGONIA_RIGS } from './animals-patagonia.ts';
 import { OUTCROP_RIGS } from './animals-outcrops.ts';
 import { LEGENDS_RIGS } from './animals-legends.ts';
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { gambels_quail, ringtail, harpy_eagle, bali_myna, crowned_pigeon, fossa, numbat, quokka, tree_kangaroo, proboscis_monkey, sumatran_tiger, ...ISLAND_REEF, ...ISLAND_SHARKS, ...CETACEANS, quetzalcoatlus, humboldt_penguin, lowland_tapir, atlantic_horseshoe_crab, black_howler, tufted_capuchin, ...ANDES_RIGS, ...PATAGONIA_RIGS, ...OUTCROP_RIGS, ...WATERFOWL_RIGS, ...LAGOON_GIANTS, ...LAGOON_INVERTS, ...BED_RIGS, ...LONG_RIGS, ...LAGOON_FISH_RIGS, ...LEGENDS_RIGS, ...HERPS_RIGS, ...SKY_BIRDS_RIGS, ...UNDERSTORY_RIGS, ...AQUARIA_RIGS, ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest, ...wildcats, ...glades, ...understory, cape_porcupine, brush_tailed_porcupine };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...MythSea, ...MythGlades, ...MythBeasts, ...Thunder, ...BigFish, ...RiverHerds, ...BlossomRiver, ...BlossomForest, ...BlossomHerds, ...BlossomBirds, gambels_quail, ringtail, harpy_eagle, bali_myna, crowned_pigeon, fossa, numbat, quokka, tree_kangaroo, proboscis_monkey, sumatran_tiger, ...ISLAND_REEF, ...ISLAND_SHARKS, ...CETACEANS, quetzalcoatlus, humboldt_penguin, lowland_tapir, atlantic_horseshoe_crab, black_howler, tufted_capuchin, ...ANDES_RIGS, ...PATAGONIA_RIGS, ...OUTCROP_RIGS, ...WATERFOWL_RIGS, ...LAGOON_GIANTS, ...LAGOON_INVERTS, ...BED_RIGS, ...LONG_RIGS, ...LAGOON_FISH_RIGS, ...LEGENDS_RIGS, ...HERPS_RIGS, ...SKY_BIRDS_RIGS, ...UNDERSTORY_RIGS, ...AQUARIA_RIGS, ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest, ...wildcats, ...glades, ...understory, cape_porcupine, brush_tailed_porcupine };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

@@ -19,6 +19,10 @@ npm run build
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
 | **Whale Coast** | Meet a southern right whale and her calf at the pier, visit the tiger cub and walk below two shark lagoons. Choose **Zoo tours → Play Coast Patrol** for a challenge. |
 | **Emerald Isles** | Start at the dolphin lagoon, then find the quokkas, cross two walk-through aviaries and ride the manta gliders. Try **Zoo tours → Play Quokka Quest**. |
+| **Zoo tours → Mythic Isles** | Take the red bridges to Starfall Keep. Meet eight mythical creatures, including an ember dragon, a hydra and a kraken. |
+| **Zoo tours → Thunder Basin** | Walk above six dinosaur habitats. Adopt a third Dreadnoughtus in **Titan Walk**. |
+| **Zoo tours → Giant River** | Visit the forest elephants and cross three glass galleries, from the catfish pool to the oarfish trench. |
+| **Zoo tours → Blossom Valley** | Follow cherry-lined paths to the crane duet and koi gallery. Plant a garden and help guests finish their trail passports. |
 | **Zoo tours → Aurora Sound** | Press **Shift + I** to walk under a bowhead and her calf. Follow the boardwalk to Irish elk and Elasmotherium. |
 | **Zoo tours → Canyon Creek** | Follow the paw prints across two bridges to meet bobcats, black-tailed jackrabbits, ringtails and Gambel’s quail. Join a talk or collect four field stars. |
 | **Zoo tours → Coast Redwood Lodge** | Follow the creek from the bear glade to Elk Meadow. Watch guests dine on the terrace or reuse the planting, palette and blueprint. |
@@ -41,9 +45,11 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The 20 tours cover all 423 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids live in The Hidden Glen and earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The 24 tours cover all 451 catalog entries. Each tour opens a fresh, playable copy with unlimited funds. The four cryptids in The Hidden Glen and eight mythical creatures in Mythic Isles earn no conservation credit. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Wildlife and gardens
+
+[The four new tours](docs/GIANTS.md) include 28 editable habitat plans. Open **Zoo tours → Must-see animals** to collect 56 field stars. From **Paths → Path gardens**, plant a short walk or every connected path, with a map and price preview before purchase.
 
 [Aurora Sound](docs/AURORA.md) adds four aquarium depth settings, an underwater tracking camera, lit boardwalk rails and three new field stars.
 
@@ -222,7 +228,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 247 land animals, 105 aquatic animals, 67 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 74 ground materials, 22 barriers and 16 path surfaces. The 345 scenery pieces include 88 trees and perches, 66 shrubs, 62 grasses and flowering plants, 92 aquatic pieces, 25 rocks and 12 garden decorations.
+Choose from 256 land animals, 110 aquatic animals, 73 prehistoric or recently extinct animals and 12 creatures of folklore. The landscaping tools offer 82 ground materials, 22 barriers, 16 path surfaces and 367 scenery pieces.
 
 ## Link exhibits and try the walk
 

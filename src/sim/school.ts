@@ -9,7 +9,7 @@ import { HIDE_BELOW, hungry, served } from './animal-mind.ts';
 import { leaveAlone } from './enrichment.ts';
 
 export const schools=new Set<SpeciesId>([
-  'cardinal_tetra','discus','archerfish','piranha','yellow_tang','bannerfish',
+  'koi','cardinal_tetra','discus','archerfish','piranha','yellow_tang','bannerfish',
   'banggai_cardinal','powder_blue_tang','pajama_cardinal','blue_tang','moorish_idol','bluefin','mahi',
 ]);
 

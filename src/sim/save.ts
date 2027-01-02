@@ -221,7 +221,7 @@ export function readState(text: string): Loaded {
   }
   mendLooks(state.buildings); mendLines(state);
   must(validDistricts(state),'invalid linked district');
-  for(const k of ['rangerPins','whaleSightings','predatorSightings','gliderRides'] as const){
+  for(const k of ['rangerPins','trailPassports','raisedCrossings','glassCrossings','whaleSightings','predatorSightings','gliderRides'] as const){
     const n=r.counters?.[k];
     if(whole(1,1e12)(n))state.counters[k]=n;
   }

@@ -7,6 +7,7 @@ import { expansionPanel } from './expand.ts';
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
 import { canMakePlan } from '../sim/remix.ts';
+import { pathGardens } from './path-gardens.ts';
 import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
 import { rangerClub } from './ranger-club.ts';
@@ -56,6 +57,9 @@ export class Dialogs {
   /** Forget the speed to go back to: the zoo underneath has been replaced. */
   release() { this.held = null; }
 
+  pathGardens() {
+    this.show('Path gardens', close => pathGardens(this.app,close), {cls:'pg-dialog'});
+  }
   plantMix(id: PropId) {
     this.app.sfx('open');
     this.show('Planting mix', close => mixEditor(this.app, id, close), { cls: 'plant-mix' });

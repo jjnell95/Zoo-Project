@@ -150,7 +150,7 @@ test('the numbers a copy carries are the ones the shader reads', () => {
 test('cans and schemes have plain names, distinct colors and contrast between main and accent', () => {
   const v = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, apart = (a: string, b: string) => Math.hypot(...v(a).map((x, i) => x - v(b)[i]));
   assert.equal(PAINT_IDS.length, 20); for (const a of PAINT_IDS) { assert.match(PAINTS[a].name, /^[A-Z][a-z]+( [a-z]+)?$/); for (const b of PAINT_IDS) if (a !== b) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 32, `${a} and ${b}`); }
-  assert.equal(SCHEME_IDS.length, 8); for (const id of SCHEME_IDS) { assert.ok(SCHEMES[id].blurb.endsWith('.') && !SCHEMES[id].blurb.includes('\u2014')); for (const [a, b] of SCHEMES[id].pairs) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 60, `${id}: ${a} on ${b}`); }
+  assert.equal(SCHEME_IDS.length, 9); for (const id of SCHEME_IDS) { assert.ok(SCHEMES[id].blurb.endsWith('.') && !SCHEMES[id].blurb.includes('\u2014')); for (const [a, b] of SCHEMES[id].pairs) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 60, `${id}: ${a} on ${b}`); }
 });
 
 /* ---- the brush in the player's hand */

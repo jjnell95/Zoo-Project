@@ -8,13 +8,13 @@ import { Plant, ramp, shade } from './models-foliage.ts';
 import type { Kit } from './kit.ts';
 
 /** Length of a piece, and how far its middle lies outside the kerb. Rope stands on the paving itself. */
-export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timber: 0.02, flowers: 0.09, hedge: 0.08, rope: -0.04, flags: -0.032, lanterns: -0.04 };
+export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timber: 0.02, flowers: 0.09, hedge: 0.08, rope: -0.04, flags: -0.032, lanterns: -0.04, lacquer:-.041 };
 /** How much longer than its place a piece is laid. Thick ones would gape on the outside of a bend. */
-export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1, flags: 1, lanterns: 1 };
+export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1, flags: 1, lanterns: 1, lacquer:1.01 };
 /** Pieces that grow are leafy, bend in the wind and turn with the seasons. */
 export const GROWS: ReadonlySet<EdgingId> = new Set(['flowers', 'hedge']);
 /** Kinds of the same thing, so that a long run does not repeat itself. The second kind of rope is the post alone, for where a run begins. */
-export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2, flags: 2, lanterns: 2 };
+export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2, flags: 2, lanterns: 2, lacquer:2 };
 
 const GREENS: Record<Season, [string, string, string]> = { spring: ['#A5D862', '#6DB445', '#3F8534'], summer: ['#8FCB55', '#5CA43C', '#357A2E'], autumn: ['#A3BF55', '#76963F', '#4E6B2E'], winter: ['#7DA65E', '#527F48', '#34593A'] };
 const FLOWERS: [string, string, string][] = [['#F2433F', '#FFC928', '#FFFFFF'], ['#F78FB6', '#FFFFFF', '#8A4FCB'], ['#FFD43A', '#FF8A3D', '#FFF3C4']];
@@ -49,6 +49,21 @@ export function edgingModel(id: EdgingId, kind: number, season: Season): BufferG
   const k = new Plant(), r = seeded(kind * 31 + id.length * 7 + 3), T = GREENS[season];
   if(id==='rope'&&kind>=PIER_RAIL){
     pier(k,kind===PIER_END);
+  } else if (id==='lacquer'){
+    // A low handrail, with a glowing square inset under each cap.
+    const x=kind?-PIECE/2:PIECE/2,red='#CA3823',gold='#F3B142',wood='#4C2929';
+    k.box(.079,.154,.079,red,{p:[x,.077,0]});
+    k.box(.093,.039,.093,wood,{p:[x,.017,0]});
+    k.box(.073,.101,.073,red,{p:[x,.182,0]});
+    k.box(.093,.019,.093,gold,{p:[x,.229,0]});
+    k.box(.066,.046,.066,'#FFE48E',{p:[x,.263,0]});
+    k.cyl(.017,.067,.029,wood,{p:[x,.286,0],top:gold,seg:6});
+    if(!kind){
+      k.box(.5,.032,.033,red,{p:[0,.079,0]});
+      k.box(.5,.043,.059,red,{p:[0,.177,0],top:'#ED6544'});
+      k.box(.5,.014,.043,wood,{p:[0,.205,0]});
+      k.box(.028,.093,.029,red,{p:[0,.119,0]});
+    }
   } else if (id === 'stone') {
     const at = kind ? [0.15, 0.19, 0.16] : [0.18, 0.15, 0.17], sides = ['#B7AF9F', '#A79F90', '#C2BAAA'], tops = ['#DDD6C6', '#CFC7B6', '#E6E0D2']; let x = -PIECE / 2;
     at.forEach((l, i) => { const q = (i + kind) % 3; block(k, x + l / 2, l - 0.012, 0.088 + (i % 2) * 0.008, 0.1, sides[q], tops[q]); x += l; });

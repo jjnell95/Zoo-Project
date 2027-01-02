@@ -74,7 +74,7 @@ export function walkSites(s:Sim){
   function border(t:number,style:WalkStyle){
     const kind=walks[style].border;
     if(kind===EDGING_IDS[(w.edging?.[t]??0)-1])return false;
-    const raised=kind==='lanterns';
+    const raised=kind==='lanterns'||kind==='lacquer'||kind==='rope';
     if(!raised&&waterAt(w,t))return false;
     const x=tx(w,t),y=ty(w,t),edges=tileEdges(w,x,y);
     return DIRS.some(([a,b],i)=>{

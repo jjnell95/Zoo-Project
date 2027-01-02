@@ -62,7 +62,7 @@ float swell=mix(nzs(p*.98+vec2(uTime*.14,.1*uTime)).x,w3,.28);
 vec2 lean=.24*(smallWave.xy-.5);
 float waterline=wet+.055*(w3-.5);
 float near=.8;
-vec3 kind=depths(uv,1.).rgb*factor;
+vec4 kind=depths(uv,1.)*factor;
 float ford=kind.r,shelf=kind.g,fresh=kind.b,oxbow=pool.z*factor;
 vec3 base=depths(uv,2.).rgb*factor,deep=depths(uv,3.).rgb*factor;
 float depth=smoothstep(.38,2.93,shore+.35*(swell-.5));
@@ -71,6 +71,7 @@ vec3 col=mix(mix(base,vec3(.62,.93,.88),.3*(1.-smoothstep(.0,.38,depth))),deep,d
 vec3 shoal=mix(vec3(.19,.281,.183),vec3(.066,.27,.226),smoothstep(.34,1.64,shore+.35*(swell-.5)));
 vec3 lake=mix(shoal,vec3(.022,.132,.169),.9*depth);
 col=mix(col,mix(lake,vec3(.065,.19,.159),.6*oxbow),fresh);
+col=mix(col,mix(vec3(.16,.624,.457),vec3(.017,.207,.219),depth),kind.a);
 col=mix(col,vec3(.14,.33,.23),ford*.8);
 col=mix(col,vec3(.11,.5,.44),shelf*.7);
 col*=1.+(.39-.21*fresh)*(swell-.5);
@@ -93,7 +94,8 @@ float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0
 float ford=waterMix(c,${TERRAIN_IDS.indexOf('fresh_ford')}), shelf=waterMix(c,${TERRAIN_IDS.indexOf('salt_shelf')});
 float hole=waterMix(c,${TERRAIN_IDS.indexOf('fresh_pool')}), sound=waterMix(c,${TERRAIN_IDS.indexOf('salt_pool')});
 float oxbow=waterMix(c,${TERRAIN_IDS.indexOf('oxbow')}), bay=waterMix(c,${TERRAIN_IDS.indexOf('eelgrass_bay')});
-float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole+oxbow;
+float jade=waterMix(c,${TERRAIN_IDS.indexOf('jade_stream')});
+float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole+oxbow+jade;
 vec3 drops = vec3(0.);
 if (uRain > .02 && fw < .042) drops = rings(p,fw,uRain);
 vec3 base = uTerA[c.soils.x]*c.pools.x + uTerA[c.soils.y]*c.pools.y +
@@ -121,6 +123,14 @@ if (fresh>.001) {
   backwater=mix(backwater,vec3(.019,.107,.124),depth*.85);
   lake=mix(lake,backwater,oxbow*.77);
   col = mix(col,lake,fresh);
+  if(jade>.001){
+    vec3 spring=mix(vec3(.253,.606,.445),vec3(.051,.463,.394),shoal);
+    spring=mix(spring,vec3(.014,.19,.206),depth);
+    vec2 stones=nzs(p*6.+lean*.72).xy;
+    float glint=smoothstep(.58,.812,stones.x+stones.y*.177);
+    spring+=vec3(.161,.201,.117)*(glint-.285)*(1.-depth);
+    col=mix(col,spring*(.742+.52*wash.y),jade);
+  }
 }
 if(bay>.001){
   vec2 drift=nzs(p*vec2(.92,.63)+.27*w2).xz;

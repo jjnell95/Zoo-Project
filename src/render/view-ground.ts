@@ -116,6 +116,9 @@ export const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, num
   pack_ice: ['snow', 0, 0, 0],
   feather_moss:['needles',.73,.68,.83], bilberry_heath:['turf',1.08,.86,.93],
   rain_litter:['litter',1.16,.69,.8], laterite:['mud',.86,.64,.8],
+  petal_lawn:['turf',1.23,.81,1.01], ginkgo_leaves:['fall',.95,.89,.94], maple_drift:['fall',1.13,.94,.83],
+  blue_flower_field:['meadow',1.32,.89,1.05], fern_bank:['litter',.85,.91,.86],
+  raked_gravel:['sand',1.31,.63,1.11], mossy_stone:['rock',.94,.77,.93], jade_stream:['shingle',0,0,0],
   steppe:['meadow',1.05,.91,.92], lenga_floor:['fall',.9,.82,.85],
   oak_litter:['fall',1.11,.93,.77], bluebell_wood:['litter',.74,.83,1.057],
   redwood_duff:['needles',1.18,.91,.78], sorrel_bed:['litter',.66,.76,.995],
@@ -138,6 +141,7 @@ const skins = TERRAIN_IDS.map(id => {
 // How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
 const LUSH: Partial<Record<TerrainId, number>> = { pasture: .9, tall_grass: 1, lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
   flood_meadow:1.13,peat_bank:.31,alder_litter:.48,coastal_turf:.76,basalt_shore:.067,
+  petal_lawn:1,ginkgo_leaves:.34,maple_drift:.35,blue_flower_field:1.13,fern_bank:.94,mossy_stone:.12,raked_gravel:0,
   steppe:.66,lenga_floor:.48,
   redwood_duff:.43,sorrel_bed:1.19,granite:.054,alpine_meadow:.95,
   feather_moss:.7, bilberry_heath:.8, rain_litter:.56, laterite:.06, oak_litter:.4, bluebell_wood:.91 };
@@ -363,6 +367,43 @@ vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
 // Little things lying about by the season: fallen leaves in autumn, daisies and buttercups in spring.
 vec4 flecks(vec2 p, int id, float fw){
   if (fw > 0.07) return vec4(0.0);
+  bool pink = id == ${TERRAIN_IDS.indexOf('petal_lawn')};
+  bool blue = id == ${TERRAIN_IDS.indexOf('blue_flower_field')};
+  bool gold = id == ${TERRAIN_IDS.indexOf('ginkgo_leaves')};
+  bool scarlet = id == ${TERRAIN_IDS.indexOf('maple_drift')};
+  if (pink || blue || gold || scarlet) {
+    // The shapes turn with the wind and have room to move inside
+    // their cell. Leave the same drifts visible at both camera heights.
+    float density=pink?10.2:blue?9.:6.73;
+    vec3 drift=nz0(.917*p).xyz;
+    vec2 at=mat2(.8,-.6,.6,.8)*p*density+(drift.yz-.5)*.527, cell=floor(at);
+    float rotation=hash1(cell+7.), variant=hash1(cell+41.);
+    if (hash1(cell)>.197+.815*drift.x) return vec4(0.);
+    vec2 d=fract(at)-.5-(vec2(rotation,variant)-.5)*(pink?.672:.413);
+    float sn=sin(6.28*rotation), co=cos(6.28*rotation);
+    d=mat2(co,-sn,sn,co)*d;
+    float radius=length(d), ang=atan(d.x,d.y+.00001), edge;
+    vec3 col;
+    if (pink) {
+      edge=length(vec2(d.x,d.y*.706))-.129-.035*variant+.049*smoothstep(.89,.996,cos(ang));
+      col=mix(vec3(1.,.36,.55),vec3(1.,.925,.92),variant);
+    } else if (blue) {
+      edge=radius-.191-.046*cos(ang*5.)-.092*variant;
+      col=mix(vec3(.978,.974,1.),mix(vec3(.106,.249,.873),vec3(.283,.667,1.),variant),smoothstep(.051,.118,radius));
+    } else if (gold) {
+      vec2 tip=d+vec2(0.,.139);
+      float fan=length(tip)-.374+.091*(1.-smoothstep(0.,.054,abs(d.x)));
+      edge=max(fan,abs(tip.x)*.427-tip.y);
+      edge=min(edge,max(abs(d.x)-.013,abs(d.y+.17)-.126));
+      col=mix(vec3(.952,.421,.02),vec3(1.,.915,.196),variant)*(.94+.052*cos(ang*13.));
+    } else {
+      edge=radius-.209-.081*cos(ang*7.)-.033*cos(ang*14.);
+      edge=min(edge,max(abs(d.x)-.013,abs(d.y+.207)-.132));
+      col=mix(vec3(.603,.018,.037),vec3(.998,.249,.038),variant);
+    }
+    float aa=fw*density*.626;
+    return vec4(col,(1.-smoothstep(-aa,aa,edge))*(1.-smoothstep(.025,.069,fw))*(blue?.83:.96));
+  }
   float green = (id == 0 || id == 2) ? 1.0 : 0.0, wood = (id == 4 || id == 0) ? 1.0 : (id == 5 || id == 3) ? 0.4 : 0.0;
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
@@ -474,7 +515,7 @@ if (vKind.x == 0) {
       // Waterlogged soil darkens at freshwater margins. Damp moss
       // follows pockets of turf, fading out on ice, sand and open mud.
       if (pool==${TERRAIN_IDS.indexOf('fresh_ford')} || pool==${TERRAIN_IDS.indexOf('fresh_pool')} ||
-          pool==${TERRAIN_IDS.indexOf('oxbow')} || pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
+          pool==${TERRAIN_IDS.indexOf('jade_stream')} || pool==${TERRAIN_IDS.indexOf('oxbow')} || pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
         float turf = isWater(land) ? 0. : LUSH[land];
         float coverNoise = .51*along.y+.23*bend.z+.13*nib.z+.13*n1.x+.054*specks;
         float live = turf*smoothstep(.35,.64,coverNoise+.13*c.woods)*(1.-smoothstep(.26,.58,c.wet));

@@ -14,7 +14,7 @@ import { homeSpecies, pinniped } from './coastal.ts';
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
 import { featuredRegion, REGIONS } from '../content/regions.ts';
-import { HABITAT_TERRAIN, REGION_TERRAIN, WATERSIDE_TERRAIN, PATAGONIA_TERRAIN } from '../content/ids.ts';
+import { BLOSSOM_TERRAIN, HABITAT_TERRAIN, REGION_TERRAIN, WATERSIDE_TERRAIN, PATAGONIA_TERRAIN } from '../content/ids.ts';
 import { clearLane, lanes, type Course } from '../core/lure.ts';
 import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
@@ -27,7 +27,7 @@ import { canClump } from '../core/roots.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { inRange } from './exhibits.ts';
-import { chosenPlant, groves, kelpCoast, manualPlant, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
+import { localPlants, chosenPlant, groves, kelpCoast, manualPlant, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
 import { hillLimits,fitHills } from './hill-shape.ts';
 import type { Drawing } from './footprint.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
@@ -92,7 +92,7 @@ function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) 
 
 // Keep the familiar variations for existing habitats. These extra
 // surfaces decorate a share of the same soil without changing care.
-const regionalSoils=new Set<TerrainId>([...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN]);
+const regionalSoils=new Set<TerrainId>([...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN,...BLOSSOM_TERRAIN]);
 // Never scatter purposeful features as colour variations. A single
 // shallow square can cut a penguin's dive lane across an ordinary pond.
 const reservedPaints=new Set<TerrainId>([...regionalSoils,...HABITAT_TERRAIN]);
@@ -204,6 +204,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const count = Math.max(wet ? 1 : 0, Math.round(cells.length * share) - (cells.length - remaining.length));
     const patch = remaining.splice(0, n === mix.length - 1 ? remaining.length : count);
     const native=landscape&&!box?landscape.banks.filter(id=>regionalSoils.has(id)&&soilType(id)===soil):[];
+    if(region==='blossom'&&!box){
+      if(soil==='scree')native.push('mossy_stone');
+      if(soil==='woodland')native.push('maple_drift');
+      if(soil==='lawn')native.push('blue_flower_field');
+    }
     const pond=landscape&&landscape.pond;
     if(pond&&wet&&!box&&regionalSoils.has(pond)&&soilType(pond)===soil)native.push(pond);
     const deepPool=wet==='fresh'&&!drawing?.poolPlan&&residents.some(q=>hippoKind(q.id));
@@ -513,7 +518,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     (!forage.has(t.key)||forage.size*2>free.size)).sort((a, b) => priority(a) - priority(b));
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
-  const choices=plantingOptions(s,residents);
+  const choices=plantingOptions(s,residents).filter(localPlants(residents,drawing));
   const wantsBranch=drawing&&drawing.stone===undefined&&residents.some(q=>BRANCH_CLIMBERS.has(q.id));
   const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>
     ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!(leapsCaves(q.id)&&structures.some(b=>b.def==='rock_den')));

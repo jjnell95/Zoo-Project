@@ -1,5 +1,6 @@
 import { plantedForm, type PlantForm } from '../core/plant-forms.ts';
 import { fitHabitat } from '../sim/close-fit.ts';
+import { pathGarden, type PathGarden } from '../sim/path-gardens.ts';
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import { SUMMIT, RIDGES } from '../sim/mountains.ts';
 import { BASE_LEVEL, tilesAt } from '../sim/world.ts';
@@ -64,7 +65,7 @@ export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
 /** `award` is for the next trophy: null leaves its plaque blank, and without a choice the newest award not on show goes on it. `coat` is on the paint brush. `finish` is the paint copied with a building, for the next ones like it. */
-export interface ToolOpts { shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; award?: string | null; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; plantForm?:PlantForm; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
+export interface ToolOpts { pathGarden?:PathGarden; shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; award?: string | null; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; plantForm?:PlantForm; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -160,6 +161,11 @@ export class Tools {
     this.slip.reset();this.locating=false;
     this.marked = [];
     if (t?.kind !== 'terrain') this.exitPaint();
+    if (this.opts.pathGarden && (t?.kind!=='prop'||t.id!==this.opts.garden?.ids[0])) {
+      this.opts.pathGarden=undefined;
+      this.opts.garden=undefined;
+      this.opts.mix=this.opts.scatter=false;
+    }
     if (t?.kind === 'prop' && this.opts.garden && t.id !== this.opts.garden.ids[0]) {
       this.opts.garden = undefined;
       this.opts.scatter = this.opts.mix = false;
@@ -202,6 +208,7 @@ export class Tools {
   /** Take up the last copy again. False when there has been none. */
   again(): boolean { const h = this.last; if (!h) return false; this.app.dock('blueprints'); this.take(h); this.app.sfx('open'); return true; }
   setOpts(o: Partial<ToolOpts>) {
+    if('garden' in o&&!o.pathGarden)this.opts.pathGarden=undefined;
     if(o.group!==undefined&&!o.composition)this.opts.composition=undefined;
     if(o.group===false)this.opts.family=false;
     if (o.pathMode === 'link') o = { ...o, borderOnly: false };
@@ -210,7 +217,7 @@ export class Tools {
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
-  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type==='tankDepth'?{undo:'the aquarium depth'}:cmd.type==='tankLight'?{undo:'the aquarium lighting'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
+  note(cmd: Command, name = '') { const d: Deed | null = cmd.type==='prop'&&cmd.garden ? {undo:'the planting'} : cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type==='tankDepth'?{undo:'the aquarium depth'}:cmd.type==='tankLight'?{undo:'the aquarium lighting'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   /** Something done elsewhere that undo cannot take back. It says so once before it goes on to older work. */
   stays(text: string) { this.done({ stays: text }); }
   private done(d: Deed) { if ('undo' in d) this.undone = []; this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
@@ -504,6 +511,11 @@ export class Tools {
         const d = PROPS[t.id];
         if (o.scatter && o.mix && o.garden) {
           const tiles = s?.seen ?? shapeTiles(w, tile!, o.scatterBrush, o.shape);
+          if(o.pathGarden){
+            const {cmd}=pathGarden(sim,tiles,o.pathGarden);
+            if(!cmd.items.length)return {cmds:[],ghost:{kind:'tiles',tiles:[...tiles]},note:'Drag along a connected path with empty banks.'};
+            return {cmds:[cmd],ghost:{kind:'prop',def:t.id,items:cmd.items,ok:true},note:o.garden.name};
+          }
           const mix = scatterMix(sim, tiles, o.garden, this.salt);
           if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: o.garden.layout ? 'This spot stays open. Drag farther.' : 'Drag to scatter' };
           return { cmds: [{ type: 'prop', garden:true, items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };

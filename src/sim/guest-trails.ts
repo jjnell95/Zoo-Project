@@ -127,5 +127,9 @@ export function markTrail(s:Sim,g:GuestGroup,id:number,saw:boolean){
   c.state='done';
   const full=c.marks===(1<<c.next)-1;
   if(r){r.finished+=n;if(full)r.allSeen+=n;}
-  if(full){feel(g,4);g.learning=Math.min(100,g.learning+5);}
+  if(full){
+    const counters=s.state.counters;
+    counters.trailPassports=(counters.trailPassports??0)+n;
+    feel(g,4);g.learning=Math.min(100,g.learning+5);
+  }
 }

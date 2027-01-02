@@ -13,6 +13,11 @@ vec3 colorway(vec3 rgb, float choice){
   float mid=smoothstep(.015,.07,y)*(1.-smoothstep(.54,.86,y));
   float warm=smoothstep(.018,.13,rgb.r-rgb.b);
   float dye=warm*mid;
+  // Two shades of vermilion printed on the white koi stand for its two
+  // kinds of markings. The darkest values are reserved for eyes and lips.
+  ${when('sanke')} return mix(rgb,vec3(.019,.016,.027),warm*(1.-smoothstep(.58,.73,rgb.r)));
+  ${when('bekko')} return mix(rgb,vec3(.014,.016,.025)+rgb*.031,smoothstep(.31,.49,rgb.r-rgb.g));
+  ${when('ogon')} return mix(rgb,vec3(1.,.573,.037)*(.59+.41*max(rgb.r,y)),smoothstep(.18,.35,rgb.r));
   ${when('lacustrine')} {
     float skin=smoothstep(.046,.21,y)*(1.-smoothstep(.74,.97,y));
     return mix(rgb,vec3(.33,.269,.206)*(.32+y),skin);

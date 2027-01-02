@@ -37,6 +37,7 @@ export interface App {
   chooseGroup(species:SpeciesId):void;
   study(species:SpeciesId,options?:import('./animal-study.ts').StudyOptions):void;
   plantMix(id: PropId): void;
+  pathGardens():void;
   transport(id?: number): void;
   livePark(): void;
   plaza(station?: number): void;

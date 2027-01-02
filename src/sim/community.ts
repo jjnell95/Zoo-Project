@@ -1,3 +1,4 @@
+import { waterAt } from './world.ts';
 import { homeSpecies } from './coastal.ts';
 // A list in a plan is a suggestion. Arrival orders use the same adoption
 // rules for one group, a mixed exhibit or an entire walk.
@@ -91,7 +92,13 @@ export function arrivalOrder(sim:Sim,ex:Exhibit,id:SpeciesId,family=!!ex.family&
     const x=t%w,y=Math.floor(t/w);
     let gap=4;
     for(const a of company)gap=Math.min(gap,Math.hypot(a.x-x-.5,a.y-y-.5));
-    const value=gap-Math.hypot(x-xMid,y-yMid)*.18;
+    // For an automatic landing give swimmers a bank to assemble on,
+    // and keep the family visible from above a raised boardwalk. Clicking
+    // on a specific spot in Adopt still uses the player's coordinates.
+    const pool=sp.water==='swim'&&waterAt(sim.state.world,t)?2.5:0;
+    const walk=ex.aviary;
+    const offset=walk?.raised?walk.to-walk.from<w?Math.abs(y-Math.floor(walk.from/w)):Math.abs(x-walk.from%w):3;
+    const value=gap-Math.hypot(x-xMid,y-yMid)*.18-pool-.55*Math.max(0,2-offset);
     if(value>best){best=value;tile=t;}
   }
   const cmd:Command={type:'buyAnimal',species:id,x:tile%w+.5,y:Math.floor(tile/w)+.5,sex:'f',...(composition?{composition}:{group:number>1,...(family?{family}:{})})};

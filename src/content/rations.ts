@@ -27,6 +27,8 @@ const ordinary: Record<Diet, Ration> = {
   omnivore:'greens', insectivore:'insects', filter:'shellfish'
 };
 const special: Partial<Record<SpeciesId, Ration>> = {
+  forest_elephant:'greens',giant_forest_hog:'roots',giant_oarfish:'shellfish',
+  hippocampus:'algae',phoenix:'fruit',nine_tailed_fox:'mixed',hydra:'fish',
   emperor_angelfish:'shellfish', powder_blue_tang:'algae', foxface:'algae',
   firefish:'shellfish', sixline_wrasse:'shellfish', banggai_cardinal:'shellfish',
   giant_panda:'bamboo', red_panda:'bamboo', koala:'gum',
@@ -49,6 +51,7 @@ const special: Partial<Record<SpeciesId, Ration>> = {
   walrus:'shellfish',sea_lion:'fish',harbor_seal:'fish',leopard_seal:'fish',ribbon_seal:'fish',
   skunk:'insects', fennec:'insects', sun_bear:'insects', honey_badger:'insects', blue_tongue:'insects',
   maned_wolf:'meat', coyote:'meat', scarlet_ibis:'shellfish', platypus:'shellfish',
+  red_crowned_crane:'seeds',golden_pheasant:'seeds',
   sandhill_crane:'seeds', crowned_crane:'seeds', marine_iguana:'algae'
 };
 

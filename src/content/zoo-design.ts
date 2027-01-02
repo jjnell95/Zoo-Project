@@ -25,6 +25,10 @@ export const TASKS={
   facilities:['Custom buildings',1,100,4],
   served_exhibits:['Exhibits near stops',1,80,3],
   decorated_paths:['Path borders',1,1000,60],
+  planted_paths:['Garden paths',1,5000,40],
+  trail_passports:['Full trail passports',1,50000,60],
+  raised_crossings:['Raised boardwalk crossings',1,50000,100],
+  glass_crossings:['Aquarium gallery crossings',1,50000,100],
   lines:['Operating lines',1,MAX_LINES,2],
   loops:['Loop routes',1,MAX_LINES,1],
   exhibits:['Occupied exhibits',1,80,5],
@@ -92,6 +96,10 @@ export function customGoal(t:Task):Goal {
     switch(t.kind) {
       case 'served_exhibits':return 'Keep '+count('occupied exhibit')+' within a '+WALK_TO_STOP+'-tile walk of a connected stop';
       case 'decorated_paths':return 'Add borders to '+count('path tile')+' within reach of the entrance';
+      case 'planted_paths':return 'Grow plants outside exhibits beside '+count('connected path tile');
+      case 'trail_passports':return 'Help '+count('guest')+' see animals at every stop on a trail';
+      case 'raised_crossings':return 'Log '+count('guest crossing')+' from end to end on raised boardwalks';
+      case 'glass_crossings':return 'Log '+count('guest crossing')+' from end to end in aquarium galleries';
       case 'lines':return 'Operate '+count('transport line')+' connected to the entrance';
       case 'loops':return 'Operate '+count('loop route')+' connected to the entrance';
       case 'stations':return 'Connect '+count('transport stop')+' to the entrance';

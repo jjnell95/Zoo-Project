@@ -1,3 +1,4 @@
+import { LANDMARKS } from '../content/ids.ts';
 import { SHOW_SEATS } from '../core/stands.ts';
 import { pinniped } from '../sim/coastal.ts';
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
@@ -206,7 +207,8 @@ export function departments(i: Item): string[] {
   if (tool.kind === 'prop' || tool.kind === 'terrain') habitats.push(...landscapeGroups(tool.id));
   if (tool.kind === 'prop') {
     const p = PROPS[tool.id];
-    if (p.kind === 'garden') return ['Gardens'];
+    if (LANDMARKS.some(id=>id===tool.id))return ['Gardens','Landmarks'];
+    if (p.kind === 'garden') return tool.id==='stone_lantern'||tool.id==='garden_pagoda'?['Gardens','Blossom Valley']:['Gardens'];
     const type = p.kind === 'tree' ? 'Trees' : p.needs === 'tank' || p.needs === 'tidal' ? 'Reef plants' : p.needs === 'water' || p.needs==='bank' ? 'Pond plants' : p.kind === 'shrub' ? 'Shrubs' : 'Grasses and flowers';
     return i.cat === 'plants' ? [type, ...(p.needs === 'tidal' ? ['Pond plants'] : []), ...(BOUGHS[tool.id] ? ['Perches'] : []), ...habitats] : habitats;
   }

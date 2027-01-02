@@ -160,6 +160,10 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
 
 test('All zoo tours cover the collection with staff, clear doors and working marine shows', async () => {
   const { default: giants } = await import('../src/content/whale-coast.zoo.txt');
+  const { default: mythic } = await import('../src/content/mythic-isles.zoo.txt');
+  const { default: thunder } = await import('../src/content/thunder-basin.zoo.txt');
+  const { default: river } = await import('../src/content/giant-river.zoo.txt');
+  const { default: blossom } = await import('../src/content/blossom-valley.zoo.txt');
   const { default: aurora } = await import('../src/content/aurora-sound.zoo.txt');
   const { default: canyon } = await import('../src/content/canyon-creek.zoo.txt');
   const { default: islands } = await import('../src/content/emerald-isles.zoo.txt');
@@ -184,6 +188,8 @@ test('All zoo tours cover the collection with staff, clear doors and working mar
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits, species = exhibits] of [
     [giants, 'Whale Coast', 21, 9], [islands, 'Emerald Isles', 52, 12],
+    [mythic, 'Mythic Isles', 22, 8], [thunder, 'Thunder Basin', 14, 6], [river, 'Giant River', 20, 6],
+    [blossom, 'Blossom Valley', 47, 8],
     [aurora, 'Aurora Sound', 10, 3],
     [canyon, 'Canyon Creek', 15, 4],
     [lodge, 'Coast Redwood Lodge', 9, 2],
@@ -277,7 +283,7 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   const { readiness } = await import('../src/sim/readiness.ts');
   const { exhibitBeside } = await import('../src/sim/signs.ts');
   const { groves } = await import('../src/sim/treetops.ts');
-  assert.equal(parks.length, 20);
+  assert.equal(parks.length, 24);
   for (const p of parks) {
     const { state: st } = loadSim(await openStore().unpack(p.code));
     assert.deepEqual([p.name, p.animals, p.species, p.size], [st.zooName, st.animals.length, new Set(st.animals.map(a => a.species)).size, st.world.w]);

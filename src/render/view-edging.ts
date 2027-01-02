@@ -32,7 +32,7 @@ export function pieces(flow: Flow, x: number, y: number, side: number, aside: nu
 const M = new THREE.Matrix4();
 /** Every piece of the border of one tile: which of its kinds, where it goes, and how light it is. The matrix is used again for the next one. */
 export function eachPiece(w: World, flow: Flow, t: number, id: EdgingId, put: (kind: number, m: THREE.Matrix4, light: number) => void, on: (t: number) => EdgingId | undefined = (i) => EDGING_IDS[(w.edging?.[i] ?? 0) - 1]): void {
-  const x = t % w.w, y = (t / w.w) | 0, linked = id === 'rope' || id === 'flags';
+  const x = t % w.w, y = (t / w.w) | 0, linked = id === 'rope' || id === 'flags' || id==='lacquer';
   const raised = linked || id === 'lanterns', up = raised ? PATH_RISE : 0;
   for (let side = 0; side < 4; side++) {
     // Nothing grows in the water beside a boardwalk, and logs and stones would sink.
@@ -74,6 +74,10 @@ export class Edgings {
       if(!id)continue;
       const pier=pierRail(w,t);
       eachPiece(w,flow,t,id,(kind,m,v)=>{
+        if(id==='lacquer'&&!kind){
+          const e=m.elements;
+          this.lights.push({x:e[12]+.25*e[0],y:e[13]+.263+.25*e[1],z:e[14]+.25*e[2]});
+        }
         if((id==='lanterns'||pier&&t%3===0)&&!kind){
           const e=m.elements;
           this.lights.push({x:e[12],y:e[13]+(pier?.246:.206),z:e[14]});

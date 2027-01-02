@@ -17,6 +17,17 @@ export const STANCE_SAMPLE = .36;
 
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  unicorn:[.659,.638,.134], nine_tailed_fox:[.523,.887,.119], hydra:[.42,.578,.116],
+  kraken:[.612,.434,.132], hippocampus:[.405,.596,.092],
+  dragon:[.431,.575,.095], griffin:[.459,.558,.115], phoenix:[.321,.72,.083],
+  gigantoraptor:[.421,.574,.096], sauropelta:[.418,.588,.239],
+  dreadnoughtus:[.526,.481,.096], carcharodontosaurus:[.467,.537,.066],
+  ouranosaurus:[.448,.554,.086], regaliceratops:[.485,.517,.129],
+  basking_shark:[.432,.564,.094], wels_catfish:[.448,.552,.11], giant_oarfish:[.395,.61,.026],
+  forest_elephant:[.477,.364,.177], wild_water_buffalo:[.467,.444,.152], giant_forest_hog:[.584,.493,.164],
+  red_crowned_crane:[.549,.488,.131], sika_deer:[.606,.424,.134], golden_pheasant:[.310,.638,.113],
+  tanuki:[.623,.805,.224], golden_takin:[.627,.453,.166], golden_snub_nosed_monkey:[.415,.808,.146],
+  koi:[.423,.588,.103], giant_salamander:[.373,.627,.118],
   bobcat:[.574,.494,.145], jackrabbit:[.502,.522,.192], ringtail:[.628,1.167,.146], gambels_quail:[.503,.538,.235],
   quokka:[.473,.752,.204], numbat:[.639,.944,.148], tree_kangaroo:[.44,.861,.146], proboscis_monkey:[.504,.822,.144],
   crowned_pigeon:[.445,.546,.165], bali_myna:[.466,.526,.167], harpy_eagle:[.444,.555,.156],

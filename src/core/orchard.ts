@@ -34,7 +34,7 @@ menu(['berry','windfall'],[
   'crowned_pigeon','bali_myna','tree_kangaroo','quokka',
   'red_deer','elk','fallow_deer','wild_turkey','box_turtle','dodo','sasquatch'
 ]);
-menu(['berry'],['arctic_fox','sable','red_panda','emu','sandhill_crane','kiwi']);
+menu(['berry'],['arctic_fox','sable','red_panda','emu','sandhill_crane','red_crowned_crane','golden_pheasant','tanuki','kiwi']);
 menu(['windfall','pods'],[
   'elephant','asian_elephant','black_rhino','sumatran_rhino','javan_rhino','indian_rhino',
   'bongo','okapi','chital','gaur','nilgai','waterbuck','impala','kudu','eland'

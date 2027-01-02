@@ -92,6 +92,7 @@ test('reach, view and sighting are separate. A saved card remembers real missed 
   const done=loaded.state.trails![0].current!;
   assert.deepEqual(done.stops[1],{arrived:n,watched:n,seen:n});
   assert.equal(done.left,0);assert.equal(done.finished,n);assert.equal(done.allSeen,0);
+  assert.equal(loaded.state.counters.trailPassports,undefined);
   assert.equal(q.trail!.marks,2);
   assert.equal(q.trail!.state,'done');
   assert.ok(!validCard({...q.trail,marks:4}));
@@ -117,6 +118,9 @@ test('a new edition gets its own ledger. Old cards still work. A custom scenario
   assert.notEqual(s.state.trails![0].id,t.id);
   markTrail(s,g,t.stops[1],true);
   assert.equal(g.trail!.state,'done');assert.equal(g.trail!.marks,3);
+  markTrail(s,g,t.stops[1],true);
+  assert.equal(s.state.counters.trailPassports,people(g));
+  assert.equal(loadSim(saveSim(s)).state.counters.trailPassports,people(g));
   assert.ok(g.mood>mood&&g.learning>learning);
   assert.equal(s.state.trails![0].current,undefined);
 });

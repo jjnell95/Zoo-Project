@@ -53,6 +53,7 @@ const GAITS: Record<Gait, { at: [number, number, number, number]; duty: number; 
 
 /** Life in a tank. The animal is drawn stretched out, along y=0, and has no legs to walk on. */
 export interface Swim {
+  restOnLimbs?:boolean;                     // long arms reach farther down than the belly
   flippers?: boolean;                       // turtle front flippers flex around the wrist
   haul?: Hauler;                             // gait and flipper placement on a natural bank
   axis: 'side' | 'up' | 'none';              // the plane its body waves in: fish sideways, whales up and down
@@ -199,6 +200,7 @@ export class Cue {
   branchRadius?:number;                   // in the animal's own drawing units
   barrel?:V3;                               // barrel foot, in the animal's current frame
   puzzle?:number;                          // progress through one manipulation of a real toy
+  displayPitch?:number;                    // pitch limit set by the space above and below a swimmer
   observing?:number;                       // progress through a short species display
   wallow?:Wallow;
   dust?:Dust;

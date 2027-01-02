@@ -18,7 +18,7 @@ export function fitsOpening(sp:SpeciesDef,b:BuildingDef){
 }
 
 const ROOKERY = new Set<SpeciesId>([...WATERFOWL_IDS,'chilean_flamingo','flamingo','pelican','brown_pelican','blue_footed_booby','australian_pelican','crowned_crane',
-  'shoebill','scarlet_ibis','puffin','sandhill_crane','trumpeter_swan','painted_stork']);
+  'shoebill','scarlet_ibis','puffin','red_crowned_crane','golden_pheasant','sandhill_crane','trumpeter_swan','painted_stork']);
 
 /** A low reed nest is also open cover for waterbirds. It provides no
  * heat, and its low walls do not suit tree-nesting animals. */
