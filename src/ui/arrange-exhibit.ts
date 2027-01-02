@@ -20,6 +20,7 @@ import { markOf } from './exhibit-plan.ts';
 import { h, fill } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
+import { letterCode } from './shortcuts.ts';
 import { plural } from './text.ts';
 
 export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,showAnimals:boolean,done:(a?:Arrangement)=>void,openReef=false){
@@ -239,8 +240,9 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   body.onkeydown=e=>{
     if(e.altKey||e.defaultPrevented)return;
     if(e.ctrlKey||e.metaKey){
-      if(e.code==='KeyZ'&&!e.shiftKey)undo.click();
-      else if(e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey)redo.click();
+      const code=letterCode(e);
+      if(code==='KeyZ'&&!e.shiftKey)undo.click();
+      else if(code==='KeyY'||code==='KeyZ'&&e.shiftKey)redo.click();
       else return;
     }else if(e.code==='KeyQ'||e.code==='KeyE')rotate(e.code==='KeyQ'?-1:1);
     else if(e.code==='KeyG')toggle.click();

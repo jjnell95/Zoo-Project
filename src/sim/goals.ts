@@ -136,7 +136,7 @@ export function checkRuin(s: Sim): void {
   // Credit that would not cover the hole is no credit at all, or a zoo could sit in debt for ever by not asking.
   k.overdrawn = broke && st.money + Math.max(0, st.loanLimit - st.loan) < -PATIENCE ? k.overdrawn + 1 : 0;
   if (st.sandbox || st.outcome !== 'playing') {
-    if (broke) s.say('bad', `The zoo is more than ${dollars(PATIENCE)} in debt. Sell or close something.`);
+    if (broke) s.say('bad', `The zoo is more than ${dollars(PATIENCE)} in debt. Sell something, or spend less.`);
     return;
   }
   const lose = (why: string) => { st.outcome = 'lost'; s.say('bad', why); s.emit('outcome', { outcome: 'lost' }); };

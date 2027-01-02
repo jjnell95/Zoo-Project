@@ -50,7 +50,7 @@ export class Bench implements Sim {
   }
   step(): void { this.state.tick++; tickAnimals(this); tickExposure(this); if (this.state.tick % 600 === 0) animalMonth(this); }
   run(n: number, each?: () => void): void { for (let i = 0; i < n; i++) { this.step(); each?.(); } }
-  apply() { return { ok: false, cost: 0 }; } preview() { return { ok: false, cost: 0 }; } undo() { return { ok: false, cost: 0 }; } canUndo() { return false; } redo() { return { ok: false, cost: 0 }; } canRedo() { return false; }
+  apply() { return { ok: false, cost: 0 }; } preview() { return { ok: false, cost: 0 }; } undo() { return { ok: false, cost: 0 }; } canUndo() { return false; } lastEdit() { return undefined; } redo() { return { ok: false, cost: 0 }; } canRedo() { return false; }
   unlocked(u: { research?: string }) { return !u.research || this.state.research.done.includes(u.research); }
   liking() { return 0 as const; }
   canBuy() { return { ok: true }; }

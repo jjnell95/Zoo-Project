@@ -22,10 +22,13 @@ export const editKeys = {
   undo: ['Z','Undo'], redo: ['Y','Redo'], save: ['S','Save game'],
   copy: ['C','Copy part of the zoo'], move: ['X','Move part of the zoo'], paste: ['V','Take up the last copy'],
 } as const;
-export const editCommand = (e: Pick<KeyboardEvent,'metaKey'|'ctrlKey'|'altKey'|'shiftKey'|'code'>) => {
+/** Ctrl and Cmd commands follow the letter printed on the key: Z and Y change places on a German keyboard. Where the key types no Latin letter, its position counts. */
+export const letterCode = (e: { key?: string; code: string }) => /^[a-z]$/i.test(e.key ?? '') ? 'Key' + e.key!.toUpperCase() : e.code;
+export const editCommand = (e: Pick<KeyboardEvent,'metaKey'|'ctrlKey'|'altKey'|'shiftKey'|'code'> & { key?: string }) => {
   if (e.altKey || !(e.metaKey || e.ctrlKey)) return;
-  if (e.shiftKey) return e.code==='KeyZ' ? 'redo' : undefined;
-  return (Object.keys(editKeys) as (keyof typeof editKeys)[]).find(id => 'Key'+editKeys[id][0]===e.code);
+  const code = letterCode(e);
+  if (e.shiftKey) return code==='KeyZ' ? 'redo' : undefined;
+  return (Object.keys(editKeys) as (keyof typeof editKeys)[]).find(id => 'Key'+editKeys[id][0]===code);
 };
 export function modKey() {
   return typeof navigator !== 'undefined' && /Mac|iPad|iPhone|iPod/.test(navigator.platform) ? 'Cmd' : 'Ctrl';

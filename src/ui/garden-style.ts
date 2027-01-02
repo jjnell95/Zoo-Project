@@ -10,6 +10,7 @@ import { h, fill } from './dom.ts';
 import { exhibitMap } from './exhibit-map.ts';
 import { modelTable } from './model-table.ts';
 import { btn, iconBtn } from './parts.ts';
+import { letterCode } from './shortcuts.ts';
 import { plantForms } from './plant-forms.ts';
 import { api } from './simapi.ts';
 import { plural } from './text.ts';
@@ -228,8 +229,9 @@ export function gardenEditor(app:App,id:number,close:()=>void,kind?:PropId,saved
   const footer=h('div',{class:'pz-footer sk-footer'},h('div',null,number,counts),btn('Cancel',close),save);
   body.addEventListener('keydown',ev=>{
     if(!ev.altKey&&(ev.ctrlKey||ev.metaKey)){
-      if(ev.code==='KeyZ'&&!ev.shiftKey)undo.click();
-      else if(ev.code==='KeyY'||ev.code==='KeyZ'&&ev.shiftKey)redo.click();
+      const code=letterCode(ev);
+      if(code==='KeyZ'&&!ev.shiftKey)undo.click();
+      else if(code==='KeyY'||code==='KeyZ'&&ev.shiftKey)redo.click();
       else return;
       ev.preventDefault();ev.stopPropagation();
     }

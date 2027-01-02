@@ -24,7 +24,7 @@ import { chance, hash2, pick, rand } from '../core/rng.ts';
 import { grown } from './animal-memory.ts';
 import { advance, depthAt, keepIn, keepOff, straight, tileAt, type Body, type Gait, type Region } from './animal-nav.ts';
 import { flightOf, pressureAt } from './exposure.ts';
-import { perform } from './shows.ts';
+import { onBill, perform } from './shows.ts';
 import { likedToys } from './suitability.ts';
 import { bodyFor, growth, HIDE_BELOW, hungry, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, starved } from './animal-mind.ts';
 
@@ -179,6 +179,7 @@ export const ceiling = (sp: SpeciesDef, breath: boolean, water:number=TANK_DEPTH
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number, schools?:Schools): void {
   const water=depthOf(s,a.exhibit);
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
+  if (a.act === 'show' && !onBill(s, a)) { a.act = 'swim'; a.plan = null; a.actUntil = s.state.tick; }
   // A free leap can carry the swimmer past its target or the end of
   // a play bout. Finish the arc before a new aim or a shelter visit.
   const airborne=a.act==='play'&&a.z>water-.1&&!!GAMES[sp.id]?.[1];

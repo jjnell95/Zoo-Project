@@ -14,7 +14,7 @@ import { spawnGroup } from '../src/sim/guests.ts';
 import { monthsPlayed } from '../src/sim/goals.ts';
 import { playOpening } from '../src/sim/opening.ts';
 import { program } from '../src/sim/feedings.ts';
-import { createSim, saveSim } from '../src/sim/sim.ts';
+import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { jobsFor } from '../src/sim/staff-jobs.ts';
 import { gateTiles } from '../src/sim/staff-nav.ts';
 import { study } from '../src/sim/paleontology.ts';
@@ -51,6 +51,104 @@ test('a bench turns where it stands, for half its price', () => {
   const s = field(); pave(s, 20, 20, 5, 1); const b = build(s, 'bench', 22, 20, 0);
   must(s, { type: 'building', from: b.id, def: 'bench', x: 22, y: 20, rot: 1 });
   assert.deepEqual(s.state.buildings.filter(q => q.def === 'bench').map(q => [q.x, q.rot]), [[22, 1]]);
+});
+
+test('putting a building down where it already stands is refused and costs nothing', () => {
+  const s = field(); pave(s, 20, 20, 5, 1); const b = build(s, 'bench', 22, 20, 0), before = saveSim(s);
+  const same = { type: 'building', from: b.id, def: 'bench', x: 22, y: 20, rot: 0 } as const;
+  assert.equal(s.preview(same).reason, 'Already here and facing that way.');
+  assert.ok(!s.apply(same).ok); assert.equal(saveSim(s), before);
+  assert.ok(s.preview({ ...same, rot: 1 }).ok);
+});
+
+test('a moved building keeps its pins, gallery, sightings and lines, with either tool', () => {
+  for (const tool of ['building', 'shift'] as const) {
+    const s = field(); pave(s, 10, 20, 30, 1);
+    const line = { wait: 40, count: 5, left: 1, full: 2, price: 3 }, { tick } = s.state;
+    const given = {
+      ranger_club: { pins: 12 }, predator_hide: { watch: { visitors: 31, species: 'lion', tick, display: true } },
+      wildlife_studio: { gallery: [{ species: 'lion', name: 'Leo', tick, favorite: true }] },
+      snack_kiosk: { lines: line, linesLast: { ...line, count: 9 }, toldShow: tick },
+    } as const;
+    for (const [def, had] of Object.entries(given)) {
+      const b = Object.assign(build(s, def as keyof typeof given, 20, 16), structuredClone(had)), before = saveSim(s), [w, h] = footprint(BUILDINGS[b.def], b.rot);
+      must(s, tool === 'building' ? { type: tool, from: b.id, def: b.def, x: 30, y: 16, rot: 0 } : { type: tool, from: { x: 20, y: 16, w, h }, part: 'built', x: 30, y: 16, rot: 0 });
+      const now = s.state.buildings.find(q => q.def === def)!;
+      assert.equal(now.x, 30); assert.notEqual(now.id, b.id);
+      for (const [k, v] of Object.entries(had)) {
+        assert.deepEqual(now[k as keyof typeof now], v, `${tool} ${def} ${k}`);
+        if (typeof v === 'object') assert.notEqual(now[k as keyof typeof now], b[k as keyof typeof b]);
+      }
+      assert.ok(s.undo().ok); assert.ok(saveSim(s) === before);
+      must(s, { type: 'removeBuilding', id: b.id });
+    }
+  }
+});
+
+test('undoing a move keeps the price, the takings and the closed sign from since then', () => {
+  for (const tool of ['building', 'shift'] as const) {
+    const s = field(); pave(s, 10, 20, 30, 1);
+    const b = build(s, 'snack_kiosk', 20, 18), [w, h] = footprint(BUILDINGS[b.def], b.rot);
+    Object.assign(b, { income: 90, incomeLast: 10 }); const before = saveSim(s);
+    const go = () => must(s, tool === 'building' ? { type: tool, from: b.id, def: b.def, x: 30, y: 18, rot: 0 } : { type: tool, from: { x: 20, y: 18, w, h }, part: 'built', x: 30, y: 18, rot: 0 });
+    go(); assert.ok(s.undo().ok); assert.ok(saveSim(s) === before); go();
+    const kiosk = () => s.state.buildings.find(q => q.def === b.def)!, now = kiosk();
+    must(s, { type: 'setPrice', building: now.id, price: 1.35 }); must(s, { type: 'setOpen', building: now.id, open: false });
+    Object.assign(now, { income: 5, incomeLast: 95, used: 7 });
+    assert.ok(s.undo().ok);
+    const old = kiosk();
+    assert.deepEqual([old.id, old.x, old.price, old.open, old.income, old.incomeLast, old.used], [b.id, 20, 1.35, false, 5, 95, 7], tool);
+    assert.ok(s.redo().ok);
+    assert.deepEqual([kiosk().x, kiosk().price, kiosk().open], [30, 1.35, false]);
+  }
+});
+
+test('undoing the move of an exhibit keeps what was decided there since', () => {
+  for (const flip of [false, true]) {
+    const s = field(), e = yard(s, 10, 10, 6, 5), { id } = e, { spent } = e, before = saveSim(s);
+    const go = () => must(s, { type: 'shift', from: { x: 10, y: 10, w: 6, h: 5 }, part: 'exhibit', x: 30, y: 12, rot: 1, flip });
+    go(); assert.ok(s.undo().ok); assert.ok(saveSim(s) === before); go();
+    const now = s.state.exhibits[0]; assert.notEqual(now.id, id);
+    must(s, { type: 'rename', ref: { type: 'exhibit', id: now.id }, name: 'Lion Hill' });
+    must(s, { type: 'viewPlan', exhibit: now.id, plan: { pace: 'quiet', side: 1 } });
+    must(s, { type: 'planFor', exhibit: now.id, species: 'lion' });
+    Object.assign(now, { food: 3, dirt: 20, donations: 8 });
+    assert.ok(s.undo().ok);
+    assert.equal(s.state.exhibits.length, 1);
+    const old = s.state.exhibits[0];
+    assert.deepEqual([old.id, old.name, old.food, old.dirt, old.donations, old.intended], [id, 'Lion Hill', 3, 20, 8, 'lion']);
+    assert.equal(old.spent, spent);
+    // East of the turned yard was its north side before. The mirrored yard had it there as well.
+    assert.deepEqual(old.viewPlan, { pace: 'quiet', side: 0 });
+    assert.ok(!s.state.ruins?.some(r => r.exhibit.id === now.id));
+    const text = saveSim(s); assert.equal(saveSim(loadSim(text)), text);
+    // The next exhibit over there is a new one, not a second Lion Hill.
+    assert.notEqual(yard(s, 30, 12, 5, 6).name, 'Lion Hill');
+  }
+});
+
+test('undoing the move of two neighbors, each partly onto the other, gives every one its own things back', () => {
+  const s = field(); yard(s, 10, 10, 6, 5); yard(s, 16, 10, 6, 5);
+  const ids = s.state.exhibits.map(e => e.id), at = (x: number) => s.d.byId.exhibit(s.d.exhibitAt[12 * s.state.world.w + x])!;
+  must(s, { type: 'shift', from: { x: 10, y: 10, w: 12, h: 5 }, part: 'exhibit', x: 16, y: 10, rot: 0 });
+  for (const [x, name] of [[18, 'West'], [24, 'East']] as const) must(s, { type: 'rename', ref: { type: 'exhibit', id: at(x).id }, name });
+  at(18).donations = 1; at(24).donations = 2;
+  assert.ok(s.undo().ok);
+  assert.deepEqual([12, 18].map(x => [at(x).id, at(x).name, at(x).donations]), [[ids[0], 'West', 1], [ids[1], 'East', 2]]);
+});
+
+test('keepers stay with their own exhibit when two neighbors move, and a late undo keeps who was put there since', () => {
+  const s = field({ freeBuild: true }); yard(s, 10, 10, 6, 5); yard(s, 16, 10, 6, 5);
+  const [west, east] = s.state.exhibits.map(e => e.id), at = (x: number) => s.d.exhibitAt[12 * s.state.world.w + x];
+  const [a, b, late, off] = [1, 2, 3, 4].map(() => hire(s, 'keeper')), given = (p: Staff) => s.d.byId.staff(p.id)!.assigned;
+  const assign = (p: Staff, ...exhibits: number[]) => must(s, { type: 'assign', staff: p.id, exhibits });
+  assign(a, west); assign(b, east); assign(off, west); const before = saveSim(s);
+  const go = () => must(s, { type: 'shift', from: { x: 10, y: 10, w: 12, h: 5 }, part: 'exhibit', x: 16, y: 10, rot: 0 });
+  go(); assert.deepEqual([given(a), given(b)], [[at(18)], [at(24)]]);
+  assert.ok(s.undo().ok); assert.ok(saveSim(s) === before); go();
+  assign(late, at(24)); assign(off);
+  assert.ok(s.undo().ok);
+  assert.deepEqual([a, b, late, off].map(given), [[west], [east], [east], []]);
 });
 
 test('a show follows its tank when the tank is moved, there and back', () => {

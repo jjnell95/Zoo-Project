@@ -20,6 +20,17 @@ test('one stamp per exhibit, with shared trail stops, separate parks and merged 
   assert.equal(new TrailPassport({...park,zooName:'Lake'},shelf).has(28),false);
 });
 
+test('a new name for the park keeps the stamps, and an older save under the old name keeps its own',()=>{
+  const store=new Map<string,string>();
+  const shelf={getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>{store.set(k,v);}};
+  const lake={...park,zooName:'Lake'},book=new TrailPassport(park,shelf),other=new TrailPassport(park,shelf);
+  book.stamp(34);other.stamp(28);
+  book.rename(lake);assert(book.stamp(15));
+  assert.equal(new TrailPassport(lake,shelf).count([34,28,15]),3);
+  const old=new TrailPassport(park,shelf);
+  assert.equal(old.count([34,28]),2);assert(!old.has(15));
+});
+
 test('unavailable or corrupted browser storage retains session progress',()=>{
   const book=new TrailPassport(park,{getItem:()=>'{',setItem:()=>{throw Error('quota');}});
   assert(!book.stamp(-1));assert(!book.stamp(Number.NaN));

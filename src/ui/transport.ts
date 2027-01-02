@@ -12,6 +12,7 @@ import { TRANSIT, MAX_LINES, MAX_LINE_NAME, MAX_STOPS, lengthOf, lineUpkeep, pla
 import { fill, h } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
+import { letterCode } from './shortcuts.ts';
 import { money, num, plural } from './text.ts';
 import { stationPath } from './station-path.ts';
 import { stationHabitat } from './station-habitat.ts';
@@ -647,8 +648,9 @@ export class TransportDesk {
       if(code==='Escape'||code==='Enter'){e.preventDefault();target.blur();this.drawing.pad.focus({preventScroll:true});}
       return;
     }
-    if((e.ctrlKey||e.metaKey)&&(code==='KeyZ'||code==='KeyY')){
-      e.preventDefault();if(this.car<0)this.undo(e.shiftKey||code==='KeyY');return;
+    const letter=letterCode(e);
+    if((e.ctrlKey||e.metaKey)&&(letter==='KeyZ'||letter==='KeyY')){
+      e.preventDefault();if(this.car<0)this.undo(e.shiftKey||letter==='KeyY');return;
     }
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(code==='Escape'){this.cancel();e.preventDefault();return;}

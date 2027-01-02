@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MAX_GUEST_LIMIT,TICKS_PER_MONTH} from '../src/core/types.ts';
-import {available, inGrounds, lineOutcome, people} from '../src/sim/admissions.ts';
+import {available, inGrounds, lineOutcome, mostParties, people} from '../src/sim/admissions.ts';
 import {spawnGroup} from '../src/sim/guests.ts';
 import {makePlan} from '../src/sim/remix.ts';
 import {loadSim, saveSim} from '../src/sim/sim.ts';
@@ -71,6 +71,23 @@ test('a full gate never hoards arrivals, and one representative family can accou
   assert.equal(plan.d.byId.building(b.id)!.lines,undefined);
   assert.equal(plan.d.byId.building(b.id)!.linesLast,undefined);
   assert.equal(plan.state.guests.length,0);
+});
+
+test('a limit that is never reached keeps the same crowd as no limit when the paths are full of parties',()=>{
+  const full=smallZoo(),st=full.state;
+  st.rating=97;
+  while(spawnGroup(full));
+  assert.equal(st.guests.length,mostParties(st));
+  const text=saveSim(full);
+  const [open,capped]=[0,MAX_GUEST_LIMIT].map(limit=>{
+    const s=loadSim(text);
+    if(limit)must(s,{type:'guestLimit',limit});
+    let waiting=0;
+    for(let i=0;i<900;i++){s.step();waiting=Math.max(waiting,s.state.arrivals??0);}
+    return {waiting,total:s.state.counters.guestsTotal,inside:inGrounds(s.state)};
+  });
+  assert.ok(open.waiting>1);
+  assert.deepEqual(capped,open);
 });
 
 test('coverage follows real paths around an exhibit, previews a new door and updates as facilities open and close',()=>{

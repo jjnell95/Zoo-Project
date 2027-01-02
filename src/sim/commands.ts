@@ -623,8 +623,8 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, o
     const b=old&&!moving&&old.def===cmd.def?relocated(old,cmd):finish(freshBuilding(c,cmd),cmd);
     if (moving) {
       carryOver(c, b, moving);
+      ed.movedLinks=new Map([[moving.id,b.id]]);
       if(c.state.districts?.some(d=>d.buildings.includes(moving.id))){
-        ed.movedLinks=new Map([[moving.id,b.id]]);
         if(!cmd.paint&&moving.paint)b.paint=[...moving.paint];
         if(!cmd.facade&&moving.facade)b.facade={...moving.facade};
         if(!cmd.words&&moving.words)b.words=moving.words;
@@ -640,6 +640,7 @@ function planMoveBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }
   const old = c.d.byId.building(cmd.from!), gone = planRemoveBuilding(c, cmd.from!);
   if (!old || !gone.ok) return gone;
   if (old.def !== cmd.def) return no('That building is already gone.');
+  if (old.x === cmd.x && old.y === cmd.y && old.rot === cmd.rot) return no('Already here and facing that way.');
   const p = planBuilding(c, cmd, old);
   return p.ok ? { ...p, parts:{...p.parts,relocation:BUILDINGS[old.def].cost,credit:-gone.cost}, cost: cents(p.cost + gone.cost) } : p;
 }

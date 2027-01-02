@@ -6,6 +6,7 @@ import './passage.css';
 import './problems.css';
 import './sheet-memory.css';
 import { passportFor } from './trail-passport.ts';
+import { Endings } from './endings.ts';
 import { walksMenu } from './walks-menu.ts';
 import { birdEditor } from './aviary.ts';
 import { passageEditor } from './passage.ts';
@@ -343,7 +344,11 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     workshop(id, edit) { app.setLeft(null); app.sfx('open'); dialogs.show('Building workshop',close=>workshop(app,close,id,edit),{cls:'workshop'}); },
     pathGardens: () => dialogs.pathGardens(),
     plantMix: id => dialogs.plantMix(id), blueprint: what => blueprintSheet(app, dialogs, what), design: (print, cls) => portraits.make('terrain', `print:${printKey(print)}:${JSON.stringify(app.sim().state.colors ?? '')}`, cls, print),
-    run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
+    run(cmd: Command, sfx?: Sfx): Outcome {
+      // The stamps are filed under the zoo's name, so find them before it changes.
+      const book = cmd.type === 'rename' && cmd.ref === 'zoo' ? passportFor(app.sim()) : null, o = app.tools.order(cmd);
+      if (o.ok) { book?.rename(app.sim().state); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o;
+    },
     selected: () => inspect.current(),
     select(ref, tab) { app.tools.mark([]); if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal',{species:a.species,sex:a.sex,young:!grown(app.sim(),a)}); } dock.update(); if (ref) uncover(ref); },
     show(ref, span, tab) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref, tab); if (p) aim(p.x, p.y, span); },
@@ -501,12 +506,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     showBuildTools(play);parkView.reset();
     if (play) title.hide(); else { coach.stop(); hud.clear(); title.show(next); }
   }
+  const endings = new Endings(s => game.sim === s && playing, won => { live?.close(); dialogs.outcome(won, toTitle); });
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
     get coversPark() { return !!live || transport.mapVisible || dialogs.reportOpen(); },
     get liveMap() { return live; },
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), emergency.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; memory = memories(); left = null; returnToPark=undefined;inspect.cards.reset(); if (bound) { const s = bound, off = [hud.attach(s), emergency.attach(s), s.on('outcome', e => { if (playing) { live?.close(); transport.leave(true); wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } endings.after(s, e.outcome === 'won'); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) {
         wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh();
@@ -515,7 +521,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
           const p = opening(game.sim), zoom = Math.min(30, Math.max(14, root.clientWidth / 26));
           if (isPhone()) openOn({ ...p, zoom }); else aim(p.x, p.y, zoom);
         }
-        coach.look();
+        coach.look(); endings.reopened(game.sim);
       }
     },
     toast: (t, tone) => hud.toast(t, tone), loaded,

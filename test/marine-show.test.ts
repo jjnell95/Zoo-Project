@@ -148,3 +148,91 @@ test('each act enters and leaves at the surface with a continuous turn. Ripple j
     if(act==='bow')assert.equal(new Set(peak).size,1);
   }
 });
+
+/** Run the stadium's ordinary show until it is this many ticks in. */
+function midShow(into:number){
+  const zoo=cove(),{s,b}=zoo;
+  for(let i=0;i<1500&&!(b.show?.until&&s.state.tick-b.show.next===into);i++)s.step();
+  assert.ok(b.show?.until);
+  return zoo;
+}
+test('an ordinary show that is called off empties the seats and sells no tickets',()=>{
+  for(const how of ['full','close','sick'] as const){
+    const {s,b,pod}=midShow(15);
+    const seated=s.state.guests.filter(g=>g.goal.id===b.id&&g.visit?.aisle&&!g.visit.aisle.leaving);
+    let rides=0;
+    s.on('money',e=>{if(e.key==='rides')rides+=e.delta;});
+    assert.ok(seated.length);
+    assert.equal(b.income,0,'nobody pays before the show is over');
+    if(how==='close')ok(s,{type:'setOpen',building:b.id,open:false});
+    if(how==='sick')for(const a of pod)a.sick='a cough';
+    advance(s,2);
+    const out=seated.filter(g=>!g.visit?.aisle||g.visit.aisle.leaving);
+    assert.equal(out.length,how==='full'?0:seated.length,how);
+    advance(s,100);
+    const diary=seated.filter(g=>g.visit?.day?.some(m=>m[0]==='show')).length;
+    if(how==='full'){
+      assert.ok(rides>0&&b.income>0&&b.used>0&&diary>0);
+      assert.equal(s.state.shows,1);
+    }else{
+      assert.deepEqual([rides,b.income,b.used,diary],[0,0,0,0],how);
+      assert.equal(s.state.shows,undefined);
+    }
+  }
+});
+
+test('a dear ticket still annoys guests at the door of a show',()=>{
+  const {s,b}=cove();
+  b.price=b.price*1.6;
+  let grumbles=0;
+  for(let i=0;i<1500&&!b.show?.last;i++){
+    s.step();
+    grumbles+=s.state.guests.filter(g=>g.visit?.aisle&&/No way!|costs too much|crazy|No, thank you|In my day|stay hungry/.test(g.thought)).length;
+  }
+  assert.ok(grumbles);
+});
+
+test('selling a stadium in the middle of a show sets its performers free at once',()=>{
+  const {s,b,pod}=midShow(10);
+  assert.ok(pod.some(a=>a.act==='show'));
+  ok(s,{type:'removeBuilding',id:b.id});
+  const from=pod.map(a=>[a.x,a.y]), far=pod.map(()=>0);
+  advance(s,2);
+  assert.ok(pod.every(a=>a.act!=='show'&&a.plan!=='show'));
+  for(let i=0;i<60;i++){
+    s.step();
+    pod.forEach((a,j)=>{far[j]=Math.max(far[j],Math.hypot(a.x-from[j][0],a.y-from[j][1]));});
+  }
+  assert.ok(far.every(d=>d>.5),String(far));
+});
+
+test('undoing the sale of a stadium never brings back a show without its cast',()=>{
+  for(const wait of [0,5,300]){
+    const {s,b,pod}=midShow(10);
+    ok(s,{type:'removeBuilding',id:b.id});
+    advance(s,wait);
+    assert.ok(s.undo().ok);
+    const back=s.d.byId.building(b.id)!;
+    advance(s,1);
+    assert.equal(pod.some(a=>a.act==='show'),!wait);
+    assert.equal(!!back.show?.until,!wait);
+    advance(s,90);
+    // Only an undo on the spot finds everybody still in place.
+    assert.equal(s.state.shows,wait?undefined:1);
+    assert.equal(back.income>0,!wait);
+  }
+});
+
+test('the player hears when everyone picked for a show has left, and a new cast brings it back',()=>{
+  const {s,b,e,pod}=cove();
+  const cast=(a:number)=>ok(s,{type:'marineProgram',building:b.id,program:{...debut(),tank:e.id,cast:[a]}});
+  cast(pod[0].id);
+  ok(s,{type:'transferAnimal',id:pod[0].id});
+  const told=()=>s.state.messages.filter(m=>/has no performers left/.test(m.text)).length;
+  advance(s,900);
+  assert.equal(told(),1);
+  assert.equal(b.show?.sessions,undefined);
+  cast(pod[1].id);
+  for(let i=0;i<3000&&!b.show?.until;i++)s.step();
+  assert.deepEqual(b.show?.performers,[pod[1].id]);
+});
