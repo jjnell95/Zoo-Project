@@ -2,7 +2,7 @@ import type { Animal, Prop, PropId, Sim } from '../core/types.ts';
 import { PROPS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { ambushAt } from '../core/bottom-hunt.ts';
+import { ambushAt, isSalamander } from '../core/bottom-hunt.ts';
 import { dietFor, foragesOn } from '../core/reef-life.ts';
 import { bodyFor } from './animal-mind.ts';
 import { advance, keepIn, nudge, straight, type Gait } from './animal-nav.ts';
@@ -16,7 +16,7 @@ const skirts:Partial<Record<PropId,number>>={
   button_polyps:.34,star_polyps:.32,tree_worms:.32,tube_worms:.32,organ_pipe:.28,
   sea_stars:.35,urchin_pool:.35,mussel_bed:.35,shoal_grass:.29,turtle_grass:.21,
   sea_lettuce:.3,hairgrass:.31,willow_moss:.31,java_fern:.18,vallisneria:.21,
-  amazon_sword:.18,fanwort:.17,hornwort:.2,red_rotala:.19,
+  amazon_sword:.18,fanwort:.17,hornwort:.2,red_rotala:.19,water_wisteria:.252,
 };
 const skirt=(p:Prop)=>skirts[p.def]??(bedRadius(PROPS[p.def])?.36:.153);
 export const hidingEdge=(p:Prop)=>skirt(p)*p.scale+.079;
@@ -39,7 +39,7 @@ function cover(s:Sim,p:Prop,x:number,y:number,bodyX:number,bodyY:number){
   }
   return overlap;
 }
-const reach=(a:Animal,fore:number,lunge=0)=>fore*(a.species==='axolotl'?1.34-.303*lunge:.857-.177*lunge);
+const reach=(a:Animal,fore:number,lunge=0)=>fore*(isSalamander(a.species)?1.34-.303*lunge:.857-.177*lunge);
 
 /** Choose an open patch next to the precise clump, with space for
  * both the approach and the animal's tail or trailing arms. */

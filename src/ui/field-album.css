@@ -29,6 +29,10 @@
 .field-intro {font-weight:600;color:#274a36;}
 .field-pages>small {font-size:.92rem;color:var(--caption);}
 .field-pages h3 {display:flex;align-items:center;gap:.4rem;margin:0 0 .43rem;color:#17475c;}
+.field-mythic {--wash:#d9c3fa;--ink:#583881;}
+.field-thunder {--wash:#fec681;--ink:#78401e;}
+.field-river {--wash:#abebde;--ink:#125c54;}
+.field-blossom {--wash:#ffbec9;--ink:#792d49;}
 .field-aurora {--wash:#94e0da;--ink:#15566c;}
 .field-canyon {--wash:#f3b174;--ink:#884729;}
 .field-coast {--wash:#a4d7e3;--ink:#275961;}
@@ -54,9 +58,9 @@
 .field-pages[aria-busy=true] .field-stop {cursor:wait;}
 @container mm (min-width:57rem) {
   .field-aurora .field-cards {grid-template-columns:repeat(3,minmax(0,1fr));}
-  .field-canyon .field-cards {grid-template-columns:repeat(4,minmax(0,1fr));}
-  .field-canyon .field-print {width:3.65rem;}
-  .field-canyon .field-stop {gap:.38rem;padding-right:.47rem;}
+  :is(.field-mythic,.field-blossom,.field-canyon) .field-cards {grid-template-columns:repeat(4,minmax(0,1fr));}
+  :is(.field-mythic,.field-blossom,.field-canyon) .field-print {width:3.65rem;}
+  :is(.field-mythic,.field-blossom,.field-canyon) .field-stop {gap:.38rem;padding-right:.47rem;}
 }
 @container mm (max-width:57rem) {
   .field-cards {grid-template-columns:repeat(2,minmax(0,1fr));}

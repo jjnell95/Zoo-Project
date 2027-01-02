@@ -3,7 +3,7 @@
 import type { Rot, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { REGIONS, REGION_IDS } from '../content/regions.ts';
-import { ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS } from '../content/ids.ts';
+import { LIVING_GIANTS, THUNDER_ANIMALS, MYTH_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS } from '../content/ids.ts';
 import { HUNTERS } from '../core/wildlife.ts';
 import { naturePlan, planRegion, plansForRegion, type PlanSpecies } from '../sim/nature-plans.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
@@ -15,6 +15,14 @@ import { h, fill } from './dom.ts';
 import { modelTable } from './model-table.ts';
 
 const hints:Partial<Record<PlanSpecies,string>>={
+  red_crowned_crane:'Give two adults a clear patch of grass. Invite the pair to dance and watch the black wing feathers unfold.',
+  sika_deer:'Blue flowers mark the edge of the glade. Try Lift the tail to spot a flash of white among the trees.',
+  golden_pheasant:'Use the low window by the hostas. Choose a male and try Show the feathers to open his striped cape.',
+  tanuki:'Look for the pup among the red camellias. Try Check the breeze to see its nose twitch.',
+  golden_takin:'The herd climbs a rocky slope under the pines. Ask an adult to toss its horns.',
+  golden_snub_nosed_monkey:'The troop can use ropes above the grass. Invite a climb and follow an adult across to a tower.',
+  koi:'Use a boardwalk to look down on the colors. Try Swim in a school, then follow a koi below the surface.',
+  giant_salamander:'The folds along its sides move with every step. Try a walk over the sand or a shrimp hunt in the moss.',
   chilean_flamingo:'Keep the mud island low and open. Try Show wing feathers to see the black flight feathers beneath the pink.',
   southern_viscacha:'Keep a dry landing beside the rocks. Try Listen on the rocks to see the ears swivel.',
   huemul:'Keep leafy branches and a quiet clearing within reach. Try Watch the hillside when a buck steps out.',
@@ -81,13 +89,17 @@ export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, 
   const hunters=new Set<PlanSpecies>(WILD_HUNTERS);
   for(const {choices} of regions)for(const id of choices)if(HUNTERS.has(id))hunters.add(id);
   const groups:{id:string; label:string; picture:HTMLElement; choices:PlanSpecies[]}[]=[
+    {id:'giants',label:'Living giants',picture:app.portrait('species','forest_elephant'),choices:[...LIVING_GIANTS]},
+    {id:'thunder',label:'Thunder Basin',picture:app.portrait('species','dreadnoughtus'),choices:[...THUNDER_ANIMALS]},
+    {id:'myths',label:'Mythic Isles',picture:app.portrait('species','dragon'),choices:[...MYTH_ANIMALS]},
     {id:'whales',label:'Whales',picture:app.portrait('species','right_whale'),choices:[...OCEAN_WHALES,'bowhead_whale']},
     {id:'hunters',label:'Predators',picture:app.portrait('species','sumatran_tiger'),choices:[...hunters]},
     {id:'isles',label:'Islands',picture:app.portrait('species','quokka'),choices:[...ISLAND_LAND,...ISLAND_SEA]},
     ...regions,
   ];
   const region=planRegion(current)??sim.state.design?.region??'taiga';
-  let selected:typeof groups[number]=regions.find(g=>g.id===region)??regions[0];
+  let selected:typeof groups[number]=groups.find(g=>['giants','thunder','myths'].includes(g.id)&&g.choices.some(id=>id===current))
+    ??regions.find(g=>g.id===region)??regions[0];
   let subject=selected.choices.find(id=>id===current)??first(selected.choices);
   let choice:Enclosure, spin:Rot=0, layout:ReturnType<typeof habitatPrint>;
   const art=h('img',{draggable:'false',alt:'Nature plan model'});

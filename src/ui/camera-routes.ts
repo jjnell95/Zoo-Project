@@ -1,11 +1,12 @@
+import { momentOf, type FieldAnimal } from '../core/field-moments.ts';
 import { SPECIES } from '../content/species.ts';
-import { ISLAND_LAND, ISLAND_SEA } from '../content/ids.ts';
-import { HUNTERS, WHALES } from '../core/wildlife.ts';
+import { THUNDER_ANIMALS, ISLAND_LAND, ISLAND_SEA } from '../content/ids.ts';
+import { GIANTS, MYTHS, BLOSSOM, HUNTERS, WHALES } from '../core/wildlife.ts';
 import { fossilGroups } from '../core/prehistory.ts';
 import { grown } from '../sim/animal-memory.ts';
 import type { Animal, Sim, SpeciesId } from '../core/types.ts';
 
-const categories = ['All species', 'Fossil Coast', 'Dinosaurs', 'Ancient seas'] as const;
+const categories = ['All species', 'Fossil Coast', 'Dinosaurs', 'Ancient seas', 'Thunder Basin'] as const;
 const groups = new Map<SpeciesId, string[]>();
 const isles=new Set<SpeciesId>([...ISLAND_LAND,...ISLAND_SEA]);
 
@@ -16,6 +17,7 @@ const programme:SpeciesId[]=[
   'irrawaddy','quokka','tree_kangaroo','bowmouth','crowned_pigeon','cowfish','proboscis_monkey','spotted_jelly',
   'bali_myna','porcupinefish','numbat','spiny_lobster',
   'bowhead_whale','irish_elk','elasmotherium',
+  ...BLOSSOM,...GIANTS,...THUNDER_ANIMALS,...MYTHS,
   'jackrabbit','bobcat','ringtail','gambels_quail',
 ];
 const order=new Map(programme.map((id,i)=>[id,i]));
@@ -25,7 +27,16 @@ function rank(id:SpeciesId) {
 
 export const SHOWCASE='Must-see animals';
 export type WildlifeRoute=typeof SHOWCASE|'Whales'|'Predators';
-const subjects=[['Whales',WHALES],['Predators',HUNTERS],['Emerald Isles',isles]] as const;
+const subjects=[['Whales',WHALES],['Predators',HUNTERS],['Emerald Isles',isles],['Blossom Valley',BLOSSOM],['Living giants',GIANTS],['Mythical creatures',MYTHS]] as const;
+
+/** The first member of a family may be resting or in the pool. Check the
+ * actual invitation before the notebook jumps into a newly opened tour. */
+export function fieldSubject(sim:Sim,id:FieldAnimal){
+  const group=sim.state.animals.filter(a=>a.species===id&&a.exhibit&&!a.escaped);
+  const adults=group.filter(a=>grown(sim,a)&&(id!=='golden_pheasant'||a.sex==='m'));
+  const key=momentOf(id)![0];
+  return adults.find(a=>sim.preview({type:'animalActivity',id:a.id,key}).ok)??adults[0]??group[0];
+}
 
 /** Keep the original within-exhibit shortcuts. Longer routes visit one
  * animal per species, favouring the one already in front of the camera. */

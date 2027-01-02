@@ -53,6 +53,8 @@ test('animals like a laid-out mix of their own habitat as much as an even one, a
     'Oak woodland': ['temperate', 'woodland'], 'Sunlit meadow': ['prairie', 'prairie'], 'Savanna shade': ['savanna', 'savanna'], 'Rainforest trail': ['rainforest', 'jungle'], 'Desert garden': ['desert', 'sand'],
     'Fern canyon': ['mesozoic', 'jungle'], 'Lily pond': ['wetland', 'marsh'], 'Macaw grove': ['rainforest', 'jungle'], 'Cypress swamp': ['wetland', 'marsh'], 'Freshwater marsh': ['wetland', 'marsh'], 'Arctic tundra': ['polar', 'tundra'],
     'Tide pools': ['coast', 'tidal_rock'], 'Glacier margin': ['alpine', 'moraine'], Savanna: ['savanna', 'savanna'], 'Woodland glade': ['temperate', 'woodland'], 'Rainforest floor': ['rainforest', 'jungle'], 'Desert wash': ['desert', 'sand'],
+    'Blossom Valley':['temperate','petal_lawn'],'Plum courtyard':['temperate','petal_lawn'],
+    'Mountain garden':['temperate','ginkgo_leaves'],'Blue stream':['wetland','fern_bank'],
     'Patagonian steppe':['prairie','steppe'],'Andean foothills':['alpine','lenga_floor'],
     'Taiga lakeshore':['boreal','feather_moss'],'Rainforest ravine':['rainforest','rain_litter'],
     'Deciduous woodland':['temperate','bluebell_wood'],'Desert dunes':['desert','wind_sand'],
@@ -74,6 +76,7 @@ test('animals like a laid-out mix of their own habitat as much as an even one, a
       let score = 0, clear = 0, n = 0;
       for (const [w, h] of [[8, 8], [12, 10]]) for (let k = 0; k < 8; k++) {
         const s = field({ seed: 1000 + k * 37 }), e = yard(s, 10, 10, w, h, tank ? 'tank_glass' : 'moat', soil), tiles = [...e.tiles]; if (land) must(s, landscapeStroke(s, land, tiles)); else if (mix.name === 'Lily pond') must(s, { type: 'terrain', terrain: 'fresh', tiles: box(s, 13, 13, 4, 3) });
+        else if(mix.name==='Blue stream')must(s,{type:'terrain',terrain:'jade_stream',tiles:box(s,13,10,2,h)});
         for (let i = 0; i < strokes; i++) { const items = scatterMix(s, tiles, even ? { ...mix, layout: undefined } : mix, i + 1); if (items.length) must(s, { type: 'prop', items }); }
         for (const q of kinds) {
           n++; score += forecast(s, e.id, q.id).parts.find(p => p.key === 'foliage')!.score;
@@ -183,7 +186,7 @@ test('mixes without a layout, or with one nobody knows, plant evenly as before',
 
 test('the four new landscapes keep small pools, a dry wash, matching plants and names of their own', () => {
   const [savanna, glade, rain, wash] = ['Savanna', 'Woodland glade', 'Rainforest floor', 'Desert wash'].map(n => LANDSCAPES.find(l => l.name === n)!);
-  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 22);
+  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 23);
   for (const land of LANDSCAPES) { const mix = landscapeMix(land); assert.ok(mix.ids.length <= 6 && new Set(mix.ids).size === mix.ids.length); assert.ok(mix.layout! in LAYOUTS); }
   for (const seed of seeds) {
     const s = field({ seed }), tiles = box(s, 8, 8, 30, 24), wet = (l: typeof savanna) => landscapeStroke(s, l, tiles).soils!.filter(id => TERRAIN[id].water).length / tiles.length;

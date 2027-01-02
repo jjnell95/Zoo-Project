@@ -76,6 +76,14 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   eelgrass_bay:t('eelgrass_bay','Eelgrass bay',12,'#74C2AC','#236477',['coast','reef'],'salt'),
   steppe: t('steppe','Patagonian steppe',4,'#CCBA74','#756A46',['prairie','alpine']),
   lenga_floor: t('lenga_floor','Lenga woodland',4,'#AD864E','#69523D',['temperate','alpine']),
+  petal_lawn:t('petal_lawn','Cherry petal lawn',5,'#BEC56A','#74975B',['temperate','garden']),
+  ginkgo_leaves:t('ginkgo_leaves','Ginkgo leaves',4,'#ECBE36','#AE752C',['temperate','garden']),
+  maple_drift:t('maple_drift','Scarlet maple leaves',5,'#D45631','#832C31',['temperate','alpine','garden']),
+  blue_flower_field:t('blue_flower_field','Blue flower field',6,'#93B7DD','#557F70',['temperate','prairie','garden']),
+  fern_bank:t('fern_bank','Fern bank',4,'#78B655','#316D45',['wetland','temperate','garden']),
+  raked_gravel:t('raked_gravel','Raked gravel',5,'#F3E8D1','#C8BCA2',['desert','temperate','garden']),
+  mossy_stone:t('mossy_stone','Mossy stone',5,'#8C9E82','#455854',['alpine','temperate','garden']),
+  jade_stream:t('jade_stream','Jade stream',11,'#72DBBC','#17847A',['wetland','temperate','garden'],'fresh'),
 };
 /** Water column in tiles below the common water line. Adjacent paints
  * change bed elevation, never the surface or the salinity of a neighbour. */
@@ -95,6 +103,8 @@ const variants: Partial<Record<TerrainId, TerrainId>> = {
   redwood_duff:'woodland',sorrel_bed:'woodland',granite:'scree',alpine_meadow:'prairie',
   feather_moss:'taiga',bilberry_heath:'taiga',rain_litter:'jungle',laterite:'jungle',
   steppe:'prairie',lenga_floor:'woodland',
+  petal_lawn:'lawn',ginkgo_leaves:'woodland',maple_drift:'woodland',blue_flower_field:'lawn',
+  fern_bank:'mud',raked_gravel:'sand',mossy_stone:'scree',jade_stream:'fresh',
   oak_litter:'woodland',bluebell_wood:'woodland',wind_sand:'sand',desert_pavement:'redearth',
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
   shale: 'scree', glacier: 'snow', peat: 'mud', lagoon: 'reef',

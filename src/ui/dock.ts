@@ -99,6 +99,7 @@ export class Dock {
   private projects = h('div',{class:'projects',hidden:true},
     btn('Workshop',()=>this.app.workshop(),{icon:'house',title:deskHint('workshop'),cls:'open-workshop'}),
     btn('Exhibit walk',()=>this.app.habitat(undefined,undefined,'walk'),{icon:'paw',title:deskHint('walk'),cls:'open-walk'}),
+    btn('Path gardens',()=>this.app.pathGardens(),{icon:'leaf',title:'Plant the edges of one walk or the whole park',cls:'open-gardens'}),
     btn('Plazas',()=>this.app.plaza(),{icon:'grid',title:deskHint('plaza'),cls:'open-plaza'}),
     btn('Transport',()=>this.app.transport(),{icon:'train',title:deskHint('transport'),cls:'open-transport'}));
   private filters = h('div', { class: 'departments cq', hidden: true },
@@ -216,8 +217,11 @@ export class Dock {
     if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.find.hidden = true; this.title.hidden = false; this.panel.classList.remove('tray-open'); if (!liked) this.likedOnly = false; }
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
     const award = itemKey?.startsWith('w:') ? AWARDS.find(a => a.id === itemKey.slice(2)) : undefined; this.want(award); if (award) app.root.classList.remove('fold');
-    this.projects.hidden = !(cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
-    this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths';
+    const nursery=cat==='plants'||cat==='scenery';
+    this.projects.hidden = !(nursery || cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
+    this.projects.querySelector<HTMLElement>('.open-gardens')!.hidden=!nursery&&cat!=='paths';
+    this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths'||nursery;
+    for(const x of this.projects.querySelectorAll<HTMLElement>('.open-plaza,.open-transport'))x.hidden=nursery;
     this.projects.querySelector<HTMLElement>('.open-walk')!.hidden=cat!=='paths';
     this.cat = cat; if (!same) this.held = this.tall = this.det.style.minHeight = ''; this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
     if (!cat) app.tools.set(null);
@@ -472,7 +476,7 @@ export class Dock {
       [b.swap(h('span',{class:'adopt-portrait'}),()=>app.tools.opts.family?'young':app.tools.opts.group?'m':app.tools.opts.sex,()=>
         app.portrait('species',sitter(sp.id,pose(),!!app.tools.opts.family,current))),
         current!==undefined&&h('small',{class:'chosen-color'},colorsFor(sp.id)[current]?.name)] : showOf(app,it,it.print?'huge':'');
-    fill(this.det, h('div', { class: `det-pic bg-${it.cat}` }, landscape ? h('div', { class: 'land-mosaic' }, [...landscape.banks, landscape.pond].map(id => app.portrait('terrain',id))) : picture, (this.item?.key === it.key || this.kept?.key === it.key) && this.pin(it, b)), h('div', { class: 'det-t' }, h('h3', null, landscape?.name ?? garden?.name ?? it.name), sp && h('i', { class: 'det-latin' }, sp.latin), h('p', { class: 'det-c' }, h('b', null, landscape ? 'Landscape brush' : plantCount || it.cost), sp && h('span', null, BIOME[sp.biome])), h('p', { class: 'det-b' }, landscape ? landscape.hint : garden ? 'Drag to plant. The price follows the brush.' : it === this.item && app.tools.planning ? 'Mix terrain types, then apply the plan. Leaving the tool discards it.' : it === this.item && app.tools.opts.target ? 'Point where you want this ground. The brush replaces surplus tiles only.' : designing ? 'Build on open ground, then adopt the animals. You can edit every part.' : sp ? it.facts[0] : `${it.blurb} ${it.facts[0] ?? ''}`)),
+    fill(this.det, h('div', { class: `det-pic bg-${it.cat}` }, landscape ? h('div', { class: 'land-mosaic' }, [...landscape.banks, landscape.pond].map(id => app.portrait('terrain',id))) : picture, (this.item?.key === it.key || this.kept?.key === it.key) && this.pin(it, b)), h('div', { class: 'det-t' }, h('h3', null, landscape?.name ?? garden?.name ?? it.name), sp && h('i', { class: 'det-latin' }, sp.latin), h('p', { class: 'det-c' }, h('b', null, landscape ? 'Landscape brush' : plantCount || it.cost), sp && h('span', null, BIOME[sp.biome])), h('p', { class: 'det-b' }, landscape ? landscape.hint : garden ? app.tools.opts.pathGarden ? 'Drag along existing paths. Plant only on empty banks.' : 'Drag to plant. The price follows the brush.' : it === this.item && app.tools.planning ? 'Mix terrain types, then apply the plan. Leaving the tool discards it.' : it === this.item && app.tools.opts.target ? 'Point where you want this ground. The brush replaces surplus tiles only.' : designing ? 'Build on open ground, then adopt the animals. You can edit every part.' : sp ? it.facts[0] : `${it.blurb} ${it.facts[0] ?? ''}`)),
       lock ? h('div', { class: 'det-lock' }, icon('lock'), h('span', null, lock), it.research && !sim.unlocked({ research: it.research }) ? btn('Research', () => app.book('research', it.research, true), { icon: 'flask' }) : sp?.group === 'prehistoric' ? btn('Fossils', () => app.book('research', 'digs:' + sp.id, true), { icon: 'bone' }) : null) : null,
       pics.length && !designing && !garden && !landscape ? h('div', { class: 'det-likes' }, h('b', null, sp ? 'Likes' : it.cat === 'barriers' ? 'Holds' : 'For'), h('div', { class: 'chips' }, pics)) : null,
       opts.length ? h('div', { class: 'det-opts' }, opts) : null, animalButtons);
@@ -571,9 +575,9 @@ export class Dock {
       out.push(segmented(b, 'Planting', [
         { v: 'single', text: 'Single' }, { v: 'scatter', text: [icon('scatter'), 'Scatter'] },
         { v: 'mix', text: 'Mix', title: 'Scatter a variety from the same habitat' },
-        { v: 'custom', text: garden ? 'Edit mix' : 'Custom', title: 'Choose up to six plants and rocks' },
+        { v: 'custom', text: o.pathGarden?'Gardens':garden ? 'Edit mix' : 'Custom', title: 'Choose up to six plants and rocks' },
       ], () => o.scatter ? o.mix ? o.garden ? 'custom' : 'mix' : 'scatter' : 'single',
-      v => v === 'custom' ? this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
+      v => v === 'custom' ? o.pathGarden ? this.app.pathGardens() : this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
       out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter), b.show(shapes, () => o.scatter));
       if (t.id !== 'clipped_hedge') {
         const forms=plantForms(this.app,t.id,plantForm=>T.setOpts({plantForm}));
@@ -585,7 +589,7 @@ export class Dock {
           { v: PLANT_SIZES.small, text: 'Small' }, { v: PLANT_SIZES.medium, text: 'Medium' }, { v: PLANT_SIZES.large, text: 'Large' }, { v: 0, text: 'Vary size', title: 'Let each one grow to its own size' },
         ] as { v: number; text: string; title?: string }[], () => o.plantScale ?? 0, v => T.setOpts({ plantScale: v || undefined }))), () => poseable(t, o)));
       }
-      if (garden) out.push(h('button', { class:'mix-chips', title: garden.name + ' · ' + garden.density, 'aria-label': 'Edit ' + garden.name, onclick:()=>this.app.plantMix(t.id) },
+      if (garden) out.push(h('button', { class:'mix-chips', title: garden.name + ' · ' + garden.density, 'aria-label': 'Edit ' + garden.name, onclick:()=>o.pathGarden?this.app.pathGardens():this.app.plantMix(t.id) },
         garden.ids.map(id => this.app.portrait('prop',id)), icon('pencil')));
     }
     if (t.kind === 'paint') out.push(...coatRows(this.app, b, () => o.coat, coat => { this.app.sfx('click'); T.setOpts({ coat }); }));

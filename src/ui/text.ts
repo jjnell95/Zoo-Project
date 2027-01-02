@@ -87,26 +87,26 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='clownfish')return 'Sheltering by an anemone';
     if(species==='anglerfish')return 'Fishing with a glowing lure';
     if(species==='frogfish')return 'Wiggling a lure';
-    if(species==='axolotl')return 'Resting among the plants';
+    if(species==='axolotl'||species==='giant_salamander')return 'Resting among the plants';
     if (species === 'seahorse') return 'Holding on to a plant';
     if (species === 'wobbegong') return 'Lying in ambush';
     if (species === 'moray') return 'Waiting on the reef';
     if (species === 'leafy_seadragon') return 'Hiding among the plants';
   }
   if (a === 'swim') {
-    if(species==='painted_stork'||species==='sandhill_crane'||species==='crowned_crane'||species==='chilean_flamingo'||species==='flamingo'||species==='shoebill'||species==='scarlet_ibis')return 'Wading';
+    if(species==='painted_stork'||species==='red_crowned_crane'||species==='sandhill_crane'||species==='crowned_crane'||species==='chilean_flamingo'||species==='flamingo'||species==='shoebill'||species==='scarlet_ibis')return 'Wading';
     if(species&&waterfowl(species))return 'Gliding on the water';
     if (species === 'platypus') return 'Searching the bottom for food';
     if (species === 'leafy_seadragon') return 'Drifting like seaweed';
   }
-  if(species==='axolotl'&&a==='walk')return 'Walking along the bottom';
+  if((species==='axolotl'||species==='giant_salamander')&&a==='walk')return 'Walking along the bottom';
   if(species==='frogfish'&&a==='walk')return 'Walking on fins';
   if ((species==='pelican'||species==='australian_pelican'||species==='brown_pelican'||species==='blue_footed_booby') && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if (species && (walksOnBed(species) || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
   if (a === 'swing' && (species === 'binturong'||species==='tree_kangaroo')) return 'Balancing on the rope';
-  if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque'||species==='proboscis_monkey')) return 'Running along the ropes';
+  if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque'||species==='proboscis_monkey'||species==='golden_snub_nosed_monkey')) return 'Running along the ropes';
   if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
     if(species==='crowned_pigeon')return 'Cooing';
@@ -117,6 +117,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if(species==='elasmotherium')return 'Snorting';
     if(species==='bowhead_whale')return 'Singing';
     if(species==='bobcat')return 'Yowling';
+    if(species==='golden_snub_nosed_monkey')return 'Calling to the troop';
+    if(species==='red_crowned_crane')return 'Trumpeting';
+    if(species==='sika_deer')return 'Whistling';
+    if(species==='tanuki')return 'Mewing';
     if(species==='gambels_quail')return 'Calling the covey';
     if(species==='numbat'||species==='jackrabbit'||species==='ringtail')return 'Squeaking';
     if(species==='fossa')return 'Growling';

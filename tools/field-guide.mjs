@@ -9,6 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const output = process.argv[2] ?? 'dist/field-guide.pdf';
 const data = await build({
   stdin: { resolveDir: '.', loader: 'ts', contents: `
+    export { FIELD_TOTAL } from './src/core/field-moments.ts';
     export { NAME } from './src/core/brand.ts';
     export { logo } from './src/ui/logo.ts';
     export { columns, sheets } from './src/ui/art/index.ts';
@@ -22,7 +23,7 @@ const data = await build({
   ` },
   bundle: true, format: 'esm', platform: 'node', loader: { '.webp': 'dataurl', '.txt': 'text' }, write: false,
 });
-const { NAME, logo, columns, sheets, parks, PROP_IDS, TERRAIN_IDS, soilType, SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, SANDBOX, blankPlot, createSim, loadSim, habitatFor, money } =
+const { FIELD_TOTAL, NAME, logo, columns, sheets, parks, PROP_IDS, TERRAIN_IDS, soilType, SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, SANDBOX, blankPlot, createSim, loadSim, habitatFor, money } =
   await import('data:text/javascript;base64,' + Buffer.from(data.outputFiles[0].text).toString('base64'));
 const embed = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64');
 const font = file => embed('node_modules/' + file, 'font/woff2');
@@ -156,6 +157,10 @@ for (let i = 0; i < DIGS.length; i += places) {
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
   'Whale Coast': [[15,3.1,'Silver Passage'],[53,3.1,'Sandbar Bay'],[43.5,25,'Shark Passage'],[11,47.1,'Tiger Lagoon']],
+  'Mythic Isles': [[34,29,'Starfall Keep'],[36,5,'Ember Peak'],[58,24,'Serpent Marsh'],[56,61,'The Maelstrom']],
+  'Thunder Basin': [[21,5,'Titan Grove'],[52,4,'Scarlet Ravine'],[35,40,'Fossil court'],[55,26,'Crown Point']],
+  'Giant River': [[18,4,'Forest Cathedral'],[46,5,'Crescent Bay'],[17,41,'Shark gallery'],[47,58,'Ribbon Trench']],
+  'Blossom Valley': [[33,28,'Garden island'],[14,22,'Cherry Meadow'],[49,39,'Crane Marsh'],[30,49,'Koi gallery']],
   'Emerald Isles': [[13,2.9,'Tree trail'],[45,2.9,'Aviaries'],[10,21.4,'Sunlit Hollow'],[44,37,'Reef Windows']],
   'Wild Encounters': [[51,43,'Orchid Walk'],[29,43,'Feeding talk'],[15,23,'Cretaceous Rise']],
   'Coast Redwood Lodge': [[16,30.5,'Dining terrace'],[38,31,'Bear hide'],[25,38,'Fern Creek']],
@@ -248,14 +253,14 @@ for (const [i, park] of tours.entries()) {
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
-  'Open <b>Zoo tours → Must-see animals</b>. Pick a tiger to visit its lagoon. In <b>Field notes</b>, invite a stalk and watch for a gold star. Find all 28 across four parks.',
+  'Open <b>Zoo tours → Must-see animals</b>. Pick a tiger to visit its lagoon. In <b>Field notes</b>, invite a stalk and watch for a gold star. Find all '+FIELD_TOTAL+' across eight parks.',
   `<img class="park camera" src="${embed('docs/field-notes.webp','image/webp')}" alt="A Sumatran tiger with field notes and portraits of the other animals on Whale Coast">
   <div class="how">
     <div><h2>Pick a name</h2><p>Choose the pencil, type a name or try Suggest, then save it. Open the Park guide with Shift + M. The Named tab takes you back to that animal.</p></div>
     <div><h2>Choose a route</h2><p>Use the arrows to change animals. Press T for an automatic tour. Press F for field notes. Pick a portrait to go straight to that animal.</p></div>
     <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or scroll to zoom. Press R to reset. Pause with Space and press P for a postcard. Each star unlocks a Field stamp.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
-  </div><aside>Press <b>Shift + V</b> or tap <b>Watch</b> in a park to open the camera. Stars stay in this browser across zoos. Collect all 28 for a special postcard seal.</aside>`);
+  </div><aside>Press <b>Shift + V</b> or tap <b>Watch</b> in a park to open the camera. Stars stay in this browser across zoos. Collect all ${FIELD_TOTAL} for a special postcard seal.</aside>`);
 
 sheet('land', 'Park office', 'Growing a zoo',
   'In <b>Load game</b>, check <b>Start on live map</b> or press <b>Shift + U</b> in 3D. Watch staff, save and pause for emergencies. In <b>Park office</b> (<b>Shift + P</b> in 3D), set a guest target and choose <b>Grow gradually</b>.',

@@ -5,7 +5,7 @@ import { hash2 } from './rng.ts';
  * has its own small set. Order within a set is stable in saved families. */
 export const PIGMENTS=[
   'natural','ivory','melanistic','silver','coal','pale','blond','cinnamon',
-  'chocolate','fawn','charcoal','darkSpots','honey','whiteBird','amber','slate','lacustrine','goldenGill','redSponge',
+  'chocolate','fawn','charcoal','darkSpots','honey','whiteBird','amber','slate','lacustrine','goldenGill','redSponge','sanke','bekko','ogon',
 ] as const;
 export interface Colorway {
   name:string;
@@ -20,6 +20,7 @@ const color=(name:string,pigment:Colorway['pigment'],swatch:string,weight:number
 // A simplified inheritance model for play. Weights control variety on
 // adoption and are not estimates of frequencies in wild populations.
 const families: Partial<Record<SpeciesId,Colorway[]>>={
+  koi:[base('Kohaku','#E83717',.34),color('Sanke','sanke','#B62122',.29),color('Shiro Bekko','bekko','#363342',.19),color('Yamabuki Ogon','ogon','#FFBE31',.18)],
   axolotl:[base('Leucistic','#f4b4ac',.51),color('Wild type','lacustrine','#645849',.38,true),color('Golden','goldenGill','#efa34e',.11)],
   frogfish:[base('Ochre','#e38428',.63),color('Sponge red','redSponge','#b64639',.37)],
   red_fox:[base('Red','#d35d29',.75),color('Silver','silver','#64616a',.25)],

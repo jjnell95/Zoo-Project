@@ -17,11 +17,16 @@ import { Kit, PAL } from './kit.ts';
 import { itemModel } from './models.ts';
 import type { Rig } from './view-camera.ts';
 
-type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon' | 'feed' | 'leaf' | 'spray';
-const CAP: Record<Kind, number> = { puff: 140, spray: 260, heart: 40, bit: 160, zed: 60, balloon: 8, feed: 72, leaf: 150 };
+type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon' | 'feed' | 'leaf' | 'petal' | 'spray';
+const CAP: Record<Kind, number> = { puff: 140, spray: 260, heart: 40, bit: 160, zed: 60, balloon: 8, feed: 72, leaf: 150, petal: 112 };
 interface Piece { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; spin: number; turn: number; delay: number; floor: number }
 const heart = () => new Kit().slab([[0, -0.5], [0.46, 0.02], [0.44, 0.32], [0.24, 0.44], [0, 0.24], [-0.24, 0.44], [-0.44, 0.32], [-0.46, 0.02]], 0.14, PAL.flamingo).build();
 const zed = () => new Kit().slab([[-0.36, 0.42], [0.36, 0.42], [0.36, 0.24], [-0.06, -0.24], [0.36, -0.24], [0.36, -0.42], [-0.36, -0.42], [-0.36, -0.24], [0.06, 0.24], [-0.36, 0.24]], 0.12, PAL.chalk).build();
+// A cupped petal with a split tip. The crease catches the sun as it turns.
+const petal = () => new Kit().sheet([
+  [[0,0,-.52],[-.354,.08,.057],[-.28,.12,.39],[-.115,.06,.49],[0,.01,.331]],
+  [[0,0,-.52],[.354,.08,.057],[.28,.12,.39],[.115,.06,.49],[0,.01,.331]],
+], '#FFFFFF').build();
 const bit = () => new Kit().sheet([[[-0.5, 0, -0.3], [0.5, 0, -0.3], [0.5, 0, 0.3], [-0.5, 0, 0.3]]], PAL.chalk).build();
 const puff = () => new Kit().ball(0.5, PAL.bone, { detail: 0 }).build();
 const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(c => new THREE.Color(c)), BALLOONS = [PAL.flamingo, PAL.citron, PAL.sky, PAL.chalk].map(c => new THREE.Color(c));
@@ -32,10 +37,12 @@ const MUCK = paint('#5E4727', '#7C6238'), CHIPS = paint('#D9A867', '#B98548'), S
 const SPRAY = paint('#BFEFFD', '#F4FFFF', '#95D9EF');
 const FEED: Record<Diet, THREE.Color[]> = { grazer: GREENS, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
 const SHED = { autumn: paint('#C8662B', '#D99A35', '#A8432C', '#B9862F'), spring: paint('#F6EDE6', '#F0C9CF', '#F6EDE6'), winter: paint('#FFFFFF', '#F2F7FA', '#E6EEF4') };
+const cherry=paint('#FFF4EE','#FFB4D4','#FFCCE0','#FF88AF');
+const plum=paint('#FF507A','#ED3561','#FFF1D8','#FF8498');
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** Trees that turn and drop their leaves, and those that flower. */
-const LEAFY: ReadonlySet<PropId> = new Set(['oak', 'maple', 'birch', 'willow', 'ginkgo', 'larch']), BLOSSOM: ReadonlySet<PropId> = new Set(['berry_bush', 'acacia', 'kapok']);
+const LEAFY: ReadonlySet<PropId> = new Set(['oak', 'maple', 'birch', 'willow', 'ginkgo', 'larch', 'katsura', 'japanese_maple', 'fringe_tree']), BLOSSOM: ReadonlySet<PropId> = new Set(['berry_bush', 'acacia', 'kapok']);
 /** Pull on a thrown handful, tiles a second squared. */
 const FALL = 6;
 export class Effects {
@@ -46,7 +53,7 @@ export class Effects {
   /** Fewer, stiller effects for people who ask for less motion. */
   calm = false;
   constructor(private scene: THREE.Object3D) {
-    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, spray: puff, heart, bit, zed, feed: puff, leaf: bit, balloon: () => itemModel('balloon').clone() };
+    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, spray: puff, heart, bit, zed, feed: puff, leaf: bit, petal, balloon: () => itemModel('balloon').clone() };
     for (const k of Object.keys(CAP) as Kind[]) {
       const g = make[k](); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const mesh = new THREE.InstancedMesh(g, k === 'heart' || k === 'zed' ? this.marks : this.mat, CAP[k]); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
@@ -86,6 +93,7 @@ export class Effects {
     if (!this.calm && rig.span < 34) this.toil(sim, near);
     if (!this.calm && !far) {
       this.shed(sim, rig);
+      if (rig.span<27 && !rig.still) this.petals(sim,rig);
       for (const b of sim.state.buildings) {
         const type = b.def;
         if (!b.open || (type !== 'rock_falls' && type !== 'splash_pad' && type !== 'whale_fountain' && type!=='mist_arch') || !near(b.x, b.y)) continue;
@@ -137,6 +145,34 @@ export class Effects {
       for (let i = 0; i < 5; i++) { const v = out * rnd(0.5, 0.9) * hard; this.emit('spray', at.x + (across ? 0.3 * (hash2(e, 4, 9) - 0.5) : out * 0.06), y + high, at.y + (across ? out * 0.06 : 0.3 * (hash2(e, 4, 9) - 0.5)), { vx: across ? rnd(-0.05, 0.05) : v, vz: across ? v : rnd(-0.05, 0.05), vy: rnd(0, 0.15), life: Math.sqrt(2 * high / 6.45), delay: i / 20, size: rnd(0.025, 0.05), color: SPRAY[i % 3] }); }
     }
   }
+  /** A small circle around the camera, irrespective of park size. Stagger
+   * the starting tile so two neighbouring trees both get their turn. */
+  private petals(sim:Sim,rig:Rig) {
+    const {world:w,climate}=sim.state, m=monthFloat(sim.state);
+    if (m<2.4 || m>8.72 || snowCover(m,climate)>.02) return;
+    const radius=rig.close?5:Math.min(10,Math.ceil(rig.span*.61)+1);
+    const width=2*radius+1, total=width*width, first=Math.floor(Math.random()*total);
+    let left=6;
+    for(let n=0;n<total&&left>0;n++){
+      const i=(n+first)%total, x=Math.floor(rig.x)+i%width-radius,
+        z=Math.floor(rig.y)+Math.floor(i/width)-radius;
+      if(x<0||z<0||x>=w.w||z>=w.h)continue;
+      const plants=sim.d.propsAt.get(z*w.w+x);
+      if(!plants)continue;
+      for(const p of plants){
+        if(p.def!=='weeping_cherry'&&p.def!=='flowering_plum'&&!(p.def==='cherry'&&m<4.7))continue;
+        const colors=p.def==='flowering_plum'?plum:cherry, y=groundY(w,p.x,p.y);
+        const a=Math.random()*Math.PI*2,d=(p.def==='weeping_cherry'?.465:.313)*p.scale;
+        for(let j=0;j<2&&left>0;j++,left--){
+          const px=p.x+Math.cos(a+j)*d,pz=p.y+Math.sin(a+j)*d;
+          this.emit('petal',px,y+PROPS[p.def].height*p.scale*rnd(.54,.85),pz,{
+            vy:rnd(-.325,-.218),vx:rnd(.03,.174),vz:rnd(-.071,.116),floor:y+.009,delay:rnd(0,.21),
+            life:rnd(4.54,6.47),spin:rnd(-3.4,3.4),size:rnd(.027,.054),turn:rnd(0,6),color:colors[Math.floor(Math.random()*4)],
+          });
+        }
+      }
+    }
+  }
   /** Leaves in autumn, blossom in spring, and snow on some days of a winter that has any. */
   private shed(sim: Sim, rig: Rig): void {
     const w = sim.state.world, m = monthFloat(sim.state), day = Math.floor(sim.state.tick / TICKS_PER_DAY), at = (h: number) => { const u = rnd(-0.55, 0.55) * rig.span, v = rnd(-0.62, 0.62) * rig.span / rig.aspect / 0.577; return { x: rig.x + rig.right.x * u - rig.toEye.x * v / 0.816, z: rig.y + rig.right.z * u - rig.toEye.z * v / 0.816, h }; };
@@ -154,19 +190,21 @@ export class Effects {
     for (const k of Object.keys(CAP) as Kind[]) {
       const s = this.sets[k]; if (!s.live.length) { s.mesh.visible = false; continue; } let n = 0;
       for (let i = 0; i < s.live.length; i++) {
-        const p = s.live[i], c = s.tint[i]; if (p.delay > 0) p.delay -= dt; else p.age += dt;
+        const p = s.live[i], c = s.tint[i];
+        const step=k==='petal'&&!running?0:dt;
+        if (p.delay > 0) p.delay -= step; else p.age += step;
         if (p.age >= p.life) { s.free.push(p); const last = s.live.length - 1; s.live[i] = s.live[last]; s.tint[i] = s.tint[last]; s.live.pop(); s.tint.pop(); i--; continue; }
-        if (p.delay > 0) continue; const t = p.age / p.life; p.turn += p.spin * dt; let size = p.size, sx = 1, sy = 1;
+        if (p.delay > 0) continue; const t = p.age / p.life; p.turn += p.spin * step; let size = p.size, sx = 1, sy = 1;
         if (k === 'puff') { p.vx *= 1 - 3.2 * dt; p.vz *= 1 - 3.2 * dt; p.vy *= 1 - 2.4 * dt; size *= Math.sin(Math.min(1, t * 1.15 + 0.18) * Math.PI) * 1.3; }
         else if (k === 'bit') { p.vy = Math.max(-0.75, p.vy - 4.6 * dt); p.vx *= 1 - 1.3 * dt; p.vz *= 1 - 1.3 * dt; if (t > 0.85) size *= (1 - t) / 0.15; }
         else if (k === 'spray') { p.vy -= dt * 6.45; sy = 1 + Math.abs(p.vy) * 0.53; size *= Math.min(1, t * 6, (1 - t) * 7); }
         else if (k === 'feed') { if (p.y > p.floor || p.vy > 0) p.vy -= FALL * dt; else { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } if (t > 0.85) size *= (1 - t) / 0.15; }
-        else if (k === 'leaf') { if (p.y <= p.floor) { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } size *= Math.min(1, p.age * 4) * (t > 0.85 ? (1 - t) / 0.15 : 1); }
+        else if (k === 'leaf' || k === 'petal') { if (p.y <= p.floor) { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } size *= Math.min(1, p.age * 4) * (t > 0.85 ? (1 - t) / 0.15 : 1); }
         else if (k === 'balloon') { size *= Math.min(1, t * 20) * (t > 0.92 ? (1 - t) / 0.08 : 1); }
         else { const pop = Math.min(1, t * 7), out = t > 0.75 ? (1 - t) / 0.25 : 1; size *= big * pop * out; if (k === 'heart' && !this.calm) sx = sy = 1 + Math.sin(p.age * 9) * 0.06; }
-        const sway = k === 'balloon' ? 0.22 : k === 'leaf' ? (p.y > p.floor ? 0.06 : 0) : k === 'puff' || k === 'bit' || k === 'feed' || k === 'spray' || this.calm ? 0 : 0.05;
-        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wob = Math.sin(p.age * (k === 'balloon' ? 0.9 : 2.6) + p.turn) * sway;
-        if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit' || (k === 'leaf' && p.y > p.floor)) this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
+        const sway = k === 'balloon' ? 0.22 : k === 'petal' ? (p.y > p.floor ? .084 : 0) : k === 'leaf' ? (p.y > p.floor ? 0.06 : 0) : k === 'puff' || k === 'bit' || k === 'feed' || k === 'spray' || this.calm ? 0 : 0.05;
+        p.x += p.vx * step; p.y += p.vy * step; p.z += p.vz * step; const wob = Math.sin(p.age * (k === 'balloon' ? 0.9 : 2.6) + p.turn) * sway;
+        if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit' || ((k === 'leaf' || k === 'petal') && p.y > p.floor)) this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
         this.m.compose(this.p.set(p.x + rig.right.x * wob, p.y, p.z + rig.right.z * wob), this.q.setFromEuler(this.e), this.s.set(size * sx, size * sy, size)); s.mesh.setMatrixAt(n, this.m); s.mesh.setColorAt(n, c); n++;
       }
       // Keep ageing marks from the park view without putting a floating

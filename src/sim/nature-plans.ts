@@ -1,7 +1,7 @@
 // Starting points for the habitat designer. Keep the drawings editable
 // and use the same settings for the portable plans and the Wildwood tour.
 import type { AnimalGroup, EdgingId, PathId, Sim, SpeciesId } from '../core/types.ts';
-import { type AuroraAnimal, CANYON_ANIMALS, ISLAND_ANIMALS, ISLAND_SEA, OCEAN_WHALES, TERRAIN_IDS, type IslandAnimal } from '../content/ids.ts';
+import { type AuroraAnimal, type LivingGiant, type ThunderAnimal, type MythAnimal, BLOSSOM_WATER, CANYON_ANIMALS, ISLAND_ANIMALS, ISLAND_SEA, OCEAN_WHALES, TERRAIN_IDS, type IslandAnimal } from '../content/ids.ts';
 import { SPECIES } from '../content/species.ts';
 import { PATHS } from '../content/paths.ts';
 import { featuredRegion, REGIONS, REGION_IDS, type NatureSpecies, type RegionId } from '../content/regions.ts';
@@ -9,13 +9,17 @@ import { newEnclosure, type Enclosure } from './habitat-print.ts';
 
 // Extra drawings belong to the library. Keep the featured species used
 // for regional landscapes and the Wildwood tour unchanged.
-export type PlanSpecies=NatureSpecies|AuroraAnimal|typeof CANYON_ANIMALS[number]|IslandAnimal|'river_otter'|'beaver'|'red_panda';
+export type PlanSpecies=NatureSpecies|LivingGiant|ThunderAnimal|MythAnimal|typeof BLOSSOM_WATER[number]|AuroraAnimal|typeof CANYON_ANIMALS[number]|IslandAnimal|'river_otter'|'beaver'|'red_panda';
 const extra:Partial<Record<RegionId,PlanSpecies[]>>={
+  blossom:[...BLOSSOM_WATER],
   desert:[...CANYON_ANIMALS],
+  sierra:['dragon','griffin'],andes:['phoenix'],
+  redwoods:['dreadnoughtus','sauropelta','regaliceratops'],
+  patagonia:['carcharodontosaurus','ouranosaurus','gigantoraptor'],
   taiga:['irish_elk','elasmotherium'],
-  floodplain:['river_otter','beaver'],deciduous:['red_panda','quokka','numbat'],
-  rainforest:['sumatran_tiger','harpy_eagle','fossa','tree_kangaroo','proboscis_monkey','crowned_pigeon','bali_myna'],
-  headland:[...OCEAN_WHALES,'bowhead_whale','mako','great_hammerhead',...ISLAND_SEA],
+  floodplain:['river_otter','beaver','wild_water_buffalo','hydra','wels_catfish'],deciduous:['red_panda','quokka','numbat','unicorn','nine_tailed_fox'],
+  rainforest:['sumatran_tiger','harpy_eagle','fossa','tree_kangaroo','proboscis_monkey','crowned_pigeon','bali_myna','forest_elephant','giant_forest_hog'],
+  headland:[...OCEAN_WHALES,'bowhead_whale','mako','great_hammerhead',...ISLAND_SEA,'basking_shark','giant_oarfish','kraken','hippocampus'],
 };
 export function plansForRegion(id:RegionId):PlanSpecies[] {
   // Show the new plans after the region's usual opening selection.
@@ -26,6 +30,7 @@ export const planRegion=(id:SpeciesId)=>featuredRegion(id)??REGION_IDS.find(k=>e
 
 const paving:Record<RegionId,[PathId,EdgingId]>={
   andes:['flagstones','stone'],
+  blossom:['boardwalk','lanterns'],
   patagonia:['gravel','timber'],
   floodplain:['boardwalk','rope'],headland:['boardwalk','timber'],
   redwoods:['boardwalk','timber'],sierra:['gravel','stone'],
@@ -36,6 +41,34 @@ const group=(females:number,males:number,youngFemales=0,youngMales=0):AnimalGrou
   ({females,males,youngFemales,youngMales});
 type Plan=[name:string,width:number,depth:number,variation:number,group:AnimalGroup];
 const plans:Record<PlanSpecies,Plan>={
+  forest_elephant:['Forest Cathedral',18,13,5,group(2,1,1)],
+  wild_water_buffalo:['Crescent Bay',16,12,3,group(3,1,0,1)],
+  giant_forest_hog:['Ginger Trail',13,10,2,group(2,1,1,1)],
+  basking_shark:['Plankton Channel',18,12,4,group(1,1)],
+  wels_catfish:['Willow Bend',11,9,3,group(1,1)],
+  giant_oarfish:['Ribbon Trench',16,11,8,group(1,1)],
+  dreadnoughtus:['Titan Grove',21,14,3,group(1,1)],
+  carcharodontosaurus:['Scarlet Ravine',19,13,2,group(1,1)],
+  ouranosaurus:['Sailback Flats',16,11,7,group(2,1)],
+  regaliceratops:['Crown Point',15,12,5,group(2,1)],
+  gigantoraptor:['Suncrest Dunes',15,11,4,group(1,1)],
+  sauropelta:['Shieldwood',14,11,1,group(1,1)],
+  dragon:['Ember Peak',18,13,4,group(1,1)],
+  griffin:['Golden Aerie',14,11,5,group(1,1,0,1)],
+  unicorn:['Starlight Glade',14,10,8,group(2,1,1)],
+  phoenix:['Sunrise Court',12,10,3,group(1,1)],
+  nine_tailed_fox:['Moon Gate',11,9,7,group(1,1,1)],
+  hydra:['Serpent Marsh',16,12,3,group(1,1)],
+  kraken:['The Maelstrom',19,13,5,group(1,1)],
+  hippocampus:['Sea Horse Lagoon',15,10,8,group(2,1,0,1)],
+  red_crowned_crane:['Crane Marsh',13,10,3,group(1,1,1)],
+  sika_deer:['Cherry Meadow',13,11,6,group(4,1,1,1)],
+  golden_pheasant:['Golden Courtyard',10,8,5,group(3,1,1,1)],
+  tanuki:['Plum Grove',10,9,2,group(1,1,1)],
+  golden_takin:['Cloud Pine Ridge',15,12,1,group(3,1,1)],
+  golden_snub_nosed_monkey:['Lantern Heights',15,11,6,group(4,2,1)],
+  koi:['Painted Pond',11,8,4,group(7,7)],
+  giant_salamander:['Mossy Narrows',9,8,6,group(1,1)],
   chilean_flamingo:['Rosewater Lagoon',13,10,3,group(5,4,1,1)],
   southern_viscacha:['Sunstep Crags',10,8,4,group(3,1,1)],
   huemul:['Antler Ridge',14,10,6,group(2,1,1)],
@@ -126,6 +159,57 @@ export function naturePlan(sim:Sim,species:PlanSpecies):Enclosure {
     walk:'front',surface,edging,wide:true,lamps:true,
     pool:variation%2?'left':'right',shape:variation%3||species==='moose'?'oval':'soft',
   };
+  if(species==='forest_elephant')return {...p,shape:'soft',garden:'backdrop',canopy:'kapok',undergrowth:'elephant_ear',
+    clearing:.45,walk:'corner',toys:['browse_rack','mud_wallow']};
+  if(species==='wild_water_buffalo')return {...p,shape:'soft',garden:'islands',canopy:'willow',undergrowth:'royal_fern',
+    clearing:.47,pool:'left',walk:'corner',toys:['mud_wallow','browse_rack']};
+  if(species==='giant_forest_hog')return {...p,garden:'drifts',canopy:'strangler_fig',undergrowth:'red_ginger',
+    clearing:.36,toys:['puzzle_feeder','scent_log']};
+  if(species==='basking_shark')return {...p,garden:'backdrop',shape:'soft',walk:'ring',hills:false,
+    clearing:.66,tankDepth:4,tankLight:'pelagic',toys:['plankton_spring']};
+  if(species==='wels_catfish')return {...p,garden:'drifts',undergrowth:'tiger_lotus',hills:false,walk:'corner',
+    clearing:.42,tankDepth:3,tankLight:'mangrove',toys:['bubble_rock']};
+  if(species==='giant_oarfish')return {...p,garden:'backdrop',shape:'soft',hills:false,walk:'corner',
+    clearing:.62,tankDepth:5,tankLight:'twilight',toys:['current_jet']};
+  if(species==='dreadnoughtus')return {...p,garden:'backdrop',shape:'soft',canopy:'dawn_redwood',undergrowth:'giant_fern',
+    clearing:.54,walk:'corner',toys:['browse_rack']};
+  if(species==='carcharodontosaurus')return {...p,garden:'islands',shape:'soft',canopy:'monkey_puzzle',undergrowth:'cycad',
+    stone:'sandstone_slab',clearing:.56,walk:'corner',toys:['scent_log']};
+  if(species==='ouranosaurus')return {...p,garden:'islands',canopy:'ginkgo',undergrowth:'horsetail',clearing:.46,toys:['browse_rack']};
+  if(species==='regaliceratops')return {...p,garden:'backdrop',canopy:'tree_fern',undergrowth:'seed_fern',clearing:.44,toys:['mud_wallow','toy_ball']};
+  if(species==='gigantoraptor')return {...p,garden:'drifts',shape:'soft',canopy:'monkey_puzzle',undergrowth:'lycopod',
+    clearing:.5,toys:['puzzle_feeder']};
+  if(species==='sauropelta')return {...p,garden:'islands',canopy:'dawn_redwood',undergrowth:'cycad',clearing:.47,toys:['browse_rack','mud_wallow']};
+  if(species==='dragon')return {...p,shape:'soft',garden:'backdrop',canopy:'bristlecone',undergrowth:'torch_aloe',
+    clearing:.48,foliage:1.28,walk:'corner',surface:'flagstones',edging:'lanterns',toys:['scent_log','toy_ball']};
+  if(species==='griffin')return {...p,garden:'islands',canopy:'cloud_pine',undergrowth:'lupine',clearing:.48,
+    surface:'flagstones',edging:'stone',toys:['scent_log','toy_ball']};
+  if(species==='unicorn')return {...p,garden:'drifts',shape:'soft',canopy:'weeping_cherry',undergrowth:'baby_blue_eyes',
+    clearing:.43,surface:'boardwalk',edging:'lanterns',toys:['browse_rack','toy_ball']};
+  if(species==='phoenix')return {...p,garden:'backdrop',canopy:'flame_tree',undergrowth:'torch_aloe',clearing:.43,
+    surface:'flagstones',edging:'lanterns',toys:['puzzle_feeder']};
+  if(species==='nine_tailed_fox')return {...p,garden:'islands',canopy:'japanese_maple',undergrowth:'red_spider_lily',
+    clearing:.39,surface:'boardwalk',edging:'lanterns',toys:['puzzle_feeder','scent_log']};
+  if(species==='hydra')return {...p,garden:'backdrop',shape:'soft',canopy:'water_tupelo',undergrowth:'royal_fern',
+    clearing:.46,walk:'corner',toys:['scent_log']};
+  if(species==='kraken')return {...p,garden:'islands',shape:'soft',hills:false,walk:'ring',clearing:.52,foliage:1.22,
+    tankDepth:5,tankLight:'twilight',toys:['bubble_rock','current_jet']};
+  if(species==='hippocampus')return {...p,garden:'drifts',shape:'soft',hills:false,walk:'corner',clearing:.4,foliage:1.49,
+    tankDepth:3,tankLight:'atoll',undergrowth:'sea_fan',toys:['bubble_rock']};
+  if(species==='red_crowned_crane')return {...p,shape:'soft',garden:'backdrop',pool:'left',
+    canopy:'fringe_tree',undergrowth:'forest_grass',shelter:'reed_rookery',clearing:.42,walk:'corner'};
+  if(species==='sika_deer')return {...p,shape:'soft',garden:'islands',canopy:'weeping_cherry',
+    undergrowth:'baby_blue_eyes',clearing:.42,walk:'corner',toys:['browse_rack']};
+  if(species==='golden_pheasant')return {...p,garden:'drifts',canopy:'flowering_plum',undergrowth:'hosta',clearing:.32};
+  if(species==='tanuki')return {...p,garden:'backdrop',canopy:'flowering_plum',undergrowth:'camellia',clearing:.33};
+  if(species==='golden_takin')return {...p,shape:'soft',garden:'backdrop',canopy:'cloud_pine',undergrowth:'moss_phlox',
+    clearing:.41,toys:['browse_rack'],surface:'flagstones',edging:'stone'};
+  if(species==='golden_snub_nosed_monkey')return {...p,shape:'soft',garden:'backdrop',canopy:'katsura',
+    undergrowth:'forest_grass',clearing:.29,walk:'corner'};
+  if(species==='koi')return {...p,shape:'soft',garden:'islands',walk:'ring',undergrowth:'water_wisteria',
+    clearing:.58,hills:false,tankLight:'atoll',toys:['bubble_rock']};
+  if(species==='giant_salamander')return {...p,shape:'soft',garden:'backdrop',walk:'corner',undergrowth:'willow_moss',
+    clearing:.42,hills:false,tankLight:'mangrove',toys:['bubble_rock']};
   if(species==='chilean_flamingo')return {...p,shape:'soft',garden:'islands',pool:'left',
     shelter:'reed_rookery',surface:'boardwalk',edging:'rope',clearing:.43};
   if(species==='southern_viscacha')return {...p,stone:'sun_ledge',garden:'islands',clearing:.44,shape:'soft',surface:'gravel'};

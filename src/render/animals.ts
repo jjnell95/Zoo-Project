@@ -20,6 +20,7 @@ import { biteRadius } from './animals-fruit.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
 import { spinnerRoll, breachPose } from '../core/breach.ts';
+import { MythLight } from './animals-myth-light.ts';
 import { Lanterns } from './animals-lantern.ts';
 import { pinniped } from '../sim/coastal.ts';
 // All animals, instanced per part and animated procedurally.
@@ -421,6 +422,7 @@ export class AnimalRenderer {
   private minnows?:FishingPool;
   private lures?:Lures;
   private lanterns?:Lanterns;
+  private legends?:MythLight;
   private bites?:Mouthfuls;
   roofSeen?:(id:number)=>boolean;
   private currents?:Currents;
@@ -435,7 +437,7 @@ export class AnimalRenderer {
     this.dots = dots;
     const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
-    this.lanterns?.begin();this.minnows?.begin();this.lures?.begin();this.bites?.begin();
+    this.legends?.begin();this.lanterns?.begin();this.minnows?.begin();this.lures?.begin();this.bites?.begin();
     if(dots>17&&st.buildings&&sim.d?.versions){
       const version=sim.d.versions.buildings;
       if(this.waterFeatures?.sim!==sim||this.waterFeatures.version!==version){
@@ -680,6 +682,14 @@ export class AnimalRenderer {
         }
       }
       if (!held && dots>55 && !star && c.dt<.25) this.footfalls(k,w);
+      if(c.observing!==undefined&&dots>12&&(a.species==='dragon'||a.species==='unicorn'||a.species==='phoenix')){
+        const lights=this.legends??=new MythLight(this.scene);
+        const joint=a.species==='phoenix'?k.rig.tail[0]:k.rig.head;
+        writeMatrix(this.sole.elements,0,J,joint);
+        if(a.species==='dragon')lights.flame(this.sole,c.observing);
+        else if(a.species==='unicorn')lights.starlight(this.sole,c.observing,k.rig.variant.young);
+        else lights.sparks(this.sole,c.observing);
+      }
       if(a.species==='anglerfish'&&a.sex==='f'&&dots>22){
         writeMatrix(this.sole.elements,0,J,k.rig.byName.get('beacon')!);
         (this.lanterns??=new Lanterns(this.scene)).show(this.sole,k.scale*(.876+.063*Math.sin(c.t*3.1)));
@@ -1331,6 +1341,12 @@ export class AnimalRenderer {
         this.splashes.blow(bx,top,bz,long,a.species==='right_whale'||a.species==='bowhead_whale'?k.heading:undefined);
         this.onWater?.('spout',bx,top,bz,long);
       }
+      if(a.species==='giant_oarfish'&&c.observing!==undefined){
+        // The tail reaches farther below the pivot than the nose above it.
+        // Leave room for the crown and the last stroke of the tail.
+        const below=(y-.08)/long-.061,above=(k.depth-y-.08)/long-.1;
+        c.displayPitch=Math.asin(clamp(Math.min(below/.619,above/.424),0,1));
+      }else c.displayPitch=undefined;
       c.breach=act==='play'&&c.dry<.05?breachPose(a,sim.state.tick-1+alpha,y-k.depth):undefined;
       // Entering a close-up is not a fresh impact. Preserve existing
       // spray at pause, and only launch new water on a real crossing.
@@ -1351,7 +1367,7 @@ export class AnimalRenderer {
       if (c.display||c.breach) c.spin=0;
       else if (a.species==='spinner_dolphin') c.spin=act==='play'&&out>0?spinnerRoll(a,sim.state.tick-1+alpha):0;
       else if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
-      k.sink = lerp(-c.air * (1 - c.over) * (k.depth + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
+      k.sink = lerp(-c.air * (1 - c.over) * (k.depth + (S.ride ?? 0) * k.scale - y), Math.min(0, S.restOnLimbs?r.box.min.y:r.belly) * k.scale, c.dry);
     } else if(c.porpoise){
       const {t,under,air}=c.porpoise,len=r.spec.len*k.scale;
       const depth=this.water(w,k,len*.436)-POND_SURFACE;
@@ -1707,6 +1723,6 @@ export class AnimalRenderer {
     this.pigmented.clear();
     this.waterFeatures=undefined;
     this.currents?.dispose();this.currents=undefined;
-    this.lanterns?.dispose();this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.tracks?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
+    this.legends?.dispose();this.lanterns?.dispose();this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.tracks?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

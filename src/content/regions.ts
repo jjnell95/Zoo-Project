@@ -1,12 +1,12 @@
 // The same plant communities can cover a starting map, a hand-painted
 // district or a small exhibit. Only the landscape brush creates new ponds.
 import type { Biome, GameState, PropId, SpeciesId } from '../core/types.ts';
-import { ANDEAN_ANIMALS, PATAGONIA_ANIMALS } from './ids.ts';
+import { BLOSSOM_LAND, ANDEAN_ANIMALS, PATAGONIA_ANIMALS } from './ids.ts';
 import type { WaterfowlId, LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
-export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','andes'] as const;
-export type NatureSpecies=typeof ANDEAN_ANIMALS[number]|typeof PATAGONIA_ANIMALS[number]|WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
+export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','patagonia','andes','blossom'] as const;
+export type NatureSpecies=typeof BLOSSOM_LAND[number]|typeof ANDEAN_ANIMALS[number]|typeof PATAGONIA_ANIMALS[number]|WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -21,6 +21,21 @@ export interface Region {
 }
 
 export const REGIONS:Record<RegionId,Region>={
+  blossom:{
+    label:'Blossom Valley',climate:'temperate',biome:'temperate',
+    animals:[...BLOSSOM_LAND],
+    landscape:{
+      name:'Blossom Valley',group:'Blossom Valley',
+      hint:'Trace a jade stream under weeping cherries. Pink phlox, striped hostas and yellow flowers soften its banks.',
+      banks:['petal_lawn','fern_bank','ginkgo_leaves'],pond:'jade_stream',waterline:.34,
+      mix:['weeping_cherry','cloud_pine','hosta','moss_phlox','forest_grass','floating_heart'],
+      also:['flowering_plum','katsura','fringe_tree','camellia','kerria','toad_lily','baby_blue_eyes','anemone_bed','red_spider_lily',
+        'water_wisteria','stone_lantern','garden_pagoda','japanese_maple','ginkgo','bamboo','wisteria','peony','lotus'],
+      other:['blue_flower_field','maple_drift','mossy_stone','raked_gravel'],density:'natural',layout:'layered',
+    },
+    canopy:['cloud_pine','weeping_cherry','flowering_plum','fringe_tree','katsura'],
+    ground:['hosta','forest_grass','moss_phlox','baby_blue_eyes','camellia','kerria','anemone_bed','toad_lily','red_spider_lily'],
+  },
   andes:{
     label:'Andes & Pacific',climate:'temperate',biome:'alpine',
     animals:[...ANDEAN_ANIMALS],

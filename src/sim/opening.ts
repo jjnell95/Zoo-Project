@@ -73,6 +73,9 @@ export function playOpening(sim:Sim):Sim {
   s.messages=[];s.history=[];
   delete s.counters.rides;
   delete s.counters.rangerPins;
+  delete s.counters.trailPassports;
+  delete s.counters.raisedCrossings;
+  delete s.counters.glassCrossings;
   delete s.counters.whaleSightings;
   delete s.counters.predatorSightings;
   delete s.counters.gliderRides;

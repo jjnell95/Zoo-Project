@@ -9,7 +9,7 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { groundY } from '../core/grid.ts';
 import { hub, WHEEL } from './models-midway.ts';
 import { LETTERING } from './models-signs.ts';
-import { FESTIVE, buildingShape, buildingSpot, facing } from './view-objects.ts';
+import { FESTIVE, besidePath, buildingShape, buildingSpot, facing } from './view-objects.ts';
 import { APRON, WATER_ID } from './view-relief.ts';
 import { GLOW_TOP, type MoodUniforms } from './view-mood.ts';
 import { WINDOW, lampOf } from './surface-tag.ts';
@@ -130,7 +130,7 @@ export class Lamps {
   frame(on: boolean, pixels: number, dt: number, still: boolean, turn: (id: number) => number, restyled = 0): void {
     this.halos.visible = on && this.u.uLamps.value > 0.02; if (!on) return;
     let shut = 0; for (const b of this.sim.state.buildings) if (!b.open) shut = (Math.imul(shut, 31) + b.id) | 0;                 // opening and closing is told to nobody else
-    const v = this.sim.d.versions, key = `${v.buildings}.${v.terrain}.${v.exhibits}.${shut}.${restyled}.${v.paths}.${this.transit.lightVersion}`; this.wait -= dt;
+    const v = this.sim.d.versions, key = `${v.buildings}.${v.props}.${v.terrain}.${v.exhibits}.${shut}.${restyled}.${v.paths}.${this.transit.lightVersion}`; this.wait -= dt;
     // While land is being shaped under the hand, a few times a second will do.
     if (key !== this.seen && (this.wait <= 0 || !this.stamped)) { this.seen = key; this.wait = 0.2; this.draw(); }
     if (!this.halos.visible) return; const m = this.halos.material.uniforms; m.uPixels.value = pixels; m.uStir.value = still ? 0 : 1;
@@ -146,6 +146,22 @@ export class Lamps {
       if (!b.open || !BUILDINGS[b.def]) continue; const s = buildingSpot(sim, b.def, b.x, b.y, b.rot), a = facing(b.rot), c = Math.cos(a), n = Math.sin(a);
       for (const l of lightsOf(b.def, b.facade)) { const x = s.x + l.x * c + l.z * n, z = s.z - l.x * n + l.z * c; if (l.reach) (l.cool ? glass : warm).push({ x, z, reach: l.reach, power: l.power }); if (l.size) bulbs(x, s.y + l.y, z, l.color, l.size); }
       if (b.def === 'ferris_wheel') { this.wheels.push({ id: b.id, at: pos.length / 3, x: s.x, y: s.y, z: s.z, c, s: n }); for (let i = 0; i < SPOKES; i++) bulbs(s.x, s.y, s.z, PARTY[i % PARTY.length], 0.3); }
+    }
+    for (const p of sim.state.props) {
+      if(p.def==='starfall_keep'||p.def==='moon_crystals'||p.def==='elephant_fountain'){
+        const [x,z]=besidePath(sim,p.def,p.x,p.y),gate=p.def==='starfall_keep';
+        (gate?warm:glass).push({x,z,reach:(gate?2.8:1.74)*p.scale,power:gate?.85:.57});
+        const up=groundY(w,x,z),h=gate?1.77:p.def==='moon_crystals'?.602:1.018;
+        bulbs(x,up+h*p.scale,z,gate?WARM:[.32,.883,1],p.scale*(gate?1.846:1.136));
+        if(gate)bulbs(x,up+.52*p.scale,z,EMBER,1.33*p.scale);
+        continue;
+      }
+      if (p.def !== 'stone_lantern' && p.def !== 'garden_pagoda') continue;
+      const [x,z]=besidePath(sim,p.def,p.x,p.y), pagoda=p.def==='garden_pagoda';
+      warm.push({x,z,reach:(pagoda?2.55:1.63)*p.scale,power:pagoda?.8:.64});
+      const up=groundY(w,x,z);
+      for(let i=0;i<(pagoda?5:1);i++)
+        bulbs(x,up+(.36+.445*i)*p.scale,z,pagoda?EMBER:WARM,(pagoda?1.52:.76)*p.scale);
     }
     for (const l of this.street) { warm.push({ x: l.x, z: l.z, reach: 3, power: 0.95 }); bulbs(l.x, l.y + 1.01, l.z, WARM, 2.3); }
     for (const p of this.lanterns) {

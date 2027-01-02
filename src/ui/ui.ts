@@ -341,6 +341,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     },
     study(id,options){app.sfx('open');dialogs.show(SPECIES[id].name,close=>animalStudy(app,close,id,options),{cls:'animal-study'});},
     workshop(id, edit) { app.setLeft(null); app.sfx('open'); dialogs.show('Building workshop',close=>workshop(app,close,id,edit),{cls:'workshop'}); },
+    pathGardens: () => dialogs.pathGardens(),
     plantMix: id => dialogs.plantMix(id), blueprint: what => blueprintSheet(app, dialogs, what), design: (print, cls) => portraits.make('terrain', `print:${printKey(print)}:${JSON.stringify(app.sim().state.colors ?? '')}`, cls, print),
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),

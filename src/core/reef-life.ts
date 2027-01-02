@@ -9,13 +9,13 @@ import { clamp } from './grid.ts';
 const foods={
   clams:['clam_bed'],
   shellfish:['mussel_bed','urchin_pool'],
-  insects:['tiger_lotus','vallisneria','amazon_sword','java_fern','fanwort','red_rotala','sunken_root','hairgrass'],
+  insects:['water_wisteria','tiger_lotus','vallisneria','amazon_sword','java_fern','fanwort','red_rotala','sunken_root','hairgrass'],
   grass:['manatee_grass','seagrass','turtle_grass','shoal_grass','surfgrass'],
   algae:['gracilaria','sea_lettuce','sea_grapes','feather_caulerpa','dulse','sea_palm','bladderwrack'],
   sponge:['sponge','blue_sponge','barrel_sponge','glass_sponge','vase_sponge'],
   rubble:['coral_knoll','table_coral','plate_coral','scroll_coral','pillar_coral','brain_coral','coral_bridge','staghorn_coral'],
   crab:['button_polyps','star_polyps','sea_stars','tree_worms','tube_worms','organ_pipe','shoal_grass','turtle_grass','sea_lettuce','mussel_bed','urchin_pool'],
-  shrimp:['hairgrass','willow_moss','java_fern','vallisneria','amazon_sword','fanwort','hornwort','red_rotala'],
+  shrimp:['water_wisteria','hairgrass','willow_moss','java_fern','vallisneria','amazon_sword','fanwort','hornwort','red_rotala'],
   cracks:['tree_worms','tube_worms','staghorn_coral','star_polyps','button_polyps','organ_pipe','elkhorn_coral'],
 } satisfies Record<string,PropId[]>;
 type Food=keyof typeof foods;
@@ -36,6 +36,7 @@ const graze:Visit={action:'Graze seagrass',activity:'Grazing in the seagrass',fo
 const sponge:Visit={action:'Visit sponges',activity:'Taking small bites of sponge',foods:['sponge'],angle:.47,ticks:98,bites:4};
 const probe:Visit={action:'Search the reef',activity:'Picking through coral crevices',foods:['cracks','rubble'],angle:.657,ticks:78,bites:5};
 export const foragers:Partial<Record<SpeciesId,Visit>>={
+  koi:{...probe,action:'Search the plants',activity:'Nosing through the plants',foods:['insects','shrimp'],angle:.43,bites:4},
   cowfish:{...probe,action:'Search the reef floor',activity:'Searching between coral heads',angle:.53},
   porcupinefish:{...probe,action:'Hunt shellfish',activity:'Hunting shellfish in the reef',foods:['shellfish','cracks'],bites:3},
   bowmouth:{...probe,action:'Sweep the sand',activity:'Searching for crabs in the sand',foods:['crab','shellfish'],angle:.26,bites:2},

@@ -2,8 +2,16 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
-import { GARDEN_FESTIVAL_CHALLENGE, COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
+import { STARFALL_FESTIVAL, TITAN_WALK, RIVER_TO_SEA, SPRING_WALK, GARDEN_FESTIVAL_CHALLENGE, COAST_PATROL, QUOKKA_QUEST, SOUTHERN_SKIES_CHALLENGE, tourChallenge, type TourChallenge } from '../sim/tour-challenge.ts';
 import type { App } from './app.ts';
+import mythicIsles from '../content/mythic-isles.zoo.txt';
+import mythicPhoto from './art/mythic-isles.webp';
+import thunderBasin from '../content/thunder-basin.zoo.txt';
+import thunderPhoto from './art/thunder-basin.webp';
+import giantRiver from '../content/giant-river.zoo.txt';
+import riverPhoto from './art/giant-river.webp';
+import blossomValley from '../content/blossom-valley.zoo.txt';
+import blossomPhoto from './art/blossom-valley.webp';
 import auroraSound from '../content/aurora-sound.zoo.txt';
 import auroraPhoto from './art/aurora-sound.webp';
 import canyonCreek from '../content/canyon-creek.zoo.txt';
@@ -97,6 +105,32 @@ export const islandPark:Park={
   start:[11,49,18],design:true,challenge:QUOKKA_QUEST,
 };
 
+export const mythicPark:Park={
+  name:'Mythic Isles',code:mythicIsles,photo:mythicPhoto,
+  animals:22,species:8,size:72,highlights:['dragon','kraken'],
+  description:'Cross the castle lagoon to see a dragon breathe fire, count the hydra’s heads and walk beneath a kraken.',
+  start:[34,33,18],design:true,challenge:STARFALL_FESTIVAL,
+};
+export const thunderPark:Park={
+  name:'Thunder Basin',code:thunderBasin,photo:thunderPhoto,
+  animals:14,species:6,size:72,highlights:['dreadnoughtus','regaliceratops'],
+  description:'Follow a fossil trail to the giants of Titan Grove. Look down from six raised boardwalks at the armored backs and feathered tails below.',
+  start:[19,18,12],design:true,challenge:TITAN_WALK,
+};
+export const riverPark:Park={
+  name:'Giant River',code:giantRiver,photo:riverPhoto,
+  animals:20,species:6,size:64,highlights:['forest_elephant','giant_oarfish'],
+  description:'Trace a river from a family of forest elephants to the deep ocean. Watch a basking shark feed and a giant oarfish rise from the depths.',
+  start:[18,14,13],design:true,challenge:RIVER_TO_SEA,
+};
+
+export const blossomPark:Park={
+  name:'Blossom Valley',code:blossomValley,photo:blossomPhoto,
+  animals:47,species:8,size:64,highlights:['red_crowned_crane','koi'],
+  description:'Cross red bridges to a cherry grove. Watch a crane duet, follow the golden monkeys into the treetops and walk beneath schools of koi.',
+  start:[33,32,19],design:true,challenge:SPRING_WALK,
+};
+
 export const auroraPark:Park={
   name:'Aurora Sound',code:auroraSound,photo:auroraPhoto,
   animals:10,species:3,size:56,highlights:['bowhead_whale','irish_elk'],
@@ -112,7 +146,7 @@ export const canyonPark:Park={
 };
 
 export const parks: Park[] = [
-  auroraPark,whalePark,islandPark,canyonPark,
+  mythicPark,thunderPark,riverPark,blossomPark,auroraPark,whalePark,islandPark,canyonPark,
   {
     name:'Andean Gardens',
     code:andes,

@@ -68,7 +68,13 @@ export function leaveSpan(s:Sim,g:GuestGroup,crossed:boolean){
     const current=e.watching?.gallery,last=e.watchingLast?.gallery;
     const age=Math.floor(s.state.tick/TICKS_PER_MONTH)-Math.floor((v.passageAt??s.state.tick)/TICKS_PER_MONTH);
     const record=v.passageAt===undefined?current??last:age===0?current:age===1?last:undefined;
-    if(record)record.crossed+=people(g);
+    const n=people(g);
+    if(record)record.crossed+=n;
+    // Lifetime goals credit each completed trip at the far door. A
+    // ground-level aviary also has a visit ledger, but is neither type.
+    const totals=s.state.counters;
+    if(e.gallery)totals.glassCrossings=(totals.glassCrossings??0)+n;
+    else if(e.aviary?.raised)totals.raisedCrossings=(totals.raisedCrossings??0)+n;
   }
   v.passage=undefined;
   v.passageAt=undefined;

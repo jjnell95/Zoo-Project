@@ -72,6 +72,10 @@ const border:Record<EdgingId|'none',string>={
   <path d="M15 31 63 12M29 32l31-12" stroke="#fac377" stroke-width="3"/>
   <ellipse cx="15" cy="37" rx="7" ry="9" fill="#ffcd8b"/><circle cx="15" cy="37" r="3" stroke="#a05831"/>`,
   stone:[0,1,2].map(i=>`<g transform="translate(${19*i} ${-8*i})"><path d="m30 25-15-5-10 8v11l11 7 14-7Z" fill="#a59f90"/><path d="m5 29 14-8 11 4-14 9Z" fill="#ffefd5"/><path d="m16 34v12"/></g>`).join(''),
+  lacquer:`<path d="M12 26 63 8v6L12 32Zm0 12 51-18v4L12 42Z" fill="#cf3c20"/>
+  <path d="m17 28 41-14m-41 23 41-14" stroke="#ffb277" stroke-width="1.5"/>
+  <path d="M9 21h8v27H9zm49-17h8v27h-8Z" fill="#b02e1d"/>
+  <path d="m7 21 6-6 6 6v5H7ZM56 5l6-5 6 5v5H56Z" fill="#ffc548"/>`,
   rope:posts,
   flags:posts+`<path d="m17 25 11 3-7 10Z" fill="#e03235"/><path d="m32 27 12-2-3 11Z" fill="#f4ba24"/><path d="m47 24 11-7v13Z" fill="#14869c"/>`,
   lanterns:[0,1].map(i=>`<g transform="translate(${34*i} ${-10*i})"><path d="M18 33h5v13h-5Z" fill="#a4602a"/><path d="M10 20h21l-3 14H13Z" fill="#ffde55"/><path d="M8 20 20 12l13 8Z" fill="#156954"/><path d="M21 21v11"/></g>`).join(''),

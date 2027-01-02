@@ -6,7 +6,7 @@ import { bornHere } from './adoption.ts';
 import { endangered } from '../core/wildlife.ts';
 import type { Goal, Sim, SpeciesId } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
-import { borderedPaths, connected, servedExhibits } from './paths.ts';
+import { borderedPaths, plantedPaths, connected, servedExhibits } from './paths.ts';
 import { passengerRides } from './transport.ts';
 import { WALK_TO_STOP } from '../content/zoo-design.ts';
 import { BUILDINGS } from '../content/buildings.ts';
@@ -40,6 +40,10 @@ function measure(s: Sim, g: Goal): { value: number; done: boolean } {
   switch (g.kind) {
     case 'transport_rides': return at(passengerRides(s));
     case 'decorated_paths': return at(borderedPaths(s));
+    case 'planted_paths': return at(plantedPaths(s));
+    case 'trail_passports': return at(st.counters.trailPassports ?? 0);
+    case 'raised_crossings': return at(st.counters.raisedCrossings ?? 0);
+    case 'glass_crossings': return at(st.counters.glassCrossings ?? 0);
     case 'served_exhibits': case 'stations': case 'lines': case 'loops': {
       const lines=(st.transport??[]).filter(l=>l.open && connected(s,l.stops[0].tile));
       if(g.kind==='lines') return at(lines.length);

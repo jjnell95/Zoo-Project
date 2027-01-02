@@ -12,7 +12,7 @@ import { tankBed } from './tank-bed.ts';
 
 type Spot={x:number;y:number};
 const FRONT=[[0,1],[-1,0],[0,-1],[1,0]] as const;
-const bottom=new Set(['axolotl','blue_ring','epaulette','frogfish','octopus','atlantic_horseshoe_crab','spider_crab','spiny_lobster','bowmouth','eurypterus','motoro','wobbegong','bluespot']);
+const bottom=new Set(['giant_salamander','axolotl','blue_ring','epaulette','frogfish','octopus','atlantic_horseshoe_crab','spider_crab','spiny_lobster','bowmouth','eurypterus','motoro','wobbegong','bluespot']);
 type Swimmer=Pick<Animal,'species'|'id'|'exhibit'>;
 const level=(b:Building,a:Swimmer)=>b.def==='amphora'?.235:bottom.has(a.species)?.044:
   Math.min(.386,BUILDINGS[b.def].height*.262);

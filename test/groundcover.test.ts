@@ -53,8 +53,9 @@ test('Close grass stops at paths, buildings, tanks, exposed rock and water', () 
     r.world.terrain[i] = id;
     return tile(r).n > 0;
   });
-  assert.equal(growing.length, 44);
-  assert.deepEqual(growing.slice(-8),['flood_meadow','peat_bank','alder_litter','coastal_turf','oyster_sand','basalt_shore','steppe','lenga_floor']);
+  assert.equal(growing.length, 50);
+  assert.deepEqual(growing.slice(-14),['flood_meadow','peat_bank','alder_litter','coastal_turf','oyster_sand','basalt_shore','steppe','lenga_floor',
+    'petal_lawn','ginkgo_leaves','maple_drift','blue_flower_field','fern_bank','mossy_stone']);
   assert.ok(growing.includes('pasture') && growing.includes('tall_grass'));
   for (const id of REGION_TERRAIN) assert.ok(growing.includes(id), id);
   for (const id of ['marsh', 'hummocks', 'tundra', 'lichen_rock', 'moraine'] as const) assert.ok(growing.includes(id));

@@ -203,6 +203,8 @@ export class Tris {
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
   feather_moss:[.8,4,.081,.068],bilberry_heath:[1.49,5,.137,.109],
   rain_litter:[1.3,4,.158,.117],laterite:[.14,3,.116,.083],
+  petal_lawn:[.53,3,.078,.054],blue_flower_field:[.91,5,.105,.097],
+  fern_bank:[1.81,5,.162,.137],mossy_stone:[.36,3,.069,.052],
   steppe:[1.16,5,.13,.11],lenga_floor:[.54,3,.097,.089],
   oak_litter:[.46,3,.099,.077],bluebell_wood:[1.31,5,.122,.088],
   redwood_duff:[.493,3,.089,.059],sorrel_bed:[1.4,5,.084,.068],alpine_meadow:[1.33,6,.138,.116],
@@ -216,6 +218,7 @@ const TUFT: Partial<Record<string, [number, number, number, number]>> = {
 const CHIPS: Partial<Record<string, [number, number]>> = {
   feather_moss:[.24,.038],bilberry_heath:[.21,.04],rain_litter:[.13,.048],
   redwood_duff:[.31,.046],granite:[2.327,.107],alpine_meadow:[.356,.051],
+  mossy_stone:[1.17,.079],fern_bank:[.44,.041],raked_gravel:[.36,.023],
   steppe:[.42,.056],lenga_floor:[.3,.043],
   laterite:[.63,.061],oak_litter:[.29,.04],wind_sand:[.085,.038],desert_pavement:[2.17,.064],
   moraine: [1.75,.115], tidal_rock: [1.35,.074], blue_ice: [.46,.105],

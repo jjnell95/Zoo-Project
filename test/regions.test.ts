@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { field } from './fixture-people.ts';
-import { PATAGONIA_TERRAIN, WATERSIDE_TERRAIN, WILD_GARDEN } from '../src/content/ids.ts';
+import { BLOSSOM_PROPS, BLOSSOM_TERRAIN, PATAGONIA_TERRAIN, WATERSIDE_TERRAIN, WILD_GARDEN } from '../src/content/ids.ts';
 import { REGION_IDS, REGIONS, regionalAnimals, regionAt } from '../src/content/regions.ts';
 import { isGate, newDesign, readDesign, validGround, type ZooDesign } from '../src/content/zoo-design.ts';
 import { PROPS, SIERRA_PLANTS, REGION_PLANTS, REGION_TERRAIN, LANDSCAPE_ANIMALS, TERRAIN_IDS, SPECIES_IDS, SPECIES } from '../src/content/index.ts';
@@ -124,7 +124,7 @@ test('District files reject unknown biomes and invalid positions and can hold bo
 });
 
 test('Common animal names and habitat words lead to the same species in the wishlist and the adoption catalogue',()=>{
-  assert.equal(SPECIES_IDS.length,423);
+  assert.equal(SPECIES_IDS.length,451);
   for(const [q,id] of [
     ['bob cat','bobcat'],['jack rabbit','jackrabbit'],['ring tail','ringtail'],['gambels quail','gambels_quail'],
     ['guiña','kodkod'],['mountain vizcacha','southern_viscacha'],['zorro chilote','darwins_fox'],
@@ -147,8 +147,8 @@ test('Regional habitat soil, editable plants and groups carry through a portable
     assert.deepEqual(print.soil,plan.print.soil);
     const at=(q:typeof print.plants[number])=>q.def+' '+q.x+'/'+q.y;
     assert.deepEqual(print.plants.map(at).sort(),plan.print.plants.map(at).sort(),id);
-    assert.ok([...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN].some(t=>print.soil.includes(t)),id);
-    if(id!=='roadrunner')assert.ok(print.plants.some(p=>[...REGION_PLANTS,...SIERRA_PLANTS,...WILD_GARDEN].some(id=>id===p.def)),id);
+    assert.ok([...REGION_TERRAIN,...WATERSIDE_TERRAIN,...PATAGONIA_TERRAIN,...BLOSSOM_TERRAIN].some(t=>print.soil.includes(t)),id);
+    if(id!=='roadrunner')assert.ok(print.plants.some(p=>[...REGION_PLANTS,...SIERRA_PLANTS,...WILD_GARDEN,...BLOSSOM_PROPS].some(id=>id===p.def)),id);
     const care=plannedCare(s,print).get(id)!,trial=tryExhibit(s,print);
     if(typeof trial==='string')assert.fail(SPECIES[id].name+' '+trial);
     assert.ok(care.score>=90,id);

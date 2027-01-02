@@ -27,7 +27,7 @@ import {WADERS, BATHERS, ROLLERS, grazingPlaces, swimmingPlaces, dustRoom, footi
 import {followTrail} from './animal-trails.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
-import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
+import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,watchUnderwater,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
 import {bankHunter,plunger} from '../core/fishing.ts';
 import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
@@ -57,6 +57,7 @@ const voices:Partial<Record<SpeciesId,string>>={
   mammoth:'Trumpet',trumpeter_swan:'Trumpet',black_swan:'Call',black_necked_swan:'Call',canada_goose:'Honk',bar_headed_goose:'Honk',
   nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
+  red_crowned_crane:'Trumpet',sika_deer:'Whistle',golden_pheasant:'Cluck',tanuki:'Mew',golden_takin:'Snort',golden_snub_nosed_monkey:'Call the troop',
   bobcat:'Yowl', jackrabbit:'Squeak', ringtail:'Squeak', gambels_quail:'Whistle',
   quokka:'Cluck', numbat:'Squeak', tree_kangaroo:'Cluck', proboscis_monkey:'Honk', crowned_pigeon:'Coo', bali_myna:'Whistle',
   sumatran_tiger:'Roar', harpy_eagle:'Call', fossa:'Growl',
@@ -87,6 +88,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(sp.water!=='aquatic'&&cover)list.push({key:'shelter',label:'Use shelter'});
   if(sp.water==='aquatic'){
     if(cover)list.push({key:'shelter',label:'Take cover'});
+    if(FIELD_ACTIONS[id])list.push({key:'observe',label:FIELD_ACTIONS[id]![0]});
     if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
@@ -205,6 +207,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
       'Wait for a free turn or leave clear water on both sides of the '+BUILDINGS[key].name.toLowerCase()+'.';
     if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
+    if(key==='observe')return ()=>watchUnderwater(a,s.state.tick,depthOf(s,a.exhibit));
     if(key==='surface')return ()=>{
       a.tx=a.x;a.ty=a.y;a.tz=depthOf(s,a.exhibit)-.1;
       a.plan='swim';a.act='sit';a.actUntil=s.state.tick+169;

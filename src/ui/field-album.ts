@@ -1,12 +1,11 @@
-import { AURORA_ANIMALS, CANYON_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS } from '../content/ids.ts';
+import { LIVING_GIANTS, THUNDER_ANIMALS, MYTH_ANIMALS, BLOSSOM_ANIMALS, AURORA_ANIMALS, CANYON_ANIMALS, ISLAND_LAND, ISLAND_SEA, OCEAN_WHALES, WILD_HUNTERS } from '../content/ids.ts';
 import { SPECIES } from '../content/species.ts';
 import { FIELD_TOTAL, MOMENTS, type FieldAnimal } from '../core/field-moments.ts';
-import { grown } from '../sim/animal-memory.ts';
 import type { App } from './app.ts';
 import { h } from './dom.ts';
 import { icon } from './icons.ts';
-import { openTour, auroraPark, canyonPark, islandPark, whalePark, type Park } from './parks.ts';
-import { SHOWCASE } from './camera-routes.ts';
+import { openTour, mythicPark, thunderPark, riverPark, blossomPark, auroraPark, canyonPark, islandPark, whalePark, type Park } from './parks.ts';
+import { fieldSubject, SHOWCASE } from './camera-routes.ts';
 import './field-album.css';
 
 export function fieldPass(app:App,open:()=>void){
@@ -33,8 +32,7 @@ export function fieldAlbum(app:App,close:()=>void,loaded:()=>void){
     try{
       const opened=await openTour(app,park,'visit',()=>book.isConnected,loaded,close);
       if(!opened)return;
-      const s=app.sim(),family=s.state.animals.filter(a=>a.species===id&&a.exhibit&&!a.escaped);
-      const animal=family.find(a=>grown(s,a))??family[0];
+      const animal=fieldSubject(app.sim(),id);
       if(animal)app.spotlight(animal.id,SHOWCASE,true);
     }catch(e){
       book.removeAttribute('aria-busy');
@@ -62,6 +60,10 @@ export function fieldAlbum(app:App,close:()=>void,loaded:()=>void){
     });
     book.append(h('section',{class:theme,'aria-label':park.name},head,h('div',{class:'field-cards'},cards)));
   }
+  page(mythicPark,'field-mythic',[...MYTH_ANIMALS]);
+  page(thunderPark,'field-thunder',[...THUNDER_ANIMALS]);
+  page(riverPark,'field-river',[...LIVING_GIANTS]);
+  page(blossomPark,'field-blossom',[...BLOSSOM_ANIMALS]);
   page(auroraPark,'field-aurora',[...AURORA_ANIMALS]);
   page(canyonPark,'field-canyon',[...CANYON_ANIMALS]);
   page(whalePark,'field-coast',[...OCEAN_WHALES,...WILD_HUNTERS]);

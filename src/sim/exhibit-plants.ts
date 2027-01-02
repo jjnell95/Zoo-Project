@@ -1,10 +1,10 @@
 import { REGIONS, featuredRegion } from '../content/regions.ts';
 import type { Biome, PropDef, PropId, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
-import { CANYON_ANIMALS, PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
+import { BLOSSOM_PROPS, CANYON_ANIMALS, PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
 import { leafOf, suits } from './suitability.ts';
 import { LEAPERS } from '../core/ledge.ts';
-import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
+import { BLOSSOM, BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 
 const canyon=(id:SpeciesDef['id'])=>id==='roadrunner'||CANYON_ANIMALS.some(a=>a===id);
@@ -73,6 +73,13 @@ export function plantMenu(s:Sim,residents:readonly SpeciesDef[],soil?:readonly (
   }
   return choices;
 }
+const valleyPlants=new Set<PropId>(BLOSSOM_PROPS);
+/** Extra flowers are always available to paint by hand. Keep the automatic
+ * planting of older plans true to their original region and seed. */
+export function localPlants(residents:readonly SpeciesDef[],choice?:PlantChoice){
+  const valley=residents.some(sp=>BLOSSOM.has(sp.id));
+  return (p:PropDef)=>valley||!valleyPlants.has(p.id)||choice?.[layerOf(p)]===p.id;
+}
 export function chosenPlant(p:PropDef,choice?:PlantChoice){
   const preference=choice?.[layerOf(p)];
   return preference===undefined||preference===p.id;
@@ -125,6 +132,7 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
   const primary=residents[0],home=featuredRegion(primary.id);
   const favorites=new Set(residents.flatMap(q=>{
     const region=featuredRegion(q.id);
+    if(BLOSSOM.has(q.id))return [...BLOSSOM_PROPS,'bamboo','cherry','japanese_maple','ginkgo','slate','boulder','hollow_log'] as PropId[];
     if(q.id==='quokka'||q.id==='numbat')return ['rainbow_gum','eucalyptus','bottlebrush','kangaroo_paw','berry_bush','bracken','hollow_log','slate'] as PropId[];
     if(q.id==='crowned_pigeon'||q.id==='bali_myna'||q.id==='tree_kangaroo'||q.id==='proboscis_monkey'||
       q.id==='sumatran_tiger'||q.id==='harpy_eagle'||q.id==='fossa')

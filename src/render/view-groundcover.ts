@@ -37,6 +37,9 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   moraine: [0.04, 0.053, 0.0041],
   feather_moss:[.83,.043,.0061], bilberry_heath:[.76,.078,.008,.039],
   rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
+  petal_lawn:[.72,.046,.0041,.094],blue_flower_field:[.92,.121,.0063,.58],
+  maple_drift:[.17,.059,.0066],ginkgo_leaves:[.21,.064,.0063],
+  mossy_stone:[.19,.054,.0051],fern_bank:[.89,.159,.011],
   steppe:[.69,.138,.0068,.21],lenga_floor:[.32,.071,.0068],
   oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
   redwood_duff:[.216,.052,.0056],sorrel_bed:[.914,.064,.0076,.107],
@@ -112,6 +115,26 @@ function litter(out: Tris, id: number, x: number, y: number, z: number, a: numbe
   out.tri(x - dx * l, low, z - dz * l, x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone, tone, tone + 22, tag);
   out.tri(x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l, low, z + dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone - 12, tone, tone + 10, tag);
   out.tri(x - dx * l, low, z - dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, x + dz * w, low, z - dx * w, MODE.blade, id, tone - 20, tone + 8, tone - 20, tag);
+}
+
+/** Small, paired pinnae on a curved rachis. The pairs shorten near
+ * the crown so the silhouette tapers to one point. */
+function fernSpray(out:Tris,id:number,x:number,y:number,z:number,h:number,a:number){
+  for(let k=0;k<4;k++){
+    const angle=a+2.4*k,dx=Math.cos(angle)*h,dz=Math.sin(angle)*h;
+    const high=1.2-.141*k;
+    let u=x,v=z,t=y;
+    for(let i=1;i<=6;i++){
+      const f=i/6,d=f*f*.44+f*.52;
+      const u2=x+d*dx,v2=z+d*dz,t2=y+h*f*(high-.54*f);
+      const w=.041+.152*Math.sin(f*2.94);
+      const c=i<3?GREEN+1:GREEN+2;
+      for(const side of [1,-1])
+        out.tri(u,t,v,u2,t2,v2,u2-side*dz*w+.031*dx,t2+h*.051,v2+side*dx*w+.031*dz,
+          MODE.blade,id,65+i*7,111+i*5,159+i*5,c,c,c);
+      u=u2;v=v2;t=t2;
+    }
+  }
 }
 
 /** Drooping oat grains hang from separate branches. Keep each stem
@@ -293,8 +316,8 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);
   const dry = id===savanna || id===straw || id===earth || id===sand || id===gravel;
-  const woods = id===woodland || id===jungle || id===moss || id===leaf || id===duff || id===sorrel || id===oak || id===lenga || id===bluebells || id===feather || id===heath;
-  const count = id === meadow || id === alpine ? 8 : 7, flow = r.flow;
+  const woods = id===woodland || id===jungle || id===moss || id===leaf || id===duff || id===sorrel || id===oak || id===lenga || id===ginkgo || id===maple || id===fern || id===bluebells || id===feather || id===heath;
+  const count = id === meadow || id === alpine || id===blues ? 8 : 7, flow = r.flow;
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
       v = z * count + Math.floor(i / count);
@@ -316,6 +339,10 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     // One clump in seven is a tussock, taller, wider and with a dry heart. The rest are sprigs: a blade or two in a fine undergrowth.
     const tussock = hash2(u, v, 109) < 0.09 + 0.1 * patch,
       h = height * (0.5 + hash2(u, v, 105) * 0.66) * (0.37 + patch * 1.27) * (tussock ? 1.3 : 0.92);
+    if(id===fern && (tussock || hash2(u,v,188)<.134)){
+      fernSpray(out,id,px,py,pz,h*1.421,a);
+      continue;
+    }
     const col = dry ? (hash2(u >> 1, v >> 1, 106) > 0.18 ? STRAW : GREEN) : woods ? GREEN : GRASS;
     // Light and dark come clump by clump, over a slower wash of both.
     const tone = 62 + Math.floor(hash2(u, v, 107) * 50 + near * 34);
@@ -335,9 +362,9 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     }
   }
 }
-const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats, steppe, lenga] = (
+const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats, steppe, lenga, petals, blues, maple, ginkgo, fern] = (
   ['savanna','straw','redearth','woodland','jungle','moss','meadow','bluebell_wood',
-    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass','steppe','lenga_floor'] as const
+    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass','steppe','lenga_floor','petal_lawn','blue_flower_field','maple_drift','ginkgo_leaves','fern_bank'] as const
 ).map((id) => TERRAIN_IDS.indexOf(id));
 
 /** One draw call only when close enough to see a blade. The geometry
@@ -442,6 +469,7 @@ export const COVER_VERTEX = /* glsl */ `
   transformed.y -= sink*sink*sink*.3;
   // Green shoots keep something of the ground they stand in, or they look planted on a dry plain.
   if (materialId == ${GREEN}) c = mix(c, vec3(.101,.205,.044)*TONE, .74);
+  if (KIND.y == ${fern} && materialId == ${GREEN}) c = vec3(.164,.386,.069)*TONE;
   if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
   if((KIND.y==${oats}||KIND.y==${steppe}) && materialId<=${STRAW})
     c=mix(c, mix(vec3(.28,.29,.056),vec3(.6,.404,.124),.3+.36*uMonthMix.z+.30*uMonthMix.w)*TONE,.4);
@@ -479,6 +507,8 @@ export const COVER_VERTEX = /* glsl */ `
       materialId == ${MAUVE} ? vec3(.51,.20,.79) : vec3(.97,.05,.016);
     if(KIND.y == ${sorrel}) tint=mix(vec3(.15,.32,.077),vec3(.97,.81,.91),uMonthMix.y+.18*uMonthMix.z);
     if(KIND.y == ${bluebells}) tint=mix(vec3(.22,.257,.057),vec3(.18,.131,.8),uMonthMix.y+.28*uMonthMix.z);
+    if(KIND.y == ${petals}) tint=materialId==${WHITE}?vec3(1.,.825,.828):vec3(1.,.287,.564);
+    if(KIND.y == ${blues}) tint=materialId==${WHITE}?vec3(.392,.688,1.):vec3(.13,.391,.953);
     c = tint * TONE;
   } else {
     c *= mix(vec3(.76,.88,.63),vec3(1.11,1.,.74),t);

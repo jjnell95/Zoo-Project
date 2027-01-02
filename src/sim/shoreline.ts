@@ -42,6 +42,10 @@ const rivers:Record<ZooDesign['climate'],Flora>={
   },
 };
 const districts:Record<RegionId,Flora>={
+  blossom:{
+    shallows:['pickerelweed','soft_rush','arrowhead'],pool:['floating_heart','lotus','water_lily'],
+    trees:['weeping_cherry','fringe_tree','willow'],meadow:['forest_grass','hosta','toad_lily','red_spider_lily'],
+  },
   andes:{
     ...rivers.temperate,trees:['lenga','monkey_puzzle','juniper'],meadow:['sword_fern','copihue','inca_lily','sedge'],
   },

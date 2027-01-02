@@ -3,7 +3,8 @@ import { clamp } from './grid.ts';
 import { octopod } from './octopus.ts';
 
 export const CRAB_TICKS=86,SHRIMP_TICKS=63;
-export const preyFor=(id:SpeciesId)=>id==='axolotl'?'shrimp':octopod(id)?'crab':undefined;
+export const isSalamander=(id:SpeciesId)=>id==='axolotl'||id==='giant_salamander';
+export const preyFor=(id:SpeciesId)=>isSalamander(id)?'shrimp':octopod(id)?'crab':undefined;
 
 // The crab sidles out from cover. Two leading arms spread round it,
 // then the web closes and the arm tips carry the catch under the head.
@@ -33,7 +34,7 @@ export type Ambush=NonNullable<ReturnType<typeof ambushAt>>;
 
 export function huntingText(a:Animal,tick:number){
   const m=ambushAt(a,tick);
-  if(!m)return a.species==='axolotl'?'Following a shrimp through the leaves':'Searching for crabs on the reef';
+  if(!m)return isSalamander(a.species)?'Following a shrimp through the leaves':'Searching for crabs on the reef';
   if(m.kind==='shrimp')return m.t<31?'Stalking a freshwater shrimp':m.t<38?'Drawing in a shrimp':'Swallowing a shrimp';
   return m.t<16?'Watching a crab emerge':m.t<39?'Spreading its arms around a crab':
     m.t<60?'Trapping a crab in its web':'Feeding under its arms';

@@ -87,6 +87,15 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
   huemul:['snort',1.23,.67], kodkod:['mew',1.38,.55], southern_viscacha:['squeak',1.45,.54],
   darwins_fox:['yip',1.42,.68],south_american_sea_lion:['seal',.77,.94],chilean_flamingo:['wildGoose',1.28,.6],
+  red_crowned_crane:['crane',.86,.74],sika_deer:['bugle',1.5,.63],golden_pheasant:['cluck',1.08,.61],
+  tanuki:['mew',.93,.63],golden_takin:['snort',.82,.8],golden_snub_nosed_monkey:['wahoo',1.27,.61],
+  forest_elephant:['trumpet',.84,1],wild_water_buffalo:['snort',.51,.93],giant_forest_hog:['grunt',.77,.78],
+  basking_shark:['bubble',.57,.36],wels_catfish:['bubble',.79,.41],giant_oarfish:['bubble',1.16,.36],
+  dreadnoughtus:['horn',.46,1],carcharodontosaurus:['rex',.7,1],regaliceratops:['horn',.76,.91],
+  ouranosaurus:['hum',.8,.93],gigantoraptor:['screech',.52,.85],sauropelta:['growl',.61,.82],
+  dragon:['rex',.56,1],griffin:['screech',.78,.99],unicorn:['bray',1.12,.84],phoenix:['lakeWhistle',.83,.86],
+  nine_tailed_fox:['yip',1.32,.78],hydra:['hiss',.56,.91],kraken:['song',.4,.71],hippocampus:['whistle',1.08,.69],
+  koi:['bubble',1.28,.4],giant_salamander:['bubble',.77,.38],
   bobcat:['rasp',1.15,.76], jackrabbit:['squeak',1.54,.35], ringtail:['squeak',.89,.55], gambels_quail:['whistle',1.41,.6],
   quokka:['cluck',1.28,.52], numbat:['squeak',1.34,.44], tree_kangaroo:['cluck',.91,.62], proboscis_monkey:['wahoo',.82,.8],
   crowned_pigeon:['hoot',.71,.52], bali_myna:['lakeWhistle',1.56,.68], irrawaddy:['whistle',1.18,.57],
@@ -248,7 +257,7 @@ export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'hawksbill','epaulette','blue_ring','ribbon_eel','sea_nettle','motoro','yellow_tang','regal_angelfish',
   'copperband','royal_gramma','mandarinfish','parrotfish','bannerfish','pajama_cardinal','garibaldi','cleaner_wrasse',
   'barracuda','discus','cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',
-  'leafy_seadragon','axolotl','anglerfish','frogfish']);
+  'leafy_seadragon','koi','giant_salamander','axolotl','anglerfish','frogfish']);
 /** Which call of a long song this is. Other animals call once each time they open their mouths. A pair of siamangs goes on, by turns, for as long as they sing. */
 export const verse = (a: { id: number; species: SpeciesId; actUntil: number }, now: number): number => a.species === 'siamang' ? a.actUntil + Math.floor((now + (a.id % 2) * 1.35) / 2.7) / 1e7 : a.actUntil;
 
@@ -493,6 +502,8 @@ const FEMALE:Partial<typeof VOICE>={
   gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  red_crowned_crane:['peep',.91,.55],sika_deer:['bleat',1.46,.57],golden_pheasant:['peep',1.4,.39],
+  tanuki:['squeak',1.3,.41],golden_takin:['bleat',.93,.6],golden_snub_nosed_monkey:['peep',1.48,.47],
   bobcat:['mew',1.58,.62], jackrabbit:['squeak',1.81,.29], ringtail:['peep',1.34,.43], gambels_quail:['peep',1.78,.37],
   quokka:['squeak',1.31,.53], tree_kangaroo:['squeak',1.18,.47], proboscis_monkey:['peep',1.55,.49],
   sumatran_tiger:['mew',1.16,.6], harpy_eagle:['peep',1.27,.59], fossa:['squeak',1.19,.54],

@@ -42,7 +42,7 @@ export type Track = 'husbandry' | 'design' | 'hospitality' | 'marine' | 'deeptim
 export interface Unlockable { research?: string }   // research node id that unlocks it. Absent = available from the start
 
 export interface TerrainDef { id: TerrainId; name: string; cost: number; color: string; colorB: string; water?: 'fresh' | 'salt'; biomes: Biome[] }
-export type EdgingId = 'stone' | 'timber' | 'flowers' | 'hedge' | 'rope' | 'lanterns' | 'flags';
+export type EdgingId = 'stone' | 'timber' | 'flowers' | 'hedge' | 'rope' | 'lanterns' | 'flags' | 'lacquer';
 export interface EdgingDef { id: EdgingId; name: string; cost: number; hint: string }
 export interface PathDef extends Unlockable { id: PathId; name: string; cost: number; color: string; speed: number; appeal: number }
 
@@ -140,7 +140,7 @@ export interface ResearchNode { id: string; name: string; track: Track; tier: 1 
 
 export interface DigSite { id: string; name: string; place: string; age: string; note: string; cost: number; months: number; yields: Partial<Record<SpeciesId, number>>; research?: string } // yields: average DNA/skeleton completeness points per expedition
 
-export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'transport_rides' | 'whale_sightings' | 'predator_sightings' | 'glider_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
+export type GoalKind = 'served_exhibits' | 'lines' | 'loops' | 'decorated_paths' | 'planted_paths' | 'trail_passports' | 'raised_crossings' | 'glass_crossings' | 'transport_rides' | 'whale_sightings' | 'predator_sightings' | 'glider_rides' | 'ranger_pins' | 'attendance' | 'stations' | 'facilities' | 'exhibits' | 'guests_month' | 'rating' | 'species_count' | 'mixed_exhibits' | 'endangered_species' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
 export interface Goal { kind: GoalKind; target: number; species?: SpeciesId; count?: number; label: string }
 export interface ScenarioDef {
   design?: import('../content/zoo-design.ts').ZooDesign;
@@ -216,7 +216,7 @@ export interface Building {
 }
 /** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
 export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow' | 'fir' | 'honey';
-export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost';
+export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost' | 'blossom';
 /** Main and accent. null follows the zoo's colors, 'own' is how the building came. */
 export type Coat = [main: PaintId | 'own' | null, accent: PaintId | 'own' | null];
 /** A ready-made scheme, or the player's own main and accent. */
@@ -390,7 +390,7 @@ export interface GameState {
   rating: number;                                  // 0..100
   ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
   conservation: number;                            // cumulative points
-  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; whaleSightings?: number; predatorSightings?: number; gliderRides?: number; rangerPins?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  counters: { birthsBySpecies?: Partial<Record<SpeciesId,number>>; explorerBadges?: number; rides?: number; whaleSightings?: number; predatorSightings?: number; gliderRides?: number; rangerPins?: number; trailPassports?: number; raisedCrossings?: number; glassCrossings?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   transport?: TransitLine[];                         // absent until a route is built

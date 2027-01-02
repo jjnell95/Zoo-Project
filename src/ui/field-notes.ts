@@ -8,6 +8,8 @@ import { iconBtn } from './parts.ts';
 
 const PAGE=12;
 const needs={
+  dance:'Choose an adult with an unrelated mate and an open patch of grass.',
+  shoal:'Keep at least three healthy koi together with room to turn.',
   observe:'Try an adult of this species.',
   climb:'Connect the climbing poles to a platform.',
   breach:'Leave a long stretch of open water.',

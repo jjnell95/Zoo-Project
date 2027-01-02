@@ -11,7 +11,7 @@ import type { Rig } from './animals-motion.ts';
 const MAX = 168;
 const enum Mark { Pad, Bear, Split, Hoof, Column, Bird, Three, Flipper, Belly, Four }
 const split = new Set<SpeciesId>([
-  'giraffe','irish_elk','moose','caribou','red_deer','whitetail','elk','fallow_deer','chital','bighorn','mountain_goat',
+  'giraffe','sika_deer','golden_takin','irish_elk','moose','caribou','red_deer','whitetail','elk','fallow_deer','chital','bighorn','mountain_goat',
   'eland','waterbuck','okapi','kudu','bongo','buffalo','musk_ox','blackbuck','addax','nilgai','gaur',
   'sable_antelope','scimitar_oryx','warthog','red_river_hog','dromedary',
 ]);

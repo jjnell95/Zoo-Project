@@ -6,7 +6,7 @@ import { groundY, clamp, flat } from '../core/grid.ts';
 import type { Body } from '../core/bodies.ts';
 import type { Region } from './animal-nav.ts';
 
-export const WADERS = new Set<SpeciesId>(['painted_stork','sandhill_crane','crowned_crane','chilean_flamingo','flamingo','scarlet_ibis','shoebill']);
+export const WADERS = new Set<SpeciesId>(['painted_stork','sandhill_crane','red_crowned_crane','crowned_crane','chilean_flamingo','flamingo','scarlet_ibis','shoebill']);
 export const BATHERS = new Set<SpeciesId>([
   'warthog','red_river_hog','hippo','pygmy_hippo','white_rhino','black_rhino','indian_rhino',
   'javan_rhino','sumatran_rhino','elephant','asian_elephant','gaur','buffalo','tapir','bairds_tapir','lowland_tapir',

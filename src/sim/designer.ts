@@ -127,6 +127,8 @@ function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:n
   const [base,second,third]=REGIONS[id].landscape.banks;
   const exposed=patch+.04*height;
   switch(id){
+    case 'blossom':
+      return shore<.056||shade>.71?second:patch<.39?'blue_flower_field':shade>.54?third:exposed>.77?'maple_drift':base;
     case 'andes':
       return exposed>.685?second:shade<.474||shore<.028?third:base;
     case 'patagonia':
@@ -226,6 +228,7 @@ export function customLand(d:ZooDesign):FreshLand {
     if(mark==='bridge')t=coast?'salt':lake;
     if(region==='headland'&&t==='salt')t='eelgrass_bay';
     if(region==='floodplain'&&(t==='fresh'||t==='meltwater'))t='oxbow';
+    if(region==='blossom'&&(t==='fresh'||t==='meltwater'))t='jade_stream';
     w.terrain[i]=terrainIndex(t);
     const water=waterAt(w,i);
     if(gate || mark==='path' || mark==='bridge'||row.has(i)||stops.has(i)){
@@ -342,22 +345,35 @@ export function mixBiomes(d:ZooDesign) {
   const n=d.size,seed=seedFrom(d.seed);
   const patches:Record<number,RegionId>={};
   // Give each row the same fraction of land as its share of the
-  // districts. The middle band is deeper to hold the foothills.
+  // districts. Wavy boundaries break up the rows between them.
   const districts:readonly RegionId[][]=[
-    ['rainforest','sierra','headland'],
+    ['rainforest','sierra','headland','blossom'],
     ['deciduous','andes','patagonia','desert'],
     ['redwoods','taiga','floodplain'],
   ];
   d.region??='taiga';
+  const land:{tile:number;across:number;down:number}[]=[];
   for(let y=2;y<n-1;y++)for(let x=2;x<n-2;x++){
     const tile=y*n+x;
     if(!validGround(n,tile)||isGate(n,tile))continue;
     const u=(x+.5)/n,v=(y+.5)/n;
     const across=(u-2/n)/(1-4/n)+.022*wave(1.47*v)+.075*(noise(9*u,6*v,seed+301)-.5);
     const down=(v-2/n)/(1-4/n)+.024*wave(1.92*u)+.068*(noise(6*u,8*v,seed+302)-.5);
-    const row=districts[down<.3?0:down<.7?1:2];
-    const id=row[clamp(Math.floor(row.length*across),0,row.length-1)];
-    if(id!==d.region)patches[tile]=id;
+    land.push({tile,across,down});
+  }
+  // Split by rank in the warped coordinates. A big meander on a
+  // pocket map should never squeeze an entire district out of the mix.
+  land.sort((a,b)=>a.down-b.down);
+  const count=districts.flat().length;
+  let start=0;
+  for(const row of districts){
+    const a=Math.round(start*land.length/count);
+    start+=row.length;
+    const belt=land.slice(a,Math.round(start*land.length/count)).sort((a,b)=>a.across-b.across);
+    for(let i=0;i<belt.length;i++){
+      const id=row[Math.floor(i*row.length/belt.length)];
+      if(id!==d.region)patches[belt[i].tile]=id;
+    }
   }
   d.patches=patches;
 }

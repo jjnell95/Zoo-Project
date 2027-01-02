@@ -118,7 +118,7 @@ export function feet(s: Sim, stop: Stop, r: Region): { x: number; y: number }[] 
     .filter(p => p.x > 0 && p.y > 0 && p.x < w.w && p.y < w.h && r.dry.includes(tileAt(s, p.x, p.y)) && straight(s, stop.x, stop.y, p.x, p.y, 0, 0));
 }
 /** Ropes that make a good home for each of them. More never hurts. */
-const ROPES: Record<TreetopId, number> = { tree_kangaroo: 2, proboscis_monkey: 3, binturong: 2, lion_tailed_macaque: 3, siamang: 3, spider_monkey: 3, tufted_capuchin: 3, black_howler: 2, golden_lion_tamarin: 2, two_toed_sloth: 1 };
+const ROPES: Record<TreetopId, number> = { tree_kangaroo: 2, proboscis_monkey: 3, golden_snub_nosed_monkey: 3, binturong: 2, lion_tailed_macaque: 3, siamang: 3, spider_monkey: 3, tufted_capuchin: 3, black_howler: 2, golden_lion_tamarin: 2, two_toed_sloth: 1 };
 /** How good the climbing is for an animal that lives up there, 0..100, and what would make it better. `extra` counts posts that are only being thought about. */
 export function climbing(s: Sim, exhibit: number, id: TreetopId, extra = 0): { score: number; stops: number; ropes: number; loose: Stop[]; advice: string } {
   const all = groves(s, exhibit), main = all[0] ?? [], loose = all.slice(1).flat(), stops = main.length + extra, ropes = main.reduce((n, p) => n + p.to.length, 0) / 2 + (stops > 1 ? extra : 0), want = ROPES[id], few = want - ropes, ground = region(s, exhibit);

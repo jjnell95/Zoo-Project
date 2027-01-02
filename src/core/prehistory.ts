@@ -1,6 +1,7 @@
-import { COAST_IDS, type SpeciesId } from '../content/ids.ts';
+import { THUNDER_ANIMALS, COAST_IDS, type SpeciesId } from '../content/ids.ts';
 import type { SpeciesDef } from './types.ts';
 
+const thunder = new Set<SpeciesId>(THUNDER_ANIMALS);
 const coast = new Set<SpeciesId>(COAST_IDS);
 const seaReptiles = new Set<SpeciesId>([
   'archelon',
@@ -12,9 +13,9 @@ const seaReptiles = new Set<SpeciesId>([
   'elasmosaurus',
   'liopleurodon',
 ]);
-const longNecks = new Set<SpeciesId>(['apatosaurus', 'shunosaurus', 'diplodocus', 'brachiosaurus', 'amargasaurus', 'argentinosaurus']);
-const plated = new Set<SpeciesId>(['borealopelta', 'ankylosaurus', 'edmontonia', 'stegosaurus', 'kentrosaurus']);
-const beaked = new Set<SpeciesId>(['pachyrhinosaurus', 'centrosaurus', 'triceratops', 'styracosaurus', 'protoceratops', 'psittacosaurus']);
+const longNecks = new Set<SpeciesId>(['dreadnoughtus','apatosaurus', 'shunosaurus', 'diplodocus', 'brachiosaurus', 'amargasaurus', 'argentinosaurus']);
+const plated = new Set<SpeciesId>(['sauropelta','borealopelta', 'ankylosaurus', 'edmontonia', 'stegosaurus', 'kentrosaurus']);
+const beaked = new Set<SpeciesId>(['regaliceratops','pachyrhinosaurus', 'centrosaurus', 'triceratops', 'styracosaurus', 'protoceratops', 'psittacosaurus']);
 
 /** Shared by the adoption catalog, the park directory and the dig ledger. */
 export function fossilGroups({ id, group, water, biome, diet }: SpeciesDef): string[] {
@@ -32,6 +33,7 @@ export function fossilGroups({ id, group, water, biome, diet }: SpeciesDef): str
     return ['Ancient seas', ...tags, family];
   }
   if (biome !== 'mesozoic') return ['Ice Age'];
+  if (thunder.has(id)) tags.push('Thunder Basin','New arrivals');
   if (id !== 'dimetrodon') tags.push('Dinosaurs');
   if (longNecks.has(id)) tags.push('Sauropods');
   if (plated.has(id)) tags.push('Armored dinosaurs');
@@ -40,6 +42,9 @@ export function fossilGroups({ id, group, water, biome, diet }: SpeciesDef): str
 }
 
 const findBy: Partial<Record<SpeciesId, string>> = {
+  dreadnoughtus:'titanosaur titanosaurian giant long neck',carcharodontosaurus:'shark toothed carcharodontosaur hunter',
+  regaliceratops:'crowned horned dinosaur frill',ouranosaurus:'sail back iguanodont',gigantoraptor:'giant feathered oviraptor',
+  sauropelta:'armored dinosaur nodosaur spikes',
   eurypterus: 'sea scorpion eurypterid',
   asteroceras: 'ammonite spiral shell',
   anomalocaris: 'radiodont',

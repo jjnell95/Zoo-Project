@@ -27,6 +27,7 @@ const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   trumpeter_swan: { swim: 8 },black_swan:{swim:8},black_necked_swan:{swim:8},
   mallard:{swim:7},wood_duck:{swim:6},mandarin_duck:{swim:6},shoveler:{swim:9},pintail:{swim:8},
   hooded_merganser:{swim:10},ruddy_duck:{swim:11},canada_goose:{swim:4},bar_headed_goose:{swim:4},nene:{swim:1.4},
+  red_crowned_crane: { swim: 3.15 },
   sandhill_crane: { swim: 2.9 },
   crowned_crane: { swim: 2.3 },
   platypus: { swim: 7, idle: true },

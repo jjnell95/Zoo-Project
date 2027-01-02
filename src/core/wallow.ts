@@ -18,8 +18,8 @@ export function wallowAt(left:number){
 export type Wallow=ReturnType<typeof wallowAt>;
 
 export const DUST_TICKS=88;
-const FLANK=new Set<SpeciesId>(['elephant','asian_elephant','mammoth','hippo','javan_rhino','sumatran_rhino',
-  'elasmotherium','white_rhino','woolly_rhino','elk','gaur','bison','camel','dromedary','wildebeest']);
+const FLANK=new Set<SpeciesId>(['forest_elephant','elephant','asian_elephant','mammoth','hippo','javan_rhino','sumatran_rhino',
+  'wild_water_buffalo','giant_forest_hog','elasmotherium','white_rhino','woolly_rhino','elk','gaur','bison','camel','dromedary','wildebeest']);
 
 /** An animal with antlers or a broad back rubs one side. Lighter
  * animals rock through the shoulder and alternate the tucked legs. */

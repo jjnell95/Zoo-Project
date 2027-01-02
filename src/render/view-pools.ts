@@ -39,7 +39,8 @@ export class PoolSheet {
       if (key === 'fresh_pool' || key === 'salt_pool') out[i + 3] = 255;
       if (key === 'fresh_ford') out[n + i] = 255;
       if (key === 'salt_shelf') out[n + i + 1] = 255;
-      if (key === 'fresh' || key === 'fresh_ford' || key === 'fresh_pool' || key === 'oxbow') out[n + i + 2] = 255;
+      if (key === 'fresh' || key === 'jade_stream' || key === 'fresh_ford' || key === 'fresh_pool' || key === 'oxbow') out[n + i + 2] = 255;
+      if (key === 'jade_stream') out[n + i + 3] = 255;
       const a = light[id], b = dark[id], j = n * 2 + i;
       out[j] = byte(a.r); out[j + 1] = byte(a.g); out[j + 2] = byte(a.b);
       out[j + n] = byte(b.r); out[j + n + 1] = byte(b.g); out[j + n + 2] = byte(b.b);

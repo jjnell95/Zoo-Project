@@ -8,7 +8,7 @@ import { pawLeg, toeLeg } from './animals-limbs.ts';
 const INK = '#1F1A20', TAU = Math.PI * 2;
 /** Bars across the back, pointed below. Each is x, top, how far down it comes, width, and how far the point is swept back. */
 const bars = (s: Shape, c: string, list: [number, number, number, number, number][]) => { for (const [x, y, d, w, k] of list) { s.stamp(stripe([[x, y + 0.1], [x - k * 0.45, y - d * 0.5], [x - k, y - d]], [w, w * 0.9, 0]), c); s.stamp([[x - w / 2, -d * 0.3], [x + w / 2, -d * 0.3], [x + w / 2, d * 0.3], [x - w / 2, d * 0.3]], c, { from: 'top', min: 0.72 }); } };
-const DINO: Partial<Plan> = { skin: 'hide', tail: 'sway', tailRun: 0.08, tailRest: 0.04, tailUp: 0.15, walkNeck: 0, runNeck: 0, heave: 0.02, look: 0.8, shy: 0.35, oneLeg: 0 };
+export const DINO: Partial<Plan> = { skin: 'hide', tail: 'sway', tailRun: 0.08, tailRest: 0.04, tailUp: 0.15, walkNeck: 0, runNeck: 0, heave: 0.02, look: 0.8, shy: 0.35, oneLeg: 0 };
 
 /* ------------------------------------------------------------------ Tyrannosaurus */
 const RUST_D = '#6B3227', RUST = '#A35638', BUFF = '#E8D1A4', BAR = '#43222A', AMBER = '#E3A83A';

@@ -5,7 +5,7 @@ import { CANYON_ANIMALS, SPECIES } from '../src/content/index.ts';
 import { FieldStars } from '../src/ui/field-stars.ts';
 import { cameraRoutes, SHOWCASE } from '../src/ui/camera-routes.ts';
 import { FIELD_TOTAL, momentOf } from '../src/core/field-moments.ts';
-import { ISLAND_ANIMALS,AURORA_ANIMALS } from '../src/content/ids.ts';
+import { LIVING_GIANTS,MYTH_ANIMALS,THUNDER_ANIMALS,BLOSSOM_ANIMALS,ISLAND_ANIMALS,AURORA_ANIMALS } from '../src/content/ids.ts';
 import { FIELD_ACTIONS } from '../src/core/wildlife.ts';
 import { openStore } from '../src/saves.ts';
 import { naturePlan, plansForRegion } from '../src/sim/nature-plans.ts';
@@ -75,7 +75,7 @@ test('Canyon Creek opens with a complete walk, working talks and guests who see 
 });
 
 test('all four canyon sightings earn stars alongside the existing field book',async()=>{
-  const prior=[...ISLAND_ANIMALS,...AURORA_ANIMALS];
+  const prior=[...LIVING_GIANTS,...MYTH_ANIMALS,...THUNDER_ANIMALS,...BLOSSOM_ANIMALS,...ISLAND_ANIMALS,...AURORA_ANIMALS];
   let stored=JSON.stringify(prior);
   const shelf={getItem:()=>stored,setItem:(_key:string,value:string)=>{stored=value;}};
   const stars=new FieldStars(shelf);

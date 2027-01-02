@@ -26,6 +26,8 @@ import { hash2 } from '../core/rng.ts';
 import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLevel } from '../core/grid.ts';
 import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
+import { MOONSTONE } from './models-landmarks.ts';
+import { RICE_PAPER } from './models-blossom-gardens.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
 import { trays } from '../sim/meals.ts';
 import { traySurface } from './animals-meal.ts';
@@ -240,6 +242,8 @@ if (isLeaf) {
 
 if (uSnow > 0.03 && vInst.a >= 1.0 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
+if (vGlow == 9. && uLamps > 0.) totalEmissiveRadiance += vec3(.19, .76, 1.) * (1.14 * sqrt(uLamps));
+if (vGlow == 8. && uLamps > 0.) totalEmissiveRadiance += vec3(1., .48, .125) * (1.25 * sqrt(uLamps));
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.142, 0.159, 0.094);`;
 
@@ -302,23 +306,31 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
   const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
-  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' || d.needs === 'tidal' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  const crystal=id==='moon_crystals'||id==='elephant_fountain';
+  const paper = crystal || id==='starfall_keep'||id==='titan_fossil'||id === 'stone_lantern' || id === 'garden_pagoda';
+  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = paper ? 0 : d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' || d.needs === 'tidal' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
   // The unused light channel on plant meshes selects the material.
   const ice = ['ice_slab', 'iceberg', 'ice_arch', 'serac'].includes(id);
   const rock = d.kind === 'rock' && !ice && !['amethyst', 'obsidian', 'geode'].includes(id);
   const trunk = d.kind === 'tree';
-  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : id === 'giant_clam' ? 7 : /anemone|bubble_coral/.test(id) ? 4 :
+  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : id === 'giant_clam' ? 7 : /anemone$|bubble_coral/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
   const layer = ice ? 6 : id==='hollow_log'||id==='nurse_log'||id==='basking_branch' ? 16 : trunk ? (/pine|spruce|redwood|sequoia|cedar|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
+  if (paper) {
+    const { color, aGlow } = g.attributes, pane = new THREE.Color(crystal?MOONSTONE:RICE_PAPER);
+    for (let i=0; i<color.count; i++)
+      if (Math.abs(color.getX(i)-pane.r)+Math.abs(color.getY(i)-pane.g)+Math.abs(color.getZ(i)-pane.b)<.001)
+        aGlow.setX(i,crystal?9:8);
+  }
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;
 }
 /** Half a tile of what runs along a path. Hedges and flowers are leafy, the rest is plain. */
 export function edgingShape(id: EdgingId, kind: number, season: Season): THREE.BufferGeometry {
   const leaves = GROWS.has(id), key = `edging:${id}:${kind}:${leaves ? season : ''}`, have = shapes.get(key); if (have) return have;
-  const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', id==='rope'&&kind===PIER_RAIL?(_x,y,z)=>y>.23&&y<.26&&z>.026?1:0:()=>0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
+  const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', id==='lacquer'?(_x,y)=>y>.239&&y<.2864?1:0:id==='rope'&&kind===PIER_RAIL?(_x,y,z)=>y>.23&&y<.26&&z>.026?1:0:()=>0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
   g.computeBoundingBox(); g.computeBoundingSphere(); shapes.set(key, g); return g;
 }
 /** `dyes` says which faces take paint. */

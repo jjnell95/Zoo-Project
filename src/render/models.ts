@@ -1,5 +1,8 @@
 import { CURRENT_MODELS } from './models-currents.ts';
 import { LAND_SHELTERS, MARINE_SHELTERS } from './models-shelters.ts';
+import { LANDMARK_MODELS } from './models-landmarks.ts';
+import { VALLEY_GARDENS } from './models-blossom-gardens.ts';
+import { VALLEY_TREES } from './models-blossom-trees.ts';
 import { SHORE_GARDENS } from './models-island-gardens.ts';
 import { CANOPY_TREES } from './models-island-trees.ts';
 import { TROPICS } from './models-tropics.ts';
@@ -62,7 +65,7 @@ const afterLedge = PROP_IDS.indexOf('sun_ledge') + 1;
 const seeds = new Map<PropId, number>();
 PROP_IDS.forEach((id, i) => seeds.set(id, i));
 RELIC_IDS.forEach((id, i) => seeds.set(id, afterLedge + i));
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...AQUASCAPES, ...WATER_PLANTS, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE, ...TAIGA_PLANTS, ...RAINFOREST_PLANTS, ...DECIDUOUS_PLANTS, ...DESERT_PLANTS, ...SIERRA, ...TROPICS, ...WILD_BEDS, ...ANDES_PLANTS, ...CANOPY_TREES, ...SHORE_GARDENS };
+const GROW: Record<PropId, Grow> = { ...LANDMARK_MODELS, ...VALLEY_TREES, ...VALLEY_GARDENS, ...TREES, ...PLANTS, ...WATER, ...REEF, ...AQUASCAPES, ...WATER_PLANTS, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE, ...TAIGA_PLANTS, ...RAINFOREST_PLANTS, ...DECIDUOUS_PLANTS, ...DESERT_PLANTS, ...SIERRA, ...TROPICS, ...WILD_BEDS, ...ANDES_PLANTS, ...CANOPY_TREES, ...SHORE_GARDENS };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 
