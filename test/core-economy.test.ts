@@ -44,7 +44,7 @@ test('loading refuses nonsense in plain words and forgives what is only out of d
   assert.throws(() => loadSim(alter(o => { o.world.w = 1e6; })), /damaged/);
   const old = loadSim(alter(o => {
     const cell = (l: any, key: string) => l.keys[0].indexOf(key) + 1;
-    o.lists.props.rows[0][cell(o.lists.props, 'def')] = 'triffid'; o.lists.buildings.rows[2][cell(o.lists.buildings, 'def')] = 'ghost_train'; o.lists.animals.rows[0][cell(o.lists.animals, 'species')] = 'unicorn';
+    o.lists.props.rows[0][cell(o.lists.props, 'def')] = 'triffid'; o.lists.buildings.rows[2][cell(o.lists.buildings, 'def')] = 'ghost_train'; o.lists.animals.rows[0][cell(o.lists.animals, 'species')] = 'missing_species_for_test';
     o.rest.research.done.push('alchemy'); o.rest.research.queue.push('alchemy'); delete o.rest.books; o.rest.scenario = 'gone';
   }));
   assert.equal(old.state.animals.length, s.state.animals.length - 1); assert.equal(old.state.buildings.length, s.state.buildings.length - 1); assert.ok(!old.state.research.done.includes('alchemy')); assert.equal(old.scenario.id, 'sandbox'); run(old, 1300); sound(old.state);

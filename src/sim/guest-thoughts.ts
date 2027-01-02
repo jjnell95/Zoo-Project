@@ -128,7 +128,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   basking_shark:['All that room in its mouth for tiny plankton!'],
   wels_catfish:['I counted six whiskers.'],
   giant_oarfish:['Like a silver ribbon with a bright red edge.'],
-  dreadnoughtus:['I had to look up twice to find its head.','That tail goes on forever!'],
+  dreadnoughtus:['I had to look up twice to find its head.','The tail is still here and the head is halfway across the pond!'],
   carcharodontosaurus:['Those teeth look like saw blades.'],
   ouranosaurus:['I could see its sail from the other side of the path.'],
   regaliceratops:['That frill looks like a crown.'],

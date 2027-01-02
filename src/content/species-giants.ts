@@ -65,6 +65,6 @@ export const GIANT_LIFE:Record<LivingGiant,SpeciesDef>={
     designNote:'Build a deep tank with a broad stretch of open water. Watch its silver sides from a glass gallery.',
     cost:3500,release:63,popularity:91,babyAppeal:1.85,lifespan:23,maturity:4,gestation:4,litter:[1,2],breed:.078,
     size:1.94,space:65,spaceEach:24,groupMin:1,groupMax:5,terrain:{sand:.89,reef:.11},
-    foliage:.14,rocks:.24,flight:4.5,force:22,danger:0,prey:['seahorse','firefish','mandarinfish'],mixes:['sunfish'],foodCost:60,speed:.492,
+    foliage:.14,rocks:.24,flight:4.5,force:22,danger:0,prey:['seahorse','leafy_seadragon','firefish','mandarinfish'],mixes:['sunfish'],foodCost:60,speed:.492,
   },
 };

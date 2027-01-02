@@ -101,9 +101,9 @@ test('whom an exhibit is for is saved with it, and nonsense in a save is dropped
   assert.equal(s.preview({ type: 'planFor', exhibit: e.id, species: 'zebra' }).ok, true); assert.equal(written(s), before, 'asking changes nothing');
   must(s, { type: 'planFor', exhibit: e.id, species: 'zebra' }); const text = saveSim(s), back = loadSim(text);
   assert.equal(planOf(back, e.id), 'zebra'); assert.equal(saveSim(back), text); assert.deepEqual(readiness(back, e.id, planOf(back, e.id))!.species, ['zebra']);
-  for (const odd of ['"unicorn"', '"constructor"', '42', 'null', '{}']) { const bad = text.replace('"zebra"', odd); assert.notEqual(bad, text); const l = loadSim(bad); assert.equal(planOf(l, e.id), undefined, odd); assert.equal(l.state.exhibits.length, 1); }
+  for (const odd of ['"missing_species_for_test"', '"constructor"', '42', 'null', '{}']) { const bad = text.replace('"zebra"', odd); assert.notEqual(bad, text); const l = loadSim(bad); assert.equal(planOf(l, e.id), undefined, odd); assert.equal(l.state.exhibits.length, 1); }
   assert.equal(planOf(loadSim(before), e.id), undefined, 'an old save knows of no plan'); assert.equal(saveSim(loadSim(before)), before);
-  for (const species of ['unicorn', 'constructor'] as unknown as SpeciesId[]) assert.equal(s.apply({ type: 'planFor', exhibit: e.id, species }).ok, false);
+  for (const species of ['missing_species_for_test', 'constructor'] as unknown as SpeciesId[]) assert.equal(s.apply({ type: 'planFor', exhibit: e.id, species }).ok, false);
   assert.equal(s.apply({ type: 'planFor', exhibit: 999, species: 'lion' }).ok, false); assert.equal(planOf(s, e.id), 'zebra');
   must(s, { type: 'planFor', exhibit: e.id, species: null }); assert.equal(written(s), before, 'and taken back it leaves no trace');
 });

@@ -113,7 +113,7 @@ const NAMES = ['', '   ', 'Duchess', '<img src=x onerror=alert(1)>', '~0', '~~',
 export function anyCommand(s: Sim, r: Dice): Command {
   const st = s.state, w = st.world, wrong = r.next() < 0.17, odd = () => r.of(ODD);
   const X = () => 1 + r.int(w.w - 2), Y = () => 1 + r.int(w.h - 2), id = (l: { id: number }[]) => (wrong && r.next() < 0.5 ? r.of([...ODD, 7]) : l.length ? r.of(l).id : 1);
-  const bogus = (l: readonly string[]) => (wrong && r.next() < 0.4 ? r.of(['', 'unicorn', 'constructor', '__proto__', 'toString']) : r.of(l)) as never;
+  const bogus = (l: readonly string[]) => (wrong && r.next() < 0.4 ? r.of(['', 'missing_species_for_test', 'constructor', '__proto__', 'toString']) : r.of(l)) as never;
   const box = () => { const x = X(), y = Y(), bw = 1 + r.int(7), bh = 1 + r.int(7), t: number[] = []; for (let j = y; j < Math.min(w.h, y + bh); j++) for (let i = x; i < Math.min(w.w, x + bw); i++) t.push(j * w.w + i); if (wrong) t.push(odd(), t[0], t[0]); return t; };
   const run = () => { let x = X(), y = Y(); const t: number[] = [], across = r.next() < 0.5; for (let i = 0; i < 3 + r.int(14) && x < w.w && y < w.h; i++) { t.push(y * w.w + x); if (across) x++; else y++; } return t; };
   const ring = () => {

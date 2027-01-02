@@ -114,7 +114,7 @@ test('the day is saved with the party, is small, and a bad one costs nobody thei
   // An old save has no such list, and parties in it start one.
   for (const g of s.state.guests) delete g.visit?.day;
   const old = loadSim(saveSim(s)); assert.equal(all(old).length, 0); run(old, 200); assert.ok(all(old).length > 0);
-  const good: Moment = ['saw', 5, 3, 'zebra', 1, ''], bad: unknown[] = [null, 7, 'saw', {}, [], ['saw'], ['ate', 5, 3, 'zebra', 1, ''], ['saw', 5, 3, 'unicorn', 1, ''], ['saw', 5, 3, 'constructor', 1, ''], ['saw', NaN, 3, 'zebra', 1, ''], ['saw', 5, -3, 'zebra', 1, ''], ['saw', 5, 3, 'zebra', 0, ''], ['saw', 5, 3, 'zebra', 1, 'x'.repeat(9999)], ['need', 5, 0, 'fame', 1, 'none'], ['food', 5, 0, '', 1, ''], ['toString', 5, 0, '', 1, '']];
+  const good: Moment = ['saw', 5, 3, 'zebra', 1, ''], bad: unknown[] = [null, 7, 'saw', {}, [], ['saw'], ['ate', 5, 3, 'zebra', 1, ''], ['saw', 5, 3, 'missing_species_for_test', 1, ''], ['saw', 5, 3, 'constructor', 1, ''], ['saw', NaN, 3, 'zebra', 1, ''], ['saw', 5, -3, 'zebra', 1, ''], ['saw', 5, 3, 'zebra', 0, ''], ['saw', 5, 3, 'zebra', 1, 'x'.repeat(9999)], ['need', 5, 0, 'fame', 1, 'none'], ['food', 5, 0, '', 1, ''], ['toString', 5, 0, '', 1, '']];
   for (const [given, kept] of [['x', undefined], [{}, undefined], [null, undefined], [bad, undefined], [[...bad, good], [good]], [Array(5000).fill(good), Array(MOST).fill(good)]] as const) {
     const q = JSON.parse(text), row = q.lists.guests.rows[0], at = q.lists.guests.keys[row[0]].indexOf('visit') + 1; row[at].day = given;
     const back = loadSim(JSON.stringify(q)), g = back.state.guests[0]; assert.deepEqual(g.visit!.day, kept); assert.equal(g.visit!.plan, row[at].plan, 'the rest of the visit is kept'); run(back, 40);

@@ -42,6 +42,10 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  forest_elephant:[1.15,1.165,1.323,1.309,1.055],
+  dreadnoughtus:[1.41,1.779,1.8,1.717,1.541],
+  ouranosaurus:[.74,.972,1.026,1.005,.949],
+  sauropelta:[.37,.842,.882,.908,.894],
   huemul:[.774,.673,.732,.708,.531],
   golden_takin:[.632,.645,.719,.731,.715],
   golden_snub_nosed_monkey:[.389,.29,.34,.353,.29],
@@ -72,6 +76,9 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
 };
 /** Adult female size relative to the male, used when reaching for food. */
 const COWS: Partial<Record<SpeciesId, number>> = {
+  forest_elephant:.89,wild_water_buffalo:.867,giant_forest_hog:.809,basking_shark:1.064,
+  dreadnoughtus:1.035,carcharodontosaurus:1.044,ouranosaurus:.948,regaliceratops:.916,gigantoraptor:.936,sauropelta:.966,
+  dragon:.932,griffin:.938,unicorn:.963,phoenix:.976,nine_tailed_fox:.926,hydra:1.032,kraken:1.024,hippocampus:.924,
   red_crowned_crane:.945,sika_deer:.854,golden_pheasant:.881,tanuki:.96,golden_snub_nosed_monkey:.816,golden_takin:.863,
   bobcat:.91,jackrabbit:1.064,ringtail:.89,gambels_quail:.97,
   quokka:.919,numbat:.91,tree_kangaroo:.934,proboscis_monkey:.817,harpy_eagle:1.184,fossa:.86,
