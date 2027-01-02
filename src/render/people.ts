@@ -171,6 +171,12 @@ export class PeopleRenderer {
     });
     if (p.poncho) this.clothe(g, p);      // a new hat, or an umbrella, may change who needs one
   }
+  /** Free seats for those of the party without one, looked for from a place of their own so that a house fills up all over. */
+  private claim(p: Party, party: number, house: number, count: number): void {
+    let set = this.taken.get(house); if (!set) this.taken.set(house, set = new Set()); if (set.size >= count) return;
+    let k = Math.floor(hash2(party, house, 27) * count);
+    for (let tries = 0; p.slots.length < p.size && tries < count; tries++, k = (k + 1) % count) if (!set.has(k)) { set.add(k); p.slots.push(k); }
+  }
   private leave(p: Party): void { if (!p.slots.length) return; const set = this.taken.get(Number(p.place.split(':')[1])); if (set) for (const s of p.slots) set.delete(s); p.slots = []; }
 
   /** Point `back` tiles behind the party along the way it came, with the direction of travel there. */
@@ -201,7 +207,9 @@ export class PeopleRenderer {
     const clock=sim.state.tick-1+alpha;
     const onSteps=aisle?(aisle.leaving===undefined?clock-aisle.entered:
       Math.min(STAIRS,aisle.leaving-aisle.entered)-(clock-aisle.leaving)):STAIRS;
-    if (!inAudience && this.cull && !this.cull.sees(x, groundY(w, x, y), y, this.cull.figureMargin)) {      // out of the picture: give up the seat and start afresh on the way back in
+    // Those at the top of the big wheel are still in the picture when its foot is not, so whoever is in a building is looked for up to its roof.
+    const roof = g.state === 'use' && g.goal.type === 'building' ? sim.d.byId.building(g.goal.id) : undefined, up = roof ? BUILDINGS[roof.def].height / 2 + 0.4 : 0;
+    if (!inAudience && this.cull && !this.cull.sees(x, groundY(w, x, y) + up, y, this.cull.figureMargin + up)) {      // out of the picture: give up the seat and start afresh on the way back in
       if (p.place) { this.leave(p); p.place = ''; p.seen = -1; p.still = afoot ? 0 : 1; for (const b of p.bodies) b.fresh = true; } return;
     }
     this.shelter(g, p, sim, x, y); this.load(g, p, sim);
@@ -224,6 +232,9 @@ export class PeopleRenderer {
     const leader=deck?g.members.findIndex(m=>m.kind!=='child'):-1;
     const offering=queue===0&&deck?presenting(deck,clock):0;
     const place = house ? `${mode}:${house.id}` : 'open', changed = place !== p.place;
+    // The simulation hands out the seats of these itself. Everywhere else it is first come, first served.
+    const booked = !!house && (house.def === 'cedar_terrace' || !!theatre || !!g.visit && (isWatch(house.def) ||
+      house.def === 'manta_gliders' && g.goal.id === house.id && g.visit.gliders?.length === n));
     if (changed) {
       this.leave(p); p.place = place;
       if(house?.def==='cedar_terrace'&&seats&&g.visit){
@@ -236,13 +247,16 @@ export class PeopleRenderer {
       else if(house?.def==='manta_gliders'&&g.goal.id===house.id&&g.visit?.gliders?.length===n)
         p.slots=[...g.visit.gliders];
       else if(theatre&&aisle?.seats?.length===n) p.slots=[...aisle.seats];
-      else if (house && seats) { let set = this.taken.get(house.id); if (!set) this.taken.set(house.id, set = new Set()); let k = Math.floor(hash2(g.id, house.id, 27) * seats.length); for (let tries = 0; p.slots.length < n && tries < seats.length; tries++, k = (k + 1) % seats.length) if (!set.has(k)) { set.add(k); p.slots.push(k); } }
+      else if (theatre && seats) this.claim(p, g.id, theatre.id, seats.length);
     }
+    // Whoever finds it full stands about inside, and looks again until a seat is free.
+    const had = p.slots.length; if (house && seats && !booked && had < n) this.claim(p, g.id, house.id, seats.length);
     const D = house && BUILDINGS[house.def], spot = house && buildingSpot(sim, house.def, house.x, house.y, house.rot), a = spot ? spot.turn : 0, ca = Math.cos(a), sa = Math.sin(a), dirX = Math.cos(p.heading), dirZ = Math.sin(p.heading), paved = !house && w.path[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)] > 0;
 
     for (let q = 0; q < n; q++) {
       // The one on somebody's shoulders goes last, once there are shoulders to sit on.
-      const i = p.rider < 0 ? q : q === n - 1 ? p.rider : q < p.rider ? q : q + 1, b = p.bodies[i], riding = !deck && i === p.rider && mode !== 'seat' && mode !== 'bench';
+      const i = p.rider < 0 ? q : q === n - 1 ? p.rider : q < p.rider ? q : q + 1, b = p.bodies[i], stands = mode === 'seat' && !booked && i >= p.slots.length;
+      const riding = !deck && i === p.rider && (mode === 'seat' ? stands && p.mount >= p.slots.length : mode !== 'bench');
       let tx = x + dirX * b.standFwd - dirZ * b.standSide, tz = y + dirZ * b.standFwd + dirX * b.standSide, ty = 0, face = p.heading, seated = false;
       if (!house || !spot || !D) {
         if (still < 1) { this.trace(p, x, y, b.walkBack); const side = b.walkSide + p.lane, h = this.at.h, wx = this.at.x - Math.sin(h) * side, wz = this.at.y + Math.cos(h) * side; tx = wx + (tx - wx) * still; tz = wz + (tz - wz) * still; if (still < 0.5) face = h; }
@@ -264,7 +278,7 @@ export class PeopleRenderer {
         const walk=g.visit?.aviary&&sim.d.byId.exhibit(g.goal.id)?.aviary;
         if(walk?.raised)ty+=canopyHeight(w.w,walk,tx,tz);
       } else {
-        let lx = 0, ly = 0, lz = 0, lh = 0;
+        let lx = 0, ly = 0, lz = 0, lh = 0; const beside = stands && D.w * D.d === 1;
         if(deck&&queue>=0){
           // Split the audience along the rail. Leave space at the stair
           // head and keep the adult with the branch in front.
@@ -279,7 +293,7 @@ export class PeopleRenderer {
         }else if (mode === 'bench') {
           const m = Math.min(3, n); seated = i < 3; lh = Math.PI / 2;
           if (seated) { lx = (i - (m - 1) / 2) * 0.262; ly = SEAT.y + 0.04; lz = SEAT.z - 0.01; } else { lx = i % 2 ? 0.52 : -0.52; lz = 0.12; }
-        } else if (mode === 'seat') {
+        } else if (mode === 'seat' && !stands) {
           const slot=p.slots[i], waiting=house.def==='manta_gliders'&&slot<0;
           const seat=waiting?GLIDER_RAILS[-1-slot]:seats![slot];
           if(!seat)continue;
@@ -298,16 +312,17 @@ export class PeopleRenderer {
             lx += x - x0; ly += y - y0;
           }
         } else {
-          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : house.def==='cedar_terrace'?BOARD_TOP:0.036; lh = p.heading + a;
+          // There is no room to stand on the tile of a picnic table. Those left over wait in front of it, where the party came up.
+          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - (beside ? 0 : 0.2); lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 + (beside ? 0.5 : -0.2)); ly = deck ? DECK_Y : house.def==='cedar_terrace'?BOARD_TOP:0.036; lh = p.heading + a;
         }
         tx = spot.x + ca * lx + sa * lz; tz = spot.z - sa * lx + ca * lz; ty = spot.y + ly; face = lh - a;
-        if (mode === 'bench' && !seated) ty = this.level(sim, tx, tz);
+        if (beside || mode === 'bench' && !seated) ty = this.level(sim, tx, tz);
       }
       if (seated) ty -= BODY.hip * b.outfit.size;
       // A time jump can skip the entire walk up the steps. Never blend a
       // reserved party from the path through the floor during a handoff.
       if(deck&&changed&&offering>0)b.fresh=true;
-      if (b.fresh||theatre&&changed) { b.heading = face; b.ex = b.ey = b.ez = 0; } else if (changed) { b.ex = b.x - tx; b.ey = b.y - ty; b.ez = b.z - tz; }
+      if (b.fresh||theatre&&changed) { b.heading = face; b.ex = b.ey = b.ez = 0; } else if (changed || seats && !booked && i >= had && !stands) { b.ex = b.x - tx; b.ey = b.y - ty; b.ez = b.z - tz; }
       const settle = Math.exp(-dt * 4.5); b.ex *= settle; b.ey *= settle; b.ez *= settle;
       const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(24, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
       b.y = b.fresh ? ny : b.y + (ny - b.y) * near(16, dt); b.x = nx; b.z = nz; b.fresh = false;
@@ -341,7 +356,7 @@ export class PeopleRenderer {
           if(deck.phase==='offering'||clock<deck.since)tool=TWIG;
         }
       }else tool = this.linger(g, p, b, i, time);
-      const extra = deck || seated && p.pram && i === p.mount ? NONE : b.extra; this.hold(b, time, extra);
+      const extra = deck || p.pram && i === p.mount && (seated || mode === 'seat' && !booked && p.rider < p.slots.length) ? NONE : b.extra; this.hold(b, time, extra);
       if (!inAudience&&this.blocksPhoto(b, y0)) continue;
       this.crowd!.add(o, b.x, y0, b.z, b.heading, extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
     }

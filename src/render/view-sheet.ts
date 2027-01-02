@@ -132,8 +132,9 @@ export class Sheet {
   freshen(): void {
     this.soft++;
   }
-  /** Something small has changed inside this block of the world. Only the squares that show some of it are gone over, one now and then, and never in a burst. */
-  touch(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
+  /** Something small has changed inside this block of the world. Only the squares that show some of it are gone over, one now and then, and never in a burst.
+   *  What the player has just done is painted `now`, all of it in the next frame: a paused park goes to sleep before the others have had their turn. */
+  touch(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, now = false): void {
     const l = this.lie, S = this.side;
     if (!S || !this.squares.length) return;
     let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
@@ -143,7 +144,11 @@ export class Sheet {
     }
     // A dot either way for the rounding of the picture plane and the width of a sample.
     const i0 = Math.floor((ax - 2) / S), i1 = Math.floor((bx + 2) / S), j0 = Math.floor((ay - 2) / S), j1 = Math.floor((by + 2) / S);
-    for (const q of this.squares) if (!q.late && q.i >= i0 && q.i <= i1 && q.j >= j0 && q.j <= j1) q.late = ++this.marks;
+    for (const q of this.squares) {
+      if (!(q.i >= i0 && q.i <= i1 && q.j >= j0 && q.j <= j1)) continue;
+      if (now) q.hard = 0;      // never a real coat: those count from 1
+      else if (!q.late) q.late = ++this.marks;
+    }
   }
   private fit(gl: THREE.WebGLRenderer, w: number, h: number): void {
     const side = Math.max(192, Math.ceil(Math.max(w, h) / 5 / 64) * 64),

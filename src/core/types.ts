@@ -549,6 +549,7 @@ export interface Sim {
   apply(cmd: Command): Outcome;
   preview(cmd: Command): Outcome;                     // validity and cost, no mutation
   undo(): Outcome; canUndo(): boolean;                // last construction command
+  lastEdit(): unknown;                                // the step undo would take back: another one after a command means it can be undone
   redo(): Outcome; canRedo(): boolean;                // the last one that was undone, until something else is built
   unlocked(u: Unlockable): boolean;                   // research gate
   /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces.
@@ -618,7 +619,8 @@ export interface View {
   pan(dxPx: number, dyPx: number): void; zoomBy(factor: number, clientX?: number, clientY?: number): void; rotate(dir: 1 | -1): void;
   /** Continuous turn and tilt in the wildlife camera. */
   orbit(dxPx: number, dyPx: number): void;
-  focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null, closeUp?: boolean): void;
+  /** `rot` counts only for the first picture of a park. */
+  focus(x: number, y: number, zoom?: number, rot?: number): void; follow(ref: Ref | null, closeUp?: boolean): void;
   portraitInset?(fraction: number): void;
   vehicle(kind: TransportKind, color: PaintId): string;
   station(kind: TransportKind, color: PaintId, roof?: StationRoof): string;

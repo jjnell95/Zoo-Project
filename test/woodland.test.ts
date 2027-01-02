@@ -17,7 +17,7 @@ test('Planting, undo and redo change only local tree cover in the terrain textur
   const shade = new Shade(), ground = new Ground(new THREE.Scene(), shade, sim, true);
   try {
     const texture = ground.u.uTiles.value!, raw = () => new Uint8Array(texture.image.data as Uint8Array);
-    const empty = raw(), calls: number[][] = [];
+    const empty = raw(), calls: Parameters<typeof ground.sheet.touch>[] = [];
     const touch = ground.sheet.touch.bind(ground.sheet);
     ground.sheet.touch = (...args) => { calls.push(args); touch(...args); };
     must(sim, { type: 'prop', items: [{ def: 'oak', x: 10.5, y: 10.5 }] });
@@ -30,6 +30,7 @@ test('Planting, undo and redo change only local tree cover in the terrain textur
     assert.deepEqual(soil(planted), soil(empty));
     assert.equal(calls.length, 1);
     assert.ok(calls[0][0] < 10 && calls[0][3] > 11 && calls[0][3] < w.w);
+    assert.equal(calls[0][6], true, 'trees do not wait their turn');
     const version = texture.version;
     ground.updateWoodland(sim);
     ground.readTiles(sim);

@@ -51,7 +51,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   // the clicks that started them. Opening another park supersedes both.
   let openingRequest = 0;
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
-  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>, mapFirst = false) {
+  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey> & { rot?: number }, mapFirst = false) {
     openingRequest++;
     // Going back to this zoo's own autosave: writing the abandoned one now would replace the very copy that was asked for.
     if (sim && slot !== autoSlot) void autosave();
@@ -211,9 +211,9 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       try {
         const next = expandZoo(sim, size, region);
         const { dx, dy } = expansionOffset(sim.state.world.w, size);
-        const { x, y, zoom } = view.center();
+        const { x, y, zoom, rot } = view.center();
         adopt(next);
-        view.focus(x + dx, y + dy, zoom);
+        view.focus(x + dx, y + dy, zoom, rot);
         kept = stored = '';
         game.setSpeed(0);
       } catch (e) { return e instanceof Error ? e.message : 'The park could not be expanded.'; }
@@ -222,8 +222,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
       if(!sim)return 'Open a zoo first.';
       try {
         const next=edit?editOpening(sim):playOpening(sim);
-        const {x,y,zoom}=view.center();
-        adopt(next,undefined,{x,y,span:zoom});
+        const {x,y,zoom,rot}=view.center();
+        adopt(next,undefined,{x,y,span:zoom,rot});
         kept=stored='';
         game.setSpeed(edit?0:1);
       } catch(e) {return e instanceof Error?e.message:'That plan could not be opened.';}
