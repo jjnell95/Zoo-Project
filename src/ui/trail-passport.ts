@@ -1,14 +1,16 @@
 import type { GameState, Sim } from '../core/types.ts';
 
 type StoragePair=Pick<Storage,'getItem'|'setItem'>;
+type Park=Pick<GameState,'scenario'|'seed'|'zooName'>;
+const keyOf=(park:Park)=>'mm-walks-1:'+JSON.stringify([park.scenario,park.seed,park.zooName]);
 
 /** One personal stamp per exhibit, shared by routes passing the same stop.
  * Keep visits separate from the park save, just like the field album. */
 export class TrailPassport {
   private marks=new Set<number>();
   private key:string;
-  constructor(park:Pick<GameState,'scenario'|'seed'|'zooName'>,private storage?:StoragePair){
-    this.key='mm-walks-1:'+JSON.stringify([park.scenario,park.seed,park.zooName]);
+  constructor(park:Park,private storage?:StoragePair){
+    this.key=keyOf(park);
     try {this.storage??=localStorage;} catch { /* file or private mode */ }
     this.merge();
   }
@@ -18,6 +20,14 @@ export class TrailPassport {
       if(Array.isArray(ids))for(const id of ids)if(Number.isSafeInteger(id)&&id>0)this.marks.add(id);
     }catch{ /* Preserve a working session even if storage was cleared or damaged. */ }
   }
+  private write(){
+    try{this.storage?.setItem(this.key,JSON.stringify([...this.marks]));}catch{this.storage=undefined;}
+  }
+  /** The park has a new name. Copy the stamps, so an older save under the old name still has them. */
+  rename(park:Park){
+    this.merge();this.key=keyOf(park);this.merge();
+    if(this.marks.size)this.write();
+  }
   get persistent(){return !!this.storage;}
   has(id:number){return this.marks.has(id);}
   count(ids:readonly number[]){return ids.reduce((n,id)=>n+Number(this.has(id)),0);}
@@ -26,7 +36,7 @@ export class TrailPassport {
     this.merge();
     if(this.has(id))return false;
     this.marks.add(id);
-    try{this.storage?.setItem(this.key,JSON.stringify([...this.marks]));}catch{this.storage=undefined;}
+    this.write();
     return true;
   }
 }

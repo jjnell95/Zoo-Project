@@ -26,6 +26,18 @@ import { field, yard, must } from './fixture-people.ts';
 
 const visit=async()=>loadSim(await openStore().unpack(aurora));
 
+test('undoing a new depth at once puts every swimmer back exactly where it was',()=>{
+  const s=field(),room=yard(s,10,15,11,9,'tank_glass','sand');
+  for(const x of [13.5,15.5])spawnAnimal(s,'dolphin','f',x,18.5);
+  for(let i=0;i<60;i++){
+    s.step();
+    const before=saveSim(s);
+    must(s,{type:'tankDepth',exhibit:room.id,depth:5});
+    assert.ok(s.undo().ok);
+    assert.ok(saveSim(s)===before,`moment ${i}`);
+  }
+});
+
 test('depth changes only the selected tank and is reversible, including above-water leaps and bottom dwellers',()=>{
   const s=field(),room=yard(s,10,15,11,9,'tank_glass','sand'),other=yard(s,21,15,9,9,'tank_glass','sand');
   const land=yard(s,32,11,8,8,'glass_wall','jungle');

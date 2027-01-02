@@ -13,6 +13,8 @@ import { btn, iconBtn, refPoint } from './parts.ts';
 import { habitWord } from '../sim/animal-habits.ts';
 import { doing } from './text.ts';
 
+const CAMERA_KEYS=new Set(['Escape','KeyF','KeyT','KeyR','KeyP','KeyK','Space','KeyQ','KeyE','ArrowLeft','ArrowRight']);
+
 /** An unobstructed, live portrait. Zoom and turns are local to this visit.
  * Pausing or renaming an animal is an ordinary change to the game. */
 export class Wildlife {
@@ -336,6 +338,8 @@ export class Wildlife {
     if(e.key!=='Escape'&&e.target instanceof HTMLSelectElement)return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Enter') return;
     const view = this.app.game.view;
+    // The browser keeps its own keys, such as F5 and F11, and Page Down for the field notes.
+    if(!CAMERA_KEYS.has(e.code)&&!['+','=','-'].includes(e.key))return;
     e.preventDefault();
     if (e.repeat) return;
     if(['KeyR','KeyP','KeyK','KeyQ','KeyE'].includes(e.code)||['+','=','-'].includes(e.key))this.tourOn(false);

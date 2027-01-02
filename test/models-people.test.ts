@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
-import { PortraitSight } from '../src/render/view-camera.ts';
-import { PeopleRenderer } from '../src/render/people.ts'; import type { Culler } from '../src/render/view-batch.ts';
+import { PortraitSight, Rig } from '../src/render/view-camera.ts';
+import { PeopleRenderer } from '../src/render/people.ts'; import { Culler } from '../src/render/view-batch.ts';
 import type { Sim, GuestKind, Rot, BuildingId } from '../src/core/types.ts';
 const N = 24;
 function world(over: Record<string, unknown> = {}) {
@@ -112,4 +112,55 @@ test('only people between the camera and its subject step out of a photograph', 
   assert.equal(r.pick(down(5.5, 5.5))?.id, 41);
   assert.equal(r.pick(down(8.5, 8.5))?.id, 9);
   r.dispose();
+});
+
+/** How many of each party were drawn. */
+const shown = (r: PeopleRenderer) => { const q = r as unknown as { marks: Float64Array; drawn: number }, n = new Map<number, number>(); for (let i = 0; i < q.drawn; i++) { const id = q.marks[i * 5 + 4]; n.set(id, (n.get(id) ?? 0) + 1); } return n; };
+const slots = (r: PeopleRenderer, id: number) => (r as unknown as { parties: Map<number, { slots: number[] }> }).parties.get(id)!.slots;
+test('guests who find the cafe full stand about inside, and take a stool as soon as one is free', () => {
+  const r = new PeopleRenderer(new THREE.Scene()), s = world();
+  s.state.buildings.push({ id: 4, def: 'rainforest_cafe', x: 8, y: 8, rot: 0 }); for (let y = 8; y < 10; y++) for (let x = 8; x < 11; x++) s.d.buildingAt[y * N + x] = 4;
+  const use = { state: 'use', goal: { type: 'building', id: 4, tile: 0 } };
+  for (let i = 1; i <= 5; i++) s.state.guests.push(party(i, 9.5, 9.6, ['adult', 'adult', 'adult', 'senior'], use));
+  settle(r, s);
+  for (let i = 1; i <= 5; i++) assert.equal(shown(r).get(i), 4, `party ${i}`);
+  assert.deepEqual([1, 2, 3, 4, 5].map(i => slots(r, i).length), [4, 4, 4, 0, 0]);
+  const q = r as unknown as { marks: Float64Array; drawn: number };
+  for (let i = 0; i < q.drawn; i++) { const x = q.marks[i * 5], z = q.marks[i * 5 + 2]; assert.ok(x > 8 && x < 11 && z > 7.9 && z < 10.1, `${x}, ${z}`); }
+  const stood = Array.from({ length: q.drawn }, (_, i) => [...q.marks.slice(i * 5, i * 5 + 5)]).filter(m => m[4] === 4);
+  s.state.guests.splice(0, 3); r.sync(s, 1, 3.01); r.sync(s, 1, 3.02);
+  const taken = [...slots(r, 4), ...slots(r, 5)]; assert.equal(taken.length, 8); assert.equal(new Set(taken).size, 8);
+  const now = Array.from({ length: q.drawn }, (_, i) => [...q.marks.slice(i * 5, i * 5 + 5)]).filter(m => m[4] === 4);
+  now.forEach((m, i) => assert.ok(Math.hypot(m[0] - stood[i][0], m[2] - stood[i][2]) < 0.3, 'they walk over'));
+  // A child in a stroller is drawn once, whether or not there is a seat for anybody.
+  const t = new PeopleRenderer(new THREE.Scene()); s.state.guests.length = 0;
+  for (let i = 1; i <= 12; i++) s.state.guests.push(party(i, 9.5, 9.6, ['adult', 'child'], use));
+  settle(t, s); const prams = (t as unknown as { parties: Map<number, { pram: boolean; slots: number[] }> }).parties;
+  assert.ok([...prams.values()].some(p => p.pram && !p.slots.length));
+  for (const [id, p] of prams) assert.equal(shown(t).get(id), p.pram && !p.slots.length ? 1 : 2, `party ${id}`);
+  r.dispose(); t.dispose();
+});
+test('whoever finds no room at a picnic table waits in front of it, not on top of those who sit', () => {
+  const r = new PeopleRenderer(new THREE.Scene()), s = world(); s.state.buildings.push({ id: 4, def: 'picnic_table', x: 8, y: 8, rot: 0 }); s.d.buildingAt[8 * N + 8] = 4;
+  for (let i = 1; i <= 2; i++) s.state.guests.push(party(i, 8.5, 9.26, ['adult', 'adult', 'adult', 'adult'], { state: 'rest', goal: { type: 'building', id: 4, tile: 0 } }));
+  settle(r, s); const q = r as unknown as { marks: Float64Array; drawn: number }, at = (id: number, from: number) => Array.from({ length: q.drawn }, (_, i) => q.marks.slice(i * 5, i * 5 + 5)).filter(m => m[4] === id).slice(from);
+  assert.deepEqual([slots(r, 1).length, slots(r, 2).length], [4, 2]); assert.equal(q.drawn, 8);
+  for (const m of at(2, 2)) assert.ok(m[2] > 9 && m[2] < 9.6, `${m[2]}`);
+  for (const m of [...at(1, 0), ...at(2, 0).slice(0, 2)]) assert.ok(m[2] < 9, `${m[2]}`);
+  r.dispose();
+});
+test('riders high on the wheel stay in the picture when its foot is out of it', () => {
+  const r = new PeopleRenderer(new THREE.Scene()), s = world(), rig = new Rig(N, N, 0), v = new THREE.Vector3();
+  s.state.buildings.push({ id: 4, def: 'ferris_wheel', x: 10, y: 10, rot: 0 }); for (let y = 10; y < 12; y++) for (let x = 10; x < 14; x++) s.d.buildingAt[y * N + x] = 4;
+  const at = [12, 11.75] as const; for (let i = 1; i <= 5; i++) s.state.guests.push(party(i, ...at, ['adult', 'adult', 'adult', 'adult'], { state: 'use', goal: { type: 'building', id: 4, tile: 0 } }));
+  s.state.guests.push(party(9, ...at, ['adult'], {}));
+  rig.resize(1200, 800);
+  // Slide up the picture until the ground under the wheel is out of it.
+  let d = 0, cull: Culler; do { cull = new Culler(); rig.place(12 + d, 11 - d, 9); cull.update(rig, Infinity, false); d += 0.02; } while (cull.sees(at[0], 0, at[1], cull.figureMargin) && d < 12);
+  assert.ok(d < 12);
+  r.sync(s, 1, 0); const inside = new Set<number>(), q = r as unknown as { marks: Float64Array; drawn: number };
+  for (let i = 0; i < q.drawn; i++) { v.set(q.marks[i * 5], q.marks[i * 5 + 1] + 0.2, q.marks[i * 5 + 2]).project(rig.camera); if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) inside.add(q.marks[i * 5 + 4]); }
+  assert.ok(inside.size > 0, 'somebody is up there');
+  r.sync(s, 1, 0, cull); for (const id of inside) assert.ok(shown(r).get(id), `party ${id}`);
+  assert.equal(shown(r).get(9), undefined, 'whoever walks past its foot is not drawn'); r.dispose();
 });

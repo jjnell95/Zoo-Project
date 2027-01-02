@@ -121,3 +121,15 @@ test('a scenario keeps chosen tiger coats, partners, paused breeding and the han
   assert.deepEqual(bare.d.byId.building(reel.id)!.course,[-8,0]);
   assert.equal(saveSim(live),original);
 });
+
+test('a scenario keeps the depth and light of a tank, and how roaming staff wait',()=>{
+  const live=field({freeBuild:true}),e=yard(live,12,13,11,9,'tank_glass','sand');
+  ok(live,{type:'tankDepth',exhibit:e.id,depth:5});
+  ok(live,{type:'tankLight',exhibit:e.id,light:'twilight'});
+  ok(live,{type:'reliefPosts',enabled:true});
+  const plan=makePlan(live,{name:'Deep',staff:true,animals:true}),copy=plan.state.exhibits[0];
+  assert.equal(copy.tankDepth,5);
+  assert.equal(copy.tankLight,'twilight');
+  assert.equal(plan.state.reliefPosts,true);
+  const text=saveSim(plan);assert.equal(saveSim(loadSim(text)),text);
+});

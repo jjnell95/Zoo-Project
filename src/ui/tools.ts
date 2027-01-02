@@ -216,8 +216,13 @@ export class Tools {
     if (o.shape) { this.app.prefs.brush = o.shape; savePrefs(this.app.prefs); } if (o.target) { this.opts.landscape = undefined; this.exitPaint(); } this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
-  /** Keep a note of something done, wherever it was ordered from. */
-  note(cmd: Command, name = '') { const d: Deed | null = cmd.type==='prop'&&cmd.garden ? {undo:'the planting'} : cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type==='tankDepth'?{undo:'the aquarium depth'}:cmd.type==='tankLight'?{undo:'the aquarium lighting'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
+  /** Carry out a command from a panel or a sheet, and keep a note of it for undo. */
+  order(cmd: Command): Outcome {
+    const sim = this.app.sim(), name = cmd.type === 'transferAnimal' ? sim.d.byId.animal(cmd.id)?.name : '', was = sim.lastEdit(), o = sim.apply(cmd);
+    if (o.ok) this.note(cmd, name, sim.lastEdit() !== was); return o;
+  }
+  /** Keep a note of something done, wherever it was ordered from. `built` says it can be undone, so it needs a note even without a name of its own. */
+  note(cmd: Command, name = '', built = false) { const d: Deed | null = cmd.type==='prop'&&cmd.garden ? {undo:'the planting'} : cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type==='district'?{undo:'the district palette'}:cmd.type==='tankDepth'?{undo:'the aquarium depth'}:cmd.type==='tankLight'?{undo:'the aquarium lighting'}:cmd.type === 'paint' || cmd.type === 'stain' ? { undo: 'the paint' } : cmd.type === 'zooColors' ? { undo: 'the zoo colors' } : cmd.type==='turnCurrent'?{undo:'the swim direction'}:cmd.type==='lureCourse'?{undo:'the chase course'}:cmd.type==='gardenWalk'?{undo:'the garden walk'}:cmd.type==='guestFacilities'?{undo:'the new guest facilities'}:cmd.type==='standingPlan'?{undo:'the herd sizes'}:cmd.type==='divideExhibit'?{undo:'the new divider'}:cmd.type==='resizeExhibit'?{undo:'the new boundary'}:cmd.type==='exhibitFence'?{undo:'the fence changes'}:cmd.type === 'feedingSpot' ? { undo:'the feeding spot' } : cmd.type === 'terrain' ? { undo:'the terrain' } : cmd.type === 'path' ? { undo:'the path' } : cmd.type === 'stamp' ? { undo:cmd.print.rooms.length?'the habitat':'the plaza' } : cmd.type === 'transport' || cmd.type === 'removeLine' ? { undo: 'the transport change' } : cmd.type === 'renovate' ? { undo: 'the remodel' } : cmd.type === 'showAward' ? { undo: 'the award on the trophy' } : cmd.type === 'signWords' ? { undo: 'the words on the sign' } : cmd.type === 'furnish' ? { undo: 'the furnishing' } : cmd.type === 'aviary' ? { undo: 'the aviary walk' } : cmd.type === 'gallery' ? { undo: 'the aquarium passage' } : cmd.type === 'stylePlants' ? { undo: 'the plant changes' } : cmd.type === 'marineProgram' ? { undo: 'the show program' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); else if (built) this.done({ undo: 'the last change' }); }
   /** Something done elsewhere that undo cannot take back. It says so once before it goes on to older work. */
   stays(text: string) { this.done({ stays: text }); }
   private done(d: Deed) { if ('undo' in d) this.undone = []; this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
@@ -334,7 +339,7 @@ export class Tools {
     this.shift = e.shiftKey; this.touch = e.pointerType === 'touch'; this.app.root.classList.toggle('is-touch', this.touch);
     const p: Ptr = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, type: e.pointerType, mode: 'none', button: e.button, moved: false, held: this.hold };
     this.ptrs.set(e.pointerId, p); this.at = { x: e.clientX, y: e.clientY };
-    if (this.ptrs.size === 2 && this.touch) {                 // second finger: whatever the first was doing, it is a camera move now
+    if (this.ptrs.size >= 2 && this.touch) {                  // a second finger, or a stray third: whatever the first was doing, it is a camera move now
       this.stroke = null; for (const q of this.ptrs.values()) q.mode = 'pinch'; this.pinch = null; this.clearGhost(); return;
     }
     if (e.button !== 0 || !this.tool || this.hold) { p.mode = 'pan'; this.used ||= this.hold; this.app.follow(null); return; }
@@ -948,7 +953,13 @@ export class Tools {
   frame(dt: number) {
     if(this.locating)return;
     this.markFront(); this.linger(dt); if (!this.tool || this.hold) return; this.stale += dt;
+    const gone = this.gone(); if (gone) { this.set(null); this.app.toast(gone, 'info'); return; }
     if ((this.dirty || this.stale > 0.5) && (this.at || this.pinned) && ![...this.ptrs.values()].some(p => p.mode === 'pinch' || p.mode === 'pan')) this.refresh();
+  }
+  /** Why whoever is being carried can no longer be put down: guests go home, and animals may leave meanwhile. */
+  private gone(): string {
+    const t = this.tool!, d = this.app.sim().d.byId;
+    return t.kind === 'moveGuest' && !d.group(t.guest) ? 'They have already gone home.' : t.kind === 'moveAnimal' && !d.animal(t.animal) ? 'That animal is no longer in the zoo.' : t.kind === 'moveStaff' && !d.staff(t.staff) ? 'They no longer work here.' : '';
   }
   /** A pointer to the tile people come in from: of the building in hand, or of the chosen one while no path reaches it. */
   private markFront() {

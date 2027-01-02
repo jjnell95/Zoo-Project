@@ -158,14 +158,17 @@ export function tickShows(s: Sim): void {
     }
     const w=b.show??=emptyShow(now+GATHER+AGAIN);
     if (w.until) {
-      if (now>=w.until || !b.open) { finish(s,b,now>=w.until); continue; }
+      // Undoing a sale can bring a stadium back long after its show was due to end. That show never finished.
+      if (now>=w.until || !b.open) { finish(s,b,now===w.until); continue; }
       // Stop for a sick or moved animal even after the show has begun.
       const tank=s.d.byId.exhibit(w.tank);
       const out=w.performers.some(id=>{
         const a=s.d.byId.animal(id);
         return !a || a.exhibit!==w.tank || a.escaped || a.sick || a.sedated>now || a.energy<18 || a.health<45;
       });
-      if (out || !tank?.tank || stageDistance(s,b,tank)>REACH) finish(s,b,false);
+      // The cast went home when the stadium was sold, and an undo does not call them back.
+      const gone=!w.performers.some(id=>s.d.byId.animal(id)?.act==='show');
+      if (out || gone || !tank?.tank || stageDistance(s,b,tank)>REACH) finish(s,b,false);
       continue;
     }
     if (!w.tank) {
@@ -177,6 +180,7 @@ export function tickShows(s: Sim): void {
         w.next=b.program?.days==='monthly'?w.next+TICKS_PER_MONTH:now+GATHER+AGAIN;
         const a=tank && s.d.animalsIn(tank.id).find(o=>canStar(o)&&(!b.program?.cast.length||b.program.cast.includes(o.id)));
         if (a) sorry(s,b,a);
+        else if (tank && b.program?.cast.length) recast(s,b);
         continue;
       }
       openDoors(s,b,w,tank);
@@ -221,9 +225,18 @@ function finish(s: Sim, b: Building, complete:boolean): void {
   pace(b,w);
   if (w.gap===0) w.next=0;
 }
-function sorry(s: Sim, b: Building, a: Animal): void {
-  if (b.toldShow !== undefined && s.state.tick - b.toldShow < 2 * TICKS_PER_MONTH) return;
+/** Word of a missed show goes out once every two months at most. */
+function quiet(s: Sim, b: Building): boolean {
+  if (b.toldShow !== undefined && s.state.tick - b.toldShow < 2 * TICKS_PER_MONTH) return true;
   b.toldShow = s.state.tick;
+  return false;
+}
+/** Everybody the player picked has left the tank. */
+function recast(s: Sim, b: Building): void {
+  if (!quiet(s,b)) s.say('info', `${b.program!.title} has no performers left. Choose a new cast.`, middle(b), { type: 'building', id: b.id });
+}
+function sorry(s: Sim, b: Building, a: Animal): void {
+  if (quiet(s,b)) return;
   const [one, many] = spoken(a.species), several = s.d.animalsIn(a.exhibit).filter(o => o.species === a.species).length > 1, why = resting(s,a,b).toLowerCase().replace(/^needs quiet$/, 'in need of quiet') || 'resting';
   s.say('info', `No show today. The ${several ? many : one} ${several ? 'are' : 'is'} ${why}.`, middle(b), { type: 'building', id: b.id });
 }
@@ -236,6 +249,8 @@ export function performancePose(s: Sim, a: Animal, alpha:number) {
   if (!w?.bill || !w.until) return;
   return displayPose(w.bill,a.species,s.state.tick-w.next-1+alpha,w.performers.indexOf(a.id),w.performers.length,depthOf(s,a.exhibit));
 }
+/** Is the show this animal is in still on? Selling the stadium ends it with nobody left to send the cast home. */
+export const onBill = (s: Sim, a: Animal): boolean => stadiums(s).some(b => b.show?.performers.includes(a.id));
 /** One tick of a performer. They go round in a ring at the deepest part of the tank, near the seats, and come out of the water by turns, and all at once at the end. */
 export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   const b = stadiums(s).find(q => q.show?.performers.includes(a.id)), w = b?.show, ex = s.d.byId.exhibit(a.exhibit);

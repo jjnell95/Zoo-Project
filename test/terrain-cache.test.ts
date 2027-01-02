@@ -236,10 +236,24 @@ test('a small change goes over only the squares that show it, one at a time, and
   sheet.dispose();
 });
 
+test('planting repaints every square it shows on in the next frame, even one already waiting its turn', () => {
+  const sheet = new Sheet(), camera = new THREE.OrthographicCamera(0, 960, 576, 0, 1, 200), { gl, squares } = counting();
+  camera.position.set(40, 30, 20); camera.updateMatrixWorld();
+  const paint = () => { squares.length = 0; sheet.paint(gl, camera, 960, 576, 0.016); return squares.slice().sort(); };
+  paint();
+  // The same corner where four squares meet, first a little dirtier, then planted.
+  sheet.touch(570, 380, 0, 580, 390, 3);
+  assert.deepEqual(paint(), []);
+  sheet.touch(570, 380, 0, 580, 390, 3, true);
+  assert.deepEqual(paint(), ['384,192', '384,384', '576,192', '576,384']);
+  for (let i = 0; i < 80; i++) assert.deepEqual(paint(), []);
+  sheet.dispose();
+});
+
 test('an exhibit that is a little dirtier repaints its own corner of the park, and new land repaints it all', () => {
   const sim = smallZoo(), w = sim.state.world, scene = new THREE.Scene(), ground = new Ground(scene, new Shade(), sim), { gl } = counting();
   const camera = new THREE.OrthographicCamera(-20, 20, 12, -12, 1, 200); camera.position.set(w.w / 2, 60, w.h / 2); camera.lookAt(w.w / 2, 0, w.h / 2); camera.updateMatrixWorld();
-  let whole = 0; const blocks: number[][] = [], sheet = ground.sheet, freshen = sheet.freshen.bind(sheet), touch = sheet.touch.bind(sheet);
+  let whole = 0; const blocks: Parameters<Sheet['touch']>[] = [], sheet = ground.sheet, freshen = sheet.freshen.bind(sheet), touch = sheet.touch.bind(sheet);
   sheet.freshen = () => { whole++; freshen(); }; sheet.touch = (...box) => { blocks.push(box); touch(...box); };
   const look = () => { ground.readTiles(sim); ground.show(gl, camera, 960, 576, 1); };
   look(); whole = 0;
@@ -252,6 +266,11 @@ test('an exhibit that is a little dirtier repaints its own corner of the park, a
   assert.ok(blocks.length > 0 && blocks.length <= 6);
   for (const [x0, y0, z0, x1, y1, z1] of blocks) { assert.ok(x1 > Math.min(...xs) && x0 <= Math.max(...xs) && z1 > Math.min(...ys) && z0 <= Math.max(...ys), 'only blocks the exhibit lies on'); assert.ok(y0 < y1); }
   for (const x of [Math.min(...xs), Math.max(...xs) + 1]) for (const y of [Math.min(...ys), Math.max(...ys) + 1]) assert.ok(blocks.some(b => b[0] <= x && b[3] >= x && b[2] <= y && b[5] >= y), 'every corner of the exhibit is covered');
+  assert.ok(blocks.every(b => !b[6]), 'and nothing is in a hurry');
+  blocks.length = 0;
+  // A tree that comes with a change to the exhibits is seen at once.
+  sim.state.props.push({ id: 999999, def: 'oak', x: 2.5, y: 2.5, rot: 0, scale: 1 }); sim.d.versions.props++; look();
+  assert.equal(whole, 0); assert.ok(blocks.length > 0 && blocks.every(b => b[6] === true));
   blocks.length = 0;
   w.terrain[0] = w.terrain[0] ? 0 : 1; look();
   assert.deepEqual([whole, blocks.length], [1, 0], 'other changes go over everything, as before');

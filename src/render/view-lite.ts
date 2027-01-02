@@ -181,8 +181,13 @@ function send() {
     helper.postMessage(list);
   } catch {recover();}
 }
-export function carvePark(moving:boolean) {
+/** Benchmarks and reference pictures step the view by hand, and need the same copies on the same frame every time. */
+let inline = false;
+export const carveInline = (on: boolean): void => { inline = on; };
+/** Have the copies made beside the game. `ms` is how long a frame may spend on them where there is no worker to do it. */
+export function carvePark(ms:number) {
   if(!queue.length)return;
+  if(inline){carve(ms);return;}
   if(helper===undefined) {
     helper=null;
     if(typeof ZOO_MODEL_WORKER!=='undefined'&&typeof Worker!=='undefined'){
@@ -201,10 +206,10 @@ export function carvePark(moving:boolean) {
     }
   }
   if(helper)send();
-  else if(!moving)carve(1);
+  else if(ms>0)carve(ms);
 }
 /** Is anything on screen waiting for its copy? */
-export const wanted = (): boolean => queue.length > 0 && queue[queue.length - 1].now;
+export const wanted = (): boolean => (queue.length > 0 && queue[queue.length - 1].now) || pending.some(j => j.now);
 /** Work on the queue for about this long. Returns how many are left. */
 export function carve(ms: number): number {
   if (!queue.length) return 0;

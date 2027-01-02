@@ -108,6 +108,9 @@ function translate(s: GameState, size: number, region?: RegionId) {
   for (const r of s.ruins ?? []) home(r.exhibit);
   for (const f of s.fallen ?? []) f.edge = edge(f.edge);
   for (const m of s.messages) if (m.at) move(m.at);
+  for (const l of s.letters ?? []) if (l.at) move(l.at);
+  if (s.guestSurvey) for (const r of [s.guestSurvey.today, s.guestSurvey.month, s.guestSurvey.last])
+    for (const row of r.issues ?? []) row[4] = tile(row[4]);
   for (const list of [s.animals, s.guests, s.staff]) for (const a of list) {
     move(a);
     a.px += dx;
@@ -129,6 +132,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     g.goal.tile = tile(g.goal.tile);
     if (g.visit) {
       g.visit.at = tile(g.visit.at);
+      for (const loss of g.visit.losses ?? []) loss[2] = tile(loss[2]);
       if (g.visit.sx >= 0) { g.visit.sx += dx; g.visit.sy += dy; }
     }
     if (g.journey) {

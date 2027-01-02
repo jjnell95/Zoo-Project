@@ -19,10 +19,29 @@ test('an empty field is not written to the save, and a zoo goes on the same afte
 
 test('the graphics card is asked for its unpack settings once', () => {
   let asked = 0, lost = () => {}; const real = new Map<number, number>([[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [9, 77]]);
-  const gl = { UNPACK_ROW_LENGTH: 1, UNPACK_IMAGE_HEIGHT: 2, UNPACK_SKIP_PIXELS: 3, UNPACK_SKIP_ROWS: 4, UNPACK_SKIP_IMAGES: 5, getParameter: (n: number) => { asked++; return real.get(n); }, pixelStorei: (n: number, v: number) => { real.set(n, v); } } as unknown as WebGL2RenderingContext;
+  const gl = { UNPACK_ROW_LENGTH: 1, UNPACK_IMAGE_HEIGHT: 2, UNPACK_SKIP_PIXELS: 3, UNPACK_SKIP_ROWS: 4, UNPACK_SKIP_IMAGES: 5, getParameter: (n: number) => { asked++; return real.get(n); }, pixelStorei: (n: number, v: number) => { real.set(n, v); }, createFramebuffer: () => ({}), bindFramebuffer: () => {} } as unknown as WebGL2RenderingContext;
   rememberUnpack(gl, { addEventListener: (_, f) => { lost = f; } }); asked = 0;
   gl.pixelStorei(1, 512); gl.pixelStorei(8, 3);
   assert.equal(gl.getParameter(1), 512); assert.equal(real.get(1), 512); assert.equal(real.get(8), 3); assert.equal(asked, 0);
   assert.equal(gl.getParameter(9), 77); assert.equal(asked, 1);
   lost(); assert.equal(gl.getParameter(1), 0);
+});
+
+test('a framebuffer three made before the graphics context was lost is stood in for by one that works', () => {
+  let restore = () => {}, bound: unknown;
+  const gl = { getParameter: () => 0, pixelStorei() {}, createFramebuffer: () => ({}), bindFramebuffer: (_: number, f: unknown) => { bound = f; } } as unknown as WebGL2RenderingContext;
+  const early = gl.createFramebuffer()!, bind = (f: WebGLFramebuffer | null) => { gl.bindFramebuffer(1, f); return bound; };
+  rememberUnpack(gl, { addEventListener: (_, f) => { restore = f; } });
+  const old = gl.createFramebuffer()!;
+  assert.equal(bind(early), early); assert.equal(bind(old), old);
+  restore();
+  const second = bind(early);
+  assert.notEqual(second, early); assert.equal(bind(early), second, 'and the same one every time');
+  assert.notEqual(bind(old), old); assert.notEqual(bind(old), second);
+  const made = gl.createFramebuffer()!;
+  assert.equal(bind(made), made); assert.equal(bind(null), null);
+  restore();
+  const third = bind(early);
+  assert.ok(third !== early && third !== second); assert.equal(bind(early), third);
+  assert.notEqual(bind(made), made);
 });

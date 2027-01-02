@@ -76,6 +76,16 @@ test('every desk shortcut has exactly one help entry and both editing modifiers 
   }
 });
 
+test('editing shortcuts follow the printed letter, and the key position where there is no Latin one',()=>{
+  const press=(key:string,code:string,shiftKey=false)=>({key,code,shiftKey,ctrlKey:true,metaKey:false,altKey:false});
+  assert.equal(editCommand(press('z','KeyY')),'undo','QWERTZ');
+  assert.equal(editCommand(press('y','KeyZ')),'redo');
+  assert.equal(editCommand(press('Z','KeyY',true)),'redo');
+  assert.equal(editCommand(press('z','KeyW')),'undo','AZERTY');
+  assert.equal(editCommand(press('я','KeyZ')),'undo','Cyrillic');
+  assert.equal(editCommand(press('Dead','KeyZ')),'undo');
+});
+
 import { compareProfile } from '../src/ui/species-compare.ts';
 import { monthlyBills } from '../src/sim/economy.ts';
 

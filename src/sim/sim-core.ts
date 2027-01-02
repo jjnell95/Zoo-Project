@@ -80,7 +80,8 @@ export interface Edit {
   cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
   spot?: number;                                   // a tile of the building or line the order names, which may have another number by then
   districtSites?:{id:number;tile:number;def:Building['def']}[];
-  movedLinks?:Map<number,number>;
+  movedLinks?:Map<number,number>;                  // buildings that moved, old number to new
+  movedRooms?:Map<number,number>;                  // exhibits that moved, new number to old
   trailName?: string;                             // unique name before editing or retiring a trail, for delayed redo
 }
 /** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
@@ -116,6 +117,7 @@ export class SimCore implements Sim {
   preview(cmd: Command): Outcome { return this.engine.preview(this, cmd); }
   undo(): Outcome { const r = this.engine.undo(this); if (r.ok) this.edits++; return r; }
   canUndo(): boolean { return this.undos.length > 0; }
+  lastEdit(): unknown { return this.undos[this.undos.length - 1]; }
   redo(): Outcome { const r = this.engine.redo(this); if (r.ok) this.edits++; return r; }
   canRedo(): boolean { return this.redos.length > 0; }
 

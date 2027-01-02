@@ -28,6 +28,7 @@ import { downloadText, openDesign, designFile, designs, keepDesigns } from './de
 import { drawModel, loadTrees } from './relief-map.ts';
 import { drawSurvey } from './survey.ts';
 import { lineStyle, railCurve, serviceInfo, setVehicle, type LineStyle } from './line-style.ts';
+import { letterCode } from './shortcuts.ts';
 import { SurveyMap, type DrawMode } from './survey-map.ts';
 
 const TABS={land:'Landscape',animals:'Animals',draw:'Draw',zoo:'Zoo',goals:'Goals',transit:'Transport'};
@@ -109,14 +110,24 @@ export class CustomZoo {
         h('label',{class:'zd-name'},h('b',null,'Zoo name'),this.name),
         this.summary,h('div',{class:'zd-launch'},this.plan,this.play)),
       this.status);
-    this.el.addEventListener('keydown',e=>{
-      if(!(e.ctrlKey||e.metaKey))return;
-      if(e.code==='KeyS'){e.preventDefault();this.save();}
-      if(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement && ['text','search'].includes(e.target.type))return;
-      if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();this.revert(e.shiftKey||e.code==='KeyY');}
-    });
+    this.el.addEventListener('keydown',e=>this.key(e));
     this.el.addEventListener('pointerdown',()=>{this.status.hidden=true;});
     this.open('land');
+  }
+  private key(e:KeyboardEvent){
+    // AltGr counts as Ctrl and Alt together, and types letters such as ś.
+    if(e.altKey||!(e.ctrlKey||e.metaKey))return;
+    const code=letterCode(e);
+    if(code==='KeyS'){
+      e.preventDefault();
+      // Fields hand over what was typed when they are left, so leave this one before saving.
+      const field=document.activeElement as HTMLElement|null;
+      field?.blur();this.save();
+      if(field?.isConnected)field.focus({preventScroll:true});
+      return;
+    }
+    if(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement && ['text','search'].includes(e.target.type))return;
+    if(code==='KeyZ'||code==='KeyY'){e.preventDefault();this.revert(e.shiftKey||code==='KeyY');}
   }
   attached(library=false){
     this.map.request();

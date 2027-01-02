@@ -49,6 +49,8 @@ export function planLook(c: SimCore, cmd: LookCommand): LookPlan {
     };
     return {ok:true,cost:0,build:ed=>{
       const was=e.tankDepth;
+      // Scaling there and back rounds. An undo on the spot wants the very numbers.
+      for(const a of c.d.animalsIn(e.id))ed.animals.set(a.id,{...a});
       ed.log.push(()=>set(was));
       set(cmd.depth===tankDepth()?undefined:cmd.depth);
     }};

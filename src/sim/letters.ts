@@ -168,7 +168,8 @@ function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>, by = 
     if ((mixed && kin.some(a => a.species !== id && !pals(a.species, id))) || (empty && reserved(c, ex))) continue;
     const held = holds(c, ex.id, id);
     if (!held.ok && !empty) continue;
-    const fit = forecast(c, ex.id, id, heads), no = !held.ok ? `it will not hold them. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'it is too small.' : '';
+    // Only the scores are read here. Leaving out the advice saves a search of the catalog for every part that falls short.
+    const fit = forecast(c, ex.id, id, heads, false, 'live', 0), no = !held.ok ? `it will not hold them. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'it is too small.' : '';
     if (no) { if (empty) { full.near = Math.max(full.near, Math.min(0.9, ex.tiles.length / need) * (held.ok ? 1 : 0.7)); if (!full.why) { full.why = `${ex.name} is empty, but ${no}`; full.ex = ex; } } continue; }
     if ((mixed && fit.score < FRIENDLY) || fit.score <= top) continue;
     // Keep the first two positions in a stable distance ordering. A large
@@ -239,11 +240,19 @@ const RULES: Record<LetterKind, Rule> = {
   rival_swap: {
     find: c => {
       const have = onShow(c), out: Found[] = [];
+      // Every herd with one to spare is matched against the same catalog, so each newcomer is looked into once, and its name put into words once.
+      const offers = new Map<SpeciesId, string>(), offer = (id: SpeciesId, heads: number) => {
+        let words = offers.get(id);
+        if (words === undefined) offers.set(id, words = have.has(id) || wanted(c, id) || !keepable(c, id) ? '' : heads > 1 ? `a pair of ${called(id)[1]}` : withA(called(id)[0]));
+        return words;
+      };
       for (const y of homes(c)) for (const mine of new Set(y.herd.map(a => a.species))) {
         const kin = y.herd.filter(a => a.species === mine && grown(c, a)), sent = kin.filter(a => !a.sick && !a.pregnant).at(-1);
         if (!sent || wanted(c, mine) || kin.length <= SPECIES[mine].groupMin) continue;
+        const vars = { count: count(kin.length), mine: called(mine)[1] };
         for (const { id, heads, worth } of tradePartners(mine)) {
-          if (!have.has(id) && !wanted(c, id) && keepable(c, id)) out.push({ data: { leaving: sent.id, species: id, heads, worth }, vars: { count: count(kin.length), mine: called(mine)[1], offer: heads > 1 ? `a pair of ${called(id)[1]}` : withA(called(id)[0]) } });
+          const words = offer(id, heads);
+          if (words) out.push({ data: { leaving: sent.id, species: id, heads, worth }, vars: { ...vars, offer: words } });
         }
       }
       return out;

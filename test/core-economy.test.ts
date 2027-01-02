@@ -3,7 +3,7 @@ import { land, ok, fence, body, hash, box, dice } from './core-util.ts';
 import { smallZoo } from './core-zoo.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { setupIssues } from '../src/sim/setup.ts';
-import { arrivalRate, byChance, calendar, fairPrice, goalProgress, priceFactor, season } from '../src/sim/economy.ts';
+import { arrivalRate, byChance, calendar, fairPrice, goalProgress, monthlyBills, priceFactor, season } from '../src/sim/economy.ts';
 import { SANDBOX, SCENARIOS } from '../src/content/index.ts';
 import { TICKS_PER_MONTH, type Goal, type ScenarioDef, type Sim } from '../src/core/types.ts';
 
@@ -92,6 +92,13 @@ test('winning, losing and playing on', () => {
   const broke = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); ok(broke, { type: 'loan', amount: 1e9 }); broke.state.money = -5000; months(broke, 1); assert.equal(broke.state.outcome, 'playing'); assert.ok(broke.state.messages.some(m => /One more month like this/.test(m.text))); months(broke, 1); assert.equal(broke.state.outcome, 'lost');
   const lent = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); lent.state.money = -5000; months(lent, 3); assert.equal(lent.state.outcome, 'playing', 'with credit left the bank waits');
   const sunk = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); sunk.state.money = -15000; months(sunk, 2); assert.equal(sunk.state.outcome, 'lost', 'but not when the credit would not cover it');
+});
+test('the debt warning never tells anyone to close a building, which saves no upkeep', () => {
+  const s = smallZoo(), before = monthlyBills(s).upkeep;
+  for (const b of s.state.buildings) s.apply({ type: 'setOpen', building: b.id, open: false });
+  assert.ok(s.state.buildings.some(b => !b.open)); assert.equal(monthlyBills(s).upkeep, before);
+  s.state.sandbox = true; s.state.freeBuild = false; s.state.money = -50000; months(s, 1);
+  const told = s.state.messages.find(m => /is more than .* in debt/.test(m.text)); assert.ok(told); assert.doesNotMatch(told.text, /close/i);
 });
 test('goals measure what they say', () => {
   const s = land(); fence(s, 10, 10, 6, 6); fence(s, 20, 10, 6, 6); for (const [x, sp] of [[12, 'zebra'], [13, 'zebra'], [22, 'lion']] as const) body(s, sp, x + 0.5, 12.5); s.state.exhibits[0].quality = 80; s.state.exhibits[1].quality = 60;

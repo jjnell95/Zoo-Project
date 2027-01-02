@@ -172,3 +172,32 @@ test('deleting a slot while its account upload is in flight leaves it deleted', 
   assert.equal(await store.get('slot-1'), null);
   assert.equal(docs.size, 0);
 });
+
+test('a smaller save clears away the parts the larger one left in the account', async t => {
+  const docs = new Map<string, unknown>(), state = { stuck: false };
+  const db = {
+    doc: (path: string) => ({
+      async get() { return { exists: docs.has(path), data: () => docs.get(path) }; },
+      async set(value: unknown) { docs.set(path, value); },
+      async delete() { if (state.stuck) throw new Error('offline'); docs.delete(path); },
+    }),
+  };
+  const services: Record<string, unknown> = { db, user: { id: async () => 'test' } };
+  provide(t, { indexedDB: undefined, claude: { use: async (name: string) => services[name] } });
+  const store = openStore(), base = 'data/users/test', large = Array.from({ length: 60_000 }, (_, i) => Math.sin(i)).join();
+  await store.connect();
+  await store.put(meta('slot-1', 1), large);
+  assert.ok(docs.size > 3);
+  assert.deepEqual(await store.put(meta('slot-1', 2), 'short'), { ok: true });
+  assert.deepEqual([...docs.keys()].sort(), [`${base}/parts/slot-1/0`, `${base}/slot-1`]);
+  // A new tab has nothing in memory and reads the account.
+  const next = openStore(); await next.connect();
+  assert.equal(await next.get('slot-1'), 'short');
+  // Leftovers that will not go are no reason to call a good save a bad one.
+  await store.put(meta('slot-1', 3), large);
+  state.stuck = true;
+  assert.deepEqual(await store.put(meta('slot-1', 4), 'again'), { ok: true });
+  state.stuck = false;
+  await store.put(meta('slot-2', 5), 'other'); await store.remove('slot-2'); await store.remove('slot-1');
+  assert.ok(!docs.has(`${base}/slot-1`));
+});

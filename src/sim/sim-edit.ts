@@ -2,6 +2,7 @@ import { working, WAIT_FOR_DECK } from '../core/browse-deck.ts';
 import { inUse } from './garden-style.ts';
 import { vacateGlass } from './gallery-safety.ts';
 import { busy } from './furnish.ts';
+import { carryBack, roomBack } from './carry.ts';
 import { animalTiles } from './resize-exhibit.ts';
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
@@ -174,6 +175,17 @@ export function undo(c: SimCore): Outcome {
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
+  // A moved building or exhibit has lived on under its new number. Its price, its takings and its name since then go back with it.
+  const rooms: [number, (old: Exhibit) => void][] = [], crews = new Map<number, number[]>();
+  if (!clean) {
+    for (const b of ed.touched.buildingsOut) {
+      const live = d.byId.building(ed.movedLinks?.get(b.id) ?? 0);
+      if (live?.def === b.def) carryBack(c, b, live);
+    }
+    if (ed.cmd?.type === 'shift') for (const [now, was] of ed.movedRooms ?? []) { const live = d.byId.exhibit(now); if (live) rooms.push([was, roomBack(live, ed.cmd)]); }
+    // So do its keepers, as they are now. Two exhibits that moved onto each other may have swapped numbers.
+    if (rooms.length) for (const p of state.staff) crews.set(p.id, p.assigned.map(id => ed.movedRooms!.get(id) ?? id));
+  }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
   const t = ed.touched, back: Touched = { preserve:t.preserve, ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(ed.cmd?.type === 'showAward' ? t.tiles : []), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
@@ -209,9 +221,14 @@ export function undo(c: SimCore): Outcome {
   // Company of another kind moved in when the fence came down, and the plan for whoever was to live here went with it (keepPlan). It comes back with the empty exhibit.
   const lost = clean ? [] : ed.exhibits.filter(was => { const e = d.byId.exhibit(was.id); return was.intended && e && !e.intended && d.animalsIn(e.id).length > 0; });
   settle(c, back, null, known);
+  for (const [id, give] of rooms) { const e = d.byId.exhibit(id); if (e) give(e); }
+  // It is back where it was, and no longer a closed exhibit over there.
+  if (rooms.length && state.ruins) state.ruins = state.ruins.filter(r => !ed.movedRooms!.has(r.exhibit.id));
   for (const was of lost) { const e = d.byId.exhibit(was.id); if (e && !d.animalsIn(e.id).length) setPlan(e, was); }
-  if (!clean) for (const [id, n] of ed.charged) spend(c, id, -n);
-  if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
+  if (!clean) for (const [id, n] of ed.charged) spend(c, ed.movedRooms?.get(id) ?? id, -n);
+  const settled = new Set(crews.size ? ed.movedRooms!.values() : []);
+  for (const [id, now] of crews) { const s = d.byId.staff(id); if (s) s.assigned = now.filter(e => d.byId.exhibit(e)); }
+  if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => !settled.has(e) && d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.
   // Once the accounts for that month are closed, it is this month's refund, or this month's building work.
   const key = Math.floor(ed.tick / TICKS_PER_MONTH) === Math.floor(state.tick / TICKS_PER_MONTH) ? ed.key : ed.booked < 0 ? 'refunds' : 'construction', total = cents((state.ledger[key] ?? 0) - ed.booked);

@@ -210,7 +210,9 @@ function arrivals(s: Sim): void {
   let due = Math.min(40, (st.arrivals ?? 0) + rate * ARRIVAL_EVERY / TICKS_PER_DAY);
   while (due > 0 && chance(st, Math.min(1, due))) {
     const g = spawnGroup(s,room);
-    if(!g){if(room!==Infinity)due=0;break;}
+    // A zoo that only has its paths full of parties keeps the demand, limit or
+    // not. The next party in stands for everybody who was waiting.
+    if(!g){if(room!==Infinity&&st.guests.length<mostParties(st))due=0;break;}
     g.visit!.parties = Math.min(Math.floor(room/g.members.length),MAX_PARTIES, st.guests.length >= mostParties(st) ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
     room-=g.members.length*g.visit!.parties;
     due -= g.visit!.parties;
@@ -1213,8 +1215,9 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   }
   if(b.feeding?.deck&&!joinDeck(b,g)){shun(s,v,b.id,90);decide(s,g,v);return;}
   if(seats)v.aisle={venue:b.id,entered:s.state.tick,seats};
-  const reserved = def.role==='show' && b.show?.bill;
-  if (reserved) v.ticket={ start:b.show!.next, count:n, price };
+  // A show is paid for when it ends, so one that is called off earns nothing.
+  const reserved = def.role==='show' && b.show;
+  if (reserved) v.ticket={ start:reserved.next, count:n, price };
   else v.ticket = undefined;
   if (!reserved && price > 0) {
     const bill = cents(price * n), take = cents(bill * (def.margin ?? 1) * v.parties);
@@ -1226,6 +1229,8 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
       s.book('donations', take, g.x, g.y);
       remark(s, g, v, 'sponsor', { species: gift.species, animal: gift.id, exhibit: e.id }, 0, true);
     } else s.book(LEDGER[def.role] ?? 'shops', take, g.x, g.y);
+  }
+  if (price > 0) {
     const ratio = def.price ? price / def.price : 1;
     if (ratio > 1.25) { feel(g, -4 * Math.min(1, ratio - 1), 'price'); if (chance(s.state, 0.3)) remark(s, g, v, 'pricey', { building: b.def, price }, 3); }
     else if (ratio < 0.72 && chance(s.state, 0.25)) remark(s, g, v, 'bargain', { building: b.def, price });

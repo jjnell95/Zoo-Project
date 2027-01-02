@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { BIG_MAPS, newDesign, validGround, isGate } from '../src/content/zoo-design.ts';
 import { hEdge, vEdge } from '../src/core/grid.ts';
 import { MAX_SIDE } from '../src/core/types.ts';
-import { expandZoo, expansionSizes } from '../src/sim/expand.ts';
+import { expandZoo, expansionOffset, expansionSizes } from '../src/sim/expand.ts';
+import type { ExitIssue } from '../src/sim/guest-feedback.ts';
 import { MAX_STEP } from '../src/sim/world.ts';
 import { editOpening, playOpening, setOpeningRules } from '../src/sim/opening.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
@@ -11,7 +12,7 @@ import { customGame } from '../src/sim/designer.ts';
 import { connected, entranceTile, pathDistance } from '../src/sim/paths.ts';
 import { designFile, readDesignFile } from '../src/ui/design-file.ts';
 import { openStore } from '../src/saves.ts';
-import { field, must, pave } from './fixture-people.ts';
+import { field, must, pave, smallZoo } from './fixture-people.ts';
 
 test('a fully painted 256 square, camera and entrances survive design, building and opening files', () => {
   assert.equal(MAX_SIDE, 256);
@@ -102,4 +103,20 @@ test('an occupied park keeps its own residents, visits, field staff and editable
   assert.equal(opening.state.exhibits.length, st.exhibits.length);
   for (let n = 0; n < 160; n++) restored.step();
   assert.equal(restored.state.counters.escapes + restored.state.counters.deaths, 0);
+});
+
+test('places in old letters and guest reports move with the land', () => {
+  const s = smallZoo({ opts: { freeBuild: true } });
+  for (let n = 0; n < 2000 && !s.state.guests.some(g => g.visit); n++) s.step();
+  const g = s.state.guests.find(q => q.visit)!, { w } = s.state.world, t = 21 * w + 21;
+  g.visit!.losses = [['hunger', 4, t, 0]];
+  const row = (): ExitIssue => ['hunger', 2, 1, 8, t, 0], tally = { n: 2, mood: 90, angry: 1, learning: 0 };
+  s.state.guestSurvey = { today: { ...tally }, month: { ...tally, issues: [row()] }, last: { ...tally, issues: [row()] } };
+  (s.state.letters ??= []).push({ id: s.state.nextId++, kind: 'farm_sale', from: 'Ada', title: 'Hello', body: 'Hello.', sent: 0, expires: 1, yes: '', no: '', gain: '', state: 'lapsed', at: { x: 32.5, y: 47.5 } });
+  const big = expandZoo(s, 96), st = big.state, { dx, dy } = expansionOffset(w, 96), to = (21 + dy) * 96 + 21 + dx;
+  assert.equal(st.guests.find(q => q.id === g.id)!.visit!.losses![0][2], to);
+  assert.equal(st.guestSurvey!.month.issues![0][4], to);
+  assert.equal(st.guestSurvey!.last.issues![0][4], to);
+  assert.deepEqual(st.letters!.at(-1)!.at, { x: 32.5 + dx, y: 47.5 + dy });
+  const text = saveSim(big); assert.equal(saveSim(loadSim(text)), text);
 });

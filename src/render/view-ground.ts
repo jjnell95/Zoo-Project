@@ -848,7 +848,7 @@ export class Ground {
     }
     this.woods = woods;
     if (changed.size) {
-      this.touchBlocks(w, changed);
+      this.touchBlocks(w, changed, true);
       this.u.uTiles.value!.needsUpdate = true;
     }
   }
@@ -873,22 +873,23 @@ export class Ground {
     if (tanks.size) this.know('TANKS'); if (this.sea) this.know('SEA');
     // A change of dirt or tree cover can be painted locally. Include
     // the neighboring texels sampled on either side of a block edge.
-    const b = this.before, soiled = new Set<number>(); let dirtier = false, other = !this.read; this.read = true;
+    const b = this.before, soiled = new Set<number>(), planted = new Set<number>(); let dirtier = false, other = !this.read; this.read = true;
     for (let k = 0; k < t.length && !other; k += 4) {
       if (t[k] !== b[k] || ((t[k + 1] ^ b[k + 1]) & 63) || t[k + 2] !== b[k + 2]) other = true;
-      else if (t[k + 1] !== b[k + 1] || t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; soiled.add((y >> 3) * 4096 + (x >> 3)); }
+      else if (t[k + 1] !== b[k + 1] || t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; (t[k + 1] !== b[k + 1] ? planted : soiled).add((y >> 3) * 4096 + (x >> 3)); }
     }
     if (other) this.turns++;
-    else this.touchBlocks(w, soiled);
+    else { this.touchBlocks(w, soiled); this.touchBlocks(w, planted, true); }
     if (other || dirtier) { b.set(t); this.u.uTiles.value!.needsUpdate = true; }
   }
 
-  private touchBlocks(w: Sim['state']['world'], blocks: Set<number>) {
+  /** Dirt can wait its turn. Trees are planted and cleared by hand, and are looked for `now`. */
+  private touchBlocks(w: Sim['state']['world'], blocks: Set<number>, now = false) {
     for (const k of blocks) {
       const x = (k % 4096) * 8, y = (k / 4096 | 0) * 8;
       const x0=Math.max(0,x-1), y0=Math.max(0,y-1), x1=Math.min(w.w,x+9), y1=Math.min(w.h,y+9); let lo = 99, hi = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const h = w.heights[y * (w.w + 1) + x]; if (h < lo) lo = h; if (h > hi) hi = h; }
-      this.sheet.touch(x0, levelY(lo) - 1, y0, x1, levelY(hi) + 0.2, y1);
+      this.sheet.touch(x0, levelY(lo) - 1, y0, x1, levelY(hi) + 0.2, y1, now);
     }
   }
   /** 0..7 how well the grass is kept: short and even for a few tiles round paths and buildings, let go beyond, and never cut inside an exhibit. */

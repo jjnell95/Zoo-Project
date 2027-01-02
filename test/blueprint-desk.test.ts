@@ -63,6 +63,14 @@ test('moving picks the place up, shows where it was, sets it down once and is on
   tools.set({ kind: 'copy' }); click(d, x + 19.5, y - 25); assert.equal(tools.tool!.kind, 'stamp', 'a copy may be taken at any time');
 }));
 
+test('a blueprint saved in another tab survives saving, renaming and deleting in this one', () => {
+  const kept = drawer(), s = zoo(), { x, y } = s.at, print = (takeArea(s, { x, y: y - 29, w: 10, h: 11 }) as Taken).print, KEY = 'zd-blueprints-v1';
+  const names = () => { rereadShelf(); return savedPrints().map(e => e.print.name); }, beside = (name: string) => { const all = JSON.parse(kept.get(KEY)!) as { id: number; code: string }[]; kept.set(KEY, JSON.stringify([...all, { id: Math.max(...all.map(e => e.id)) + 1, code: printCode({ ...print, name }) }])); };
+  const mine = keepPrint(print, 'From A'); assert.ok(typeof mine !== 'string'); beside('From B'); assert.ok(typeof keepPrint(print, 'Also A') !== 'string'); assert.deepEqual(names(), ['Also A', 'From A', 'From B']); assert.equal(new Set(savedPrints().map(e => e.id)).size, 3);
+  beside('B again'); assert.equal(renamePrint(mine.id, 'New A'), ''); assert.deepEqual(names(), ['Also A', 'New A', 'From B', 'B again']);
+  beside('B last'); assert.equal(dropPrint(mine.id), ''); assert.deepEqual(names(), ['Also A', 'From B', 'B again', 'B last']);
+});
+
 test('another tool taken up halfway through a drag puts nothing down when the button comes up', () => withPage(() => {
   drawer(); const s = zoo(), { x, y } = s.at, d = desk(s), { tools } = d; tools.set({ kind: 'copy' }); click(d, x + 5.5, y - 25.5); const { edits } = s;
   tools.set({ kind: 'path', id: 'brick' }); press(d, x + 14.5, y - 10.5); d.point(x + 19.5, y - 12.5); assert.ok(tools.again()); let_go(d, x + 19.5, y - 12.5); assert.equal(s.edits, edits); click(d, x + 19.5, y - 12.5); assert.equal(s.edits, edits + 1);

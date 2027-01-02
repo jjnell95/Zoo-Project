@@ -43,6 +43,7 @@ function home(e:Exhibit,intended=e.intended):Exhibit {
     ...(e.gallery?{gallery:{...e.gallery}}:{}),
     ...(e.aviary?{aviary:{...e.aviary}}:{}),
     ...(e.viewPlan?{viewPlan:{...e.viewPlan}}:{}),
+    ...(e.tankDepth!==undefined?{tankDepth:e.tankDepth}:{}),...(e.tankLight?{tankLight:e.tankLight}:{}),
     ...(intended?{intended}:{}),...(e.groups?{groups:structuredClone(e.groups)}:{}),...(e.standing?{standing:askingFor(sizesOf(e))}:{}),...(e.family?{family:true}:{}),...(e.feedingSpot!==undefined?{feedingSpot:e.feedingSpot}:{}),...(e.community?{community:[...e.community]}:{}),...(stain?{stain}:{})};
 }
 
@@ -91,6 +92,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   if(from.explorerMaps)s.explorerMaps=from.explorerMaps;
   if(from.guestLimit)s.guestLimit=from.guestLimit;
   if(from.crowd)s.crowd=from.crowd;
+  if(from.reliefPosts)s.reliefPosts=true;
   if(from.growth)s.growth=startGrowth(s,from.growth.target);
   if(from.trails?.length)s.trails=from.trails.map(copyTrail);
   s.props=structuredClone(from.props);

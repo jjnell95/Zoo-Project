@@ -120,8 +120,11 @@ export function openStore() {
       const kept = await local.put(meta.slot, { meta, text });
       const uploaded = sync(async ({ db, base }) => {
         const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK);
+        const head = db.doc(`${base}/${meta.slot}`), had = await head.get().then(d => Number(d.data()?.parts ?? 0), () => 0);
         for (let i = 0; i < n; i++) await db.doc(part(base, meta.slot, i)).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) });
-        await db.doc(`${base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n });
+        await head.set({ meta: { ...meta, thumb: '' }, parts: n });
+        // What a larger zoo left behind goes last, so the header never counts a part that is missing. The save is good either way.
+        try { for (let i = n; i < had; i++) await db.doc(part(base, meta.slot, i)).delete(); } catch { /* only takes up room */ }
       });
       if (kept || await uploaded) return { ok: true };
       return { ok: false, reason: 'Kept only until this page closes. Choose Download zoo or Export as a code to keep a copy.' };

@@ -61,12 +61,12 @@ import { Mood } from './view-mood.ts';
 import { Lamps } from './view-lamps.ts';
 import { Motes } from './view-motes.ts';
 import { WildBirds } from './view-birds.ts';
-import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
+import { APRON, FRESH_TANK, SALT_TANK, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
 import { Nests } from './view-nests.ts';
 import { inGrounds } from '../sim/admissions.ts';
 import { ParkPass } from './raster/park.ts';
-import { alsoCarved, carve, carved, carvePark, wanted } from './view-lite.ts';
+import { alsoCarved, carve, carved, carveInline, carvePark, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['whale_watch','predator_hide','manta_gliders','balloon_safari', 'track_lab', 'firefly_glade', 'forest_table','quiet_garden','swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk','cedar_terrace','cedar_hide', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -176,9 +176,9 @@ export class Stage {
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */
   private cut(e: number): void { if (this.sim.state.world.barrier[e] !== MOAT && this.barriers.type(e) !== MOAT) return; for (const t of edgeTiles(this.sim.state.world, e)) if (t >= 0) this.land([t]); }
-  /** Compare enclosures with what was last drawn. Ground only changes shape round moats and in tanks. */
+  /** Compare enclosures with what was last drawn. Ground only changes shape round moats and in tanks, and what grows on a tank floor depends on the water. */
   private rezone(): void {
-    const { state, d } = this.sim, w = state.world, moats = w.barrier.includes(MOAT), tank = new Uint8Array(w.w * w.h); for (const e of state.exhibits) if (e.tank) for (const i of e.tiles) tank[i] = 1;
+    const { state, d } = this.sim, w = state.world, moats = w.barrier.includes(MOAT), tank = new Uint8Array(w.w * w.h); for (const e of state.exhibits) if (e.tank) for (const i of e.tiles) tank[i] = e.salinity === 'salt' ? SALT_TANK : FRESH_TANK;
     for (let i = 0; i < tank.length; i++) { if (tank[i] !== this.tankAt[i] || (moats && d.exhibitAt[i] !== this.roomAt[i])) this.land([i]); }
     this.roomAt.set(d.exhibitAt); this.tankAt = tank;
   }
@@ -593,8 +593,7 @@ export class Stage {
     this.shade.season(sim.state,m); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value);
     if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    if(this.quick)carvePark(rig.moving);
-    else carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
+    carvePark(this.quick ? (rig.moving ? 0 : 1) : wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(this.cull); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
     // pixels per tile even when a whole reed bed is visible in the park.
     this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, plantPixels);
@@ -685,6 +684,8 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const closePattern = () => stage?.rig.close && chase?.type === 'animal' &&
     patterned(stage.sim.d.byId.animal(chase.id)?.species);
   let firstFrame = false;
+  /** Device pixels to a CSS pixel when `fresh` last looked. */
+  let ratioSeen = 0;
   let screenRect:DOMRect|undefined;
   const resize = () => {
     screenRect=undefined;
@@ -696,7 +697,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     if (stage) { stage.dense = ratio; stage.rig.resize(width, height); }
   };
   /** Start again from what this device should manage, or put into effect a change of pace. */
-  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if ((quality === 'auto' && software) || quality==='crowd') pace.least(); suit(); }, suit = () => {
+  const fresh = () => { ratioSeen = window.devicePixelRatio || 1; pace = new Pace(sharpness({ ratio: ratioSeen, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if ((quality === 'auto' && software) || quality==='crowd') pace.least(); suit(); }, suit = () => {
     const step=pace.now;
     stage?.afford(stage.quick?{...step,plain:Math.max(115,step.plain),shadows:false,bare:true}:step, coarse ? 1024 : 2048);
     resize();
@@ -860,14 +861,16 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       if (!stage) { gl.clear(); return; }
       if (covered||paused||document.hidden)rate.pause();
       else rate.sample(start,stage.quick?stage.park?.stats.draws:undefined);
-      if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+      // Zooming the browser, or moving to another screen, changes how many dots there are to fill.
+      if (!held && (window.devicePixelRatio || 1) !== ratioSeen) fresh();
+      else if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
       // A full-screen plan can stay interactive on a large running zoo.
       // Keep timing and dimensions current, then draw on the first frame back.
       if (covered) { stage.park?.cancel(); spent = 0; demand.wake(); return; }
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active || stage.mood.turning)) {
         // Simplifying models can outlast the glide to a large park. These
         // copies make future frames cheaper, but the current one is complete.
-        if (wanted()) { if(stage.quick)carvePark(false);else carve(4); }
+        if (wanted()) carvePark(stage.quick ? 1 : 4);
         stage.prepareNearby();
         spent = 0;
         return;
@@ -904,13 +907,13 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
     orbit(dx,dy) { demand.wake(); stage?.rig.orbit(dx,dy); },
     rotate(d) { demand.wake(); stage?.rig.rotate(d); },
-    focus(x, y, zoom) {
+    focus(x, y, zoom, rot) {
       demand.wake(); chase = null;
       if (!stage) return;
       // The UI can refine the starting point once the toolbars have been
       // measured. All those adjustments belong to the same first picture.
       const { rig, sim } = stage, up = groundY(sim.state.world, x, y);
-      if (firstFrame) rig.openAt(x, up, y, zoom ?? rig.span);
+      if (firstFrame) rig.openAt(x, up, y, zoom ?? rig.span, rot);
       else rig.focus(x, up, y, zoom);
     },
     portraitInset(fraction) {
@@ -1026,6 +1029,6 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       gl.renderLists.dispose();
       if(!shared)gl.dispose();
     },
-    gl, parkStats:()=>stage?.quick?stage.park?.stats:undefined, scene: () => stage?.scene ?? null, herdDetail:()=>stage?.herd.detail(), hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+    gl, parkStats:()=>stage?.quick?stage.park?.stats:undefined, scene: () => stage?.scene ?? null, herdDetail:()=>stage?.herd.detail(), hold(step) { held = step >= 0; carveInline(held); if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

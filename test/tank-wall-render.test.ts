@@ -11,7 +11,7 @@ import { Shade } from '../src/render/view-shade.ts';
 import { Barriers, Houses, Stuff } from '../src/render/view-objects.ts';
 import { Stage } from '../src/render/view.ts';
 import { tryFence } from '../src/sim/animal-escape.ts';
-import { build, field, herd, yard } from './fixture-people.ts';
+import { build, field, herd, must, yard } from './fixture-people.ts';
 
 test('the planted side changes when the next tank comes and goes without replacing the existing panel',()=>{
   const s=field(),edge=vEdge(s.state.world,17,14);
@@ -164,4 +164,20 @@ test('pausing after staff finish a job shows the last repair and cleanup', () =>
   } finally {
     walls.dispose(); houses.dispose(); ground.dispose(); stuff.dispose(); shade.dispose();
   }
+});
+
+test('a tank changed between salt and fresh water has its floor built again, and so has one changed back', () => {
+  const sim = field(); yard(sim, 9, 10, 8, 7, 'reef_wall');
+  const e = sim.state.exhibits.find(e => e.tank)!, was = e.salinity, stage = new Stage(sim, true), frame = () => stage.frame(.016, 1, null, null);
+  try {
+    frame();
+    const touched = new Set<number>(), touch = stage.ground.touch.bind(stage.ground);
+    stage.ground.touch = (tiles, ...rest) => { for (const i of tiles ?? []) touched.add(i); return touch(tiles, ...rest); };
+    const all = () => { frame(); const got = e.tiles.every(i => touched.has(i)); touched.clear(); return got; };
+    assert.ok(!all());
+    must(sim, { type: 'setSalinity', exhibit: e.id, salinity: was === 'salt' ? 'fresh' : 'salt' });
+    assert.ok(all()); assert.ok(!all());
+    assert.ok(sim.undo().ok);
+    assert.ok(all());
+  } finally { stage.dispose(); }
 });

@@ -31,13 +31,14 @@ function store(next: Saved[]): string {
   try { localStorage.setItem(STORAGE, JSON.stringify(next.map(({ id, code }) => ({ id, code })))); } catch { return 'This browser could not save it. You can still share it as a code.'; }
   shelf = next; return '';
 }
+// Another tab may have saved since, so each change starts from what the browser holds now.
 /** Put one in the library, newest first. Gives back what was saved, or why it was not. The same design twice is one. */
 export function keepPrint(print: Blueprint, name: string): Saved | string {
-  const all = savedPrints(), p = { ...print, name }, code = printCode(p), twin = all.find(e => e.code === code); if (twin) return twin;
+  rereadShelf(); const all = savedPrints(), p = { ...print, name }, code = printCode(p), twin = all.find(e => e.code === code); if (twin) return twin;
   const it: Saved = { id: all.reduce((n, e) => Math.max(n, e.id), 0) + 1, print: p, code }, no = store([it, ...all]); return no || it;
 }
-export function renamePrint(id: number, name: string): string { return store(savedPrints().map(e => { if (e.id !== id) return e; const print = { ...e.print, name }; return { id, print, code: printCode(print) }; })); }
-export function dropPrint(id: number): string { return store(savedPrints().filter(e => e.id !== id)); }
+export function renamePrint(id: number, name: string): string { rereadShelf(); return store(savedPrints().map(e => { if (e.id !== id) return e; const print = { ...e.print, name }; return { id, print, code: printCode(print) }; })); }
+export function dropPrint(id: number): string { rereadShelf(); return store(savedPrints().filter(e => e.id !== id)); }
 
 let ready: { id: string; print: Blueprint; blurb: string }[] | null = null;
 /** The examples that come with the game. Nobody can rename or delete them, but a copy can be saved like any other blueprint. Read once, when they are first asked for. */
