@@ -127,3 +127,11 @@ test('a picture taken half way through a turn does not finish it', () => {
   s.mood.set('evening', true); go(0); assert.equal(s.mood.now, LOOKS.evening); back(); assert.equal(s.mood.id, 'golden'); assert.ok(s.mood.turning); assert.deepEqual(s.mood.now, half);
   go(0.1); assert.ok(Math.abs(s.mood.now.power - half.power) < 0.05); go(0.1, 62); assert.ok(!s.mood.turning); assert.equal(s.mood.now, LOOKS.golden); s.dispose();
 });
+
+test('water keeps its own color under a low sun, and by day nothing is done to it', () => {
+  const { s, go } = staged(), deep = s.shade.mood.uDeep.value; assert.deepEqual(deep.toArray(), [1, 1, 1]);
+  s.mood.set('golden', true); go(0);
+  // The key light is warm. What it adds in red over blue has to be taken back out of the lake.
+  const [r, , b] = LOOKS.golden.key; assert.ok(r / b > 2 && deep.x / deep.z < 0.6, `${r / b} ${deep.x / deep.z}`);
+  s.mood.set('day', true); assert.deepEqual(deep.toArray(), [1, 1, 1]); s.dispose();
+});
